@@ -1,0 +1,199 @@
+# 技术架构
+
+## 系统形态
+
+Panfeng 应实现为一个本地 Python 项目，并优先提供命令行工具。等数据层和信号层稳定后，再考虑增加界面（UI）。
+
+推荐的仓库结构如下：
+
+```text
+panfeng/
+  README.md
+  docs/
+  configs/
+    watchlist.yaml
+    strategies.yaml
+    risk.yaml
+    data_sources.yaml
+  data/
+    raw/
+    processed/
+    reports/
+    panfeng.duckdb
+  tools/
+    fetch_hithink.py
+    fetch_akshare.py
+    a_share_intraday_probe.py
+    signal_scan.py
+    backtest.py
+    daily_report.py
+    review_signals.py
+  panfeng/
+    data/
+    indicators/
+    strategies/
+    backtesting/
+    regime/
+    risk/
+    reports/
+  tests/
+```
+
+## 分层
+
+### 1. 数据层
+
+职责：
+
+- 从 `hithink-finance` 获取市场数据。
+- 从 AKShare 获取补充数据。
+- 从腾讯和东方财富获取盘中分钟路径。
+- 统一标的格式：`002185.SZ`、`600519.SH`、ETF 代码、`.TI` 板块指数。
+- 保存原始响应和标准化后的 K 线数据。
+
+推荐存储：
+
+- DuckDB：用于可查询的本地表。
+- Parquet：用于体量较大的历史面板。
+- JSON：用于原始响应包和日常报告。
+
+### 2. 指标层
+
+职责：
+
+- MA5/10/20/60。
+- RSI6/14。
+- MACD。
+- 成交量比。
+- 与均线的距离。
+- N 日高低点位置。
+- 相对板块强弱。
+- 来自探针工具的盘中 VWAP 确认。
+
+这一层必须确定性输出，并使用固定样本做单元测试。
+
+### 3. 状态层
+
+职责：
+
+- 对大盘状态进行分类。
+- 对板块阶段进行分类。
+- 识别活跃板块与退潮板块。
+
+初始分类：
+
+- `trend`
+- `range`
+- `weak`
+
+板块阶段：
+
+- `pre_launch`
+- `right_side_confirmed`
+- `acceleration_climax`
+- `retreat`
+
+### 4. 信号层
+
+职责：
+
+- 扫描自选池和板块候选池。
+- 将指标和状态事实转化为信号候选。
+- 把“观察”与“可执行机会”区分开。
+
+信号类型：
+
+- `today_actionable`
+- `tomorrow_confirm`
+- `watch_only`
+- `reject`
+
+每个信号都必须包含：
+
+- 入场区间
+- 禁追位
+- 压力位
+- 失效位
+- T+1 计划
+- 使用了哪些证据字段
+
+### 5. 回测层
+
+职责：
+
+- 使用 Backtrader 做策略模拟。
+- 加入 A 股特有约束。
+- 评估信号规则是否存在优势。
+
+A 股必须考虑的约束：
+
+- T+1：买入当天不能卖出。
+- 涨停：不能假设封死板能够成交。
+- 跌停：不能假设任何时候都能顺利卖出。
+- 费用和印花税。
+- 滑点与跳空风险。
+- 禁止未来函数。
+- 如果数据支持，应过滤 ST、新股和停牌标的。
+
+### 6. 报告层
+
+职责：
+
+- 生成 `preopen` / `intraday` / `close` 三种 session 的离线每日决策报告。
+- 基于历史日报与后续真实交易日数据生成 signal review。
+- 生成回测摘要。
+- 追踪误报和错过的机会。
+
+报告输出应同时包含 Markdown 和机器可读 JSON。
+
+报告层只消费本地 DuckDB、watchlist YAML 和已落盘的 signal/probe JSON。它不在
+CLI 内抓行情，也不连接券商。不可变工件目录是事实源，DuckDB 只保留窄索引：
+
+```text
+data/reports/daily/<trade-date>/<report-id>/
+  snapshot.json
+  report.json
+  report.md
+  reviews/
+    <review-id>.json
+    <review-id>.md
+```
+
+索引表只记录定位与摘要：
+
+- `report_runs`: `report_id`、`trade_date`、`session`、`generated_at`、
+  `decision_status` 和 bundle 路径。
+- `signals`: 某日报历史上固化过的候选 code/classification/executable 摘要。
+- `daily_reviews`: `review_id`、`report_id`、`review_date`、交易日窗口和计数摘要。
+
+重跑同一 `report_id` 或 `review_id` 时，只允许字节级相同内容的幂等重放；同 ID
+下内容不一致必须直接失败，避免历史报告被覆盖。
+
+## 命令行工具
+
+初始 CLI 命令：
+
+```bash
+conda run -n panfeng python tools/fetch_hithink.py --date 2026-08-24
+scripts/panfeng-heartbeat.sh --date 2026-08-24 --session close --refresh none --format json
+conda run -n panfeng python tools/a_share_intraday_probe.py 002185 --date 20260824 --pretty
+conda run -n panfeng python tools/backtest.py --strategy ma5_pullback --start 2023-01-01 --end 2026-08-24
+conda run -n panfeng python tools/daily_report.py --db data/panfeng.duckdb --watchlist configs/watchlist.yaml --date 2026-08-24 --session close --report-id 2026-08-24-close-20260827T030000000000Z
+conda run -n panfeng python tools/review_signals.py --db data/panfeng.duckdb --report-json data/reports/daily/2026-08-24/2026-08-24-close-20260827T030000000000Z/report.json --review-date 2026-08-25 --evaluation-horizon-trading-days 1
+```
+
+## 自动化集成
+
+现有的 heartbeat 自动化应当只调用项目包装器，而不是临时散点式地去抓数据：
+
+```text
+1. 刷新 hithink 快照和历史数据。
+2. 运行信号扫描。
+3. 对接近触发的候选运行盘中探针。
+4. 生成报告。
+5. 从不可变 `report.json` 原样投影 1-3 条动作。
+```
+
+正式入口为 `scripts/panfeng-heartbeat.sh --session intraday --refresh primary --format text`。包装器本身不含市场逻辑；Python orchestrator 只使用固定脚本和 argv 数组，禁止 `shell=True`。prompt 不得重新抓行情、重新筛选候选或改写日报动作。
+
+在信号扫描和盘中探针都没有给出结果之前，助手不应该直接凭空编造一个候选。

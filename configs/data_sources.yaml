@@ -1,0 +1,19 @@
+hithink:
+  executable: hithink-finance
+  source: auto
+  format: json
+  timeout_seconds: 60
+  min_interval_seconds: 0.25
+  max_retries: 2
+  backoff_seconds: 1.0
+  index_history_cache_ttl_seconds: 86400
+
+akshare:
+  timeout_seconds: 60
+  adjust: qfq
+
+storage:
+  database: data/panfeng.duckdb
+  raw_directory: data/raw
+  processed_directory: data/processed
+  reports_directory: data/reports

@@ -1,0 +1,971 @@
+from datetime import date, datetime, timedelta, timezone
+from dataclasses import FrozenInstanceError
+from copy import deepcopy
+from pathlib import Path
+from textwrap import dedent
+from types import MappingProxyType
+from types import SimpleNamespace
+import json
+
+import pandas as pd
+import pytest
+
+from panfeng.config import load_watchlist
+from panfeng.automation.signal_input import AutomationConfig, build_signal_input, load_automation_config
+from panfeng.data.source_status import observe
+from panfeng.indicators.features import build_features
+from panfeng.regime import market_regime, sector_stage
+from panfeng.storage.duckdb_store import DuckDBStore
+from tools import build_signal_input as build_signal_input_cli
+from tests.test_report_snapshot import legacy_probe_result, make_probe_v1
+
+
+ROOT = Path(__file__).resolve().parents[1]
+UTC = timezone.utc
+START_DATE = date(2026, 1, 1)
+TARGET_DATE = START_DATE + timedelta(days=79)
+TARGET_DATE_TEXT = TARGET_DATE.isoformat()
+TARGET_DATE_COMPACT = TARGET_DATE.strftime("%Y%m%d")
+FUTURE_DATE = TARGET_DATE + timedelta(days=1)
+
+
+def _test_watchlist() -> dict[str, list[str]]:
+    return {
+        "etfs": ["159652.SZ"],
+        "technology_holdings": ["002185.SZ"],
+        "communication_liquid_cooling": ["300308.SZ"],
+        "sector_indices": ["885756.TI", "885552.TI"],
+    }
+
+
+def _test_config(output_directory: Path) -> AutomationConfig:
+    return AutomationConfig(
+        history_lookback_calendar_days=400,
+        max_probe_candidates=2,
+        sector_by_symbol=MappingProxyType(
+            {
+                "002185.SZ": "885756.TI",
+                "159652.SZ": "885552.TI",
+            }
+        ),
+        output_directory=output_directory,
+    )
+
+
+def _make_bar_frame(
+    thscode: str,
+    *,
+    start: date = START_DATE,
+    count: int = 81,
+    adjust: str = "forward",
+    source: str = "hithink",
+    start_price: float = 10.0,
+    slope: float = 0.5,
+    base_volume: int = 1000,
+) -> pd.DataFrame:
+    rows = []
+    for offset in range(count):
+        trade_date = start + timedelta(days=offset)
+        close_price = start_price + slope * offset
+        open_price = close_price - 0.2
+        high_price = close_price + 0.3
+        low_price = close_price - 0.4
+        rows.append(
+            {
+                "thscode": thscode,
+                "trade_date": trade_date,
+                "open": open_price,
+                "high": high_price,
+                "low": low_price,
+                "close": close_price,
+                "volume": base_volume + offset * 10,
+                "turnover": float((base_volume + offset * 10) * close_price),
+                "source": source,
+                "adjust": adjust,
+                "timestamp": 1_700_000_000_000 + offset,
+                "ingested_at": pd.Timestamp("2026-08-27"),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _write_bars(store: DuckDBStore, table: str, frame: pd.DataFrame) -> None:
+    store.write_dataframe(table, frame, ["thscode", "trade_date", "source", "adjust"])
+
+
+def _insert_symbol(store: DuckDBStore, thscode: str, *, asset_type: str, name: str) -> None:
+    store.connection.execute(
+        "INSERT INTO symbols VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            thscode,
+            thscode.split(".", 1)[0],
+            thscode.split(".", 1)[1],
+            asset_type,
+            name,
+            "fixture",
+            datetime(2026, 8, 27, 0, 0, tzinfo=UTC).replace(tzinfo=None),
+        ],
+    )
+
+
+def _write_daily_history_status(store: DuckDBStore, thscode: str, *, adjust: str = "forward") -> None:
+    store.write_source_status(
+        thscode,
+        "daily_history",
+        observe(
+            "hithink",
+            ok=True,
+            checked_at=datetime(2026, 8, 27, 9, 0, tzinfo=UTC),
+            last_success_at=datetime(2026, 8, 27, 9, 0, tzinfo=UTC),
+            provider="hithink-finance",
+            requested_adjust=adjust,
+            effective_adjust=adjust,
+            data_date=TARGET_DATE_TEXT,
+        ),
+    )
+
+
+def _seed_signal_input_store(
+    db_path: Path,
+    *,
+    include_future: bool = True,
+    benchmark_has_target: bool = True,
+    stock_sector_has_target: bool = True,
+    etf_sector_has_target: bool = True,
+    conflicting_adjust: bool = False,
+    non_finite_stock_close: float | None = None,
+    history_adjust: str = "forward",
+) -> None:
+    with DuckDBStore(db_path) as store:
+        _insert_symbol(store, "002185.SZ", asset_type="stock", name="Huatan")
+        _insert_symbol(store, "159652.SZ", asset_type="etf", name="Chip ETF")
+        _insert_symbol(store, "000001.SH", asset_type="index", name="Shanghai Composite")
+        _insert_symbol(store, "885756.TI", asset_type="sector_index", name="Chip Sector")
+        _insert_symbol(store, "885552.TI", asset_type="sector_index", name="Metal Sector")
+
+        stock = _make_bar_frame("002185.SZ", start_price=20.0, slope=0.8, adjust=history_adjust)
+        etf = _make_bar_frame("159652.SZ", start_price=15.0, slope=0.25, adjust=history_adjust)
+        benchmark = _make_bar_frame("000001.SH", start_price=3000.0, slope=8.0, adjust=history_adjust)
+        stock_sector = _make_bar_frame("885756.TI", start_price=100.0, slope=1.2, adjust=history_adjust)
+        etf_sector = _make_bar_frame("885552.TI", start_price=120.0, slope=-0.45, adjust=history_adjust)
+
+        if not include_future:
+            stock = stock.loc[stock["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+            etf = etf.loc[etf["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+            benchmark = benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+            stock_sector = stock_sector.loc[stock_sector["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+            etf_sector = etf_sector.loc[etf_sector["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+        if not benchmark_has_target:
+            benchmark = benchmark.loc[benchmark["trade_date"] != TARGET_DATE].reset_index(drop=True)
+        if not stock_sector_has_target:
+            stock_sector = stock_sector.loc[stock_sector["trade_date"] != TARGET_DATE].reset_index(drop=True)
+        if not etf_sector_has_target:
+            etf_sector = etf_sector.loc[etf_sector["trade_date"] != TARGET_DATE].reset_index(drop=True)
+        if non_finite_stock_close is not None:
+            stock.loc[stock["trade_date"] == TARGET_DATE, "close"] = non_finite_stock_close
+
+        _write_bars(store, "daily_bars", stock)
+        _write_bars(store, "fund_daily_bars", etf)
+        _write_bars(store, "index_daily_bars", benchmark)
+        _write_bars(store, "index_daily_bars", stock_sector)
+        _write_bars(store, "index_daily_bars", etf_sector)
+        if conflicting_adjust:
+            alternate = stock.copy()
+            alternate["adjust"] = "none"
+            _write_bars(store, "daily_bars", alternate)
+
+        for thscode in ("002185.SZ", "159652.SZ", "000001.SH", "885756.TI", "885552.TI"):
+            _write_daily_history_status(store, thscode, adjust=history_adjust)
+
+
+def _seed_signal_input_db(tmp_path: Path, *, db_name: str = "signal-input.duckdb", **seed_kwargs: object) -> Path:
+    db_path = tmp_path / db_name
+    _seed_signal_input_store(db_path, **seed_kwargs)
+    return db_path
+
+
+def _build_signal_input_from_db(
+    db_path: Path,
+    *,
+    watchlist: dict[str, list[str]] | None = None,
+    config: AutomationConfig | None = None,
+    probe_paths: tuple[Path, ...] = (),
+) -> dict[str, object]:
+    return build_signal_input(
+        db_path,
+        trade_date=TARGET_DATE_TEXT,
+        watchlist=watchlist or _test_watchlist(),
+        config=config or _test_config(db_path.parent / "automation-output"),
+        probe_paths=probe_paths,
+    )
+
+
+def _build_fixture_signal_input(
+    tmp_path: Path,
+    *,
+    db_name: str = "signal-input.duckdb",
+    probe_paths: tuple[Path, ...] = (),
+    **seed_kwargs: object,
+) -> dict[str, object]:
+    db_path = _seed_signal_input_db(tmp_path, db_name=db_name, **seed_kwargs)
+    return _build_signal_input_from_db(db_path, probe_paths=probe_paths)
+
+
+def _write_json_artifact(path: Path, payload: object) -> Path:
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    return path
+
+
+def _target_probe_payload(payload: dict[str, object]) -> dict[str, object]:
+    adapted = deepcopy(payload)
+    adapted["trade_date"] = TARGET_DATE_COMPACT
+    for source in adapted.get("sources", []):
+        if isinstance(source, dict) and "date" in source:
+            source["date"] = TARGET_DATE_COMPACT
+    return adapted
+
+
+def _expected_symbol_features(symbol_frame: pd.DataFrame, benchmark_frame: pd.DataFrame) -> pd.Series:
+    aligned = symbol_frame.merge(
+        benchmark_frame.loc[:, ["trade_date", "close"]].rename(columns={"close": "benchmark_close"}),
+        on="trade_date",
+        how="left",
+    )
+    features = build_features(aligned.copy())
+    features["prior_high_20"] = pd.to_numeric(features["close"], errors="coerce").shift(1).rolling(20, min_periods=20).max()
+    return features.loc[features["trade_date"] == TARGET_DATE].iloc[0]
+
+
+def _expected_sector_stage(sector_frame: pd.DataFrame, benchmark_frame: pd.DataFrame) -> str:
+    aligned = sector_frame.merge(
+        benchmark_frame.loc[:, ["trade_date", "close"]].rename(columns={"close": "benchmark_close"}),
+        on="trade_date",
+        how="left",
+    )
+    features = build_features(aligned.copy())
+    return sector_stage(features.loc[features["trade_date"] == TARGET_DATE]).iloc[0]
+
+
+def _canonical_bytes(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _assert_no_path_leak(error: pytest.ExceptionInfo[ValueError], tmp_path: Path) -> None:
+    message = str(error.value)
+    assert str(tmp_path) not in message
+    assert ROOT.as_posix() not in message
+
+
+def _assert_no_config_path_leak(error: pytest.ExceptionInfo[ValueError], config_path: Path) -> None:
+    _assert_no_path_leak(error, config_path.parent)
+    assert config_path.name not in str(error.value)
+
+
+def _write_automation_yaml(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "automation.yaml"
+    path.write_text(dedent(body).strip() + "\n", encoding="utf-8")
+    return path
+
+
+def test_load_automation_config_reads_shipped_defaults_and_is_immutable():
+    watchlist = load_watchlist(root=ROOT)
+    config = load_automation_config(
+        ROOT / "configs" / "automation.yaml",
+        watchlist=watchlist,
+        project_root=ROOT,
+    )
+
+    assert config.history_lookback_calendar_days == 400
+    assert config.max_probe_candidates >= 0
+    assert config.sector_by_symbol["002185.SZ"] == "885756.TI"
+    assert config.output_directory.is_absolute()
+    assert config.output_directory.is_relative_to(ROOT)
+
+    with pytest.raises(FrozenInstanceError):
+        config.max_probe_candidates = 99
+    with pytest.raises(TypeError):
+        config.sector_by_symbol["002185.SZ"] = "885552.TI"
+
+
+def test_load_automation_config_rejects_missing_mapped_watchlist_symbol(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+          300999.SZ: 885756.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="watchlist"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_duplicate_raw_yaml_keys(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+          002185.SZ: 885556.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="duplicate key"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_normalized_duplicate_symbol_keys(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+          sz002185: 885756.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="normalized duplicate symbol"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_sector_outside_sector_indices(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 999999.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="sector_indices"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_unsupported_symbol_syntax(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.HK: 885756.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="unsupported|invalid"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("history_lookback_calendar_days", "true"),
+        ("max_probe_candidates", "false"),
+    ],
+)
+def test_load_automation_config_rejects_boolean_numeric_fields(tmp_path: Path, field: str, value: str):
+    watchlist = load_watchlist(root=ROOT)
+    lookback_value = value if field == "history_lookback_calendar_days" else "400"
+    probe_value = value if field == "max_probe_candidates" else "2"
+    config_path = _write_automation_yaml(
+        tmp_path,
+        f"""
+        history_lookback_calendar_days: {lookback_value}
+        max_probe_candidates: {probe_value}
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match=field):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+@pytest.mark.parametrize("lookback", [0, -1])
+def test_load_automation_config_rejects_nonpositive_lookback(tmp_path: Path, lookback: int):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        f"""
+        history_lookback_calendar_days: {lookback}
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="history_lookback_calendar_days"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_output_path_escape(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: ../outside
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        """,
+    )
+
+    with pytest.raises(ValueError, match="project root"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_non_mapping_absolute_yaml_without_path_leak(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        - history_lookback_calendar_days: 400
+        - max_probe_candidates: 2
+        """,
+    )
+
+    with pytest.raises(ValueError, match="invalid automation configuration") as error:
+        load_automation_config(config_path.resolve(), watchlist=watchlist, project_root=ROOT)
+
+    _assert_no_config_path_leak(error, config_path)
+
+
+def test_build_signal_input_exact_date_rows_use_requested_target_and_phase3_features(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path)
+    rows = {row["code"]: row for row in payload["rows"]}
+
+    stock = _make_bar_frame("002185.SZ", start_price=20.0, slope=0.8)
+    etf = _make_bar_frame("159652.SZ", start_price=15.0, slope=0.25)
+    benchmark = _make_bar_frame("000001.SH", start_price=3000.0, slope=8.0)
+    stock_expected = _expected_symbol_features(stock.loc[stock["trade_date"] <= TARGET_DATE].reset_index(drop=True), benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True))
+    etf_expected = _expected_symbol_features(etf.loc[etf["trade_date"] <= TARGET_DATE].reset_index(drop=True), benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True))
+    expected_market = market_regime(build_features(benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True))).iloc[-1]
+
+    assert payload["trade_date"] == TARGET_DATE_TEXT
+    assert list(rows) == ["002185.SZ", "159652.SZ"]
+    assert rows["002185.SZ"]["trade_date"] == TARGET_DATE_TEXT
+    assert rows["159652.SZ"]["trade_date"] == TARGET_DATE_TEXT
+    assert rows["002185.SZ"]["close"] == pytest.approx(float(stock_expected["close"]))
+    assert rows["002185.SZ"]["ma5"] == pytest.approx(float(stock_expected["ma5"]))
+    assert rows["002185.SZ"]["ma20"] == pytest.approx(float(stock_expected["ma20"]))
+    assert rows["002185.SZ"]["ma60"] == pytest.approx(float(stock_expected["ma60"]))
+    assert rows["002185.SZ"]["rsi6"] == pytest.approx(float(stock_expected["rsi6"]))
+    assert rows["002185.SZ"]["rsi14"] == pytest.approx(float(stock_expected["rsi14"]))
+    assert rows["002185.SZ"]["volume_ratio_5"] == pytest.approx(float(stock_expected["volume_ratio_5"]))
+    assert rows["002185.SZ"]["distance_ma5_pct"] == pytest.approx(float(stock_expected["distance_ma5_pct"]))
+    assert rows["002185.SZ"]["distance_ma20_pct"] == pytest.approx(float(stock_expected["distance_ma20_pct"]))
+    assert rows["002185.SZ"]["high_20"] == pytest.approx(float(stock_expected["high_20"]))
+    assert rows["002185.SZ"]["low_20"] == pytest.approx(float(stock_expected["low_20"]))
+    assert rows["002185.SZ"]["prior_high_20"] == pytest.approx(float(stock_expected["prior_high_20"]))
+    assert rows["002185.SZ"]["relative_strength"] == pytest.approx(float(stock_expected["relative_strength"]))
+    assert rows["159652.SZ"]["close"] == pytest.approx(float(etf_expected["close"]))
+    assert rows["159652.SZ"]["relative_strength"] == pytest.approx(float(etf_expected["relative_strength"]))
+    assert rows["002185.SZ"]["market_regime"] == expected_market
+    assert rows["159652.SZ"]["market_regime"] == expected_market
+
+
+def test_build_signal_input_stock_and_etf_rows_preserve_table_and_adjust_provenance(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path)
+    rows = {row["code"]: row for row in payload["rows"]}
+
+    assert rows["002185.SZ"]["name"] == "Huatan"
+    assert rows["002185.SZ"]["bar_table"] == "daily_bars"
+    assert rows["002185.SZ"]["source"] == "hithink"
+    assert rows["002185.SZ"]["adjust"] == "forward"
+    assert rows["159652.SZ"]["name"] == "Chip ETF"
+    assert rows["159652.SZ"]["bar_table"] == "fund_daily_bars"
+    assert rows["159652.SZ"]["source"] == "hithink"
+    assert rows["159652.SZ"]["adjust"] == "forward"
+
+
+def test_build_signal_input_uses_daily_history_adjust_for_exact_date_rows(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path, history_adjust="none")
+    rows = {row["code"]: row for row in payload["rows"]}
+
+    assert rows["002185.SZ"]["adjust"] == "none"
+    assert rows["159652.SZ"]["adjust"] == "none"
+    assert rows["002185.SZ"]["trade_date"] == TARGET_DATE_TEXT
+    assert rows["159652.SZ"]["trade_date"] == TARGET_DATE_TEXT
+
+
+def test_build_signal_input_serializes_daily_gate_with_timezone_provenance(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path)
+
+    assert "row_gates" not in payload
+    assert payload["gates"]["daily"]["allowed"] is False
+    assert payload["gates"]["intraday"]["allowed"] is False
+
+    rows = {row["code"]: row for row in payload["rows"]}
+    daily_gate = rows["002185.SZ"]["gates"]["daily"]
+
+    assert daily_gate["status"] == "available"
+    assert daily_gate["allowed"] is True
+    assert daily_gate["reason"] == "required source coverage is available"
+    assert len(daily_gate["observations"]) == 1
+    observation = daily_gate["observations"][0]
+    assert observation["source"] == "hithink"
+    assert observation["checked_at"].endswith("+00:00")
+    assert observation["last_success_at"].endswith("+00:00")
+    assert observation["provider"] == "hithink-finance"
+    assert observation["requested_adjust"] == "forward"
+    assert observation["effective_adjust"] == "forward"
+    assert observation["data_date"] == TARGET_DATE_TEXT
+
+
+def test_build_signal_input_enables_intraday_probe_gate_only_for_complete_v1_probe(tmp_path: Path):
+    probe_path = _write_json_artifact(tmp_path / "probe-v1.json", _target_probe_payload(make_probe_v1()))
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+
+    intraday_gate = next(row for row in payload["rows"] if row["code"] == "002185.SZ")["gates"]["intraday"]
+
+    assert intraday_gate["status"] == "available"
+    assert intraday_gate["allowed"] is True
+    assert intraday_gate["observations"]
+    assert payload["gates"]["intraday"]["allowed"] is False
+
+
+def test_build_signal_input_blocks_unreadable_probe_file_with_reason(tmp_path: Path):
+    probe_path = tmp_path / "probe.json"
+    probe_path.write_text("{", encoding="utf-8")
+
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    intraday_gate = next(row for row in payload["rows"] if row["code"] == "002185.SZ")["gates"]["intraday"]
+
+    assert intraday_gate["allowed"] is False
+    assert intraday_gate["reason"].startswith("persisted intraday confirmation is unavailable: probe_load_failed:")
+    assert str(tmp_path) not in intraday_gate["reason"]
+    assert str(probe_path) not in intraday_gate["reason"]
+
+
+@pytest.mark.parametrize("mutate", [lambda payload: payload["sources"][0].pop("date"), lambda payload: payload["sources"][0].__setitem__("date", "2026-08-25")])
+def test_build_signal_input_blocks_probe_sources_with_missing_or_iso_dates(
+    tmp_path: Path,
+    mutate,
+):
+    payload = _target_probe_payload(make_probe_v1())
+    mutate(payload)
+    probe_path = _write_json_artifact(tmp_path / "probe-bad-date.json", payload)
+
+    built = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    intraday_gate = next(row for row in built["rows"] if row["code"] == "002185.SZ")["gates"]["intraday"]
+
+    assert intraday_gate["allowed"] is False
+    assert intraday_gate["reason"].startswith("persisted intraday confirmation is unavailable: probe_load_failed:")
+    assert str(tmp_path) not in intraday_gate["reason"]
+    assert str(probe_path) not in intraday_gate["reason"]
+
+
+@pytest.mark.parametrize(
+    ("name", "mutate"),
+    [
+        ("legacy", lambda payload: payload),
+        (
+            "diagnostic_only",
+            lambda payload: payload["sources"][0].update({"high_time": "quote", "low_time": "quote"}),
+        ),
+        (
+            "single_source",
+            lambda payload: (
+                payload["sources"].pop(),
+                payload["validation"].update(
+                    {
+                        "status": "single_source",
+                        "allowed_for_signal": False,
+                        "usable_sources": 1,
+                        "note": "only one source available; path is useful but not cross-validated",
+                    }
+                ),
+            ),
+        ),
+        (
+            "conflict",
+            lambda payload: (
+                payload["sources"][0].__setitem__("last", 10.2),
+                payload["validation"].update(
+                    {
+                        "status": "conflict",
+                        "allowed_for_signal": False,
+                        "usable_sources": 2,
+                        "last_diff_pct": 2.0,
+                        "high_diff_pct": 0.0,
+                        "low_diff_pct": 0.0,
+                    }
+                ),
+            ),
+        ),
+        ("stale", lambda payload: payload["sources"][0].__setitem__("date", "20260824")),
+        ("wrong_date", lambda payload: payload.__setitem__("trade_date", "20260824")),
+        ("missing_timestamps", lambda payload: payload["sources"][0].pop("high_time")),
+        ("duplicate_providers", lambda payload: payload["sources"].append(deepcopy(payload["sources"][0]))),
+        ("mismatched_code", lambda payload: payload.__setitem__("thscode", "300999.SZ")),
+    ],
+)
+def test_build_signal_input_blocks_invalid_probe_gate_inputs(tmp_path: Path, name: str, mutate):
+    payload = _target_probe_payload(legacy_probe_result() if name == "legacy" else make_probe_v1())
+    mutate(payload)
+    probe_path = _write_json_artifact(tmp_path / f"{name}.json", payload)
+    built = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+
+    intraday_gate = next(row for row in built["rows"] if row["code"] == "002185.SZ")["gates"]["intraday"]
+
+    assert intraday_gate["allowed"] is False
+    assert built["gates"]["intraday"]["allowed"] is False
+
+
+def test_build_signal_input_no_future_rows_are_byte_equivalent(tmp_path: Path):
+    with_future = _build_fixture_signal_input(tmp_path, db_name="with-future.duckdb", include_future=True)
+    without_future = _build_fixture_signal_input(tmp_path, db_name="without-future.duckdb", include_future=False)
+
+    assert _canonical_bytes(with_future) == _canonical_bytes(without_future)
+
+
+def test_build_signal_input_sector_mapping_uses_explicit_sector_indices(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path)
+    rows = {row["code"]: row for row in payload["rows"]}
+
+    benchmark = _make_bar_frame("000001.SH", start_price=3000.0, slope=8.0)
+    benchmark = benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+    stock_sector = _make_bar_frame("885756.TI", start_price=100.0, slope=1.2)
+    stock_sector = stock_sector.loc[stock_sector["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+    etf_sector = _make_bar_frame("885552.TI", start_price=120.0, slope=-0.45)
+    etf_sector = etf_sector.loc[etf_sector["trade_date"] <= TARGET_DATE].reset_index(drop=True)
+
+    assert rows["002185.SZ"]["sector_code"] == "885756.TI"
+    assert rows["159652.SZ"]["sector_code"] == "885552.TI"
+    assert rows["002185.SZ"]["sector_stage"] == _expected_sector_stage(stock_sector, benchmark)
+    assert rows["159652.SZ"]["sector_stage"] == _expected_sector_stage(etf_sector, benchmark)
+
+
+def test_build_signal_input_technology_holding_comes_only_from_group_membership(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path)
+    rows = {row["code"]: row for row in payload["rows"]}
+
+    assert rows["002185.SZ"]["technology_holding"] is True
+    assert rows["159652.SZ"]["technology_holding"] is False
+
+
+def test_build_signal_input_prior_high_excludes_target_close(tmp_path: Path):
+    payload = _build_fixture_signal_input(tmp_path)
+    stock_row = next(row for row in payload["rows"] if row["code"] == "002185.SZ")
+    stock = _make_bar_frame("002185.SZ", start_price=20.0, slope=0.8)
+    expected = stock.loc[stock["trade_date"] < TARGET_DATE, "close"].tail(20).max()
+
+    assert stock_row["prior_high_20"] == pytest.approx(float(expected))
+    assert stock_row["prior_high_20"] < stock_row["close"]
+    assert stock_row["high_20"] == pytest.approx(stock_row["close"])
+
+
+def test_build_signal_input_missing_benchmark_target_row_fails_closed_without_path_leak(tmp_path: Path):
+    with pytest.raises(ValueError, match=r"000001\.SH.*exact trade_date") as error:
+        _build_fixture_signal_input(tmp_path, benchmark_has_target=False)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("symbol", "table"),
+    [
+        ("002185.SZ", "daily_bars"),
+        ("159652.SZ", "fund_daily_bars"),
+    ],
+)
+def test_build_signal_input_missing_target_symbol_row_fails_closed_without_path_leak(
+    tmp_path: Path,
+    symbol: str,
+    table: str,
+):
+    db_path = _seed_signal_input_db(tmp_path, db_name=f"{symbol}-missing-target.duckdb")
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            f"DELETE FROM {table} WHERE thscode = ? AND trade_date = ?",
+            [symbol, TARGET_DATE],
+        )
+
+    with pytest.raises(ValueError, match=rf"{symbol}.*exact trade_date") as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+def test_build_signal_input_uses_akshare_history_when_etf_hithink_is_unavailable(tmp_path: Path):
+    db_path = _seed_signal_input_db(tmp_path, db_name="etf-akshare-fallback.duckdb")
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            "UPDATE source_status SET status = ?, last_success_at = NULL, error_message = ? "
+            "WHERE thscode = ? AND data_kind = ? AND source = ?",
+            ["unavailable", "FUYAO_3004", "159652.SZ", "daily_history", "hithink"],
+        )
+        _write_bars(
+            store,
+            "fund_daily_bars",
+            _make_bar_frame(
+                "159652.SZ",
+                adjust="qfq",
+                source="akshare",
+                start_price=15.0,
+                slope=0.25,
+            ),
+        )
+        store.write_source_status(
+            "159652.SZ",
+            "daily_history",
+            observe(
+                "akshare",
+                ok=True,
+                checked_at=datetime(2026, 8, 27, 9, 0, tzinfo=UTC),
+                last_success_at=datetime(2026, 8, 27, 9, 0, tzinfo=UTC),
+                provider="stock_zh_a_hist",
+                requested_adjust="qfq",
+                effective_adjust="qfq",
+                data_date=TARGET_DATE_TEXT,
+            ),
+        )
+
+    result = _build_signal_input_from_db(db_path)
+
+    etf_row = next(row for row in result["rows"] if row["code"] == "159652.SZ")
+    assert etf_row["source"] == "akshare"
+    assert etf_row["adjust"] == "qfq"
+    assert etf_row["gates"]["daily"]["allowed"] is True
+
+
+@pytest.mark.parametrize("sector_code", ["885756.TI", "885552.TI"])
+def test_build_signal_input_missing_sector_target_row_fails_closed_without_path_leak(tmp_path: Path, sector_code: str):
+    db_path = _seed_signal_input_db(tmp_path, db_name=f"{sector_code}-missing-sector.duckdb")
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            "DELETE FROM index_daily_bars WHERE thscode = ? AND trade_date = ?",
+            [sector_code, TARGET_DATE],
+        )
+
+    with pytest.raises(ValueError, match=rf"{sector_code}.*exact trade_date") as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+def test_build_signal_input_duplicate_date_raw_storage_order_is_still_rejected_without_path_leak(tmp_path: Path):
+    db_path = _seed_signal_input_db(tmp_path, db_name="duplicate-date.duckdb")
+    with DuckDBStore(db_path) as store:
+        columns = "thscode, trade_date, open, high, low, close, volume, turnover, source, adjust, timestamp, ingested_at"
+        store.connection.execute(
+            f"CREATE TABLE daily_bars__duplicate AS SELECT {columns} FROM daily_bars ORDER BY trade_date DESC"
+        )
+        store.connection.execute(
+            f"""INSERT INTO daily_bars__duplicate
+                SELECT {columns}
+                FROM daily_bars
+                WHERE thscode = ? AND trade_date = ? AND source = ? AND adjust = ?""",
+            ["002185.SZ", TARGET_DATE, "hithink", "forward"],
+        )
+        store.connection.execute("DROP TABLE daily_bars")
+        store.connection.execute("ALTER TABLE daily_bars__duplicate RENAME TO daily_bars")
+
+    with pytest.raises(ValueError, match=r"002185\.SZ duplicate trade_date rows") as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+def test_build_signal_input_conflicting_adjust_source_status_fails_closed_without_path_leak(tmp_path: Path):
+    db_path = _seed_signal_input_db(tmp_path, db_name="conflicting-source-status.duckdb", conflicting_adjust=True)
+    with DuckDBStore(db_path) as store:
+        store.write_source_status(
+            "002185.SZ",
+            "daily_history",
+            observe(
+                "hithink",
+                ok=True,
+                checked_at=datetime(2026, 8, 27, 9, 0, tzinfo=UTC),
+                last_success_at=datetime(2026, 8, 27, 9, 0, tzinfo=UTC),
+                provider="hithink-finance",
+                requested_adjust="forward",
+                effective_adjust="none",
+                data_date=TARGET_DATE_TEXT,
+            ),
+        )
+
+    with pytest.raises(ValueError, match=r"002185\.SZ.*adjust") as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+def test_build_signal_input_conflicting_adjust_multiple_viable_bar_adjustments_fail_closed_without_path_leak(
+    tmp_path: Path,
+):
+    db_path = _seed_signal_input_db(tmp_path, db_name="conflicting-bars.duckdb", conflicting_adjust=True)
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            "DELETE FROM source_status WHERE thscode = ? AND data_kind = ? AND source = ?",
+            ["002185.SZ", "daily_history", "hithink"],
+        )
+
+    with pytest.raises(ValueError, match=r"002185\.SZ.*adjust") as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("mapping", "message"),
+    [
+        ({"300999.SZ": "885756.TI"}, "watchlist"),
+        ({"002185.SZ": "002185.SZ"}, "sector index"),
+        ({"002185.SZ": "885999.TI"}, "sector_indices"),
+    ],
+)
+def test_build_signal_input_invalid_direct_mapping_fails_closed_without_path_leak(
+    tmp_path: Path,
+    mapping: dict[str, str],
+    message: str,
+):
+    db_path = _seed_signal_input_db(tmp_path, db_name="invalid-direct-mapping.duckdb")
+    config = AutomationConfig(
+        history_lookback_calendar_days=400,
+        max_probe_candidates=2,
+        sector_by_symbol=MappingProxyType(mapping),
+        output_directory=tmp_path / "automation-output",
+    )
+
+    with pytest.raises(ValueError, match=message) as error:
+        _build_signal_input_from_db(db_path, config=config)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("close", float("inf")),
+        ("turnover", float("nan")),
+    ],
+)
+def test_build_signal_input_non_finite_source_values_fail_closed_without_successful_payload(
+    tmp_path: Path,
+    column: str,
+    value: float,
+):
+    db_path = _seed_signal_input_db(tmp_path, db_name=f"non-finite-{column}.duckdb")
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            f"UPDATE daily_bars SET {column} = ? WHERE thscode = ? AND trade_date = ?",
+            [value, "002185.SZ", TARGET_DATE],
+        )
+
+    with pytest.raises(ValueError, match=r"002185\.SZ.*finite") as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("table", "symbol", "message"),
+    [
+        ("index_daily_bars", "000001.SH", r"000001\.SH.*history"),
+        ("index_daily_bars", "885756.TI", r"885756\.TI.*history"),
+    ],
+)
+def test_build_signal_input_non_finite_artifact_values_from_missing_history_fail_closed(
+    tmp_path: Path,
+    table: str,
+    symbol: str,
+    message: str,
+):
+    db_path = _seed_signal_input_db(tmp_path, db_name=f"{symbol}-missing-history.duckdb")
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            f"DELETE FROM {table} WHERE thscode = ? AND trade_date < ?",
+            [symbol, TARGET_DATE - timedelta(days=9)],
+        )
+
+    with pytest.raises(ValueError, match=message) as error:
+        _build_signal_input_from_db(db_path)
+
+    _assert_no_path_leak(error, tmp_path)
+
+
+def test_build_signal_input_cli_writes_stable_artifact_and_summary(tmp_path: Path, monkeypatch, capsys):
+    db_path = _seed_signal_input_db(tmp_path, db_name="cli.duckdb")
+    output_path = tmp_path / "signal-input.json"
+    watchlist = _test_watchlist()
+    monkeypatch.setattr(build_signal_input_cli, "load_watchlist", lambda **_: watchlist)
+    monkeypatch.setattr(
+        build_signal_input_cli,
+        "load_config",
+        lambda _root: SimpleNamespace(storage=SimpleNamespace(database=db_path)),
+    )
+    monkeypatch.setattr(
+        build_signal_input_cli,
+        "load_automation_config",
+        lambda *_args, **_kwargs: _test_config(tmp_path / "automation-output"),
+    )
+
+    code = build_signal_input_cli.main(
+        [
+            "--date",
+            TARGET_DATE_TEXT,
+            "--root",
+            str(ROOT),
+            "--db",
+            str(db_path),
+            "--watchlist",
+            str(tmp_path / "watchlist.yaml"),
+            "--automation-config",
+            str(tmp_path / "automation.yaml"),
+            "--output-json",
+            str(output_path),
+            "--generated-at",
+            "2026-08-27T10:00:00+08:00",
+        ],
+    )
+
+    assert code == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["artifact_type"] == "signal_input"
+    assert summary["trade_date"] == TARGET_DATE_TEXT
+    assert summary["row_count"] == 2
+    assert summary["output_json"].startswith("external/")
+    artifact = json.loads(output_path.read_text(encoding="utf-8"))
+    assert artifact["schema_version"] == 1
+    assert artifact["artifact_type"] == "signal_input"
+    assert artifact["generated_at"] == "2026-08-27T10:00:00+08:00"
+    assert len(artifact["rows"]) == 2
+    assert "row_gates" not in artifact
+
+
+def test_build_signal_input_cli_invalid_explicit_input_is_bounded_and_does_not_write(tmp_path: Path, capsys):
+    output_path = tmp_path / "should-not-exist.json"
+    code = build_signal_input_cli.main(
+        ["--date", "2026-02-30", "--output-json", str(output_path)],
+    )
+
+    assert code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error: ")
+    assert "Traceback" not in captured.err
+    assert len(captured.err.splitlines()) == 1
+    assert not output_path.exists()

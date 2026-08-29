@@ -1,0 +1,768 @@
+"""DuckDB schema and idempotent writes for normalized market data."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from datetime import date, datetime, timezone
+from pathlib import Path
+import re
+from typing import Any
+
+import duckdb
+import pandas as pd
+
+from panfeng.data.source_status import SourceObservation, evaluate, observation_issue
+
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS symbols (
+  thscode VARCHAR PRIMARY KEY,
+  ticker VARCHAR NOT NULL,
+  market VARCHAR NOT NULL,
+  asset_type VARCHAR NOT NULL,
+  name VARCHAR,
+  source VARCHAR NOT NULL,
+  updated_at TIMESTAMP NOT NULL
+);
+CREATE TABLE IF NOT EXISTS daily_bars (
+  thscode VARCHAR NOT NULL,
+  trade_date DATE NOT NULL,
+  open DOUBLE,
+  high DOUBLE,
+  low DOUBLE,
+  close DOUBLE,
+  volume BIGINT,
+  turnover DOUBLE,
+  source VARCHAR NOT NULL,
+  adjust VARCHAR,
+  timestamp BIGINT,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (thscode, trade_date, source, adjust)
+);
+CREATE TABLE IF NOT EXISTS minute_bars (
+  thscode VARCHAR NOT NULL,
+  timestamp TIMESTAMP NOT NULL,
+  open DOUBLE,
+  high DOUBLE,
+  low DOUBLE,
+  close DOUBLE,
+  volume BIGINT,
+  turnover DOUBLE,
+  source VARCHAR NOT NULL,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (thscode, timestamp, source)
+);
+CREATE TABLE IF NOT EXISTS sector_snapshots (
+  thscode VARCHAR NOT NULL,
+  trade_date DATE NOT NULL,
+  name VARCHAR,
+  last_price DOUBLE,
+  price_change_ratio_pct DOUBLE,
+  source VARCHAR NOT NULL,
+  timestamp BIGINT,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (thscode, trade_date, source)
+);
+CREATE TABLE IF NOT EXISTS limit_up_pool (
+  trade_date DATE NOT NULL,
+  thscode VARCHAR NOT NULL,
+  name VARCHAR,
+  last_price DOUBLE,
+  continue_day_cnt INTEGER,
+  seal_money DOUBLE,
+  limit_up_time VARCHAR,
+  source VARCHAR NOT NULL,
+  timestamp BIGINT,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (trade_date, thscode, source)
+);
+CREATE TABLE IF NOT EXISTS raw_ingestions (
+  raw_path VARCHAR PRIMARY KEY,
+  source VARCHAR NOT NULL,
+  command VARCHAR NOT NULL,
+  requested_at TIMESTAMP NOT NULL,
+  ok BOOLEAN NOT NULL,
+  error_message VARCHAR
+);
+CREATE TABLE IF NOT EXISTS report_runs (
+  report_id VARCHAR PRIMARY KEY,
+  trade_date DATE NOT NULL,
+  session VARCHAR NOT NULL,
+  generated_at TIMESTAMP NOT NULL,
+  decision_status VARCHAR NOT NULL,
+  schema_version INTEGER NOT NULL,
+  input_digest VARCHAR NOT NULL,
+  snapshot_path VARCHAR NOT NULL,
+  json_path VARCHAR NOT NULL,
+  markdown_path VARCHAR NOT NULL
+);
+CREATE TABLE IF NOT EXISTS signals (
+  report_id VARCHAR NOT NULL,
+  code VARCHAR NOT NULL,
+  trade_date DATE NOT NULL,
+  classification VARCHAR NOT NULL,
+  action_strength VARCHAR NOT NULL,
+  signal_stage VARCHAR NOT NULL,
+  executable BOOLEAN NOT NULL,
+  artifact_path VARCHAR NOT NULL,
+  PRIMARY KEY (report_id, code)
+);
+CREATE TABLE IF NOT EXISTS daily_reviews (
+  review_id VARCHAR PRIMARY KEY,
+  report_id VARCHAR NOT NULL,
+  review_date DATE NOT NULL,
+  evaluation_horizon_trading_days INTEGER NOT NULL,
+  confirmed_count INTEGER NOT NULL,
+  missed_count INTEGER NOT NULL,
+  false_positive_count INTEGER NOT NULL,
+  pending_count INTEGER NOT NULL,
+  ambiguous_count INTEGER NOT NULL,
+  blocked_count INTEGER NOT NULL,
+  json_path VARCHAR NOT NULL,
+  markdown_path VARCHAR NOT NULL
+);
+CREATE TABLE IF NOT EXISTS source_status (
+  thscode VARCHAR NOT NULL,
+  data_kind VARCHAR NOT NULL,
+  source VARCHAR NOT NULL,
+  status VARCHAR NOT NULL,
+  checked_at TIMESTAMP NOT NULL,
+  last_success_at TIMESTAMP,
+  provider VARCHAR,
+  requested_adjust VARCHAR,
+  effective_adjust VARCHAR,
+  error_message VARCHAR,
+  data_date DATE,
+  PRIMARY KEY (thscode, data_kind, source)
+);
+"""
+
+DAILY_BAR_COPY_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS {table} (
+  thscode VARCHAR NOT NULL,
+  trade_date DATE NOT NULL,
+  open DOUBLE,
+  high DOUBLE,
+  low DOUBLE,
+  close DOUBLE,
+  volume BIGINT,
+  turnover DOUBLE,
+  source VARCHAR NOT NULL,
+  adjust VARCHAR NOT NULL,
+  timestamp BIGINT,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (thscode, trade_date, source, adjust)
+)
+"""
+
+DATA_TABLES = {"daily_bars", "index_daily_bars", "fund_daily_bars", "minute_bars", "sector_snapshots", "limit_up_pool"}
+ALL_TABLES = DATA_TABLES | {"symbols", "raw_ingestions", "report_runs", "signals", "daily_reviews", "source_status"}
+IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
+UTC = timezone.utc
+REPORT_SESSIONS = {"preopen", "intraday", "close"}
+DECISION_STATUSES = {"ready", "partial", "blocked"}
+CLASSIFICATIONS = {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
+ACTION_STRENGTHS = {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
+SIGNAL_STAGES = {"right_side_confirmed", "pre_launch", "repair_watch", "acceleration_climax", "retreat", "unavailable"}
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("source timestamps must be timezone-aware")
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
+def _validate_identifier(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
+        raise ValueError(f"invalid SQL identifier for {label}: {value!r}")
+    return value
+
+
+def _text_identifier(value: Any, label: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a non-empty string")
+    stripped = value.strip()
+    if not stripped or any(ch.isspace() for ch in stripped) or "/" in stripped or "\\" in stripped:
+        raise ValueError(f"{label} must be a non-empty string")
+    return stripped
+
+
+def _enum(value: Any, allowed: set[str], *, field: str) -> str:
+    if not isinstance(value, str) or value not in allowed:
+        raise ValueError(f"invalid {field}: {value!r}")
+    return value
+
+
+def _non_negative_int(value: Any, *, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field} must be a non-negative integer")
+    if value < 0:
+        raise ValueError(f"{field} must be a non-negative integer")
+    return value
+
+
+def _positive_int(value: Any, *, field: str) -> int:
+    result = _non_negative_int(value, field=field)
+    if result <= 0:
+        raise ValueError(f"{field} must be a positive integer")
+    return result
+
+
+def _bool(value: Any, *, field: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{field} must be a boolean")
+    return value
+
+
+def _iso_date(value: Any, *, field: str) -> date:
+    if isinstance(value, datetime):
+        raise ValueError(f"{field} must be an ISO date")
+    if isinstance(value, date):
+        return value
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be an ISO date")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an ISO date") from exc
+    if parsed.isoformat() != value:
+        raise ValueError(f"{field} must be an ISO date")
+    return parsed
+
+
+def _aware_timestamp(value: Any, *, field: str) -> datetime:
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"{field} must be timezone-aware")
+        return value
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be timezone-aware")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{field} must be timezone-aware") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field} must be timezone-aware")
+    return parsed
+
+
+def _relative_path(value: Any, *, field: str) -> str:
+    if not isinstance(value, (str, Path)):
+        raise ValueError(f"{field} must be a relative path")
+    text = value if isinstance(value, str) else str(value)
+    stripped = text.strip()
+    if not stripped or stripped != text:
+        raise ValueError(f"{field} must be a relative path")
+    candidate = Path(stripped)
+    if (
+        candidate.is_absolute()
+        or candidate.anchor
+        or stripped.startswith("~")
+        or stripped == "."
+        or stripped.startswith("./")
+        or stripped.startswith(".\\")
+        or "\\" in stripped
+        or ":" in stripped
+        or any(part in {"..", "."} for part in candidate.parts)
+    ):
+        raise ValueError(f"{field} must be a relative path")
+    return stripped
+
+
+def _symbol(value: Any, *, field: str) -> str:
+    if not isinstance(value, str) or SYMBOL_PATTERN.fullmatch(value) is None:
+        raise ValueError(f"{field} must be a valid symbol")
+    return value
+
+
+def _report_run_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    generated_at = _aware_timestamp(row.get("generated_at"), field="generated_at").astimezone(UTC)
+    return {
+        "report_id": _text_identifier(row.get("report_id"), "report_id"),
+        "trade_date": _iso_date(row.get("trade_date"), field="trade_date"),
+        "session": _enum(row.get("session"), REPORT_SESSIONS, field="session"),
+        "generated_at": generated_at,
+        "decision_status": _enum(row.get("decision_status"), DECISION_STATUSES, field="decision_status"),
+        "schema_version": _positive_int(row.get("schema_version"), field="schema_version"),
+        "input_digest": _text_identifier(row.get("input_digest"), "input_digest"),
+        "snapshot_path": _relative_path(row.get("snapshot_path"), field="snapshot_path"),
+        "json_path": _relative_path(row.get("json_path"), field="json_path"),
+        "markdown_path": _relative_path(row.get("markdown_path"), field="markdown_path"),
+    }
+
+
+def _signal_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "report_id": _text_identifier(row.get("report_id"), "report_id"),
+        "code": _symbol(row.get("code"), field="code"),
+        "trade_date": _iso_date(row.get("trade_date"), field="trade_date"),
+        "classification": _enum(row.get("classification"), CLASSIFICATIONS, field="classification"),
+        "action_strength": _enum(row.get("action_strength"), ACTION_STRENGTHS, field="action_strength"),
+        "signal_stage": _enum(row.get("signal_stage"), SIGNAL_STAGES, field="signal_stage"),
+        "executable": _bool(row.get("executable"), field="executable"),
+        "artifact_path": _relative_path(row.get("artifact_path"), field="artifact_path"),
+    }
+
+
+def _daily_review_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "review_id": _text_identifier(row.get("review_id"), "review_id"),
+        "report_id": _text_identifier(row.get("report_id"), "report_id"),
+        "review_date": _iso_date(row.get("review_date"), field="review_date"),
+        "evaluation_horizon_trading_days": _positive_int(
+            row.get("evaluation_horizon_trading_days"), field="evaluation_horizon_trading_days"
+        ),
+        "confirmed_count": _non_negative_int(row.get("confirmed_count"), field="confirmed_count"),
+        "missed_count": _non_negative_int(row.get("missed_count"), field="missed_count"),
+        "false_positive_count": _non_negative_int(row.get("false_positive_count"), field="false_positive_count"),
+        "pending_count": _non_negative_int(row.get("pending_count"), field="pending_count"),
+        "ambiguous_count": _non_negative_int(row.get("ambiguous_count"), field="ambiguous_count"),
+        "blocked_count": _non_negative_int(row.get("blocked_count"), field="blocked_count"),
+        "json_path": _relative_path(row.get("json_path"), field="json_path"),
+        "markdown_path": _relative_path(row.get("markdown_path"), field="markdown_path"),
+    }
+
+
+def _stored_report_run_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {
+        "report_id": row[0],
+        "trade_date": row[1],
+        "session": row[2],
+        "generated_at": row[3].replace(tzinfo=UTC) if row[3] is not None else None,
+        "decision_status": row[4],
+        "schema_version": row[5],
+        "input_digest": row[6],
+        "snapshot_path": row[7],
+        "json_path": row[8],
+        "markdown_path": row[9],
+    }
+
+
+def _stored_signal_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {
+        "report_id": row[0],
+        "code": row[1],
+        "trade_date": row[2],
+        "classification": row[3],
+        "action_strength": row[4],
+        "signal_stage": row[5],
+        "executable": row[6],
+        "artifact_path": row[7],
+    }
+
+
+def _stored_daily_review_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {
+        "review_id": row[0],
+        "report_id": row[1],
+        "review_date": row[2],
+        "evaluation_horizon_trading_days": row[3],
+        "confirmed_count": row[4],
+        "missed_count": row[5],
+        "false_positive_count": row[6],
+        "pending_count": row[7],
+        "ambiguous_count": row[8],
+        "blocked_count": row[9],
+        "json_path": row[10],
+        "markdown_path": row[11],
+    }
+
+
+def _ensure_matching_row(existing: Mapping[str, Any], incoming: Mapping[str, Any], *, conflict_label: str) -> None:
+    if existing != incoming:
+        raise ValueError(f"immutable {conflict_label} conflict")
+
+
+def _execute_transaction(connection: duckdb.DuckDBPyConnection, body) -> None:
+    connection.execute("BEGIN TRANSACTION")
+    try:
+        body()
+        connection.execute("COMMIT")
+    except Exception:
+        connection.execute("ROLLBACK")
+        raise
+
+
+def _daily_bar_copy_table_info(connection: duckdb.DuckDBPyConnection, table: str) -> list[tuple[Any, ...]]:
+    return connection.execute(f"PRAGMA table_info('{table}')").fetchall()
+
+
+def _daily_bar_copy_schema_matches(connection: duckdb.DuckDBPyConnection, table: str) -> bool:
+    exists = connection.execute(
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
+        [table],
+    ).fetchone()[0]
+    if not exists:
+        return False
+    rows = _daily_bar_copy_table_info(connection, table)
+    expected = {
+        "thscode": (1, 1),
+        "trade_date": (1, 2),
+        "open": (0, 3),
+        "high": (0, 4),
+        "low": (0, 5),
+        "close": (0, 6),
+        "volume": (0, 7),
+        "turnover": (0, 8),
+        "source": (1, 9),
+        "adjust": (1, 4),
+        "timestamp": (0, 11),
+        "ingested_at": (1, 12),
+    }
+    if len(rows) != len(expected):
+        return False
+    for row in rows:
+        name = row[1]
+        if name not in expected:
+            return False
+        notnull, pk = expected[name]
+        if row[3] != notnull or row[5] != pk:
+            return False
+    return True
+
+
+def _migrate_daily_bar_copy_table(connection: duckdb.DuckDBPyConnection, table: str) -> None:
+    _validate_identifier(table, "table")
+    legacy = f"{table}__legacy"
+    issue = connection.execute(
+        f"""SELECT CASE
+                WHEN EXISTS (
+                    SELECT 1 FROM {table}
+                    WHERE thscode IS NULL OR trade_date IS NULL OR source IS NULL OR adjust IS NULL
+                    LIMIT 1
+                ) THEN 'null key'
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM {table}
+                    GROUP BY thscode, trade_date, source, adjust
+                    HAVING COUNT(*) > 1
+                    LIMIT 1
+                ) THEN 'duplicate key'
+                ELSE NULL
+            END"""
+    ).fetchone()[0]
+    if issue is not None:
+        raise ValueError(f"legacy {table} {issue}")
+    connection.execute("BEGIN TRANSACTION")
+    try:
+        connection.execute(f"ALTER TABLE {table} RENAME TO {legacy}")
+        connection.execute(DAILY_BAR_COPY_TABLE_SQL.format(table=table))
+        connection.execute(
+            f"""INSERT INTO {table}
+                SELECT thscode, trade_date, open, high, low, close, volume, turnover, source, adjust, timestamp, ingested_at
+                FROM {legacy}"""
+        )
+        connection.execute(f"DROP TABLE {legacy}")
+        connection.execute("COMMIT")
+    except Exception:
+        connection.execute("ROLLBACK")
+        raise
+
+
+class DuckDBStore:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.connection = duckdb.connect(str(self.path))
+
+    def initialize(self) -> None:
+        self.connection.execute(SCHEMA_SQL)
+        for table in ("index_daily_bars", "fund_daily_bars"):
+            if _daily_bar_copy_schema_matches(self.connection, table):
+                continue
+            if self.connection.execute(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
+                [table],
+            ).fetchone()[0]:
+                _migrate_daily_bar_copy_table(self.connection, table)
+            else:
+                self.connection.execute(DAILY_BAR_COPY_TABLE_SQL.format(table=table))
+        self.connection.execute("ALTER TABLE source_status ADD COLUMN IF NOT EXISTS data_date DATE")
+
+    def close(self) -> None:
+        self.connection.close()
+
+    def __enter__(self) -> "DuckDBStore":
+        self.initialize()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.close()
+
+    def upsert_symbols(self, symbols: Iterable[Any], source: str = "config") -> None:
+        rows = [
+            (s.thscode, s.ticker, s.market, s.asset_type, None, source, datetime.now())
+            for s in symbols
+        ]
+        if rows:
+            self.connection.executemany(
+                """INSERT OR REPLACE INTO symbols
+                (thscode,ticker,market,asset_type,name,source,updated_at)
+                VALUES (?,?,?,?,?,?,?)""",
+                rows,
+            )
+
+    def write_dataframe(self, table: str, frame: pd.DataFrame, key_columns: list[str]) -> int:
+        if table not in DATA_TABLES:
+            raise ValueError(f"unsupported table: {table}")
+        if frame.empty:
+            return 0
+        _validate_identifier(table, "table")
+        if not key_columns:
+            raise ValueError("key_columns must not be empty")
+        for column in frame.columns:
+            _validate_identifier(column, "column")
+        for key in key_columns:
+            _validate_identifier(key, "key column")
+        columns = list(frame.columns)
+        temp_name = f"_incoming_{table}"
+        self.connection.register(temp_name, frame)
+        try:
+            self.connection.execute("BEGIN TRANSACTION")
+            try:
+                self.connection.execute(
+                    f"DELETE FROM {table} USING {temp_name} incoming WHERE "
+                    + " AND ".join(f"{table}.{key} IS NOT DISTINCT FROM incoming.{key}" for key in key_columns)
+                )
+                self.connection.execute(
+                    f"INSERT INTO {table} ({', '.join(columns)}) SELECT {', '.join(columns)} FROM {temp_name}"
+                )
+                self.connection.execute("COMMIT")
+            except Exception:
+                self.connection.execute("ROLLBACK")
+                raise
+            return len(frame)
+        finally:
+            self.connection.unregister(temp_name)
+
+    def record_raw_ingestion(self, raw_path: str, source: str, command: str, ok: bool, error_message: str | None = None) -> None:
+        self.connection.execute(
+            "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?)",
+            [raw_path, source, command, datetime.now(), ok, error_message],
+        )
+
+    def write_source_status(self, thscode: str, data_kind: str, observation: Any) -> None:
+        """Persist the latest source observation for downstream gates/reports."""
+
+        if not isinstance(observation, SourceObservation):
+            raise ValueError("observation must be a SourceObservation")
+        if observation.status not in {"available", "stale", "unavailable", "conflict", "single_source"}:
+            raise ValueError(f"unsupported source status: {observation.status}")
+        issue = observation_issue(observation)
+        if issue is not None:
+            raise ValueError(issue)
+
+        source = observation.source.strip().lower()
+        last_success_at = observation.last_success_at
+        if last_success_at is None:
+            previous = self.connection.execute(
+                "SELECT last_success_at FROM source_status WHERE thscode = ? AND data_kind = ? AND source = ?",
+                [thscode, data_kind, source],
+            ).fetchone()
+            if previous and previous[0] is not None:
+                last_success_at = previous[0].replace(tzinfo=UTC)
+        if last_success_at is not None and last_success_at > observation.checked_at:
+            raise ValueError("last_success_at cannot be after checked_at")
+
+        self.connection.execute(
+            """INSERT OR REPLACE INTO source_status
+            (thscode, data_kind, source, status, checked_at, last_success_at,
+             provider, requested_adjust, effective_adjust, error_message, data_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                thscode,
+                data_kind,
+                source,
+                observation.status,
+                _naive_utc(observation.checked_at),
+                _naive_utc(last_success_at),
+                observation.provider,
+                observation.requested_adjust,
+                observation.effective_adjust,
+                observation.error_message,
+                observation.data_date,
+            ],
+        )
+
+    def index_daily_report(self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]) -> None:
+        run_row = _report_run_row(run)
+        signal_rows = [_signal_row(item) for item in signals]
+        if len({row["code"] for row in signal_rows}) != len(signal_rows):
+            raise ValueError("duplicate signal code")
+        for row in signal_rows:
+            if row["report_id"] != run_row["report_id"]:
+                raise ValueError("signal report_id must match report_id")
+            if row["trade_date"] != run_row["trade_date"]:
+                raise ValueError("signal trade_date must match report_id")
+        existing_run = self.connection.execute(
+            """SELECT report_id, trade_date, session, generated_at, decision_status, schema_version,
+                      input_digest, snapshot_path, json_path, markdown_path
+               FROM report_runs
+               WHERE report_id = ?""",
+            [run_row["report_id"]],
+        ).fetchone()
+        existing_signals = self.connection.execute(
+            """SELECT report_id, code, trade_date, classification, action_strength, signal_stage, executable, artifact_path
+               FROM signals
+               WHERE report_id = ?
+               ORDER BY code""",
+            [run_row["report_id"]],
+        ).fetchall()
+        existing_signal_rows = {_stored_signal_row(row)["code"]: _stored_signal_row(row) for row in existing_signals}
+
+        def _body() -> None:
+            if existing_run is not None:
+                _ensure_matching_row(
+                    _stored_report_run_row(existing_run),
+                    run_row,
+                    conflict_label="report_id",
+                )
+                if len(existing_signal_rows) != len(signal_rows):
+                    raise ValueError("immutable signal conflict")
+                incoming_by_code = {row["code"]: row for row in signal_rows}
+                if set(existing_signal_rows) != set(incoming_by_code):
+                    raise ValueError("immutable signal conflict")
+                for code, existing_row in existing_signal_rows.items():
+                    _ensure_matching_row(existing_row, incoming_by_code[code], conflict_label="signal")
+                return
+
+            self.connection.execute(
+                """INSERT INTO report_runs
+                (report_id, trade_date, session, generated_at, decision_status, schema_version,
+                 input_digest, snapshot_path, json_path, markdown_path)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    run_row["report_id"],
+                    run_row["trade_date"],
+                    run_row["session"],
+                    _naive_utc(run_row["generated_at"]),
+                    run_row["decision_status"],
+                    run_row["schema_version"],
+                    run_row["input_digest"],
+                    run_row["snapshot_path"],
+                    run_row["json_path"],
+                    run_row["markdown_path"],
+                ],
+            )
+            for row in signal_rows:
+                self.connection.execute(
+                    """INSERT INTO signals
+                    (report_id, code, trade_date, classification, action_strength, signal_stage, executable, artifact_path)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        row["report_id"],
+                        row["code"],
+                        row["trade_date"],
+                        row["classification"],
+                        row["action_strength"],
+                        row["signal_stage"],
+                        row["executable"],
+                        row["artifact_path"],
+                    ],
+                )
+
+        _execute_transaction(self.connection, _body)
+
+    def index_daily_review(self, row: Mapping[str, Any]) -> None:
+        review_row = _daily_review_row(row)
+        existing = self.connection.execute(
+            """SELECT review_id, report_id, review_date, evaluation_horizon_trading_days, confirmed_count,
+                      missed_count, false_positive_count, pending_count, ambiguous_count, blocked_count,
+                      json_path, markdown_path
+               FROM daily_reviews
+               WHERE review_id = ?""",
+            [review_row["review_id"]],
+        ).fetchone()
+
+        def _body() -> None:
+            if existing is not None:
+                _ensure_matching_row(_stored_daily_review_row(existing), review_row, conflict_label="review_id")
+                return
+            self.connection.execute(
+                """INSERT INTO daily_reviews
+                (review_id, report_id, review_date, evaluation_horizon_trading_days, confirmed_count,
+                 missed_count, false_positive_count, pending_count, ambiguous_count, blocked_count,
+                 json_path, markdown_path)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    review_row["review_id"],
+                    review_row["report_id"],
+                    review_row["review_date"],
+                    review_row["evaluation_horizon_trading_days"],
+                    review_row["confirmed_count"],
+                    review_row["missed_count"],
+                    review_row["false_positive_count"],
+                    review_row["pending_count"],
+                    review_row["ambiguous_count"],
+                    review_row["blocked_count"],
+                    review_row["json_path"],
+                    review_row["markdown_path"],
+                ],
+            )
+
+        _execute_transaction(self.connection, _body)
+
+    def latest_review_index(self, *, before_or_on: date) -> tuple[Any, ...] | None:
+        if isinstance(before_or_on, datetime):
+            raise ValueError("before_or_on must be a date")
+        if not isinstance(before_or_on, date):
+            raise ValueError("before_or_on must be a date")
+        return self.connection.execute(
+            """SELECT review_id, report_id, review_date, evaluation_horizon_trading_days, confirmed_count,
+                      missed_count, false_positive_count, pending_count, ambiguous_count, blocked_count,
+                      json_path, markdown_path
+               FROM daily_reviews
+               WHERE review_date <= ?
+               ORDER BY review_date DESC, review_id DESC
+               LIMIT 1""",
+            [before_or_on],
+        ).fetchone()
+
+    def _source_observation_from_storage_row(self, row: tuple[Any, ...]) -> SourceObservation:
+        return SourceObservation(
+            source=row[0],
+            status=row[1],
+            checked_at=row[2].replace(tzinfo=timezone.utc),
+            last_success_at=row[3].replace(tzinfo=timezone.utc) if row[3] else None,
+            provider=row[4],
+            requested_adjust=row[5],
+            effective_adjust=row[6],
+            error_message=row[7],
+            data_date=row[8].isoformat() if row[8] else None,
+        )
+
+    def read_source_status(self, thscode: str, data_kind: str) -> list[tuple[Any, ...]]:
+        return self.connection.execute(
+            """SELECT source, status, checked_at, last_success_at, provider,
+                      requested_adjust, effective_adjust, error_message, data_date
+               FROM source_status
+               WHERE thscode = ? AND data_kind = ?
+               ORDER BY source""",
+            [thscode, data_kind],
+        ).fetchall()
+
+    def read_all_source_status(self) -> list[tuple[str, str, SourceObservation]]:
+        rows = self.connection.execute(
+            """SELECT thscode, data_kind, source, status, checked_at, last_success_at, provider,
+                      requested_adjust, effective_adjust, error_message, data_date
+               FROM source_status
+               ORDER BY thscode, data_kind, source"""
+        ).fetchall()
+        return [
+            (row[0], row[1], self._source_observation_from_storage_row(row[2:]))
+            for row in rows
+        ]
+
+    def source_gate(self, thscode: str, data_kind: str, *, require_dual: bool = False, conflict: bool = False):
+        rows = self.read_source_status(thscode, data_kind)
+        observations = [self._source_observation_from_storage_row(row) for row in rows]
+        return evaluate(observations, require_dual=require_dual, conflict=conflict)
+
+    def count(self, table: str) -> int:
+        if table not in ALL_TABLES:
+            raise ValueError(f"unsupported table: {table}")
+        _validate_identifier(table, "table")
+        return int(self.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])

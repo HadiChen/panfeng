@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Fetch the fixed watchlist from hithink-finance and normalize it to DuckDB."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from panfeng.config import load_config, load_watchlist
+from panfeng.data.hithink import HithinkClient
+from panfeng.data.normalize import normalize_history, normalize_snapshot
+from panfeng.data.raw_cache import RawCache
+from panfeng.data.source_status import observe
+from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.symbols import Symbol, flatten_watchlist, normalize_thscode
+
+
+TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
+
+
+def date_ms(value: date) -> int:
+    return int(datetime.combine(value, datetime.min.time(), TZ).timestamp() * 1000)
+
+
+def parse_date(value: str) -> date:
+    return date.fromisoformat(value)
+
+
+def _history_default_adjust(symbol: Symbol) -> str | None:
+    if symbol.asset_type in {"etf", "index", "sector_index"}:
+        return "none"
+    return None
+
+
+def _effective_history_adjust(symbol: Symbol, payload: dict) -> str | None:
+    data = payload.get("data") or {}
+    adjust = data.get("adjust") if isinstance(data, dict) else None
+    return adjust if adjust is not None else _history_default_adjust(symbol)
+
+
+def _snapshot_fills_missing_history_date(history_frame, snapshot_date: date) -> bool:
+    if history_frame is None or history_frame.empty or "trade_date" not in history_frame:
+        return True
+    return snapshot_date not in set(history_frame["trade_date"])
+
+
+def _is_expected_etf_failure(symbol: Symbol, error: Exception) -> bool:
+    return symbol.asset_type == "etf" and "FUYAO_3004" in str(error)
+
+
+def symbols_for(config_root: Path, watchlist_path: str | None, extras: list[str]) -> list[Symbol]:
+    symbols = flatten_watchlist(load_watchlist(watchlist_path, config_root))
+    existing = {item.thscode: item for item in symbols}
+    for raw in extras:
+        item = normalize_thscode(raw, "etf")
+        previous = existing.get(item.thscode)
+        if previous is not None:
+            if previous.asset_type != item.asset_type:
+                raise ValueError(
+                    f"conflicting asset types for {item.thscode}: "
+                    f"{previous.asset_type} vs {item.asset_type}"
+                )
+            continue
+        symbols.append(item)
+        existing[item.thscode] = item
+    return symbols
+
+
+def _record_hithink_failure(store, response, command: str, exc: Exception) -> None:
+    raw_path = getattr(response, "raw_path", None)
+    if not raw_path and "raw=" in str(exc):
+        raw_path = str(exc).split("raw=")[-1]
+    if raw_path:
+        store.record_raw_ingestion(str(raw_path), "hithink", command, False, str(exc))
+
+
+def _write_status(
+    store,
+    symbol: Symbol,
+    data_kind: str,
+    *,
+    ok: bool,
+    error: Exception | None = None,
+    adjust: str | None = None,
+    data_date=None,
+) -> None:
+    store.write_source_status(
+        symbol.thscode,
+        data_kind,
+        observe(
+            "hithink",
+            ok=ok,
+            provider="hithink-finance",
+            requested_adjust=adjust,
+            effective_adjust=adjust,
+            error_message=str(error) if error else None,
+            data_date=data_date.isoformat() if hasattr(data_date, "isoformat") else data_date,
+        ),
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", required=True, type=parse_date, help="target trading date, YYYY-MM-DD")
+    parser.add_argument("--start-date", type=parse_date, help="history start; defaults to one year before target")
+    parser.add_argument("--watchlist", default=None)
+    parser.add_argument("--extra-etf", action="append", default=[], help="additional ETF for source coverage checks")
+    parser.add_argument("--root", default=None)
+    parser.add_argument("--no-snapshots", action="store_true")
+    parser.add_argument("--no-limit-up-pool", action="store_true")
+    args = parser.parse_args()
+
+    config = load_config(args.root)
+    config.storage.ensure()
+    start = args.start_date or (args.date - timedelta(days=365))
+    symbols = symbols_for(config.root, args.watchlist, args.extra_etf)
+    client = HithinkClient(
+        config.hithink_executable,
+        RawCache(config.storage.raw_directory),
+        config.hithink_timeout_seconds,
+        min_interval_seconds=config.hithink_min_interval_seconds,
+        max_retries=config.hithink_max_retries,
+        backoff_seconds=config.hithink_backoff_seconds,
+        index_history_cache_ttl_seconds=config.hithink_index_history_cache_ttl_seconds,
+    )
+    errors: list[str] = []
+    coverage: dict[str, int] = {"history": 0, "snapshot": 0, "limit_up_pool": 0}
+
+    with DuckDBStore(config.storage.database) as store:
+        store.upsert_symbols(symbols, source="watchlist")
+        for symbol in symbols:
+            command_group = "fund" if symbol.asset_type == "etf" else ("index" if symbol.asset_type in {"index", "sector_index"} else "market")
+            history = None
+            history_frame = None
+            try:
+                history = client.run(
+                    [command_group, "history", "--thscode", symbol.thscode, "--start-ms", str(date_ms(start)), "--end-ms", str(date_ms(args.date))],
+                    f"history:{symbol.thscode}:{start.isoformat()}:{args.date.isoformat()}",
+                )
+                effective_adjust = _effective_history_adjust(symbol, history.payload)
+                history_frame = normalize_history(
+                    history.payload,
+                    symbol.thscode,
+                    default_adjust=effective_adjust,
+                )
+                if history_frame.empty:
+                    raise ValueError(f"{symbol.thscode} history returned no rows")
+                table = "fund_daily_bars" if symbol.asset_type == "etf" else ("index_daily_bars" if symbol.asset_type in {"index", "sector_index"} else "daily_bars")
+                store.write_dataframe(table, history_frame, ["thscode", "trade_date", "source", "adjust"])
+                coverage["history"] += len(history_frame)
+                store.record_raw_ingestion(history.raw_path, "hithink", history.command, True)
+                _write_status(
+                    store,
+                    symbol,
+                    "daily_history",
+                    ok=True,
+                    adjust=effective_adjust,
+                    data_date=max(history_frame["trade_date"]),
+                )
+            except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
+                if not _is_expected_etf_failure(symbol, exc):
+                    errors.append(f"{symbol.thscode} history: {exc}")
+                _record_hithink_failure(store, history, f"{command_group}.history", exc)
+                _write_status(store, symbol, "daily_history", ok=False, error=exc)
+
+            if not args.no_snapshots:
+                snapshot = None
+                try:
+                    snapshot = client.run(
+                        [command_group, "snapshot", "--thscode" if command_group == "fund" else "--thscodes", symbol.thscode],
+                        f"snapshot:{symbol.thscode}:{args.date.isoformat()}",
+                    )
+                    data = snapshot.payload.get("data") or {}
+                    timestamp = data.get("timestamp")
+                    snapshot_date = datetime.fromtimestamp(float(timestamp) / 1000, TZ).date() if timestamp else args.date
+                    if symbol.asset_type == "sector_index":
+                        import pandas as pd
+                        rows = [
+                            {
+                                "thscode": symbol.thscode,
+                                "trade_date": snapshot_date,
+                                "name": item.get("name"),
+                                "last_price": item.get("last_price"),
+                                "price_change_ratio_pct": item.get("price_change_ratio_pct"),
+                                "source": "hithink",
+                                "timestamp": timestamp,
+                                "ingested_at": datetime.now(),
+                            }
+                            for item in data.get("item") or []
+                        ]
+                        if not rows:
+                            raise ValueError(f"{symbol.thscode} snapshot returned no rows")
+                        store.write_dataframe("sector_snapshots", pd.DataFrame(rows), ["thscode", "trade_date", "source"])
+                        coverage["snapshot"] += len(rows)
+                    else:
+                        snapshot_frame = normalize_snapshot(snapshot.payload, symbol.thscode, snapshot_date)
+                        if snapshot_frame.empty:
+                            raise ValueError(f"{symbol.thscode} snapshot returned no rows")
+                        if _snapshot_fills_missing_history_date(history_frame, snapshot_date):
+                            table = "fund_daily_bars" if symbol.asset_type == "etf" else ("index_daily_bars" if symbol.asset_type == "index" else "daily_bars")
+                            store.write_dataframe(table, snapshot_frame, ["thscode", "trade_date", "source", "adjust"])
+                            coverage["snapshot"] += len(snapshot_frame)
+                    store.record_raw_ingestion(snapshot.raw_path, "hithink", snapshot.command, True)
+                    _write_status(store, symbol, "daily_snapshot", ok=True, adjust="none", data_date=snapshot_date)
+                except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
+                    if not _is_expected_etf_failure(symbol, exc):
+                        errors.append(f"{symbol.thscode} snapshot: {exc}")
+                    _record_hithink_failure(store, snapshot, f"{command_group}.snapshot", exc)
+                    _write_status(store, symbol, "daily_snapshot", ok=False, error=exc, adjust="none")
+
+        if not args.no_limit_up_pool:
+            response = None
+            try:
+                response = client.run(
+                    ["special", "limit-up-pool", "--date-ms", str(date_ms(args.date)), "--page", "1", "--size", "200"],
+                    f"limit-up-pool:{args.date.isoformat()}",
+                )
+                data = response.payload.get("data") or {}
+                rows = []
+                for item in data.get("item") or []:
+                    rows.append({
+                        "trade_date": args.date,
+                        "thscode": item.get("thscode"),
+                        "name": item.get("name"),
+                        "last_price": item.get("last_price"),
+                        "continue_day_cnt": item.get("continue_day_cnt"),
+                        "seal_money": item.get("seal_money"),
+                        "limit_up_time": item.get("limit_up_time"),
+                        "source": "hithink",
+                        "timestamp": (data.get("timestamp")),
+                        "ingested_at": datetime.now(),
+                    })
+                if rows:
+                    import pandas as pd
+                    store.write_dataframe("limit_up_pool", pd.DataFrame(rows), ["trade_date", "thscode", "source"])
+                coverage["limit_up_pool"] = len(rows)
+                store.record_raw_ingestion(response.raw_path, "hithink", response.command, True)
+                store.write_source_status(
+                    "__market__",
+                    "limit_up_pool",
+                    observe("hithink", ok=True, provider="hithink-finance", data_date=args.date.isoformat()),
+                )
+            except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
+                errors.append(f"limit_up_pool: {exc}")
+                _record_hithink_failure(store, response, "special.limit-up-pool", exc)
+                store.write_source_status(
+                    "__market__",
+                    "limit_up_pool",
+                    observe("hithink", ok=False, provider="hithink-finance", error_message=str(exc)),
+                )
+
+    result = {"coverage": coverage, "symbols": len(symbols), "errors": errors}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

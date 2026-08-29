@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "panfeng"
+version = "0.1.0"
+description = "Local A-share T+1 right-side trading research pipeline"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "akshare>=1.16",
+  "duckdb>=1.0",
+  "backtrader>=1.9",
+  "matplotlib>=3.7",
+  "pandas>=2.0",
+  "pyarrow>=14.0",
+  "pyyaml>=6.0",
+  "rich>=13.0",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+include = ["panfeng*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,12 @@
+history_lookback_calendar_days: 400
+max_probe_candidates: 5
+output_directory: data/reports/automation
+sector_by_symbol:
+  000603.SZ: 885552.TI
+  000426.SZ: 885552.TI
+  601899.SH: 885530.TI
+  002185.SZ: 885756.TI
+  600183.SH: 885756.TI
+  600584.SH: 885756.TI
+  002156.SZ: 885756.TI
+  002837.SZ: 886044.TI

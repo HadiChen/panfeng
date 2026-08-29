@@ -1,0 +1,71 @@
+import json
+import sys
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from panfeng.data.raw_cache import RawCache
+from tools.fetch_akshare import _cache_akshare_failure, _successful_source_observation, fetch_frame
+
+
+def test_etf_sina_fallback_marks_unadjusted_data(monkeypatch):
+    def unavailable(**_kwargs):
+        raise RuntimeError("eastmoney unavailable")
+
+    fallback = pd.DataFrame(
+        [{"date": "2026-08-24", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100, "amount": 150}]
+    )
+    fake_akshare = SimpleNamespace(fund_etf_hist_em=unavailable, fund_etf_hist_sina=lambda **_kwargs: fallback.copy())
+    monkeypatch.setitem(sys.modules, "akshare", fake_akshare)
+
+    result = fetch_frame("159652.SZ", "2026-08-20", "2026-08-24", "qfq")
+
+    assert result.attrs["provider"] == "fund_etf_hist_sina"
+    assert result.attrs["effective_adjust"] == "none"
+    assert result.attrs["fallback_reason"] == "eastmoney unavailable"
+
+
+def test_etf_sina_fallback_still_produces_available_source_observation(monkeypatch):
+    def unavailable(**_kwargs):
+        raise RuntimeError("eastmoney unavailable")
+
+    fallback = pd.DataFrame(
+        [{"date": "2026-08-24", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100, "amount": 150}]
+    )
+    fake_akshare = SimpleNamespace(fund_etf_hist_em=unavailable, fund_etf_hist_sina=lambda **_kwargs: fallback.copy())
+    monkeypatch.setitem(sys.modules, "akshare", fake_akshare)
+
+    frame = fetch_frame("159652.SZ", "2026-08-20", "2026-08-24", "qfq")
+    observation = _successful_source_observation(frame, requested_adjust="qfq", data_date="2026-08-24")
+
+    assert observation.status == "available"
+    assert observation.error_message is None
+    assert observation.provider == "fund_etf_hist_sina"
+    assert observation.requested_adjust == "none"
+    assert observation.effective_adjust == "none"
+
+
+def test_empty_etf_fallback_is_not_reported_as_success(monkeypatch):
+    def unavailable(**_kwargs):
+        raise RuntimeError("eastmoney unavailable")
+
+    fake_akshare = SimpleNamespace(
+        fund_etf_hist_em=unavailable,
+        fund_etf_hist_sina=lambda **_kwargs: pd.DataFrame(columns=["date", "open", "high", "low", "close", "volume", "amount"]),
+    )
+    monkeypatch.setitem(sys.modules, "akshare", fake_akshare)
+
+    with pytest.raises(RuntimeError, match="returned no rows"):
+        fetch_frame("159652.SZ", "2026-08-20", "2026-08-24", "qfq")
+
+
+def test_postprocess_failure_does_not_overwrite_upstream_raw_payload(tmp_path):
+    cache = RawCache(tmp_path)
+    request_key = "akshare:002185.SZ:request"
+    upstream = cache.write("akshare", "daily_history", request_key, {"records": [1]}, ok=True)
+    failure = _cache_akshare_failure(cache, request_key, RuntimeError("normalize failed"), upstream_written=True)
+
+    assert json.loads(upstream.read_text(encoding="utf-8"))["payload"] == {"records": [1]}
+    assert failure != upstream
+    assert "normalize failed" in failure.read_text(encoding="utf-8")
