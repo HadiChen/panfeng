@@ -823,7 +823,6 @@ def test_signal_input_preserves_source_observations(tmp_path):
                         "status": "available",
                         "checked_at": "2026-08-25T08:00:00+00:00",
                         "last_success_at": "2026-08-25T08:00:00+00:00",
-                        "data_date": "2026-08-25",
                         "provider": "hithink-finance",
                         "data_date": "2026-08-25",
                         "requested_adjust": "forward",

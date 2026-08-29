@@ -4,6 +4,8 @@ __pycache__/
 .DS_Store
 data/*.duckdb
 data/*.duckdb.*
+tmp_*.duckdb
+tmp_*.duckdb.*
 data/raw/*
 data/processed/*
 data/reports/*
