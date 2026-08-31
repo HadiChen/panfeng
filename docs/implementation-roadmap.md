@@ -270,13 +270,21 @@ scripts/panfeng-heartbeat.sh --date 2026-08-24 --session close --refresh none --
 - 自动化只调用项目命令并总结结果。
 - 如果某一步失败，报告必须说清楚失败发生在哪一层，不能编造结果。
 
-## 第 8 阶段：可选仪表盘
+## 第 8 阶段：本地只读仪表盘
 
-只有在 CLI 报告足够稳定之后再做。
+技术方向已于 2026-08-28 批准，实施尚未开始。正式规格和计划分别位于：
 
-可选技术栈：
+- `docs/superpowers/specs/2026-08-28-phase8-local-dashboard-design.md`
+- `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md`
 
-- 使用 Streamlit 快速做本地仪表盘。
-- 或者使用 FastAPI 加轻量前端，便于更精细控制。
+固定技术栈和边界：
 
-在数据层和信号层稳定之前，不要先做仪表盘。
+- 仅供本机单人使用，服务默认且只允许监听 `127.0.0.1`。
+- 后端使用 FastAPI，通过独立的 DuckDB read-only 连接查询窄索引。
+- 前端使用 React + TypeScript + Vite，UI 基础统一使用 Semi Design。
+- `report.json` 和 review JSON 继续是事实源；前端不重新计算、排序或升级动作。
+- 首期只有 GET API，不刷新行情、不运行 heartbeat、不修改配置、不连接券商。
+- 数据质量页只展示选中日报冻结的 source gate，不混入当前可变的 `source_status`。
+- heartbeat 运行监控和 ECharts 时间序列图表明确延后，待独立合同和 DTO。
+
+实施必须先锁定只读数据库和工件路径安全，再建立 API 合同和前端页面，最后完成构建产物托管、桌面/移动端浏览器验证与全量回归。

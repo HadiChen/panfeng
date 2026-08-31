@@ -1,12 +1,18 @@
 import json
 import sys
+from datetime import date
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from panfeng.data.raw_cache import RawCache
-from tools.fetch_akshare import _cache_akshare_failure, _successful_source_observation, fetch_frame
+import tools.fetch_akshare as fetch_akshare
+from tools.fetch_akshare import (
+    _cache_akshare_failure,
+    _successful_source_observation,
+    fetch_frame,
+)
 
 
 def test_etf_sina_fallback_marks_unadjusted_data(monkeypatch):
@@ -14,9 +20,22 @@ def test_etf_sina_fallback_marks_unadjusted_data(monkeypatch):
         raise RuntimeError("eastmoney unavailable")
 
     fallback = pd.DataFrame(
-        [{"date": "2026-08-24", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100, "amount": 150}]
+        [
+            {
+                "date": "2026-08-24",
+                "open": 1,
+                "high": 2,
+                "low": 0.5,
+                "close": 1.5,
+                "volume": 100,
+                "amount": 150,
+            }
+        ]
     )
-    fake_akshare = SimpleNamespace(fund_etf_hist_em=unavailable, fund_etf_hist_sina=lambda **_kwargs: fallback.copy())
+    fake_akshare = SimpleNamespace(
+        fund_etf_hist_em=unavailable,
+        fund_etf_hist_sina=lambda **_kwargs: fallback.copy(),
+    )
     monkeypatch.setitem(sys.modules, "akshare", fake_akshare)
 
     result = fetch_frame("159652.SZ", "2026-08-20", "2026-08-24", "qfq")
@@ -31,13 +50,28 @@ def test_etf_sina_fallback_still_produces_available_source_observation(monkeypat
         raise RuntimeError("eastmoney unavailable")
 
     fallback = pd.DataFrame(
-        [{"date": "2026-08-24", "open": 1, "high": 2, "low": 0.5, "close": 1.5, "volume": 100, "amount": 150}]
+        [
+            {
+                "date": "2026-08-24",
+                "open": 1,
+                "high": 2,
+                "low": 0.5,
+                "close": 1.5,
+                "volume": 100,
+                "amount": 150,
+            }
+        ]
     )
-    fake_akshare = SimpleNamespace(fund_etf_hist_em=unavailable, fund_etf_hist_sina=lambda **_kwargs: fallback.copy())
+    fake_akshare = SimpleNamespace(
+        fund_etf_hist_em=unavailable,
+        fund_etf_hist_sina=lambda **_kwargs: fallback.copy(),
+    )
     monkeypatch.setitem(sys.modules, "akshare", fake_akshare)
 
     frame = fetch_frame("159652.SZ", "2026-08-20", "2026-08-24", "qfq")
-    observation = _successful_source_observation(frame, requested_adjust="qfq", data_date="2026-08-24")
+    observation = _successful_source_observation(
+        frame, requested_adjust="qfq", data_date="2026-08-24"
+    )
 
     assert observation.status == "available"
     assert observation.error_message is None
@@ -52,7 +86,9 @@ def test_empty_etf_fallback_is_not_reported_as_success(monkeypatch):
 
     fake_akshare = SimpleNamespace(
         fund_etf_hist_em=unavailable,
-        fund_etf_hist_sina=lambda **_kwargs: pd.DataFrame(columns=["date", "open", "high", "low", "close", "volume", "amount"]),
+        fund_etf_hist_sina=lambda **_kwargs: pd.DataFrame(
+            columns=["date", "open", "high", "low", "close", "volume", "amount"]
+        ),
     )
     monkeypatch.setitem(sys.modules, "akshare", fake_akshare)
 
@@ -63,9 +99,89 @@ def test_empty_etf_fallback_is_not_reported_as_success(monkeypatch):
 def test_postprocess_failure_does_not_overwrite_upstream_raw_payload(tmp_path):
     cache = RawCache(tmp_path)
     request_key = "akshare:002185.SZ:request"
-    upstream = cache.write("akshare", "daily_history", request_key, {"records": [1]}, ok=True)
-    failure = _cache_akshare_failure(cache, request_key, RuntimeError("normalize failed"), upstream_written=True)
+    upstream = cache.write(
+        "akshare", "daily_history", request_key, {"records": [1]}, ok=True
+    )
+    failure = _cache_akshare_failure(
+        cache, request_key, RuntimeError("normalize failed"), upstream_written=True
+    )
 
-    assert json.loads(upstream.read_text(encoding="utf-8"))["payload"] == {"records": [1]}
+    assert json.loads(upstream.read_text(encoding="utf-8"))["payload"] == {
+        "records": [1]
+    }
     assert failure != upstream
     assert "normalize failed" in failure.read_text(encoding="utf-8")
+
+
+def test_fetch_akshare_asset_type_etf_excludes_stock_requests(tmp_path, monkeypatch):
+    storage = SimpleNamespace(
+        raw_directory=tmp_path / "raw",
+        database=tmp_path / "panfeng.duckdb",
+        ensure=lambda: None,
+    )
+    config = SimpleNamespace(root=tmp_path, storage=storage, akshare_adjust="qfq")
+    stock = SimpleNamespace(thscode="002185.SZ", asset_type="stock")
+    etf = SimpleNamespace(thscode="159652.SZ", asset_type="etf")
+    fetched = []
+
+    frame = pd.DataFrame([{"date": "2026-08-31", "close": 1.0}])
+    frame.attrs.update(provider="fund_etf_hist_em", effective_adjust="qfq")
+    normalized = pd.DataFrame([{"trade_date": date(2026, 8, 31)}])
+
+    class Store:
+        upserted = []
+
+        def __init__(self, _path):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def upsert_symbols(self, symbols, *, source):
+            self.upserted = list(symbols)
+
+        def write_dataframe(self, *_args):
+            return 1
+
+        def record_raw_ingestion(self, *_args):
+            pass
+
+        def write_source_status(self, *_args):
+            pass
+
+    store = Store(storage.database)
+    monkeypatch.setattr(fetch_akshare, "load_config", lambda _root: config)
+    monkeypatch.setattr(fetch_akshare, "load_watchlist", lambda *_args: {})
+    monkeypatch.setattr(
+        fetch_akshare, "flatten_watchlist", lambda _watchlist: [stock, etf]
+    )
+    monkeypatch.setattr(fetch_akshare, "DuckDBStore", lambda _path: store)
+    monkeypatch.setattr(fetch_akshare, "normalize_akshare", lambda *_args: normalized)
+
+    def fetch(symbol, *_args):
+        fetched.append(symbol)
+        return frame
+
+    monkeypatch.setattr(fetch_akshare, "fetch_frame", fetch)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fetch_akshare.py",
+            "--start",
+            "2026-08-01",
+            "--end",
+            "2026-08-31",
+            "--asset-type",
+            "etf",
+            "--root",
+            str(tmp_path),
+        ],
+    )
+
+    assert fetch_akshare.main() == 0
+    assert [item.thscode for item in store.upserted] == ["159652.SZ"]
+    assert fetched == ["159652.SZ"]

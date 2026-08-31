@@ -2,17 +2,39 @@
 
 ## Market-dependent checks
 
-- [ ] On the next trading day after 09:30 Asia/Shanghai, run the intraday heartbeat and require valid Tencent + Eastmoney evidence for any candidate.
-- [ ] After that session closes, run `scripts/panfeng-heartbeat.sh --session close --refresh all --format text` and verify the target trade date, source gates, `final_actions[*].executable`, and T+1 fields.
-- [ ] After the one-trading-day evaluation window ends, rerun `tools/review_signals.py` with the actual review date and settle the current `pending` review.
-- [ ] Keep the fail-closed gate if either source is missing, timestamps are outside a trading session, dates disagree, or an ETF falls behind the target date.
+- [x] On the next trading day after 09:30 Asia/Shanghai, run the intraday heartbeat and require valid Tencent + Eastmoney evidence for any candidate.
+- [x] After that session closes, run `scripts/panfeng-heartbeat.sh --session close --refresh all --format text` and verify the target trade date, source gates, `final_actions[*].executable`, and T+1 fields. The 2026-08-31 close run was completed; it remained `degraded` / `blocked` because the intraday probe had no usable source.
+- [x] After the one-trading-day evaluation window ends, rerun `tools/review_signals.py` with the actual review date and settle the current `pending` review. The latest 2026-08-28 close report was reviewed on 2026-08-31 with 5 `not_missed` and 0 `pending` results.
+- [ ] Keep the fail-closed gate if either source is missing, timestamps are outside a trading session, dates disagree, or an ETF falls behind the target date. On 2026-08-31, Tencent's 16:00:54 quote timestamp did not match its last 15:30 minute bar, while Eastmoney returned curl exit 52; do not loosen this gate.
 
 ## Next product target
 
-- [ ] Prepare and approve a Phase 8 read-only dashboard specification before adding UI or dependencies.
+- [x] Prepare and approve the Phase 8 local read-only dashboard specification.
+- [x] Write the Phase 8 implementation plan for FastAPI + React + TypeScript + Vite + Semi Design.
+- [ ] Execute `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md` task by task, starting with the read-only repository and artifact-security boundaries.
 - [ ] Reuse `report.json` as the only action fact source; expose provenance, gate status, blocked reasons, and review state without any order or broker path.
 
 ## Current evidence
 
-- Latest close heartbeat is blocked only by optional intraday probe evidence; no action is executable.
-- Daily and static verification are complete; do not treat the pending review as a final performance result.
+- The `2026-08-31-intraday-20260831T032617378977Z` heartbeat completed through
+  the updated `primary` path: Hithink refreshed 23 symbols and AKShare refreshed
+  only the two ETFs. The candidate probe had matching Tencent + Eastmoney dates
+  and prices, but Tencent quote-only extrema timestamps kept it
+  `diagnostic_only`, so every indexed action remained non-executable.
+- The Conda-backed wrapper is operational again. A same-window rerun kept the
+  Hithink `index.history` raw count at `195 -> 195`, proving the successful cache
+  was reused; the lunch-break probe failed closed without changing the report
+  conclusion.
+- Local data validation reports `issues=[]`; the full Conda Python suite passes
+  with 623 tests.
+- The `2026-08-31-close-20260831T075303996202Z` refresh reached 2026-08-31
+  across Hithink daily bars, index bars, fund bars, sectors, and the limit-up
+  pool; AKShare's ETF `qfq` fallback also reached 2026-08-31. The heartbeat
+  correctly remained `degraded` / `blocked`, with no executable final action.
+- The one-trading-day review for the latest 2026-08-28 close report is complete:
+  all 5 non-executable classifications settled as `not_missed`, with 0 pending,
+  false-positive, blocked, or execution-error results. This is a review of the
+  classifications, not evidence that five trade signals succeeded.
+- Data coverage still has 10 fail-closed `daily_history` provenance conflicts,
+  including both ETFs. No ingestion failure was added on 2026-08-31, but the
+  historical provenance conflicts remain an explicit residual risk.

@@ -46,6 +46,17 @@ hithink-finance special limit-up-pool --date-ms <ms> --page 1 --size 100 --forma
 重要规则：
 
 - `159652.SZ` 和 `159516.SZ` 这类 ETF 必须使用 `fund`，不能用 `market`。
+- 固定池刷新使用 raw-cache 目录中的进程共享请求槽；同一项目的并发
+  `HithinkClient` 也遵守配置的最小请求间隔。对 429/rate-limit 和 timeout
+  执行有上限的指数退避，其他错误不重试、不吞掉。
+- `index history` 的成功原始响应可按完整 request key 和 TTL 复用；失败响应、
+  过期响应、不同日期窗口或不同标的不能命中缓存。股票与 ETF 历史不使用该缓存。
+- Hithink 明确返回 ETF 不支持行情时，失败仍写入 raw ingestion 和
+  `source_status`，但不应单独导致 Hithink 刷新进程失败。`refresh primary`
+  随后只用 AKShare 补充 ETF，`refresh all` 则补充股票和 ETF；signal-input
+  只有在目标日和 adjustment 证据一致时才选择该 fallback。
+- raw response 每次写入使用独立的最终文件和临时文件；同 request key 的并发
+  重试不会互相覆盖，也不会因共享 `.tmp` 路径丢失审计证据。
 
 ## AKShare
 

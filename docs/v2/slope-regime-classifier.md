@@ -27,7 +27,8 @@
 - `分时定执行`：日线决定能不能看，分时决定能不能做。
 - `T+1 是交易约束`：需要充分考虑，但不是本架构的核心理论；有底仓时可用可卖老仓做滚动交易。
 - `指标冲突要分层`：K 线好但背离难看、资金在逃时，背离和顶部结构必须有降级或否决权；详见 [指标冲突优先级与背离风控](signal-conflict-and-divergence.md)。
-- `宏观研究先行`：资金、消息、业绩、行业生命周期和公司质量决定是否值得进入观察池；详见 [宏观研究与选股底座](macro-research-foundation.md)。
+- `宏观只作方向参考`：宏观和行业资料帮助选择板块，不成为个股买入的前置条件；详见 [宏观与板块研究参考底座](macro-research-foundation.md)。
+- `最小内核决策`：价格与 MA5/MA20/MA60 定结构，setup 定买点，风险覆盖负责降级，分时与仓位决定动作；辅助指标不做多数投票。
 
 ## 一、看长做短
 
@@ -276,12 +277,14 @@ MA20 是波段生命线。
 
 ### 支撑是否成立
 
-真正的支撑，通常要同时满足几件事：
+确认型支撑通常需要下面至少两类证据，其中价格停止失速是核心；这些不是所有试仓 setup 的统一前置条件：
 
 - 15 分钟和 30 分钟不再创新低。
 - 价格重新站回 VWAP，或至少不再持续压在 VWAP 下方。
 - 缩量回踩，或者放量后不再下杀。
 - 板块和核心股没有同步退潮。
+
+开盘早期窗口不足、但结构触发和近失效位清楚时，只能按 `starter_only` 处理；完整支撑确认用于升级 `confirmed_entry`。
 
 ### 支撑的三种状态
 
@@ -297,6 +300,40 @@ MA20 是波段生命线。
 - 没有止跌确认的“支撑”，只是看起来像支撑，不算舒服买点。
 
 ## 七、阶段分类
+
+阶段、风险和动作必须分开表达，不能塞进一个互斥枚举：
+
+```text
+structure_stage：downtrend / base_building / compression_turn /
+                 prelaunch_turn / trend_reclaim / trend_extension / breakdown
+risk_overlay：none / acceleration_risk / divergence_warning /
+              distribution_warning / risk_veto
+action_state：watch_only / starter_only / confirmed_entry /
+              hold_manage / temporary_exit_watch / reject
+```
+
+例如，一只票可以同时是 `trend_extension + acceleration_risk + hold_manage`。代码不能为了选中 `acceleration_risk` 而丢失原本的趋势阶段，也不能因为趋势仍在就忽略风险覆盖。
+
+### 状态转移与优先级
+
+结构阶段每次只输出一个，按下面的价格结构选择，不使用指标投票：
+
+```text
+明确失效 -> breakdown
+短中期均线向上且位于主要均线上方 -> trend_extension
+短中期转强并重新挑战/站回 MA60 或平台 -> trend_reclaim
+MA5 上拐、价格站回 MA20/密集区 -> prelaunch_turn
+均线黏合、MA20 横住、MA5 开始上拐 -> compression_turn
+停止创新低但尚未上拐 -> base_building
+其余持续走弱 -> downtrend
+```
+
+转移分成两个时点：
+
+- `stage_candidate`：条件首次出现，当天即可产生 `starter_only`，不强制等待多个交易日。
+- `stage_confirmed`：收盘保持、次日未失效或完成对应回踩后确认，用于 `confirmed_entry` 或加仓。
+
+同日多个阶段条件重叠时，选择最能描述当前价格位置的一个结构阶段；`acceleration_risk`、背离和撤离动作只作为覆盖层，不参与阶段抢占。触发失效位时优先转为 `breakdown`，不能靠辅助指标维持旧阶段。
 
 ### 1. `downtrend`
 
@@ -381,7 +418,7 @@ MA20 是波段生命线。
 
 动作：沿 MA5 持有或做回踩确认；强趋势不给 MA5 时，看 VWAP/平台/MA60 换手。
 
-### 7. `acceleration_risk`
+### 7. 风险覆盖：`acceleration_risk`
 
 特征：
 
@@ -394,7 +431,7 @@ MA20 是波段生命线。
 
 动作：持有者以管理为主；新开仓只允许轻仓，并且必须有近失效位。
 
-### 8. `temporary_exit_watch`
+### 8. 动作覆盖：`temporary_exit_watch`
 
 特征：
 
@@ -406,7 +443,7 @@ MA20 是波段生命线。
 
 动作：减仓/卖出后继续跟踪，等待 MA5 回踩、MA20 支撑或 VWAP 换手确认后接回。
 
-### 9. `breakdown`
+### 9. 结构终态：`breakdown`
 
 特征：
 
@@ -555,23 +592,37 @@ MA20 是波段生命线。
 
 ## 九、买点分类
 
+以下每类买点都由三组条件组成：
+
+- `required`：最小成立条件，缺一则该 setup 不成立。
+- `supporting`：用于提高置信度或决定加仓，不要求全部满足。
+- `veto`：一旦成立则拒绝或降级。
+
+下文未显式标成 `required` 的指标描述均视为辅助证据，不得在实现中自动解释为全量 AND 条件。第一次 `starter_only` 买的是结构转折和可控失效；`confirmed_entry` 才要求更完整的板块与分时确认。
+
 ### `reversal_starter`
 
 适用阶段：`compression_turn`、`prelaunch_turn`
 
 含义：拐点试错买。
 
-条件：
+`required`：
 
 - MA60 下行斜率变缓。
 - MA20 横住或上拐。
 - MA5 上拐，最好上穿 MA20。
 - 股价站回密集均线区。
-- MACD 零轴附近改善或底背离。
-- 分时不创新低，重新站回 VWAP。
 - 板块不退潮。
 
-仓位：小仓。
+`supporting`：
+
+- MACD 零轴附近改善或出现底背离。
+- 已有窗口不再创新低，或价格重新站回 VWAP。
+- 板块开始修复或核心股先行转强。
+
+`veto`：价格跌破结构失效位、板块确认退潮、或出现强风险组合。
+
+仓位：`starter_only`，最多使用计划风险仓位的三分之一；不能因为辅助证据齐全直接重仓。
 
 ### `ma_pullback_confirm`
 
@@ -579,7 +630,7 @@ MA20 是波段生命线。
 
 含义：MA5 回踩确认买。
 
-条件：
+`required`：
 
 - MA5 上行或走平。
 - 价格回踩 MA5、MA10、平台位或前高不破。
@@ -587,6 +638,10 @@ MA20 是波段生命线。
 - 15/30 分钟不创新低。
 - 重新站回 VWAP。
 - 距压力位有空间，距失效位风险可控。
+
+`supporting`：板块同步转强、成交量配合、MACD 动能改善。
+
+`veto`：放量跌破 MA20/平台、反抽不过 VWAP，或板块确认退潮。
 
 仓位：标准试仓。
 
@@ -596,13 +651,15 @@ MA20 是波段生命线。
 
 含义：MA20 波段支撑买或接回。
 
-条件：
+`required`：
 
 - MA20 上行或至少走平。
 - 股价回踩 MA20 不破，或跌破后快速站回。
 - 分时不再创新低。
 - 重新站回 VWAP。
 - 板块没有退潮。
+
+`supporting`：缩量回踩、底背离、筹码支撑或板块核心股先行修复。
 
 仓位：谨慎接回。
 
@@ -614,7 +671,7 @@ MA20 是波段生命线。
 
 含义：MA60/VWAP/平台位的强趋势换手买，不等同于无条件追高。
 
-条件：
+`required`：
 
 - MA5/MA10/MA20 上拐。
 - 价格重新站上 MA60，或在 MA60 附近完成回踩确认。
@@ -622,6 +679,8 @@ MA20 是波段生命线。
 - 盘中回踩后重新站回 VWAP。
 - 15/30 分钟不创新低。
 - 板块指数和至少一只核心股同步止跌或转强。
+
+`supporting`：成交量健康、MACD 没有明显衰竭、锚定 VWAP 同步提供支撑。
 
 仓位：小于 `ma_pullback_confirm`。
 
@@ -633,13 +692,17 @@ MA20 是波段生命线。
 
 含义：突破跟随买。
 
-条件：
+`required`：
 
 - 大盘和板块容错率高。
 - 个股突破关键压力后不回落。
 - 放量但未明显透支。
 - 分时站上 VWAP。
 - 板块指数同步走强，核心股同步确认。
+
+`supporting`：相对强度提升、突破后有一次浅回踩、量能未明显透支。
+
+`veto`：高位假突破、放量滞涨后跌回突破位，或强风险覆盖成立。
 
 仓位：小仓或试仓，不能在情绪高潮后重仓追。
 
@@ -702,25 +765,57 @@ MA20 是波段生命线。
 
 趋势票跌破 MA60 后无法收回，说明中期反转失败，不能再按趋势票处理。
 
-## 十一、必备指标
+## 十一、最小必备与按需指标
 
-每个候选至少需要以下字段：
+不能把所有可计算指标都变成每个候选的硬依赖。字段分为三层。
+
+### 1. 最小必备字段
+
+用于识别核心价格结构：
 
 - `ma5`
-- `ma10`
 - `ma20`
 - `ma60`
 - `ma5_slope_pct_5d`
-- `ma10_slope_pct_5d`
 - `ma20_slope_pct_5d`
 - `ma60_slope_pct_5d`
 - `ma5_cross_ma20`
-- `ma5_cross_ma60`
-- `ma20_cross_ma60`
 - `ma_convergence_score`
 - `distance_ma5_pct`
 - `distance_ma20_pct`
 - `distance_ma60_pct`
+- `volume_price_state`
+- `structure_trigger_price`
+- `invalidation_price`
+- `market_regime`
+- `sector_state`
+- `position_state`
+
+最小必备字段缺失时，相应结构或动作输出 `unknown`；不得用辅助指标补出结论。
+
+### 2. setup 按需字段
+
+只在对应买点进入执行判断时要求：
+
+- `intraday_vwap`
+- `last_above_intraday_vwap`
+- `new_low_15m`
+- `new_low_30m`
+- `probe_validation`
+- `breakout_price`
+- `anchored_vwap`
+- `relative_sector_strength_pct`
+
+例如，突破跟随不机械要求 30 分钟回踩字段；开盘早期 `reversal_starter` 也不因完整 30 分钟窗口尚未形成而自动失效。
+
+### 3. 可选解释与风险字段
+
+以下字段按可得性计算，用于辅助确认、解释或风险覆盖，不是每个候选的必要输入：
+
+- `ma10`
+- `ma10_slope_pct_5d`
+- `ma5_cross_ma60`
+- `ma20_cross_ma60`
 - `macd_dif`
 - `macd_dea`
 - `macd_histogram`
@@ -735,14 +830,9 @@ MA20 是波段生命线。
 - `chip_support_zone`
 - `chip_concentration_state`
 - `top_structure_score`
-- `volume_price_state`
 - `close_position_in_day_range_pct`
-- `relative_sector_strength_pct`
-- `intraday_vwap`
-- `last_above_intraday_vwap`
-- `new_low_15m`
-- `new_low_30m`
-- `probe_validation`
+
+可选字段缺失时写 `unknown`，不扣分、不触发拒绝，也不要求为了字段完整而等待错过结构试仓窗口。
 
 斜率建议用最近 5 个交易日的均线序列做线性回归，输出每日百分比斜率：
 
@@ -841,40 +931,67 @@ down:  slope_pct_5d <= -0.10%
 
 ## 十四、执行门禁
 
-阶段识别可以使用日线、板块和情绪数据完成；执行信号必须额外通过盘中门禁。
+阶段识别可以使用日线、板块和情绪数据完成。执行门禁按 setup 区分，不再用一组完整确认条件阻断所有第一笔试仓。
 
-### 可输出自动可执行信号
+### 1. 基础数据门禁
 
-同时满足：
+任何动作建议都必须满足：
 
-- hithink 日线/快照可用。
-- 板块指数或 ETF 数据可用。
-- 分时探针 `validation=ok`。
-- 15/30 分钟不创新低。
-- 当前价站上当日 VWAP 或窗口 VWAP。
-- 顶部结构未触发强风险。
-- 机会数量不超过资金约束。
+- hithink 日线和当前快照可用，日期与复权口径有效。
+- MA5、MA20、MA60 样本足够；不足时结构阶段只能输出 `unknown`。
+- 当前价格、结构触发位和失效位可计算。
+- 没有分时源冲突造成的价格/VWAP事实冲突。
 
-### 只能输出人工观察候选
+MACD、RSI、布林、筹码、消息和公司背景属于可选证据。缺失时写 `unknown` 或缺失，不扣分、不降级，也不阻断由核心价格结构产生的 setup。
+
+### 2. 结构试仓门禁：`starter_only`
+
+适用：`compression_turn`、`prelaunch_turn` 对应的 `reversal_starter`。
+
+最小要求：
+
+- 基础数据门禁通过。
+- MA60 下行斜率变缓，MA20 横住或上拐，MA5 上拐并接近/上穿 MA20。
+- 价格站回均线密集区、平台或明确触发位，且尚未跌破近失效位。
+- 板块没有被有效数据确认处于同步退潮。
+- 没有 `risk_veto`。
+
+盘中处理：
+
+- 有 `validation=ok` 的分时证据时，可用当前可观察窗口确认价格没有继续失速；不强制等待完整 15/30 分钟同时满足后才第一次试仓。
+- 开盘早期窗口不足时，只能在明确触发价以上给 `starter_only`，仓位上限不超过计划风险仓位的三分之一，并写清 T+1 隔夜失效计划。
+- 完全没有有效盘中价格证据时，只能输出条件触发计划，不能写成已经可以成交的建议。
+
+这一级买的是“结构开始转折 + 失效可控”，不是买确定性。后续确认失败时不得补仓摊低。
+
+### 3. 确认入场门禁：`confirmed_entry`
+
+确认入场不使用统一的全量条件，而按买点类型验证：
+
+- `ma_pullback_confirm` / `ma20_support_reclaim`：回踩支撑后 15/30 分钟不再创新低，并重新站回 VWAP。
+- `trend_reclaim_vwap`：站回 MA60、平台或锚定 VWAP，回踩后重新站上当日 VWAP，板块/核心股同步。
+- `breakout_follow`：突破位有效站稳、没有快速跌回突破位或 VWAP，板块处于高容错环境；不机械要求先形成 30 分钟回踩。
+- `reversal_starter` 的确认加仓：价格继续保持在密集均线区/触发位上方，MA5 没有重新下拐，板块或核心股出现进一步验证。
+
+只有达到本 setup 对应的确认要求，动作才可以从 `starter_only` 升为 `confirmed_entry`。确认是加仓依据，不是所有 setup 第一次参与的共同前提。
+
+### 4. 降级但不误判
+
+- 分时 `single_source`：只能写“单源分时，仅辅助”；即使基础行情和结构有效，也只保留条件触发计划，不能写成当前可试或升为 `confirmed_entry`。
+- 板块数据缺失：方向置信度下降，不能宣称板块共振；个股结构仍可进入观察或条件试仓计划，不因缺失自动判空。
+- 可选指标缺失：只影响解释完整性，不改变动作。
+- 加速高位未完成换手：新增动作降级，已有仓仍按结构和失效位管理。
+
+### 5. 必须拒绝
 
 出现任一情况：
 
-- 分时探针为 `single_source`。
-- 分时源冲突。
-- 板块数据缺失。
-- 均线样本不足。
-- 筹码分布缺失。
-- 标的处于加速高位，但没有完成换手。
-
-### 必须拒绝
-
-出现任一情况：
-
-- 分时源冲突且无法确认 VWAP。
-- 价格跌破失效位后反抽不过 VWAP。
-- 板块和核心股同步退潮。
-- 放量跌破 MA20 且反抽不过。
-- 仅因亏损想补仓，但没有新信号。
+- 分时源冲突导致当前价格、VWAP 或路径事实无法确定。
+- 价格跌破失效位后反抽不过 VWAP/失效位。
+- 板块和核心股同步退潮，且个股结构同时转弱。
+- 放量跌破 MA20/平台后反抽不过。
+- 高位假突破叠加风险组合，达到 `risk_veto`。
+- 仅因亏损想补仓，但没有新的结构或执行信号。
 
 ## 十五、报告字段建议
 
@@ -892,8 +1009,13 @@ Panfeng 的信号输出可增加以下字段：
     "ma20_slope_pct_5d": 0.63,
     "ma60_slope_pct_5d": -0.18,
     "ma_convergence_score": 2.8,
-    "stage": "trend_reclaim",
-    "entry_style": "trend_reclaim_vwap"
+    "stage": "trend_reclaim"
+  },
+  "setup_context": {
+    "setup": "trend_reclaim_vwap",
+    "setup_status": "starter_only",
+    "trigger_price": "known",
+    "invalidation_price": "known"
   },
   "momentum_context": {
     "macd_state": "zero_axis_reclaim",
@@ -908,8 +1030,8 @@ Panfeng 的信号输出可增加以下字段：
   },
   "risk_context": {
     "top_structure_state": "not_confirmed",
-    "tactical_state": "short_term_extension",
-    "position_action": "small_reclaim_or_temporary_exit_watch"
+    "risk_overlay": "none",
+    "risk_evidence_families": []
   },
   "position_context": {
     "base_position_state": "has_base_position",
@@ -917,7 +1039,8 @@ Panfeng 的信号输出可增加以下字段：
     "locked_today_buy": "possible_after_reclaim",
     "trade_intent": "reverse_t_reclaim"
   },
-  "execution_gate": "manual_watch_single_source"
+  "action_state": "starter_only",
+  "execution_gate": "starter_gate_passed"
 }
 ```
 
@@ -987,7 +1110,7 @@ T+1：作为制度约束纳入次日计划；有底仓时允许用可卖老仓�
 
 - 筑底期：`base_building`、`compression_turn`。
 - 上升期：`trend_reclaim`、`trend_extension`。
-- 筑顶期：`acceleration_risk`、`temporary_exit_watch`、顶部结构预警。
+- 筑顶期：结构仍可能是 `trend_extension`，同时叠加 `acceleration_risk`、顶部结构预警和相应动作覆盖。
 - 下降期：`downtrend`、`breakdown`。
 
 Panfeng 的阶段比经典四阶段更细，因为它还加入了分时、板块、仓位和 T+1 约束。
@@ -1105,7 +1228,7 @@ Panfeng 可后续增加：`atr14`、`atr_pct`、`risk_unit_r`、`reward_to_risk_
 - 强趋势高位：不机械看空，但必须降低仓位并收紧失效。
 - 短线撤离：用 `temporary_exit_watch` 表示撤离观察，而不是永久放弃。
 
-最终报告应先输出周期和阶段，再输出动作；没有分时确认的票不能写成可执行买点。
+最终报告应依次输出结构阶段、setup、风险覆盖和动作。完全没有有效盘中价格证据时只能给条件触发计划；有有效但尚未完成完整确认的证据时，可以明确写 `starter_only`，不能冒充 `confirmed_entry`。
 
 ## 十九、复盘指标
 

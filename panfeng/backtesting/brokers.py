@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 import math
+from typing import Any, cast
 
 import backtrader as bt
 
@@ -58,7 +59,9 @@ class AShareCommissionInfo(bt.CommInfoBase):
 
         size = self.round_lot_size(cash / price)
         while size > 0:
-            total_cost = self.getoperationcost(size, price) + self.getcommission(size, price)
+            total_cost = self.getoperationcost(size, price) + self.getcommission(
+                size, price
+            )
             if total_cost <= cash + _EPSILON:
                 return size
             size -= ROUND_LOT_SIZE
@@ -70,7 +73,9 @@ class AShareCommissionInfo(bt.CommInfoBase):
             return 0.0
 
         trade_value = abs(size) * price
-        commission = max(trade_value * self.p.commission_rate, self.p.minimum_commission)
+        commission = max(
+            trade_value * self.p.commission_rate, self.p.minimum_commission
+        )
         if size < 0:
             commission += trade_value * self.p.stamp_tax_rate
         return commission
@@ -95,11 +100,14 @@ class AShareBroker(bt.brokers.BackBroker):
     def __init__(self):
         super().__init__()
         self._validate_limit_pct("limit_pct", self.p.limit_pct)
-        self._symbol_limit_pcts = self._normalize_symbol_limit_pcts(self.p.symbol_limit_pcts)
+        self._symbol_limit_pcts = self._normalize_symbol_limit_pcts(
+            self.p.symbol_limit_pcts
+        )
         self._last_buy_dates: dict[str, date] = {}
         self._bar_start_position_sizes: dict[str, int] = {}
+        commission_info_cls = cast(Any, AShareCommissionInfo)
         self.addcommissioninfo(
-            AShareCommissionInfo(
+            commission_info_cls(
                 commission_rate=self.p.commission_rate,
                 minimum_commission=self.p.minimum_commission,
                 stamp_tax_rate=self.p.stamp_tax_rate,
@@ -108,7 +116,9 @@ class AShareBroker(bt.brokers.BackBroker):
 
     def next(self):
         self._bar_start_position_sizes = {
-            self._data_symbol(data): position.size for data, position in self.positions.items() if position.size
+            self._data_symbol(data): position.size
+            for data, position in self.positions.items()
+            if position.size
         }
         super().next()
 
@@ -117,9 +127,14 @@ class AShareBroker(bt.brokers.BackBroker):
             return self._reject_order(order, "order size must be positive")
         if order.isbuy():
             if abs(order.created.size) % ROUND_LOT_SIZE != 0:
-                return self._reject_order(order, "buy orders must use 100-share round lots")
+                return self._reject_order(
+                    order, "buy orders must use 100-share round lots"
+                )
             if self.getposition(order.data).size > 0:
-                return self._reject_order(order, "pyramiding is not allowed when a live position already exists")
+                return self._reject_order(
+                    order,
+                    "pyramiding is not allowed when a live position already exists",
+                )
         return super().submit(order, check=check)
 
     def _try_exec(self, order):
@@ -129,8 +144,12 @@ class AShareBroker(bt.brokers.BackBroker):
             return
         super()._try_exec(order)
 
-    def _execute(self, order, ago=None, price=None, cash=None, position=None, dtcoc=None):
-        result = super()._execute(order, ago=ago, price=price, cash=cash, position=position, dtcoc=dtcoc)
+    def _execute(
+        self, order, ago=None, price=None, cash=None, position=None, dtcoc=None
+    ):
+        result = super()._execute(
+            order, ago=ago, price=price, cash=cash, position=position, dtcoc=dtcoc
+        )
         if ago is not None and order.status == order.Completed and order.isbuy():
             self._last_buy_dates[self._order_symbol(order)] = _bar_date(order.data)
         return result
@@ -143,7 +162,9 @@ class AShareBroker(bt.brokers.BackBroker):
             existing_size = self.getposition(order.data).size
             if existing_size > 0:
                 if self._started_bar_with_position(order.data):
-                    return "pyramiding is not allowed when a live position already exists"
+                    return (
+                        "pyramiding is not allowed when a live position already exists"
+                    )
                 return "pyramiding is not allowed once a buy has filled at this execution time"
             if self._is_one_word_limit_bar(order.data, is_buy=True):
                 return "limit-up open blocked market buy order"
@@ -184,12 +205,20 @@ class AShareBroker(bt.brokers.BackBroker):
         if not _is_finite_positive(previous_close):
             return False
 
-        limit_pct = self._symbol_limit_pcts.get(self._data_symbol(data), self.p.limit_pct)
+        limit_pct = self._limit_pct_for_data(data)
         move_pct = open_price / previous_close - 1.0
         threshold = limit_pct - _EPSILON
         if is_buy:
             return move_pct >= threshold
         return move_pct <= -threshold
+
+    def _limit_pct_for_data(self, data) -> float:
+        symbol = self._data_symbol(data)
+        limit_pct = self._symbol_limit_pcts.get(symbol)
+        if limit_pct is None:
+            limit_pct = float(self.p.limit_pct)
+        self._validate_limit_pct(f"limit_pct[{symbol}]", limit_pct)
+        return limit_pct
 
     def _reject_order(self, order, reason: str):
         order.addinfo(reject_reason=reason)
@@ -208,7 +237,9 @@ class AShareBroker(bt.brokers.BackBroker):
         return self._data_symbol(order.data)
 
     @classmethod
-    def _normalize_symbol_limit_pcts(cls, overrides: dict[str, float] | None) -> dict[str, float]:
+    def _normalize_symbol_limit_pcts(
+        cls, overrides: dict[str, float] | None
+    ) -> dict[str, float]:
         if overrides is None:
             return {}
         normalized: dict[str, float] = {}
@@ -216,7 +247,9 @@ class AShareBroker(bt.brokers.BackBroker):
             try:
                 symbol = _normalize_stock_symbol(raw_symbol)
             except ValueError as exc:
-                raise ValueError(f"symbol_limit_pcts contains an invalid symbol: {raw_symbol}") from exc
+                raise ValueError(
+                    f"symbol_limit_pcts contains an invalid symbol: {raw_symbol}"
+                ) from exc
             cls._validate_limit_pct(f"symbol_limit_pcts[{symbol}]", limit_pct)
             normalized[symbol] = limit_pct
         return normalized
@@ -230,7 +263,9 @@ class AShareBroker(bt.brokers.BackBroker):
 def _normalize_stock_symbol(raw_symbol: str) -> str:
     symbol = normalize_thscode(raw_symbol)
     if symbol.asset_type != "stock":
-        raise ValueError(f"symbol_limit_pcts only supports stock symbols, got {symbol.thscode} ({symbol.asset_type})")
+        raise ValueError(
+            f"symbol_limit_pcts only supports stock symbols, got {symbol.thscode} ({symbol.asset_type})"
+        )
     return symbol.thscode
 
 

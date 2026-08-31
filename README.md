@@ -34,8 +34,10 @@ Panfeng 是一个本地 A 股 T+1 右侧交易研究与决策支持系统。
 - [数据源与接口](docs/data-sources-and-interfaces.md)
 - [实现路线图](docs/implementation-roadmap.md)
 - [Backtrader 研究回测](docs/backtesting.md)
-- [V2 宏观研究与选股底座](docs/v2/macro-research-foundation.md)
+- [V2 业务决策总纲](docs/v2/business-decision-framework.md)
+- [V2 宏观与板块研究参考](docs/v2/macro-research-foundation.md)
 - [V2 远近斜率交易架构](docs/v2/slope-regime-classifier.md)
+- [V2 指标冲突与背离风控](docs/v2/signal-conflict-and-divergence.md)
 - [量化标准与边界](docs/quant-standards-and-limits.md)
 
 ## Python 环境
@@ -46,12 +48,17 @@ Panfeng 是一个本地 A 股 T+1 右侧交易研究与决策支持系统。
 /Users/huadi/opt/anaconda3
 ```
 
-请创建独立环境，不要直接使用系统 Python：
+请使用项目内的 `environment.yml` 创建独立环境，不要直接使用系统 Python：
 
 ```bash
-conda create -n panfeng python=3.11 -y
+conda env create -f environment.yml
 conda activate panfeng
-pip install akshare pandas numpy duckdb pyarrow pyyaml backtrader matplotlib rich typer
+```
+
+如果环境已存在，更新依赖时使用：
+
+```bash
+conda env update -f environment.yml --prune
 ```
 
 在自动化场景中运行时，建议显式指定环境：
@@ -202,6 +209,6 @@ scripts/panfeng-heartbeat.sh --session intraday --refresh primary --format text
 scripts/panfeng-heartbeat.sh --date 2026-08-24 --session close --refresh none --format json
 ```
 
-`--refresh none` 是确定性的离线 smoke 模式。输出状态分为 `completed`、`degraded` 和 `failed`；上游失败会尽量继续生成诚实的 blocked/partial 日报，日报本身失败时 `final_actions=[]`。`report.json` 是结论事实源，`heartbeat.json` 和固定五段 `heartbeat.txt` 只复制其 `decision_status`、`data_integrity` 和 `final_actions`，不会重新排序、升级或解释候选。
+`--refresh primary` 先运行 Hithink，再只用 AKShare 刷新 ETF，确保 Hithink 明确不支持 ETF 时仍有受控 fallback；`--refresh all` 才会用 AKShare 刷新股票和 ETF。`--refresh none` 是确定性的离线 smoke 模式。输出状态分为 `completed`、`degraded` 和 `failed`；上游失败会尽量继续生成诚实的 blocked/partial 日报，日报本身失败时 `final_actions=[]`。`report.json` 是结论事实源，`heartbeat.json` 和固定五段 `heartbeat.txt` 只复制其 `decision_status`、`data_integrity` 和 `final_actions`，不会重新排序、升级或解释候选。
 
 signal-input builder、日报和复盘均不联网；网络只存在于已有的 hithink、AKShare 和双源盘中 probe CLI。该链路不连接券商、不创建订单、不执行自动交易，也不会把周末或节假日自动回滚为前一个交易日。

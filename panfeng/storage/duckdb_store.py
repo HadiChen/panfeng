@@ -155,8 +155,22 @@ CREATE TABLE IF NOT EXISTS {table} (
 )
 """
 
-DATA_TABLES = {"daily_bars", "index_daily_bars", "fund_daily_bars", "minute_bars", "sector_snapshots", "limit_up_pool"}
-ALL_TABLES = DATA_TABLES | {"symbols", "raw_ingestions", "report_runs", "signals", "daily_reviews", "source_status"}
+DATA_TABLES = {
+    "daily_bars",
+    "index_daily_bars",
+    "fund_daily_bars",
+    "minute_bars",
+    "sector_snapshots",
+    "limit_up_pool",
+}
+ALL_TABLES = DATA_TABLES | {
+    "symbols",
+    "raw_ingestions",
+    "report_runs",
+    "signals",
+    "daily_reviews",
+    "source_status",
+}
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
 UTC = timezone.utc
@@ -164,13 +178,25 @@ REPORT_SESSIONS = {"preopen", "intraday", "close"}
 DECISION_STATUSES = {"ready", "partial", "blocked"}
 CLASSIFICATIONS = {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
 ACTION_STRENGTHS = {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
-SIGNAL_STAGES = {"right_side_confirmed", "pre_launch", "repair_watch", "acceleration_climax", "retreat", "unavailable"}
+SIGNAL_STAGES = {
+    "right_side_confirmed",
+    "pre_launch",
+    "repair_watch",
+    "acceleration_climax",
+    "retreat",
+    "unclassified",
+    "unavailable",
+}
 
 
 def _naive_utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
-    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+    if (
+        not isinstance(value, datetime)
+        or value.tzinfo is None
+        or value.utcoffset() is None
+    ):
         raise ValueError("source timestamps must be timezone-aware")
     return value.astimezone(UTC).replace(tzinfo=None)
 
@@ -185,7 +211,12 @@ def _text_identifier(value: Any, label: str) -> str:
     if not isinstance(value, str):
         raise ValueError(f"{label} must be a non-empty string")
     stripped = value.strip()
-    if not stripped or any(ch.isspace() for ch in stripped) or "/" in stripped or "\\" in stripped:
+    if (
+        not stripped
+        or any(ch.isspace() for ch in stripped)
+        or "/" in stripped
+        or "\\" in stripped
+    ):
         raise ValueError(f"{label} must be a non-empty string")
     return stripped
 
@@ -279,18 +310,28 @@ def _symbol(value: Any, *, field: str) -> str:
 
 
 def _report_run_row(row: Mapping[str, Any]) -> dict[str, Any]:
-    generated_at = _aware_timestamp(row.get("generated_at"), field="generated_at").astimezone(UTC)
+    generated_at = _aware_timestamp(
+        row.get("generated_at"), field="generated_at"
+    ).astimezone(UTC)
     return {
         "report_id": _text_identifier(row.get("report_id"), "report_id"),
         "trade_date": _iso_date(row.get("trade_date"), field="trade_date"),
         "session": _enum(row.get("session"), REPORT_SESSIONS, field="session"),
         "generated_at": generated_at,
-        "decision_status": _enum(row.get("decision_status"), DECISION_STATUSES, field="decision_status"),
-        "schema_version": _positive_int(row.get("schema_version"), field="schema_version"),
+        "decision_status": _enum(
+            row.get("decision_status"), DECISION_STATUSES, field="decision_status"
+        ),
+        "schema_version": _positive_int(
+            row.get("schema_version"), field="schema_version"
+        ),
         "input_digest": _text_identifier(row.get("input_digest"), "input_digest"),
-        "snapshot_path": _relative_path(row.get("snapshot_path"), field="snapshot_path"),
+        "snapshot_path": _relative_path(
+            row.get("snapshot_path"), field="snapshot_path"
+        ),
         "json_path": _relative_path(row.get("json_path"), field="json_path"),
-        "markdown_path": _relative_path(row.get("markdown_path"), field="markdown_path"),
+        "markdown_path": _relative_path(
+            row.get("markdown_path"), field="markdown_path"
+        ),
     }
 
 
@@ -299,11 +340,19 @@ def _signal_row(row: Mapping[str, Any]) -> dict[str, Any]:
         "report_id": _text_identifier(row.get("report_id"), "report_id"),
         "code": _symbol(row.get("code"), field="code"),
         "trade_date": _iso_date(row.get("trade_date"), field="trade_date"),
-        "classification": _enum(row.get("classification"), CLASSIFICATIONS, field="classification"),
-        "action_strength": _enum(row.get("action_strength"), ACTION_STRENGTHS, field="action_strength"),
-        "signal_stage": _enum(row.get("signal_stage"), SIGNAL_STAGES, field="signal_stage"),
+        "classification": _enum(
+            row.get("classification"), CLASSIFICATIONS, field="classification"
+        ),
+        "action_strength": _enum(
+            row.get("action_strength"), ACTION_STRENGTHS, field="action_strength"
+        ),
+        "signal_stage": _enum(
+            row.get("signal_stage"), SIGNAL_STAGES, field="signal_stage"
+        ),
         "executable": _bool(row.get("executable"), field="executable"),
-        "artifact_path": _relative_path(row.get("artifact_path"), field="artifact_path"),
+        "artifact_path": _relative_path(
+            row.get("artifact_path"), field="artifact_path"
+        ),
     }
 
 
@@ -313,16 +362,31 @@ def _daily_review_row(row: Mapping[str, Any]) -> dict[str, Any]:
         "report_id": _text_identifier(row.get("report_id"), "report_id"),
         "review_date": _iso_date(row.get("review_date"), field="review_date"),
         "evaluation_horizon_trading_days": _positive_int(
-            row.get("evaluation_horizon_trading_days"), field="evaluation_horizon_trading_days"
+            row.get("evaluation_horizon_trading_days"),
+            field="evaluation_horizon_trading_days",
         ),
-        "confirmed_count": _non_negative_int(row.get("confirmed_count"), field="confirmed_count"),
-        "missed_count": _non_negative_int(row.get("missed_count"), field="missed_count"),
-        "false_positive_count": _non_negative_int(row.get("false_positive_count"), field="false_positive_count"),
-        "pending_count": _non_negative_int(row.get("pending_count"), field="pending_count"),
-        "ambiguous_count": _non_negative_int(row.get("ambiguous_count"), field="ambiguous_count"),
-        "blocked_count": _non_negative_int(row.get("blocked_count"), field="blocked_count"),
+        "confirmed_count": _non_negative_int(
+            row.get("confirmed_count"), field="confirmed_count"
+        ),
+        "missed_count": _non_negative_int(
+            row.get("missed_count"), field="missed_count"
+        ),
+        "false_positive_count": _non_negative_int(
+            row.get("false_positive_count"), field="false_positive_count"
+        ),
+        "pending_count": _non_negative_int(
+            row.get("pending_count"), field="pending_count"
+        ),
+        "ambiguous_count": _non_negative_int(
+            row.get("ambiguous_count"), field="ambiguous_count"
+        ),
+        "blocked_count": _non_negative_int(
+            row.get("blocked_count"), field="blocked_count"
+        ),
         "json_path": _relative_path(row.get("json_path"), field="json_path"),
-        "markdown_path": _relative_path(row.get("markdown_path"), field="markdown_path"),
+        "markdown_path": _relative_path(
+            row.get("markdown_path"), field="markdown_path"
+        ),
     }
 
 
@@ -371,7 +435,9 @@ def _stored_daily_review_row(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
-def _ensure_matching_row(existing: Mapping[str, Any], incoming: Mapping[str, Any], *, conflict_label: str) -> None:
+def _ensure_matching_row(
+    existing: Mapping[str, Any], incoming: Mapping[str, Any], *, conflict_label: str
+) -> None:
     if existing != incoming:
         raise ValueError(f"immutable {conflict_label} conflict")
 
@@ -386,15 +452,21 @@ def _execute_transaction(connection: duckdb.DuckDBPyConnection, body) -> None:
         raise
 
 
-def _daily_bar_copy_table_info(connection: duckdb.DuckDBPyConnection, table: str) -> list[tuple[Any, ...]]:
+def _daily_bar_copy_table_info(
+    connection: duckdb.DuckDBPyConnection, table: str
+) -> list[tuple[Any, ...]]:
     return connection.execute(f"PRAGMA table_info('{table}')").fetchall()
 
 
-def _daily_bar_copy_schema_matches(connection: duckdb.DuckDBPyConnection, table: str) -> bool:
-    exists = connection.execute(
+def _daily_bar_copy_schema_matches(
+    connection: duckdb.DuckDBPyConnection, table: str
+) -> bool:
+    result = connection.execute(
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
         [table],
-    ).fetchone()[0]
+    ).fetchone()
+    assert result is not None
+    exists = result[0]
     if not exists:
         return False
     rows = _daily_bar_copy_table_info(connection, table)
@@ -424,10 +496,12 @@ def _daily_bar_copy_schema_matches(connection: duckdb.DuckDBPyConnection, table:
     return True
 
 
-def _migrate_daily_bar_copy_table(connection: duckdb.DuckDBPyConnection, table: str) -> None:
+def _migrate_daily_bar_copy_table(
+    connection: duckdb.DuckDBPyConnection, table: str
+) -> None:
     _validate_identifier(table, "table")
     legacy = f"{table}__legacy"
-    issue = connection.execute(
+    result = connection.execute(
         f"""SELECT CASE
                 WHEN EXISTS (
                     SELECT 1 FROM {table}
@@ -443,7 +517,9 @@ def _migrate_daily_bar_copy_table(connection: duckdb.DuckDBPyConnection, table: 
                 ) THEN 'duplicate key'
                 ELSE NULL
             END"""
-    ).fetchone()[0]
+    ).fetchone()
+    assert result is not None
+    issue = result[0]
     if issue is not None:
         raise ValueError(f"legacy {table} {issue}")
     connection.execute("BEGIN TRANSACTION")
@@ -473,14 +549,18 @@ class DuckDBStore:
         for table in ("index_daily_bars", "fund_daily_bars"):
             if _daily_bar_copy_schema_matches(self.connection, table):
                 continue
-            if self.connection.execute(
+            result = self.connection.execute(
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
                 [table],
-            ).fetchone()[0]:
+            ).fetchone()
+            assert result is not None
+            if result[0]:
                 _migrate_daily_bar_copy_table(self.connection, table)
             else:
                 self.connection.execute(DAILY_BAR_COPY_TABLE_SQL.format(table=table))
-        self.connection.execute("ALTER TABLE source_status ADD COLUMN IF NOT EXISTS data_date DATE")
+        self.connection.execute(
+            "ALTER TABLE source_status ADD COLUMN IF NOT EXISTS data_date DATE"
+        )
 
     def close(self) -> None:
         self.connection.close()
@@ -505,7 +585,9 @@ class DuckDBStore:
                 rows,
             )
 
-    def write_dataframe(self, table: str, frame: pd.DataFrame, key_columns: list[str]) -> int:
+    def write_dataframe(
+        self, table: str, frame: pd.DataFrame, key_columns: list[str]
+    ) -> int:
         if table not in DATA_TABLES:
             raise ValueError(f"unsupported table: {table}")
         if frame.empty:
@@ -525,7 +607,10 @@ class DuckDBStore:
             try:
                 self.connection.execute(
                     f"DELETE FROM {table} USING {temp_name} incoming WHERE "
-                    + " AND ".join(f"{table}.{key} IS NOT DISTINCT FROM incoming.{key}" for key in key_columns)
+                    + " AND ".join(
+                        f"{table}.{key} IS NOT DISTINCT FROM incoming.{key}"
+                        for key in key_columns
+                    )
                 )
                 self.connection.execute(
                     f"INSERT INTO {table} ({', '.join(columns)}) SELECT {', '.join(columns)} FROM {temp_name}"
@@ -538,18 +623,33 @@ class DuckDBStore:
         finally:
             self.connection.unregister(temp_name)
 
-    def record_raw_ingestion(self, raw_path: str, source: str, command: str, ok: bool, error_message: str | None = None) -> None:
+    def record_raw_ingestion(
+        self,
+        raw_path: str,
+        source: str,
+        command: str,
+        ok: bool,
+        error_message: str | None = None,
+    ) -> None:
         self.connection.execute(
             "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?)",
             [raw_path, source, command, datetime.now(), ok, error_message],
         )
 
-    def write_source_status(self, thscode: str, data_kind: str, observation: Any) -> None:
+    def write_source_status(
+        self, thscode: str, data_kind: str, observation: Any
+    ) -> None:
         """Persist the latest source observation for downstream gates/reports."""
 
         if not isinstance(observation, SourceObservation):
             raise ValueError("observation must be a SourceObservation")
-        if observation.status not in {"available", "stale", "unavailable", "conflict", "single_source"}:
+        if observation.status not in {
+            "available",
+            "stale",
+            "unavailable",
+            "conflict",
+            "single_source",
+        }:
             raise ValueError(f"unsupported source status: {observation.status}")
         issue = observation_issue(observation)
         if issue is not None:
@@ -587,7 +687,9 @@ class DuckDBStore:
             ],
         )
 
-    def index_daily_report(self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]) -> None:
+    def index_daily_report(
+        self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]
+    ) -> None:
         run_row = _report_run_row(run)
         signal_rows = [_signal_row(item) for item in signals]
         if len({row["code"] for row in signal_rows}) != len(signal_rows):
@@ -611,7 +713,10 @@ class DuckDBStore:
                ORDER BY code""",
             [run_row["report_id"]],
         ).fetchall()
-        existing_signal_rows = {_stored_signal_row(row)["code"]: _stored_signal_row(row) for row in existing_signals}
+        existing_signal_rows = {
+            _stored_signal_row(row)["code"]: _stored_signal_row(row)
+            for row in existing_signals
+        }
 
         def _body() -> None:
             if existing_run is not None:
@@ -626,7 +731,9 @@ class DuckDBStore:
                 if set(existing_signal_rows) != set(incoming_by_code):
                     raise ValueError("immutable signal conflict")
                 for code, existing_row in existing_signal_rows.items():
-                    _ensure_matching_row(existing_row, incoming_by_code[code], conflict_label="signal")
+                    _ensure_matching_row(
+                        existing_row, incoming_by_code[code], conflict_label="signal"
+                    )
                 return
 
             self.connection.execute(
@@ -679,7 +786,11 @@ class DuckDBStore:
 
         def _body() -> None:
             if existing is not None:
-                _ensure_matching_row(_stored_daily_review_row(existing), review_row, conflict_label="review_id")
+                _ensure_matching_row(
+                    _stored_daily_review_row(existing),
+                    review_row,
+                    conflict_label="review_id",
+                )
                 return
             self.connection.execute(
                 """INSERT INTO daily_reviews
@@ -721,7 +832,9 @@ class DuckDBStore:
             [before_or_on],
         ).fetchone()
 
-    def _source_observation_from_storage_row(self, row: tuple[Any, ...]) -> SourceObservation:
+    def _source_observation_from_storage_row(
+        self, row: tuple[Any, ...]
+    ) -> SourceObservation:
         return SourceObservation(
             source=row[0],
             status=row[1],
@@ -756,7 +869,14 @@ class DuckDBStore:
             for row in rows
         ]
 
-    def source_gate(self, thscode: str, data_kind: str, *, require_dual: bool = False, conflict: bool = False):
+    def source_gate(
+        self,
+        thscode: str,
+        data_kind: str,
+        *,
+        require_dual: bool = False,
+        conflict: bool = False,
+    ):
         rows = self.read_source_status(thscode, data_kind)
         observations = [self._source_observation_from_storage_row(row) for row in rows]
         return evaluate(observations, require_dual=require_dual, conflict=conflict)
@@ -765,4 +885,6 @@ class DuckDBStore:
         if table not in ALL_TABLES:
             raise ValueError(f"unsupported table: {table}")
         _validate_identifier(table, "table")
-        return int(self.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        result = self.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
+        assert result is not None
+        return int(result[0])

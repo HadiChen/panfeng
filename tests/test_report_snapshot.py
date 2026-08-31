@@ -7,6 +7,7 @@ import hashlib
 import importlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -20,14 +21,16 @@ UTC = timezone.utc
 
 
 def ready_daily():
-    return evaluate([
-        observe(
-            "hithink",
-            ok=True,
-            checked_at=datetime(2026, 8, 25, tzinfo=UTC),
-            data_date="2026-08-25",
-        )
-    ])
+    return evaluate(
+        [
+            observe(
+                "hithink",
+                ok=True,
+                checked_at=datetime(2026, 8, 25, tzinfo=UTC),
+                data_date="2026-08-25",
+            )
+        ]
+    )
 
 
 def ready_intraday():
@@ -69,7 +72,9 @@ def base_row(**overrides):
 
 
 def legacy_signal_report():
-    return scan_records([base_row()], daily_gate=ready_daily(), intraday_gate=ready_intraday())
+    return scan_records(
+        [base_row()], daily_gate=ready_daily(), intraday_gate=ready_intraday()
+    )
 
 
 def legacy_probe_result():
@@ -202,7 +207,9 @@ def write_json(path: Path, payload: object) -> str:
 def write_yaml(path: Path, payload: object) -> None:
     import yaml
 
-    path.write_text(yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    path.write_text(
+        yaml.safe_dump(payload, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
 
 
 def make_bars(
@@ -231,13 +238,17 @@ def make_bars(
                 "source": source,
                 "adjust": adjust,
                 "timestamp": 1787587200000 + index,
-                "ingested_at": pd.Timestamp(datetime(2026, 8, 25, 9, 0) + pd.Timedelta(days=index)),
+                "ingested_at": pd.Timestamp(
+                    datetime(2026, 8, 25, 9, 0) + pd.Timedelta(days=index)
+                ),
             }
         )
     return pd.DataFrame(rows)
 
 
-def seed_symbol(store: DuckDBStore, thscode: str, *, name: str | None, asset_type: str) -> None:
+def seed_symbol(
+    store: DuckDBStore, thscode: str, *, name: str | None, asset_type: str
+) -> None:
     store.connection.execute(
         "INSERT INTO symbols (thscode, ticker, market, asset_type, name, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         [
@@ -278,10 +289,12 @@ def seed_source_status(
     )
 
 
-def make_signal_v1() -> dict[str, object]:
+def make_signal_v1() -> dict[str, Any]:
     import tools.signal_scan as signal_module
 
-    payload = signal_module.build_signal_artifact(legacy_signal_report(), trade_date="2026-08-25")
+    payload = signal_module.build_signal_artifact(
+        legacy_signal_report(), trade_date="2026-08-25"
+    )
     payload["candidates"][0]["classification"] = "watch_only"
     payload["candidates"][0]["action_strength"] = "small_watch"
     payload["candidates"][0]["reason_codes"] = ["intraday_confirmation_missing"]
@@ -293,7 +306,10 @@ def make_signal_v1() -> dict[str, object]:
 
 def make_probe_v1() -> dict[str, object]:
     import tools.a_share_intraday_probe as probe_module
-    return probe_module.build_probe_artifact(legacy_probe_result(), generated_at=datetime(2026, 8, 26, tzinfo=UTC))
+
+    return probe_module.build_probe_artifact(
+        legacy_probe_result(), generated_at=datetime(2026, 8, 26, tzinfo=UTC)
+    )
 
 
 def custom_watchlist_payload() -> dict[str, list[str]]:
@@ -354,7 +370,9 @@ def make_review_payload(
     }
 
 
-def write_review_bundle(project_root: Path, relative_json_path: str, payload: dict[str, object]) -> None:
+def write_review_bundle(
+    project_root: Path, relative_json_path: str, payload: dict[str, object]
+) -> None:
     json_path = project_root / relative_json_path
     json_path.parent.mkdir(parents=True, exist_ok=True)
     write_json(json_path, payload)
@@ -375,7 +393,9 @@ def index_daily_review_from_payload(
             "review_id": payload["review_id"],
             "report_id": payload["report_id"],
             "review_date": date.fromisoformat(str(payload["review_date"])),
-            "evaluation_horizon_trading_days": payload["evaluation_horizon_trading_days"],
+            "evaluation_horizon_trading_days": payload[
+                "evaluation_horizon_trading_days"
+            ],
             "confirmed_count": summary["confirmed_count"],
             "missed_count": summary["missed_count"],
             "false_positive_count": summary["false_positive_count"],
@@ -421,21 +441,69 @@ def seeded_snapshot_context(
         write_json(probe_path, payload)
         probe_paths.append(probe_path)
     with DuckDBStore(db_path) as store:
-        store.write_dataframe("index_daily_bars", make_bars("000001.SH", market_dates, start_close=100.0, close_step=1.0), ["thscode", "trade_date", "source", "adjust"])
-        store.write_dataframe("index_daily_bars", make_bars("885756.TI", sector_dates, start_close=50.0, close_step=1.5), ["thscode", "trade_date", "source", "adjust"])
-        store.write_dataframe("daily_bars", make_bars("002185.SZ", stock_dates, start_close=20.0, close_step=0.5), ["thscode", "trade_date", "source", "adjust"])
-        store.write_dataframe("fund_daily_bars", make_bars("159652.SZ", etf_dates, start_close=10.0, close_step=0.2), ["thscode", "trade_date", "source", "adjust"])
+        store.write_dataframe(
+            "index_daily_bars",
+            make_bars("000001.SH", market_dates, start_close=100.0, close_step=1.0),
+            ["thscode", "trade_date", "source", "adjust"],
+        )
+        store.write_dataframe(
+            "index_daily_bars",
+            make_bars("885756.TI", sector_dates, start_close=50.0, close_step=1.5),
+            ["thscode", "trade_date", "source", "adjust"],
+        )
+        store.write_dataframe(
+            "daily_bars",
+            make_bars("002185.SZ", stock_dates, start_close=20.0, close_step=0.5),
+            ["thscode", "trade_date", "source", "adjust"],
+        )
+        store.write_dataframe(
+            "fund_daily_bars",
+            make_bars("159652.SZ", etf_dates, start_close=10.0, close_step=0.2),
+            ["thscode", "trade_date", "source", "adjust"],
+        )
         seed_symbol(store, "002185.SZ", name="嘉元科技", asset_type="stock")
         seed_symbol(store, "159652.SZ", name="ETF Alpha", asset_type="etf")
-        seed_source_status(store, "000001.SH", "daily", checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC), data_date=market_data_date)
-        seed_source_status(store, "885756.TI", "daily", checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC), data_date=sector_data_date)
-        seed_source_status(store, "002185.SZ", "daily", checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC), data_date=stock_data_date)
-        seed_source_status(store, "002185.SZ", "intraday", checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC), data_date=stock_data_date)
-        seed_source_status(store, "159652.SZ", "daily", checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC), data_date=etf_data_date)
+        seed_source_status(
+            store,
+            "000001.SH",
+            "daily",
+            checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC),
+            data_date=market_data_date,
+        )
+        seed_source_status(
+            store,
+            "885756.TI",
+            "daily",
+            checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC),
+            data_date=sector_data_date,
+        )
+        seed_source_status(
+            store,
+            "002185.SZ",
+            "daily",
+            checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC),
+            data_date=stock_data_date,
+        )
+        seed_source_status(
+            store,
+            "002185.SZ",
+            "intraday",
+            checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC),
+            data_date=stock_data_date,
+        )
+        seed_source_status(
+            store,
+            "159652.SZ",
+            "daily",
+            checked_at=datetime(2026, 8, 25, 16, 0, tzinfo=UTC),
+            data_date=etf_data_date,
+        )
         yield store, project_root, watchlist_path, signal_path, probe_paths
 
 
-def test_load_signal_artifact_detects_legacy_v0_and_infers_trade_date_from_observations(tmp_path):
+def test_load_signal_artifact_detects_legacy_v0_and_infers_trade_date_from_observations(
+    tmp_path,
+):
     module = load_snapshot_module()
     payload = legacy_signal_report()
     path = tmp_path / "signal-v0.json"
@@ -453,14 +521,21 @@ def test_load_signal_artifact_detects_legacy_v0_and_infers_trade_date_from_obser
 @pytest.mark.parametrize(
     "payload",
     [
-        {"candidate_count": 0, "actionable_count": 0, "blocked_count": 0, "candidates": []},
+        {
+            "candidate_count": 0,
+            "actionable_count": 0,
+            "blocked_count": 0,
+            "candidates": [],
+        },
         {
             **legacy_signal_report(),
             "candidate_count": True,
         },
     ],
 )
-def test_load_signal_artifact_rejects_empty_or_malformed_legacy_roots(tmp_path, payload):
+def test_load_signal_artifact_rejects_empty_or_malformed_legacy_roots(
+    tmp_path, payload
+):
     module = load_snapshot_module()
     path = tmp_path / "signal-invalid-v0.json"
     write_json(path, payload)
@@ -469,12 +544,16 @@ def test_load_signal_artifact_rejects_empty_or_malformed_legacy_roots(tmp_path, 
         module.load_signal_artifact(path, trade_date=date(2026, 8, 25))
 
 
-def test_load_signal_artifact_rejects_inconsistent_or_mismatched_legacy_trade_date(tmp_path):
+def test_load_signal_artifact_rejects_inconsistent_or_mismatched_legacy_trade_date(
+    tmp_path,
+):
     module = load_snapshot_module()
     inconsistent = deepcopy(legacy_signal_report())
     inconsistent["candidates"].append(deepcopy(inconsistent["candidates"][0]))
     inconsistent["candidates"][1]["code"] = "002186.SZ"
-    inconsistent["candidates"][1]["source_status"]["daily"]["observations"][0]["data_date"] = "2026-08-24"
+    inconsistent["candidates"][1]["source_status"]["daily"]["observations"][0][
+        "data_date"
+    ] = "2026-08-24"
     inconsistent["candidate_count"] = 2
     inconsistent["actionable_count"] = 2
     inconsistent["blocked_count"] = 0
@@ -507,7 +586,9 @@ def test_load_probe_artifact_detects_legacy_v0_as_diagnostic_only(tmp_path):
     assert artifact.content == payload
 
 
-def test_load_probe_artifact_rejects_wrong_trade_date_and_legacy_timestamp_gate(tmp_path):
+def test_load_probe_artifact_rejects_wrong_trade_date_and_legacy_timestamp_gate(
+    tmp_path,
+):
     module = load_snapshot_module()
     path = tmp_path / "probe-v0.json"
     write_json(path, legacy_probe_result())
@@ -520,7 +601,9 @@ def test_load_probe_artifact_rejects_wrong_trade_date_and_legacy_timestamp_gate(
 
 
 @pytest.mark.parametrize("schema_version", [0, 1])
-def test_load_probe_artifact_rejects_source_trade_date_mismatch(tmp_path, schema_version):
+def test_load_probe_artifact_rejects_source_trade_date_mismatch(
+    tmp_path, schema_version
+):
     module = load_snapshot_module()
     payload = legacy_probe_result()
     if schema_version == 1:
@@ -536,7 +619,9 @@ def test_load_probe_artifact_rejects_source_trade_date_mismatch(tmp_path, schema
 
 
 @pytest.mark.parametrize("schema_version", [0, 1])
-def test_load_probe_artifact_rejects_fake_or_duplicate_sources_and_usable_source_mismatch(tmp_path, schema_version):
+def test_load_probe_artifact_rejects_fake_or_duplicate_sources_and_usable_source_mismatch(
+    tmp_path, schema_version
+):
     module = load_snapshot_module()
     payload = legacy_probe_result()
     if schema_version == 1:
@@ -569,11 +654,23 @@ def test_load_probe_artifact_rejects_fake_or_duplicate_sources_and_usable_source
 @pytest.mark.parametrize(
     ("mutate", "message"),
     [
-        (lambda payload: payload["validation"].update({"status": "available", "allowed_for_signal": False}), "allowed_for_signal"),
-        (lambda payload: payload["validation"].update({"status": "conflict", "allowed_for_signal": True}), "status"),
+        (
+            lambda payload: payload["validation"].update(
+                {"status": "available", "allowed_for_signal": False}
+            ),
+            "allowed_for_signal",
+        ),
+        (
+            lambda payload: payload["validation"].update(
+                {"status": "conflict", "allowed_for_signal": True}
+            ),
+            "status",
+        ),
     ],
 )
-def test_load_probe_artifact_rejects_forged_validation_status_or_allowed(tmp_path, mutate, message):
+def test_load_probe_artifact_rejects_forged_validation_status_or_allowed(
+    tmp_path, mutate, message
+):
     module = load_snapshot_module()
     payload = legacy_probe_result()
     payload["schema_version"] = 1
@@ -593,8 +690,12 @@ def test_load_probe_artifact_rejects_forged_validation_status_or_allowed(tmp_pat
         lambda payload: payload["sources"][0].update({"quote_time": "15:00:00"}),
         lambda payload: payload["sources"][0].update({"high_time": "250000"}),
         lambda payload: payload["sources"][0].update({"low_time": "09AA00"}),
-        lambda payload: payload["sources"][0]["windows"]["15m"].update({"start_time": "1431"}),
-        lambda payload: payload["sources"][0]["windows"]["30m"].update({"end_time": "240000"}),
+        lambda payload: payload["sources"][0]["windows"]["15m"].update(
+            {"start_time": "1431"}
+        ),
+        lambda payload: payload["sources"][0]["windows"]["30m"].update(
+            {"end_time": "240000"}
+        ),
     ],
 )
 def test_load_probe_artifact_rejects_malformed_clock_strings(tmp_path, mutate):
@@ -632,7 +733,9 @@ def test_load_probe_artifact_rejects_malformed_clock_strings(tmp_path, mutate):
         ),
     ],
 )
-def test_load_artifact_rejects_unknown_explicit_schema_version(tmp_path, loader_name, payload):
+def test_load_artifact_rejects_unknown_explicit_schema_version(
+    tmp_path, loader_name, payload
+):
     module = load_snapshot_module()
     path = tmp_path / f"{loader_name}-unknown-version.json"
     write_json(path, payload)
@@ -676,11 +779,15 @@ def test_load_artifact_rejects_wrong_artifact_type_and_naive_generated_at(tmp_pa
         (lambda payload: payload.update({"trade_date": "20260825"}), "trade_date"),
     ],
 )
-def test_load_signal_artifact_rejects_null_missing_or_invalid_v1_trade_date(tmp_path, mutate, message):
+def test_load_signal_artifact_rejects_null_missing_or_invalid_v1_trade_date(
+    tmp_path, mutate, message
+):
     module = load_snapshot_module()
     import tools.signal_scan as signal_module
 
-    payload = signal_module.build_signal_artifact(legacy_signal_report(), trade_date="2026-08-25")
+    payload = signal_module.build_signal_artifact(
+        legacy_signal_report(), trade_date="2026-08-25"
+    )
     mutate(payload)
     path = tmp_path / "signal-bad-v1-trade-date.json"
     write_json(path, payload)
@@ -690,7 +797,9 @@ def test_load_signal_artifact_rejects_null_missing_or_invalid_v1_trade_date(tmp_
 
 
 @pytest.mark.parametrize("schema_version", [0, 1])
-def test_load_signal_artifact_rejects_unknown_or_duplicate_gate_sources(tmp_path, schema_version):
+def test_load_signal_artifact_rejects_unknown_or_duplicate_gate_sources(
+    tmp_path, schema_version
+):
     module = load_snapshot_module()
     import tools.signal_scan as signal_module
 
@@ -712,30 +821,48 @@ def test_load_signal_artifact_rejects_unknown_or_duplicate_gate_sources(tmp_path
             "data_date": "2026-08-25",
         }
     )
-    fake_daily["candidates"][0]["source_status"]["daily"]["observations"][0]["checked_at"] = "2026-08-25T00:00:00+00:00"
-    fake_daily["candidates"][0]["source_status"]["daily"]["observations"][0]["last_success_at"] = "2026-08-25T00:00:00+00:00"
+    fake_daily["candidates"][0]["source_status"]["daily"]["observations"][0][
+        "checked_at"
+    ] = "2026-08-25T00:00:00+00:00"
+    fake_daily["candidates"][0]["source_status"]["daily"]["observations"][0][
+        "last_success_at"
+    ] = "2026-08-25T00:00:00+00:00"
     fake_daily_path = tmp_path / f"signal-fake-gate-v{schema_version}.json"
     write_json(fake_daily_path, fake_daily)
     with pytest.raises(ValueError, match="source"):
         module.load_signal_artifact(fake_daily_path, trade_date=date(2026, 8, 25))
 
     duplicate_intraday = deepcopy(payload)
-    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][1]["source"] = "Tencent"
-    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][0]["checked_at"] = "2026-08-25T00:00:00+00:00"
-    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][0]["last_success_at"] = "2026-08-25T00:00:00+00:00"
-    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][1]["checked_at"] = "2026-08-25T00:00:00+00:00"
-    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][1]["last_success_at"] = "2026-08-25T00:00:00+00:00"
+    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][1][
+        "source"
+    ] = "Tencent"
+    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][0][
+        "checked_at"
+    ] = "2026-08-25T00:00:00+00:00"
+    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][0][
+        "last_success_at"
+    ] = "2026-08-25T00:00:00+00:00"
+    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][1][
+        "checked_at"
+    ] = "2026-08-25T00:00:00+00:00"
+    duplicate_intraday["candidates"][0]["source_status"]["intraday"]["observations"][1][
+        "last_success_at"
+    ] = "2026-08-25T00:00:00+00:00"
     duplicate_intraday_path = tmp_path / f"signal-duplicate-gate-v{schema_version}.json"
     write_json(duplicate_intraday_path, duplicate_intraday)
     with pytest.raises(ValueError, match="duplicate"):
-        module.load_signal_artifact(duplicate_intraday_path, trade_date=date(2026, 8, 25))
+        module.load_signal_artifact(
+            duplicate_intraday_path, trade_date=date(2026, 8, 25)
+        )
 
 
 def test_load_signal_artifact_accepts_akshare_as_supplementary_daily_source(tmp_path):
     module = load_snapshot_module()
     import tools.signal_scan as signal_module
 
-    payload = signal_module.build_signal_artifact(legacy_signal_report(), trade_date="2026-08-25")
+    payload = signal_module.build_signal_artifact(
+        legacy_signal_report(), trade_date="2026-08-25"
+    )
     payload["candidates"][0]["source_status"]["daily"]["observations"].append(
         {
             "source": "akshare",
@@ -754,14 +881,21 @@ def test_load_signal_artifact_accepts_akshare_as_supplementary_daily_source(tmp_
 
     loaded = module.load_signal_artifact(path, trade_date=date(2026, 8, 25))
 
-    assert loaded.content["candidates"][0]["source_status"]["daily"]["observations"][-1]["source"] == "akshare"
+    assert (
+        loaded.content["candidates"][0]["source_status"]["daily"]["observations"][-1][
+            "source"
+        ]
+        == "akshare"
+    )
 
 
 def test_load_signal_artifact_accepts_akshare_as_required_daily_source(tmp_path):
     module = load_snapshot_module()
     import tools.signal_scan as signal_module
 
-    payload = signal_module.build_signal_artifact(legacy_signal_report(), trade_date="2026-08-25")
+    payload = signal_module.build_signal_artifact(
+        legacy_signal_report(), trade_date="2026-08-25"
+    )
     daily = payload["candidates"][0]["source_status"]["daily"]
     daily["observations"] = [
         {
@@ -784,7 +918,12 @@ def test_load_signal_artifact_accepts_akshare_as_required_daily_source(tmp_path)
 
     loaded = module.load_signal_artifact(path, trade_date=date(2026, 8, 25))
 
-    assert loaded.content["candidates"][0]["source_status"]["daily"]["observations"][0]["source"] == "akshare"
+    assert (
+        loaded.content["candidates"][0]["source_status"]["daily"]["observations"][0][
+            "source"
+        ]
+        == "akshare"
+    )
 
 
 @pytest.mark.parametrize(
@@ -809,7 +948,9 @@ def test_load_signal_artifact_accepts_akshare_as_required_daily_source(tmp_path)
             "load_probe_artifact",
             {
                 **legacy_probe_result(),
-                "sources": [{**legacy_probe_result()["sources"][0], "last": float("nan")}],
+                "sources": [
+                    {**legacy_probe_result()["sources"][0], "last": float("nan")}
+                ],
             },
         ),
     ],
@@ -829,10 +970,14 @@ def test_load_v1_signal_and_probe_succeed_without_rewriting_content(tmp_path):
     import tools.a_share_intraday_probe as probe_module
     import tools.signal_scan as signal_module
 
-    signal_payload = signal_module.build_signal_artifact(legacy_signal_report(), trade_date="2026-08-25")
+    signal_payload = signal_module.build_signal_artifact(
+        legacy_signal_report(), trade_date="2026-08-25"
+    )
     signal_path = tmp_path / "signal-v1.json"
     signal_digest = write_json(signal_path, signal_payload)
-    signal_artifact = module.load_signal_artifact(signal_path, trade_date=date(2026, 8, 25))
+    signal_artifact = module.load_signal_artifact(
+        signal_path, trade_date=date(2026, 8, 25)
+    )
     assert signal_artifact.schema_version == 1
     assert signal_artifact.sha256 == signal_digest
     assert signal_artifact.content == signal_payload
@@ -843,14 +988,42 @@ def test_load_v1_signal_and_probe_succeed_without_rewriting_content(tmp_path):
     )
     probe_path = tmp_path / "probe-v1.json"
     probe_digest = write_json(probe_path, probe_payload)
-    probe_artifact = module.load_probe_artifact(probe_path, trade_date=date(2026, 8, 25))
+    probe_artifact = module.load_probe_artifact(
+        probe_path, trade_date=date(2026, 8, 25)
+    )
     assert probe_artifact.schema_version == 1
     assert probe_artifact.audit_capability == "complete"
     assert probe_artifact.sha256 == probe_digest
     assert probe_artifact.content == probe_payload
 
 
-def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_capability(tmp_path):
+def test_load_signal_artifact_accepts_valid_no_rule_match_candidate(tmp_path):
+    module = load_snapshot_module()
+    payload = make_signal_v1()
+    candidate = payload["candidates"][0]
+    candidate.update(
+        {
+            "classification": "reject",
+            "action_strength": "delete",
+            "signal_stage": "unclassified",
+            "entry_band": None,
+            "no_chase": True,
+            "reason_codes": ["no_rule_match"],
+        }
+    )
+    payload["actionable_count"] = 0
+    payload["blocked_count"] = 0
+    path = tmp_path / "signal-no-rule-match.json"
+    write_json(path, payload)
+
+    artifact = module.load_signal_artifact(path, trade_date=date(2026, 8, 25))
+
+    assert artifact.content["candidates"][0]["signal_stage"] == "unclassified"
+
+
+def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_capability(
+    tmp_path,
+):
     module = load_snapshot_module()
     import tools.a_share_intraday_probe as probe_module
 
@@ -899,11 +1072,15 @@ def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_
         "tencent_code": "sz002185",
         "eastmoney_code": "0.002185",
         "trade_date": "20260825",
-        "validation": probe_module.cross_validate([tencent_summary, eastmoney_summary], expected_date="20260825"),
+        "validation": probe_module.cross_validate(
+            [tencent_summary, eastmoney_summary], expected_date="20260825"
+        ),
         "sources": [tencent_summary, eastmoney_summary],
         "signal_ready": True,
     }
-    payload = probe_module.build_probe_artifact(result, generated_at=datetime(2026, 8, 26, 0, 0, tzinfo=UTC))
+    payload = probe_module.build_probe_artifact(
+        result, generated_at=datetime(2026, 8, 26, 0, 0, tzinfo=UTC)
+    )
     path = tmp_path / "probe-quote-v1.json"
     write_json(path, payload)
 
@@ -960,7 +1137,9 @@ def test_legacy_probe_allows_quote_extrema_and_stays_diagnostic_only(tmp_path):
         "tencent_code": "sz002185",
         "eastmoney_code": "0.002185",
         "trade_date": "20260825",
-        "validation": probe_module.cross_validate([tencent_summary, eastmoney_summary], expected_date="20260825"),
+        "validation": probe_module.cross_validate(
+            [tencent_summary, eastmoney_summary], expected_date="20260825"
+        ),
         "sources": [tencent_summary, eastmoney_summary],
         "signal_ready": True,
     }
@@ -978,7 +1157,9 @@ def test_signal_producer_write_and_loader_round_trip_requires_trade_date(tmp_pat
     module = load_snapshot_module()
     import tools.signal_scan as signal_module
 
-    payload = signal_module.build_signal_artifact(legacy_signal_report(), trade_date="2026-08-25")
+    payload = signal_module.build_signal_artifact(
+        legacy_signal_report(), trade_date="2026-08-25"
+    )
     path = tmp_path / "signal-producer-roundtrip.json"
     digest = write_json(path, payload)
 
@@ -1033,13 +1214,23 @@ def test_build_report_snapshot_root_contract_and_preserves_candidate_payload(tmp
             "false_positives": [],
         }
         assert payload["market_state"]["verified"] is False
-        assert payload["market_state"]["state"] in {"trend", "range", "weak", "unavailable"}
+        assert payload["market_state"]["state"] in {
+            "trend",
+            "range",
+            "weak",
+            "unavailable",
+        }
         assert payload["market_state"]["indicators"]["close"] is not None
-        sector_rows = [row for rows in payload["sector_rotation"].values() for row in rows]
+        sector_rows = [
+            row for rows in payload["sector_rotation"].values() for row in rows
+        ]
         assert sector_rows
         assert sector_rows[0]["code"]
         assert payload["opportunity_pool"]["candidate_count"] == 1
-        assert payload["opportunity_pool"]["candidates"][0]["classification"] == "watch_only"
+        assert (
+            payload["opportunity_pool"]["candidates"][0]["classification"]
+            == "watch_only"
+        )
         watchlist = {row["code"]: row for row in payload["fixed_watchlist"]}
         assert "000001.SH" not in watchlist
         assert "885756.TI" not in watchlist
@@ -1054,10 +1245,15 @@ def test_build_report_snapshot_root_contract_and_preserves_candidate_payload(tmp
 
         signal_payload["candidates"][0]["classification"] = "reject"
         signal_payload["candidates"][0]["reason_codes"] = ["mutated"]
-        assert snapshot.to_dict()["opportunity_pool"]["candidates"][0]["classification"] == "watch_only"
+        assert (
+            snapshot.to_dict()["opportunity_pool"]["candidates"][0]["classification"]
+            == "watch_only"
+        )
 
 
-def test_build_report_snapshot_uses_akshare_for_etf_watchlist_when_hithink_is_unavailable(tmp_path):
+def test_build_report_snapshot_uses_akshare_for_etf_watchlist_when_hithink_is_unavailable(
+    tmp_path,
+):
     module = load_snapshot_module()
     market_dates = [date(2026, 6, 22) + timedelta(days=index) for index in range(65)]
     sector_dates = [date(2026, 6, 22) + timedelta(days=index) for index in range(65)]
@@ -1121,15 +1317,24 @@ def test_build_report_snapshot_uses_akshare_for_etf_watchlist_when_hithink_is_un
             probe_paths=probe_paths,
         ).to_dict()
 
-    etf_row = next(row for row in snapshot["fixed_watchlist"] if row["code"] == "159652.SZ")
+    etf_row = next(
+        row for row in snapshot["fixed_watchlist"] if row["code"] == "159652.SZ"
+    )
     assert etf_row["source"] == "akshare"
     assert etf_row["data_date"] == "2026-08-25"
     assert etf_row["watch_status"] != "unavailable"
-    assert snapshot["data_integrity"]["source_gates"]["watchlist:159652.SZ:daily"]["allowed"] is True
+    assert (
+        snapshot["data_integrity"]["source_gates"]["watchlist:159652.SZ:daily"][
+            "allowed"
+        ]
+        is True
+    )
     assert "market_state" not in snapshot["data_integrity"]["blocked_sections"]
 
 
-def test_build_report_snapshot_embeds_latest_applicable_historical_review_summary(tmp_path):
+def test_build_report_snapshot_embeds_latest_applicable_historical_review_summary(
+    tmp_path,
+):
     module = load_snapshot_module()
     signal_payload = make_signal_v1()
     probe_payload = make_probe_v1()
@@ -1190,9 +1395,15 @@ def test_build_report_snapshot_embeds_latest_applicable_historical_review_summar
             missed_signals=[],
             false_positives=["159652.SZ"],
         )
-        write_review_bundle(seeded_project_root, "data/reviews/review-older.json", older_payload)
-        write_review_bundle(seeded_project_root, "data/reviews/review-latest.json", latest_payload)
-        write_review_bundle(seeded_project_root, "data/reviews/review-future.json", future_payload)
+        write_review_bundle(
+            seeded_project_root, "data/reviews/review-older.json", older_payload
+        )
+        write_review_bundle(
+            seeded_project_root, "data/reviews/review-latest.json", latest_payload
+        )
+        write_review_bundle(
+            seeded_project_root, "data/reviews/review-future.json", future_payload
+        )
         index_daily_review_from_payload(
             store,
             payload=older_payload,
@@ -1340,7 +1551,9 @@ def test_build_report_snapshot_review_fails_closed_without_leaking_paths(
         )
         if payload is not None:
             write_review_bundle(seeded_project_root, relative_json_path, review_payload)
-        index_daily_review_from_payload(store, payload=review_payload, relative_json_path=relative_json_path)
+        index_daily_review_from_payload(
+            store, payload=review_payload, relative_json_path=relative_json_path
+        )
 
         snapshot = module.build_report_snapshot(
             store,
@@ -1360,10 +1573,14 @@ def test_build_report_snapshot_review_fails_closed_without_leaking_paths(
             "missed_signals": [],
             "false_positives": [],
         }
-        assert str(seeded_project_root) not in json.dumps(payload_dict, ensure_ascii=False)
+        assert str(seeded_project_root) not in json.dumps(
+            payload_dict, ensure_ascii=False
+        )
 
 
-def test_build_report_snapshot_review_rejects_invalid_index_path_without_leaking_absolute_path(tmp_path):
+def test_build_report_snapshot_review_rejects_invalid_index_path_without_leaking_absolute_path(
+    tmp_path,
+):
     module = load_snapshot_module()
     signal_payload = make_signal_v1()
     probe_payload = make_probe_v1()
@@ -1440,11 +1657,17 @@ def test_build_report_snapshot_review_rejects_invalid_index_path_without_leaking
             "missed_signals": [],
             "false_positives": [],
         }
-        assert str(absolute_json_path) not in json.dumps(payload_dict, ensure_ascii=False)
-        assert str(seeded_project_root) not in json.dumps(payload_dict, ensure_ascii=False)
+        assert str(absolute_json_path) not in json.dumps(
+            payload_dict, ensure_ascii=False
+        )
+        assert str(seeded_project_root) not in json.dumps(
+            payload_dict, ensure_ascii=False
+        )
 
 
-def test_build_report_snapshot_marks_unverified_market_state_and_keeps_exact_trade_date(tmp_path):
+def test_build_report_snapshot_marks_unverified_market_state_and_keeps_exact_trade_date(
+    tmp_path,
+):
     module = load_snapshot_module()
     signal_payload = make_signal_v1()
     probe_payload = make_probe_v1()
@@ -1480,10 +1703,15 @@ def test_build_report_snapshot_marks_unverified_market_state_and_keeps_exact_tra
         assert payload["market_state"]["data_date"] is None
         assert "exact_trade_date_missing" in payload["market_state"]["reason_codes"]
         assert payload["sector_rotation"]["unavailable"][0]["stage"] == "unavailable"
-        assert "benchmark_missing" in payload["sector_rotation"]["unavailable"][0]["reason_codes"]
+        assert (
+            "benchmark_missing"
+            in payload["sector_rotation"]["unavailable"][0]["reason_codes"]
+        )
 
 
-def test_build_report_snapshot_keeps_exact_market_row_but_marks_missing_provenance_unverified(tmp_path):
+def test_build_report_snapshot_keeps_exact_market_row_but_marks_missing_provenance_unverified(
+    tmp_path,
+):
     module = load_snapshot_module()
     signal_payload = make_signal_v1()
     probe_payload = make_probe_v1()
@@ -1518,7 +1746,12 @@ def test_build_report_snapshot_keeps_exact_market_row_but_marks_missing_provenan
         assert payload["market_state"]["data_date"] == "2026-08-25"
         assert payload["market_state"]["verified"] is False
         assert "source_gate_unverified" in payload["market_state"]["reason_codes"]
-        assert "source data_date provenance is missing or inconsistent" in payload["data_integrity"]["source_gates"]["market:000001.SH:daily"]["reason"]
+        assert (
+            "source data_date provenance is missing or inconsistent"
+            in payload["data_integrity"]["source_gates"]["market:000001.SH:daily"][
+                "reason"
+            ]
+        )
 
 
 def test_build_report_snapshot_marks_sector_warmup_missing_as_unavailable(tmp_path):
@@ -1554,16 +1787,23 @@ def test_build_report_snapshot_marks_sector_warmup_missing_as_unavailable(tmp_pa
 
         payload = snapshot.to_dict()
         assert payload["sector_rotation"]["unavailable"][0]["stage"] == "unavailable"
-        assert "warmup_missing" in payload["sector_rotation"]["unavailable"][0]["reason_codes"]
+        assert (
+            "warmup_missing"
+            in payload["sector_rotation"]["unavailable"][0]["reason_codes"]
+        )
 
 
-def test_build_report_snapshot_uses_trade_date_aligned_benchmark_close_for_relative_strength(tmp_path):
+def test_build_report_snapshot_uses_trade_date_aligned_benchmark_close_for_relative_strength(
+    tmp_path,
+):
     module = load_snapshot_module()
     signal_payload = make_signal_v1()
     probe_payload = make_probe_v1()
     target_date = date(2026, 8, 25)
     sector_dates = [date(2026, 8, 1) + timedelta(days=index) for index in range(25)]
-    benchmark_dates = [date(2026, 7, 31) + timedelta(days=index) for index in range(24)] + [target_date]
+    benchmark_dates = [
+        date(2026, 7, 31) + timedelta(days=index) for index in range(24)
+    ] + [target_date]
     stock_dates = [date(2026, 8, 1) + timedelta(days=index) for index in range(25)]
     etf_dates = [date(2026, 8, 1) + timedelta(days=index) for index in range(25)]
     with seeded_snapshot_context(
@@ -1590,7 +1830,9 @@ def test_build_report_snapshot_uses_trade_date_aligned_benchmark_close_for_relat
         )
 
         payload = snapshot.to_dict()
-        sector_rows = [row for rows in payload["sector_rotation"].values() for row in rows]
+        sector_rows = [
+            row for rows in payload["sector_rotation"].values() for row in rows
+        ]
         assert sector_rows
         row = sector_rows[0]
         benchmark_frame = store.connection.execute(
@@ -1617,9 +1859,14 @@ def test_build_report_snapshot_uses_trade_date_aligned_benchmark_close_for_relat
             how="left",
             suffixes=("", "_benchmark"),
         )
-        merged = merged.assign(close=merged["close"].astype(float), benchmark_close=merged["benchmark_close"].astype(float))
+        merged = merged.assign(
+            close=merged["close"].astype(float),
+            benchmark_close=merged["benchmark_close"].astype(float),
+        )
         expected = module.build_features(merged.copy()).iloc[-1]["relative_strength"]
-        assert row["indicators"]["relative_strength"] == pytest.approx(float(expected), rel=1e-6)
+        assert row["indicators"]["relative_strength"] == pytest.approx(
+            float(expected), rel=1e-6
+        )
 
 
 def test_build_report_snapshot_without_signal_records_missing_artifact(tmp_path):
@@ -1660,7 +1907,9 @@ def test_build_report_snapshot_without_signal_records_missing_artifact(tmp_path)
         }
 
 
-def test_build_report_snapshot_keeps_external_paths_private_and_avoids_adapters(tmp_path, monkeypatch):
+def test_build_report_snapshot_keeps_external_paths_private_and_avoids_adapters(
+    tmp_path, monkeypatch
+):
     module = load_snapshot_module()
     signal_payload = make_signal_v1()
     probe_payload = make_probe_v1()

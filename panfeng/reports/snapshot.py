@@ -15,10 +15,19 @@ from types import MappingProxyType
 import pandas as pd
 
 from panfeng.config import load_watchlist
-from panfeng.data.source_status import source_gate_from_dict, source_gate_to_dict, source_observation_from_dict
+from panfeng.data.source_status import (
+    source_gate_from_dict,
+    source_gate_to_dict,
+    source_observation_from_dict,
+)
 from panfeng.indicators import build_features
 from panfeng.regime import market_regime, sector_stage
-from panfeng.strategies.rules import INDICATOR_KEYS, MARKET_STATES, SECTOR_STAGES, SYMBOL_PATTERN
+from panfeng.strategies.rules import (
+    INDICATOR_KEYS,
+    MARKET_STATES,
+    SECTOR_STAGES,
+    SYMBOL_PATTERN,
+)
 from panfeng.storage.duckdb_store import DuckDBStore
 from tools.a_share_intraday_probe import cross_validate
 
@@ -30,12 +39,27 @@ VERSIONED_COMPATIBILITY = "versioned"
 AUDIT_COMPLETE = "complete"
 AUDIT_DIAGNOSTIC_ONLY = "diagnostic_only"
 
-SIGNAL_ROOT_KEYS = frozenset({"candidate_count", "actionable_count", "blocked_count", "candidates"})
-SIGNAL_V1_KEYS = SIGNAL_ROOT_KEYS | frozenset({"schema_version", "artifact_type", "trade_date"})
-PROBE_ROOT_KEYS = frozenset(
-    {"ok", "thscode", "tencent_code", "eastmoney_code", "trade_date", "validation", "sources", "signal_ready"}
+SIGNAL_ROOT_KEYS = frozenset(
+    {"candidate_count", "actionable_count", "blocked_count", "candidates"}
 )
-PROBE_V1_KEYS = PROBE_ROOT_KEYS | frozenset({"schema_version", "artifact_type", "generated_at"})
+SIGNAL_V1_KEYS = SIGNAL_ROOT_KEYS | frozenset(
+    {"schema_version", "artifact_type", "trade_date"}
+)
+PROBE_ROOT_KEYS = frozenset(
+    {
+        "ok",
+        "thscode",
+        "tencent_code",
+        "eastmoney_code",
+        "trade_date",
+        "validation",
+        "sources",
+        "signal_ready",
+    }
+)
+PROBE_V1_KEYS = PROBE_ROOT_KEYS | frozenset(
+    {"schema_version", "artifact_type", "generated_at"}
+)
 CANDIDATE_KEYS = frozenset(
     {
         "code",
@@ -58,7 +82,9 @@ CANDIDATE_KEYS = frozenset(
 T1_PLAN_KEYS = frozenset({"buy_day", "sell_earliest", "note"})
 SOURCE_STATUS_KEYS = frozenset({"daily", "intraday"})
 GATE_KEYS = frozenset({"status", "allowed", "reason", "observations"})
-PROBE_VALIDATION_BASE_KEYS = frozenset({"status", "allowed_for_signal", "usable_sources"})
+PROBE_VALIDATION_BASE_KEYS = frozenset(
+    {"status", "allowed_for_signal", "usable_sources"}
+)
 PROBE_WINDOW_KEYS = frozenset(
     {
         "available",
@@ -97,12 +123,26 @@ PROBE_SOURCE_KEYS = frozenset(
     }
 )
 PROBE_ERROR_SOURCE_KEYS = frozenset({"source", "error"})
-CLASSIFICATIONS = frozenset({"today_actionable", "tomorrow_confirm", "watch_only", "reject"})
-ACTION_STRENGTHS = frozenset({"actionable", "small_watch", "hold_manage", "delete", "no_chase"})
-SIGNAL_STAGES = frozenset(
-    {"right_side_confirmed", "pre_launch", "repair_watch", "acceleration_climax", "retreat", "unavailable"}
+CLASSIFICATIONS = frozenset(
+    {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
 )
-PROBE_VALIDATION_STATUSES = frozenset({"available", "stale", "unavailable", "conflict", "single_source"})
+ACTION_STRENGTHS = frozenset(
+    {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
+)
+SIGNAL_STAGES = frozenset(
+    {
+        "right_side_confirmed",
+        "pre_launch",
+        "repair_watch",
+        "acceleration_climax",
+        "retreat",
+        "unclassified",
+        "unavailable",
+    }
+)
+PROBE_VALIDATION_STATUSES = frozenset(
+    {"available", "stale", "unavailable", "conflict", "single_source"}
+)
 PROBE_SOURCES = frozenset({"tencent", "eastmoney"})
 REVIEW_SUMMARY_KEYS = frozenset(
     {
@@ -149,10 +189,18 @@ class ReportSnapshot:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "inputs", _freeze_snapshot_value(self.inputs))
-        object.__setattr__(self, "data_integrity", _freeze_snapshot_value(self.data_integrity))
-        object.__setattr__(self, "market_state", _freeze_snapshot_value(self.market_state))
-        object.__setattr__(self, "sector_rotation", _freeze_snapshot_value(self.sector_rotation))
-        object.__setattr__(self, "opportunity_pool", _freeze_snapshot_value(self.opportunity_pool))
+        object.__setattr__(
+            self, "data_integrity", _freeze_snapshot_value(self.data_integrity)
+        )
+        object.__setattr__(
+            self, "market_state", _freeze_snapshot_value(self.market_state)
+        )
+        object.__setattr__(
+            self, "sector_rotation", _freeze_snapshot_value(self.sector_rotation)
+        )
+        object.__setattr__(
+            self, "opportunity_pool", _freeze_snapshot_value(self.opportunity_pool)
+        )
         object.__setattr__(
             self,
             "fixed_watchlist",
@@ -170,7 +218,9 @@ class ReportSnapshot:
             "market_state": _snapshot_jsonable(self.market_state),
             "sector_rotation": _snapshot_jsonable(self.sector_rotation),
             "opportunity_pool": _snapshot_jsonable(self.opportunity_pool),
-            "fixed_watchlist": [_snapshot_jsonable(item) for item in self.fixed_watchlist],
+            "fixed_watchlist": [
+                _snapshot_jsonable(item) for item in self.fixed_watchlist
+            ],
             "review": _snapshot_jsonable(self.review),
         }
 
@@ -190,7 +240,11 @@ def build_report_snapshot(
     if not isinstance(project_root, Path):
         project_root = Path(project_root)
     project_root = project_root.resolve()
-    if not isinstance(generated_at, datetime) or generated_at.tzinfo is None or generated_at.utcoffset() is None:
+    if (
+        not isinstance(generated_at, datetime)
+        or generated_at.tzinfo is None
+        or generated_at.utcoffset() is None
+    ):
         raise ValueError("generated_at must be timezone-aware")
     if not isinstance(trade_date, date) or isinstance(trade_date, datetime):
         raise ValueError("trade_date must be a date")
@@ -208,12 +262,21 @@ def build_report_snapshot(
         kind="watchlist_path",
     )
 
-    database_descriptor = _local_database_descriptor(store.path, project_root=project_root)
-    signal_artifact = load_signal_artifact(signal_path, trade_date=trade_date) if signal_path is not None else None
-    signal_descriptor = (
-        _local_artifact_descriptor(signal_path, project_root=project_root, artifact=signal_artifact)
-        if signal_artifact is not None
-        else {
+    database_descriptor = _local_database_descriptor(
+        store.path, project_root=project_root
+    )
+    signal_artifact = (
+        load_signal_artifact(signal_path, trade_date=trade_date)
+        if signal_path is not None
+        else None
+    )
+    if signal_artifact is not None:
+        assert signal_path is not None
+        signal_descriptor = _local_artifact_descriptor(
+            signal_path, project_root=project_root, artifact=signal_artifact
+        )
+    else:
+        signal_descriptor = {
             "status": "missing",
             "path": None,
             "sha256": None,
@@ -223,13 +286,13 @@ def build_report_snapshot(
             "artifact_type": None,
             "content": None,
         }
-    )
     probe_artifacts = [
-        load_probe_artifact(Path(path), trade_date=trade_date)
-        for path in probe_paths
+        load_probe_artifact(Path(path), trade_date=trade_date) for path in probe_paths
     ]
     probe_descriptors = [
-        _local_artifact_descriptor(Path(path), project_root=project_root, artifact=artifact)
+        _local_artifact_descriptor(
+            Path(path), project_root=project_root, artifact=artifact
+        )
         for path, artifact in zip(probe_paths, probe_artifacts, strict=False)
     ]
 
@@ -241,17 +304,23 @@ def build_report_snapshot(
         watchlist_payload=watchlist_payload,
         signal_artifact=signal_artifact,
     )
-    market_state, market_gate, _market_frame = _market_state_section(store, trade_date=trade_date)
+    market_state, market_gate, _market_frame = _market_state_section(
+        store, trade_date=trade_date
+    )
     sector_rotation, sector_gates, sector_section = _build_sector_rotation(
         store,
         trade_date=trade_date,
         watchlist_payload=watchlist_payload,
     )
-    opportunity_pool, opportunity_section = _build_opportunity_pool(signal_artifact, trade_date=trade_date)
+    opportunity_pool, opportunity_section = _build_opportunity_pool(
+        signal_artifact, trade_date=trade_date
+    )
     input_source_gates = {
         **market_gates_to_snapshot(market_gate, trade_date=trade_date),
         **sector_gates_to_snapshot(sector_gates, trade_date=trade_date),
-        **watchlist_gates_to_snapshot(store, trade_date=trade_date, watchlist_payload=watchlist_payload),
+        **watchlist_gates_to_snapshot(
+            store, trade_date=trade_date, watchlist_payload=watchlist_payload
+        ),
     }
     if signal_artifact is not None:
         input_source_gates.update(_signal_artifact_source_gates(signal_artifact))
@@ -282,7 +351,9 @@ def build_report_snapshot(
         "watchlist": _freeze_snapshot_value(watchlist_payload),
         "symbols": tuple(sorted(symbols)),
     }
-    review = _embedded_review_snapshot(store, project_root=project_root, trade_date=trade_date)
+    review = _embedded_review_snapshot(
+        store, project_root=project_root, trade_date=trade_date
+    )
     trade_date_text = trade_date.isoformat()
     return ReportSnapshot(
         schema_version=1,
@@ -310,14 +381,20 @@ def _embedded_review_snapshot(
     try:
         json_path = _review_json_path(row[10], project_root=project_root)
         payload = _review_json_payload(json_path)
-        return _embedded_review_from_payload(payload, index_row=row, trade_date=trade_date)
+        return _embedded_review_from_payload(
+            payload, index_row=row, trade_date=trade_date
+        )
     except FileNotFoundError:
         return _review_unavailable("review_artifact_missing")
     except OSError:
         return _review_unavailable("review_artifact_missing")
     except ValueError as exc:
         code = str(exc)
-        if code not in {"review_artifact_missing", "review_schema_mismatch", "review_artifact_not_applicable"}:
+        if code not in {
+            "review_artifact_missing",
+            "review_schema_mismatch",
+            "review_artifact_not_applicable",
+        }:
             code = "review_schema_mismatch"
         return _review_unavailable(code)
 
@@ -371,23 +448,40 @@ def _embedded_review_from_payload(
     index_row: tuple[Any, ...],
     trade_date: date,
 ) -> dict[str, Any]:
-    if _non_negative_int(payload.get("schema_version"), field="review schema_version") != 1:
+    if (
+        _non_negative_int(payload.get("schema_version"), field="review schema_version")
+        != 1
+    ):
         raise ValueError("review_schema_mismatch")
-    if _string(payload.get("report_type"), field="review report_type") != "signal_review":
+    if (
+        _string(payload.get("report_type"), field="review report_type")
+        != "signal_review"
+    ):
         raise ValueError("review_schema_mismatch")
-    if _strict_bool(payload.get("research_only"), field="review research_only") is not True:
+    if (
+        _strict_bool(payload.get("research_only"), field="review research_only")
+        is not True
+    ):
         raise ValueError("review_schema_mismatch")
     review_id = _string(payload.get("review_id"), field="review review_id")
     report_id = _string(payload.get("report_id"), field="review report_id")
-    signal_trade_date = _iso_date_string(payload.get("signal_trade_date"), field="review signal_trade_date")
-    review_date = _iso_date_string(payload.get("review_date"), field="review review_date")
+    signal_trade_date = _iso_date_string(
+        payload.get("signal_trade_date"), field="review signal_trade_date"
+    )
+    review_date = _iso_date_string(
+        payload.get("review_date"), field="review review_date"
+    )
     horizon = _non_negative_int(
         payload.get("evaluation_horizon_trading_days"),
         field="review evaluation_horizon_trading_days",
     )
     summary = _review_summary(payload.get("summary"))
-    missed_signals = _string_tuple(payload.get("missed_signals"), field="review missed_signals")
-    false_positives = _string_tuple(payload.get("false_positives"), field="review false_positives")
+    missed_signals = _string_tuple(
+        payload.get("missed_signals"), field="review missed_signals"
+    )
+    false_positives = _string_tuple(
+        payload.get("false_positives"), field="review false_positives"
+    )
 
     if (
         review_id != index_row[0]
@@ -404,7 +498,9 @@ def _embedded_review_from_payload(
         raise ValueError("review_schema_mismatch")
     if review_date > trade_date or signal_trade_date >= trade_date:
         raise ValueError("review_artifact_not_applicable")
-    if summary["missed_count"] != len(missed_signals) or summary["false_positive_count"] != len(false_positives):
+    if summary["missed_count"] != len(missed_signals) or summary[
+        "false_positive_count"
+    ] != len(false_positives):
         raise ValueError("review_schema_mismatch")
 
     return {
@@ -423,7 +519,9 @@ def _freeze_snapshot_value(value: Any) -> Any:
     if isinstance(value, MappingProxyType):
         return value
     if isinstance(value, Mapping):
-        return MappingProxyType({str(key): _freeze_snapshot_value(item) for key, item in value.items()})
+        return MappingProxyType(
+            {str(key): _freeze_snapshot_value(item) for key, item in value.items()}
+        )
     if isinstance(value, tuple):
         return tuple(_freeze_snapshot_value(item) for item in value)
     if isinstance(value, list):
@@ -477,7 +575,9 @@ def _local_database_descriptor(path: Path, *, project_root: Path) -> dict[str, A
     raw = Path(path).read_bytes()
     digest = _sha256_bytes(raw)
     return {
-        "path": _safe_project_path(Path(path), project_root=project_root, digest=digest),
+        "path": _safe_project_path(
+            Path(path), project_root=project_root, digest=digest
+        ),
         "sha256": digest,
         "schema_version": None,
         "compatibility": "duckdb",
@@ -496,7 +596,9 @@ def _local_yaml_descriptor(
 ) -> dict[str, Any]:
     digest = _sha256_bytes(raw)
     return {
-        "path": _safe_project_path(Path(path), project_root=project_root, digest=digest),
+        "path": _safe_project_path(
+            Path(path), project_root=project_root, digest=digest
+        ),
         "sha256": digest,
         "schema_version": None,
         "compatibility": "yaml",
@@ -507,11 +609,15 @@ def _local_yaml_descriptor(
     }
 
 
-def _local_artifact_descriptor(path: Path, *, project_root: Path, artifact: LocalArtifact) -> dict[str, Any]:
+def _local_artifact_descriptor(
+    path: Path, *, project_root: Path, artifact: LocalArtifact
+) -> dict[str, Any]:
     raw = Path(path).read_bytes()
     digest = _sha256_bytes(raw)
     return {
-        "path": _safe_project_path(Path(path), project_root=project_root, digest=digest),
+        "path": _safe_project_path(
+            Path(path), project_root=project_root, digest=digest
+        ),
         "sha256": digest,
         "schema_version": artifact.schema_version,
         "compatibility": artifact.compatibility,
@@ -555,7 +661,9 @@ def _normalize_watchlist_symbol(group: str, raw: str) -> dict[str, str]:
     return {"code": f"{ticker}.{suffix}", "asset_type": asset_type, "group": group}
 
 
-def _watchlist_groups(watchlist: Mapping[str, Sequence[str]]) -> dict[str, dict[str, Any]]:
+def _watchlist_groups(
+    watchlist: Mapping[str, Sequence[str]],
+) -> dict[str, dict[str, Any]]:
     grouped: dict[str, dict[str, Any]] = {}
     for group, values in watchlist.items():
         if group in {"indices", "sector_indices"}:
@@ -575,7 +683,9 @@ def _watchlist_groups(watchlist: Mapping[str, Sequence[str]]) -> dict[str, dict[
     return grouped
 
 
-def _status_rows(store: DuckDBStore, thscode: str, data_kind: str) -> list[tuple[Any, ...]]:
+def _status_rows(
+    store: DuckDBStore, thscode: str, data_kind: str
+) -> list[tuple[Any, ...]]:
     """Read current status rows, retaining compatibility with legacy `daily` rows."""
 
     if data_kind == "daily":
@@ -593,11 +703,26 @@ def _daily_source_gate(store: DuckDBStore, thscode: str):
     return store.source_gate(thscode, "daily")
 
 
-def _preferred_adjust(store: DuckDBStore, thscode: str, data_kind: str, *, source: str = "hithink") -> str:
+def _preferred_adjust(
+    store: DuckDBStore, thscode: str, data_kind: str, *, source: str = "hithink"
+) -> str:
     rows = _status_rows(store, thscode, data_kind)
     for row in rows:
-        row_source, status, _checked_at, _last_success_at, _provider, requested_adjust, effective_adjust, _error_message, _data_date = row
-        if str(row_source).strip().lower() == source.strip().lower() and status == "available":
+        (
+            row_source,
+            status,
+            _checked_at,
+            _last_success_at,
+            _provider,
+            requested_adjust,
+            effective_adjust,
+            _error_message,
+            _data_date,
+        ) = row
+        if (
+            str(row_source).strip().lower() == source.strip().lower()
+            and status == "available"
+        ):
             if isinstance(effective_adjust, str) and effective_adjust:
                 return effective_adjust
             if isinstance(requested_adjust, str) and requested_adjust:
@@ -605,7 +730,9 @@ def _preferred_adjust(store: DuckDBStore, thscode: str, data_kind: str, *, sourc
     return "forward"
 
 
-def _preferred_history_source(store: DuckDBStore, thscode: str, *, asset_type: str) -> str:
+def _preferred_history_source(
+    store: DuckDBStore, thscode: str, *, asset_type: str
+) -> str:
     """Use AKShare only as a controlled fallback for ETF daily history."""
 
     if asset_type == "etf":
@@ -652,7 +779,9 @@ def _exact_row(frame: pd.DataFrame, trade_date: date) -> pd.Series | None:
 
 
 def _row_name(store: DuckDBStore, thscode: str) -> str:
-    row = store.connection.execute("SELECT name FROM symbols WHERE thscode = ?", [thscode]).fetchone()
+    row = store.connection.execute(
+        "SELECT name FROM symbols WHERE thscode = ?", [thscode]
+    ).fetchone()
     if row is None or not row[0]:
         return thscode
     return str(row[0])
@@ -728,7 +857,9 @@ def _json_number(value: Any) -> float | None:
     return number
 
 
-def _market_state_section(store: DuckDBStore, *, trade_date: date) -> tuple[dict[str, Any], Any, pd.DataFrame]:
+def _market_state_section(
+    store: DuckDBStore, *, trade_date: date
+) -> tuple[dict[str, Any], Any, pd.DataFrame]:
     symbol = "000001.SH"
     adjust = _preferred_adjust(store, symbol, "daily")
     gate = _daily_source_gate(store, symbol)
@@ -737,7 +868,13 @@ def _market_state_section(store: DuckDBStore, *, trade_date: date) -> tuple[dict
         required_sources=frozenset({"hithink"}),
         expected_data_date=trade_date.isoformat(),
     )
-    frame = _history_frame(store, table="index_daily_bars", thscode=symbol, trade_date=trade_date, adjust=adjust)
+    frame = _history_frame(
+        store,
+        table="index_daily_bars",
+        thscode=symbol,
+        trade_date=trade_date,
+        adjust=adjust,
+    )
     row = _market_row_from_frame(
         frame=frame,
         trade_date=trade_date,
@@ -775,10 +912,18 @@ def _sector_row_from_frame(
             "source": None,
             "checked_at": None,
             "last_success_at": None,
-            "indicators": {"close": None, "ma5": None, "ma20": None, "ma60": None, "relative_strength": None},
+            "indicators": {
+                "close": None,
+                "ma5": None,
+                "ma20": None,
+                "ma60": None,
+                "relative_strength": None,
+            },
             "reason_codes": tuple(dict.fromkeys(reason_codes)),
         }
-    benchmark_subset = benchmark_frame.loc[:, ["trade_date", "close"]].rename(columns={"close": "benchmark_close"})
+    benchmark_subset = benchmark_frame.loc[:, ["trade_date", "close"]].rename(
+        columns={"close": "benchmark_close"}
+    )
     aligned = frame.merge(benchmark_subset, on="trade_date", how="left")
     features = build_features(aligned.copy())
     feature_row = features.iloc[-1]
@@ -790,7 +935,14 @@ def _sector_row_from_frame(
         "relative_strength": _json_number(feature_row.get("relative_strength")),
     }
     stage = sector_stage(features.tail(1)).iloc[0]
-    if any(value is None for value in (indicators["ma5"], indicators["ma20"], indicators["relative_strength"])):
+    if any(
+        value is None
+        for value in (
+            indicators["ma5"],
+            indicators["ma20"],
+            indicators["relative_strength"],
+        )
+    ):
         stage = "unavailable"
         reason_codes.append("warmup_missing")
     observations = list(gate_dict.get("observations", []))
@@ -798,7 +950,12 @@ def _sector_row_from_frame(
     checked_at = observations[0]["checked_at"] if observations else None
     last_success_at = observations[0]["last_success_at"] if observations else None
     verified = bool(gate_dict.get("allowed")) and stage != "unavailable"
-    if stage not in {"pre_launch", "right_side_confirmed", "acceleration_climax", "retreat"}:
+    if stage not in {
+        "pre_launch",
+        "right_side_confirmed",
+        "acceleration_climax",
+        "retreat",
+    }:
         stage = "unavailable"
     return {
         "code": thscode,
@@ -821,7 +978,13 @@ def _build_sector_rotation(
     watchlist_payload: Mapping[str, Sequence[str]],
 ) -> tuple[dict[str, tuple[dict[str, Any], ...]], dict[str, Any], dict[str, Any]]:
     benchmark_adjust = _preferred_adjust(store, "000001.SH", "daily")
-    benchmark_frame = _history_frame(store, table="index_daily_bars", thscode="000001.SH", trade_date=trade_date, adjust=benchmark_adjust)
+    benchmark_frame = _history_frame(
+        store,
+        table="index_daily_bars",
+        thscode="000001.SH",
+        trade_date=trade_date,
+        adjust=benchmark_adjust,
+    )
     benchmark_exact = _exact_row(benchmark_frame, trade_date)
     sector_rows: dict[str, list[dict[str, Any]]] = {
         "leading": [],
@@ -841,7 +1004,13 @@ def _build_sector_rotation(
             expected_data_date=trade_date.isoformat(),
         )
         sector_gates[f"sector:{thscode}:daily"] = gate
-        frame = _history_frame(store, table="index_daily_bars", thscode=thscode, trade_date=trade_date, adjust=adjust)
+        frame = _history_frame(
+            store,
+            table="index_daily_bars",
+            thscode=thscode,
+            trade_date=trade_date,
+            adjust=adjust,
+        )
         row = _sector_row_from_frame(
             frame=frame,
             benchmark_frame=benchmark_frame if benchmark_exact is not None else None,
@@ -858,7 +1027,11 @@ def _build_sector_rotation(
             sector_rows["overheated"].append(row)
         else:
             sector_rows["unavailable"].append(row)
-    return {key: tuple(value) for key, value in sector_rows.items()}, sector_gates, {"status": "partial" if sector_rows["unavailable"] else "ready"}
+    return (
+        {key: tuple(value) for key, value in sector_rows.items()},
+        sector_gates,
+        {"status": "partial" if sector_rows["unavailable"] else "ready"},
+    )
 
 
 def _build_fixed_watchlist(
@@ -872,7 +1045,9 @@ def _build_fixed_watchlist(
     grouped = _watchlist_groups(watchlist_payload)
     candidate_map = {
         candidate["code"]: candidate
-        for candidate in (signal_artifact.content.get("candidates", []) if signal_artifact else [])
+        for candidate in (
+            signal_artifact.content.get("candidates", []) if signal_artifact else []
+        )
     }
     rows: list[dict[str, Any]] = []
     for code, entry in grouped.items():
@@ -928,7 +1103,9 @@ def _build_fixed_watchlist(
                 "source": history_source,
                 "close": _json_number(exact.get("close")),
                 "signal_classification": signal_classification,
-                "watch_status": _watch_status(signal_classification, gate_dict.get("allowed", False)),
+                "watch_status": _watch_status(
+                    signal_classification, bool(gate_dict.get("allowed", False))
+                ),
                 "reason_codes": tuple(dict.fromkeys(reason_codes)),
             }
         rows.append(row)
@@ -963,15 +1140,22 @@ def _build_opportunity_pool(
             {"status": "blocked", "reason_codes": ("signal_artifact_missing",)},
         )
     content = signal_artifact.content
-    candidates = tuple(_freeze_snapshot_value(candidate) for candidate in content.get("candidates", []))
+    candidates = tuple(
+        _freeze_snapshot_value(candidate) for candidate in content.get("candidates", [])
+    )
     pool = {
         "candidate_count": int(content.get("candidate_count", 0)),
         "actionable_count": int(content.get("actionable_count", 0)),
         "blocked_count": int(content.get("blocked_count", 0)),
         "candidates": candidates,
     }
-    blocked = any(candidate.get("classification") == "reject" for candidate in candidates)
-    return pool, {"status": "ready" if not blocked else "partial", "reason_codes": tuple()}
+    blocked = any(
+        candidate.get("classification") == "reject" for candidate in candidates
+    )
+    return pool, {
+        "status": "ready" if not blocked else "partial",
+        "reason_codes": tuple(),
+    }
 
 
 def _signal_artifact_source_gates(signal_artifact: LocalArtifact) -> dict[str, Any]:
@@ -986,10 +1170,12 @@ def _signal_artifact_source_gates(signal_artifact: LocalArtifact) -> dict[str, A
                     if key == "daily"
                     else frozenset({"tencent", "eastmoney"})
                 )
-                gates[f"opportunity_pool:{candidate['code']}:{key}"] = source_gate_to_dict(
-                    gate,
-                    required_sources=required_sources,
-                    expected_data_date=signal_artifact.content.get("trade_date"),
+                gates[f"opportunity_pool:{candidate['code']}:{key}"] = (
+                    source_gate_to_dict(
+                        gate,
+                        required_sources=required_sources,
+                        expected_data_date=signal_artifact.content.get("trade_date"),
+                    )
                 )
     return gates
 
@@ -1004,7 +1190,9 @@ def market_gates_to_snapshot(gate: Any, *, trade_date: date) -> dict[str, Any]:
     }
 
 
-def sector_gates_to_snapshot(gates: Mapping[str, Any], *, trade_date: date) -> dict[str, Any]:
+def sector_gates_to_snapshot(
+    gates: Mapping[str, Any], *, trade_date: date
+) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, gate in gates.items():
         result[key] = source_gate_to_dict(
@@ -1024,7 +1212,9 @@ def watchlist_gates_to_snapshot(
     result: dict[str, Any] = {}
     for code, entry in _watchlist_groups(watchlist_payload).items():
         gate = _daily_source_gate(store, code)
-        required_source = _preferred_history_source(store, code, asset_type=entry["asset_type"])
+        required_source = _preferred_history_source(
+            store, code, asset_type=entry["asset_type"]
+        )
         result[f"watchlist:{code}:daily"] = source_gate_to_dict(
             gate,
             required_sources=frozenset({required_source}),
@@ -1044,17 +1234,45 @@ def _build_failed_ingestions(
     signal_artifact: LocalArtifact | None,
 ) -> tuple[dict[str, Any], ...]:
     failures: list[dict[str, Any]] = []
-    for key, gate in market_gates_to_snapshot(market_gate, trade_date=trade_date).items():
+    for key, gate in market_gates_to_snapshot(
+        market_gate, trade_date=trade_date
+    ).items():
         if not gate.get("allowed"):
-            failures.append({"section": key, "status": gate.get("status"), "reason": gate.get("reason")})
-    for key, gate in sector_gates_to_snapshot(sector_gates, trade_date=trade_date).items():
+            failures.append(
+                {
+                    "section": key,
+                    "status": gate.get("status"),
+                    "reason": gate.get("reason"),
+                }
+            )
+    for key, gate in sector_gates_to_snapshot(
+        sector_gates, trade_date=trade_date
+    ).items():
         if not gate.get("allowed"):
-            failures.append({"section": key, "status": gate.get("status"), "reason": gate.get("reason")})
+            failures.append(
+                {
+                    "section": key,
+                    "status": gate.get("status"),
+                    "reason": gate.get("reason"),
+                }
+            )
     for row in fixed_watchlist:
         if row["watch_status"] == "unavailable":
-            failures.append({"section": f"watchlist:{row['code']}", "status": "unavailable", "reason": "watchlist data unavailable"})
+            failures.append(
+                {
+                    "section": f"watchlist:{row['code']}",
+                    "status": "unavailable",
+                    "reason": "watchlist data unavailable",
+                }
+            )
     if signal_artifact is None:
-        failures.append({"section": "opportunity_pool", "status": "blocked", "reason": "signal_artifact_missing"})
+        failures.append(
+            {
+                "section": "opportunity_pool",
+                "status": "blocked",
+                "reason": "signal_artifact_missing",
+            }
+        )
     return tuple(failures)
 
 
@@ -1075,7 +1293,9 @@ def _build_data_integrity(
         reason_codes.append("signal_artifact_missing")
     if not market_section.get("verified", False):
         blocked_sections.append("market_state")
-        reason_codes.extend(str(code) for code in market_section.get("reason_codes", ()))
+        reason_codes.extend(
+            str(code) for code in market_section.get("reason_codes", ())
+        )
     if sector_section.get("unavailable"):
         blocked_sections.append("sector_rotation")
         for row in sector_section["unavailable"]:
@@ -1085,7 +1305,9 @@ def _build_data_integrity(
         reason_codes.append("watchlist_data_unavailable")
     if opportunity_section.get("status") == "blocked":
         blocked_sections.append("opportunity_pool")
-        reason_codes.extend(str(code) for code in opportunity_section.get("reason_codes", ()))
+        reason_codes.extend(
+            str(code) for code in opportunity_section.get("reason_codes", ())
+        )
     if not blocked_sections and not failed_ingestions:
         status = "ready"
     elif signal_artifact is None:
@@ -1112,7 +1334,9 @@ def load_signal_artifact(path: Path, *, trade_date: date) -> LocalArtifact:
     if expected_trade_date != requested_trade_date:
         raise ValueError("signal artifact trade_date does not match requested date")
     for index, candidate in enumerate(candidates):
-        _validate_signal_candidate(candidate, index=index, expected_trade_date=expected_trade_date)
+        _validate_signal_candidate(
+            candidate, index=index, expected_trade_date=expected_trade_date
+        )
     return LocalArtifact(
         artifact_type=SIGNAL_ARTIFACT_TYPE,
         schema_version=schema_version,
@@ -1128,13 +1352,21 @@ def load_probe_artifact(path: Path, *, trade_date: date) -> LocalArtifact:
     digest, content = _read_json_artifact(raw_path, label="probe artifact")
     schema_version, compatibility = _detect_probe_version(content)
     requested_trade_date = trade_date.strftime("%Y%m%d")
-    actual_trade_date = _compact_trade_date(content.get("trade_date"), field="probe artifact trade_date")
+    actual_trade_date = _compact_trade_date(
+        content.get("trade_date"), field="probe artifact trade_date"
+    )
     if actual_trade_date != requested_trade_date:
         raise ValueError("probe artifact trade_date does not match requested date")
-    all_sources_complete = _validate_probe_root(content, expected_trade_date=requested_trade_date)
+    all_sources_complete = _validate_probe_root(
+        content, expected_trade_date=requested_trade_date
+    )
     if schema_version == 1:
-        _aware_timestamp(content.get("generated_at"), field="probe artifact generated_at")
-        audit_capability = AUDIT_COMPLETE if all_sources_complete else AUDIT_DIAGNOSTIC_ONLY
+        _aware_timestamp(
+            content.get("generated_at"), field="probe artifact generated_at"
+        )
+        audit_capability = (
+            AUDIT_COMPLETE if all_sources_complete else AUDIT_DIAGNOSTIC_ONLY
+        )
     else:
         audit_capability = AUDIT_DIAGNOSTIC_ONLY
     return LocalArtifact(
@@ -1184,20 +1416,28 @@ def _detect_signal_version(content: Mapping[str, Any]) -> tuple[int, str, str | 
     if "schema_version" not in content:
         _require_exact_keys(content, SIGNAL_ROOT_KEYS, label="legacy signal artifact")
         return 0, LEGACY_COMPATIBILITY, None
-    schema_version = _non_negative_int(content.get("schema_version"), field="signal artifact schema_version")
+    schema_version = _non_negative_int(
+        content.get("schema_version"), field="signal artifact schema_version"
+    )
     if schema_version != 1:
         raise ValueError("unsupported signal artifact schema_version")
     _require_exact_keys(content, SIGNAL_V1_KEYS, label="signal artifact")
     if content.get("artifact_type") != SIGNAL_ARTIFACT_TYPE:
         raise ValueError("signal artifact artifact_type must be signal_scan")
-    return 1, VERSIONED_COMPATIBILITY, _iso_trade_date(content.get("trade_date"), field="signal artifact trade_date")
+    return (
+        1,
+        VERSIONED_COMPATIBILITY,
+        _iso_trade_date(content.get("trade_date"), field="signal artifact trade_date"),
+    )
 
 
 def _detect_probe_version(content: Mapping[str, Any]) -> tuple[int, str]:
     if "schema_version" not in content:
         _require_exact_keys(content, PROBE_ROOT_KEYS, label="legacy probe artifact")
         return 0, LEGACY_COMPATIBILITY
-    schema_version = _non_negative_int(content.get("schema_version"), field="probe artifact schema_version")
+    schema_version = _non_negative_int(
+        content.get("schema_version"), field="probe artifact schema_version"
+    )
     if schema_version != 1:
         raise ValueError("unsupported probe artifact schema_version")
     _require_exact_keys(content, PROBE_V1_KEYS, label="probe artifact")
@@ -1207,21 +1447,36 @@ def _detect_probe_version(content: Mapping[str, Any]) -> tuple[int, str]:
 
 
 def _validate_signal_root(content: Mapping[str, Any]) -> list[dict[str, Any]]:
-    candidate_count = _non_negative_int(content.get("candidate_count"), field="signal artifact candidate_count")
-    actionable_count = _non_negative_int(content.get("actionable_count"), field="signal artifact actionable_count")
-    blocked_count = _non_negative_int(content.get("blocked_count"), field="signal artifact blocked_count")
-    candidates = _mapping_list(content.get("candidates"), field="signal artifact candidates")
+    candidate_count = _non_negative_int(
+        content.get("candidate_count"), field="signal artifact candidate_count"
+    )
+    actionable_count = _non_negative_int(
+        content.get("actionable_count"), field="signal artifact actionable_count"
+    )
+    blocked_count = _non_negative_int(
+        content.get("blocked_count"), field="signal artifact blocked_count"
+    )
+    candidates = _mapping_list(
+        content.get("candidates"), field="signal artifact candidates"
+    )
     if candidate_count != len(candidates):
-        raise ValueError("signal artifact candidate_count does not match candidates length")
+        raise ValueError(
+            "signal artifact candidate_count does not match candidates length"
+        )
     if candidate_count > 5:
         raise ValueError("signal artifact candidate_count exceeds the Phase 4 cap")
     if actionable_count > 2:
         raise ValueError("signal artifact actionable_count exceeds the Phase 4 cap")
-    actual_actionable = sum(item.get("classification") == "today_actionable" for item in candidates)
+    actual_actionable = sum(
+        item.get("classification") == "today_actionable" for item in candidates
+    )
     if actionable_count != actual_actionable:
         raise ValueError("signal artifact actionable_count does not match candidates")
     actual_blocked = sum(
-        any(code in {"daily_source_blocked", "intraday_confirmation_missing"} for code in item.get("reason_codes", []))
+        any(
+            code in {"daily_source_blocked", "intraday_confirmation_missing"}
+            for code in item.get("reason_codes", [])
+        )
         for item in candidates
     )
     if blocked_count != actual_blocked:
@@ -1233,9 +1488,17 @@ def _infer_legacy_signal_trade_date(candidates: Sequence[Mapping[str, Any]]) -> 
     observation_dates: set[str] = set()
     for index, candidate in enumerate(candidates):
         _validate_signal_candidate(candidate, index=index, expected_trade_date=None)
-        source_status = _mapping(candidate.get("source_status"), field=f"signal artifact candidate[{index}] source_status")
+        source_status = _mapping(
+            candidate.get("source_status"),
+            field=f"signal artifact candidate[{index}] source_status",
+        )
         for key in ("daily", "intraday"):
-            gate = source_gate_from_dict(_mapping(source_status.get(key), field=f"signal artifact candidate[{index}] {key}"))
+            gate = source_gate_from_dict(
+                _mapping(
+                    source_status.get(key),
+                    field=f"signal artifact candidate[{index}] {key}",
+                )
+            )
             assert gate is not None
             for observation in gate.observations:
                 if observation.data_date is not None:
@@ -1245,31 +1508,85 @@ def _infer_legacy_signal_trade_date(candidates: Sequence[Mapping[str, Any]]) -> 
     return next(iter(observation_dates))
 
 
-def _validate_signal_candidate(candidate: Mapping[str, Any], *, index: int, expected_trade_date: str | None) -> None:
-    _require_exact_keys(candidate, CANDIDATE_KEYS, label=f"signal artifact candidate[{index}]")
-    code = _string(candidate.get("code"), field=f"signal artifact candidate[{index}] code")
+def _validate_signal_candidate(
+    candidate: Mapping[str, Any], *, index: int, expected_trade_date: str | None
+) -> None:
+    _require_exact_keys(
+        candidate, CANDIDATE_KEYS, label=f"signal artifact candidate[{index}]"
+    )
+    code = _string(
+        candidate.get("code"), field=f"signal artifact candidate[{index}] code"
+    )
     if SYMBOL_PATTERN.fullmatch(code) is None:
         raise ValueError("signal artifact candidate code must be a canonical symbol")
     _string(candidate.get("name"), field=f"signal artifact candidate[{index}] name")
-    _enum(candidate.get("classification"), CLASSIFICATIONS, field=f"signal artifact candidate[{index}] classification")
-    _enum(candidate.get("action_strength"), ACTION_STRENGTHS, field=f"signal artifact candidate[{index}] action_strength")
-    _enum(candidate.get("signal_stage"), SIGNAL_STAGES, field=f"signal artifact candidate[{index}] signal_stage")
-    _enum(candidate.get("market_regime"), MARKET_STATES, field=f"signal artifact candidate[{index}] market_regime")
-    _enum(candidate.get("sector_stage"), SECTOR_STAGES, field=f"signal artifact candidate[{index}] sector_stage")
-    _strict_bool(candidate.get("no_chase"), field=f"signal artifact candidate[{index}] no_chase")
-    _entry_band(candidate.get("entry_band"), field=f"signal artifact candidate[{index}] entry_band")
-    _optional_number(candidate.get("pressure"), field=f"signal artifact candidate[{index}] pressure")
-    _optional_number(candidate.get("invalidation"), field=f"signal artifact candidate[{index}] invalidation")
-    _t1_plan(candidate.get("t1_plan"), field=f"signal artifact candidate[{index}] t1_plan")
-    _indicators(candidate.get("indicators"), field=f"signal artifact candidate[{index}] indicators")
+    _enum(
+        candidate.get("classification"),
+        CLASSIFICATIONS,
+        field=f"signal artifact candidate[{index}] classification",
+    )
+    _enum(
+        candidate.get("action_strength"),
+        ACTION_STRENGTHS,
+        field=f"signal artifact candidate[{index}] action_strength",
+    )
+    _enum(
+        candidate.get("signal_stage"),
+        SIGNAL_STAGES,
+        field=f"signal artifact candidate[{index}] signal_stage",
+    )
+    _enum(
+        candidate.get("market_regime"),
+        MARKET_STATES,
+        field=f"signal artifact candidate[{index}] market_regime",
+    )
+    _enum(
+        candidate.get("sector_stage"),
+        SECTOR_STAGES,
+        field=f"signal artifact candidate[{index}] sector_stage",
+    )
+    _strict_bool(
+        candidate.get("no_chase"), field=f"signal artifact candidate[{index}] no_chase"
+    )
+    _entry_band(
+        candidate.get("entry_band"),
+        field=f"signal artifact candidate[{index}] entry_band",
+    )
+    _optional_number(
+        candidate.get("pressure"), field=f"signal artifact candidate[{index}] pressure"
+    )
+    _optional_number(
+        candidate.get("invalidation"),
+        field=f"signal artifact candidate[{index}] invalidation",
+    )
+    _t1_plan(
+        candidate.get("t1_plan"), field=f"signal artifact candidate[{index}] t1_plan"
+    )
+    _indicators(
+        candidate.get("indicators"),
+        field=f"signal artifact candidate[{index}] indicators",
+    )
     reason_codes = candidate.get("reason_codes")
-    if not isinstance(reason_codes, list) or not all(isinstance(item, str) and item for item in reason_codes):
-        raise ValueError("signal artifact candidate reason_codes must be a list of non-empty strings")
+    if not isinstance(reason_codes, list) or not all(
+        isinstance(item, str) and item for item in reason_codes
+    ):
+        raise ValueError(
+            "signal artifact candidate reason_codes must be a list of non-empty strings"
+        )
     if len(dict.fromkeys(reason_codes)) != len(reason_codes):
         raise ValueError("signal artifact candidate reason_codes must be unique")
-    source_status = _mapping(candidate.get("source_status"), field=f"signal artifact candidate[{index}] source_status")
-    _require_exact_keys(source_status, SOURCE_STATUS_KEYS, label=f"signal artifact candidate[{index}] source_status")
-    daily_required_sources = _daily_required_sources_from_raw_gate(source_status.get("daily"))
+    source_status = _mapping(
+        candidate.get("source_status"),
+        field=f"signal artifact candidate[{index}] source_status",
+    )
+    _require_exact_keys(
+        source_status,
+        SOURCE_STATUS_KEYS,
+        label=f"signal artifact candidate[{index}] source_status",
+    )
+    daily_required_sources = _daily_required_sources_from_raw_gate(
+        source_status.get("daily")
+    )
     _validate_signal_gate(
         source_status.get("daily"),
         expected_trade_date=expected_trade_date,
@@ -1295,7 +1612,9 @@ def _daily_required_sources_from_raw_gate(raw_gate: Any) -> frozenset[str]:
     """
 
     gate_mapping = _mapping(raw_gate, field="signal artifact daily")
-    observations = _mapping_list(gate_mapping.get("observations"), field="signal artifact daily observations")
+    observations = _mapping_list(
+        gate_mapping.get("observations"), field="signal artifact daily observations"
+    )
     available_sources: set[str] = set()
     for observation in observations:
         parsed = source_observation_from_dict(observation)
@@ -1327,12 +1646,18 @@ def _validate_signal_gate(
     gate = source_gate_from_dict(gate_mapping)
     if gate is None:
         raise ValueError(f"{field} is required")
-    normalized = source_gate_to_dict(gate, required_sources=required_sources, expected_data_date=expected_trade_date)
-    if normalized["status"] != gate_mapping.get("status") or normalized["allowed"] != gate_mapping.get("allowed"):
+    normalized = source_gate_to_dict(
+        gate, required_sources=required_sources, expected_data_date=expected_trade_date
+    )
+    if normalized["status"] != gate_mapping.get("status") or normalized[
+        "allowed"
+    ] != gate_mapping.get("allowed"):
         raise ValueError(f"{field} source_status is not self-consistent")
 
 
-def _validate_probe_root(content: Mapping[str, Any], *, expected_trade_date: str) -> bool:
+def _validate_probe_root(
+    content: Mapping[str, Any], *, expected_trade_date: str
+) -> bool:
     _strict_bool(content.get("ok"), field="probe artifact ok")
     code = _string(content.get("thscode"), field="probe artifact thscode")
     if SYMBOL_PATTERN.fullmatch(code) is None:
@@ -1351,40 +1676,81 @@ def _validate_probe_root(content: Mapping[str, Any], *, expected_trade_date: str
             expected_trade_date=expected_trade_date,
         )
         if canonical in seen_sources:
-            raise ValueError("probe artifact sources contain a duplicate normalized source")
+            raise ValueError(
+                "probe artifact sources contain a duplicate normalized source"
+            )
         seen_sources.add(canonical)
         if summary is not None:
             usable_sources[canonical] = summary
-            all_sources_time_verifiable = all_sources_time_verifiable and time_verifiable
-    signal_ready = _strict_bool(content.get("signal_ready"), field="probe artifact signal_ready")
-    actual_validation = cross_validate(list(usable_sources.values()), expected_date=expected_trade_date)
+            all_sources_time_verifiable = (
+                all_sources_time_verifiable and time_verifiable
+            )
+    signal_ready = _strict_bool(
+        content.get("signal_ready"), field="probe artifact signal_ready"
+    )
+    actual_validation = cross_validate(
+        list(usable_sources.values()), expected_date=expected_trade_date
+    )
     if payload_validation["usable_sources"] != len(usable_sources):
-        raise ValueError("probe artifact validation usable_sources does not match normalized usable sources")
+        raise ValueError(
+            "probe artifact validation usable_sources does not match normalized usable sources"
+        )
     if payload_validation["status"] != actual_validation["status"]:
-        raise ValueError("probe artifact validation status does not match recomputed source status")
-    if payload_validation["allowed_for_signal"] != actual_validation["allowed_for_signal"]:
-        raise ValueError("probe artifact validation allowed_for_signal does not match recomputed source status")
+        raise ValueError(
+            "probe artifact validation status does not match recomputed source status"
+        )
+    if (
+        payload_validation["allowed_for_signal"]
+        != actual_validation["allowed_for_signal"]
+    ):
+        raise ValueError(
+            "probe artifact validation allowed_for_signal does not match recomputed source status"
+        )
     if signal_ready != actual_validation["allowed_for_signal"]:
-        raise ValueError("probe artifact signal_ready must match recomputed allowed_for_signal")
-    return seen_sources == PROBE_SOURCES and set(usable_sources) == PROBE_SOURCES and all_sources_time_verifiable
+        raise ValueError(
+            "probe artifact signal_ready must match recomputed allowed_for_signal"
+        )
+    return (
+        seen_sources == PROBE_SOURCES
+        and set(usable_sources) == PROBE_SOURCES
+        and all_sources_time_verifiable
+    )
 
 
 def _validate_probe_validation(value: Any) -> dict[str, Any]:
     validation = _mapping(value, field="probe artifact validation")
-    allowed_keys = PROBE_VALIDATION_BASE_KEYS | frozenset({"note", "last_diff_pct", "high_diff_pct", "low_diff_pct"})
-    _require_exact_keys(validation, allowed_keys, label="probe artifact validation", allow_subset=True)
-    status = _enum(validation.get("status"), PROBE_VALIDATION_STATUSES, field="probe artifact validation status")
-    allowed_for_signal = _strict_bool(validation.get("allowed_for_signal"), field="probe artifact validation allowed_for_signal")
-    usable_sources = _non_negative_int(validation.get("usable_sources"), field="probe artifact validation usable_sources")
+    allowed_keys = PROBE_VALIDATION_BASE_KEYS | frozenset(
+        {"note", "last_diff_pct", "high_diff_pct", "low_diff_pct"}
+    )
+    _require_exact_keys(
+        validation, allowed_keys, label="probe artifact validation", allow_subset=True
+    )
+    status = _enum(
+        validation.get("status"),
+        PROBE_VALIDATION_STATUSES,
+        field="probe artifact validation status",
+    )
+    allowed_for_signal = _strict_bool(
+        validation.get("allowed_for_signal"),
+        field="probe artifact validation allowed_for_signal",
+    )
+    usable_sources = _non_negative_int(
+        validation.get("usable_sources"),
+        field="probe artifact validation usable_sources",
+    )
     if validation.get("note") is not None:
         _string(validation.get("note"), field="probe artifact validation note")
     for key in ("last_diff_pct", "high_diff_pct", "low_diff_pct"):
         if key in validation:
-            _optional_number(validation.get(key), field=f"probe artifact validation {key}")
+            _optional_number(
+                validation.get(key), field=f"probe artifact validation {key}"
+            )
     if status == "available":
         for key in ("last_diff_pct", "high_diff_pct", "low_diff_pct"):
             if key not in validation:
-                raise ValueError("probe artifact validation is missing divergence metrics")
+                raise ValueError(
+                    "probe artifact validation is missing divergence metrics"
+                )
     return {
         "status": status,
         "allowed_for_signal": allowed_for_signal,
@@ -1399,15 +1765,31 @@ def _validate_probe_source(
     expected_trade_date: str,
 ) -> tuple[str, dict[str, Any] | None, bool]:
     if "error" in source:
-        _require_exact_keys(source, PROBE_ERROR_SOURCE_KEYS, label=f"probe artifact source[{index}]")
-        canonical = _canonical_named_source(source.get("source"), allowed_sources=PROBE_SOURCES, field=f"probe artifact source[{index}] source")
+        _require_exact_keys(
+            source, PROBE_ERROR_SOURCE_KEYS, label=f"probe artifact source[{index}]"
+        )
+        canonical = _canonical_named_source(
+            source.get("source"),
+            allowed_sources=PROBE_SOURCES,
+            field=f"probe artifact source[{index}] source",
+        )
         _string(source.get("error"), field=f"probe artifact source[{index}] error")
         return canonical, None, False
-    _require_exact_keys(source, PROBE_SOURCE_KEYS, label=f"probe artifact source[{index}]")
-    canonical = _canonical_named_source(source.get("source"), allowed_sources=PROBE_SOURCES, field=f"probe artifact source[{index}] source")
-    source_trade_date = _compact_trade_date(source.get("date"), field=f"probe artifact source[{index}] date")
+    _require_exact_keys(
+        source, PROBE_SOURCE_KEYS, label=f"probe artifact source[{index}]"
+    )
+    canonical = _canonical_named_source(
+        source.get("source"),
+        allowed_sources=PROBE_SOURCES,
+        field=f"probe artifact source[{index}] source",
+    )
+    source_trade_date = _compact_trade_date(
+        source.get("date"), field=f"probe artifact source[{index}] date"
+    )
     if source_trade_date != expected_trade_date:
-        raise ValueError("probe artifact source date does not match requested trade_date")
+        raise ValueError(
+            "probe artifact source date does not match requested trade_date"
+        )
     quote_time = source.get("quote_time")
     parsed_quote_time = (
         _probe_time(quote_time, field=f"probe artifact source[{index}] quote_time")
@@ -1415,9 +1797,13 @@ def _validate_probe_source(
         else None
     )
     _string(source.get("period"), field=f"probe artifact source[{index}] period")
-    _non_negative_int(source.get("points"), field=f"probe artifact source[{index}] points")
+    _non_negative_int(
+        source.get("points"), field=f"probe artifact source[{index}] points"
+    )
     _finite_number(source.get("last"), field=f"probe artifact source[{index}] last")
-    _optional_number(source.get("prev_close"), field=f"probe artifact source[{index}] prev_close")
+    _optional_number(
+        source.get("prev_close"), field=f"probe artifact source[{index}] prev_close"
+    )
     _finite_number(source.get("high"), field=f"probe artifact source[{index}] high")
     high_time, high_time_verifiable = _probe_extrema_time(
         source.get("high_time"),
@@ -1429,31 +1815,59 @@ def _validate_probe_source(
         field=f"probe artifact source[{index}] low_time",
     )
     _optional_number(source.get("vwap"), field=f"probe artifact source[{index}] vwap")
-    _strict_bool(source.get("last_above_vwap"), field=f"probe artifact source[{index}] last_above_vwap")
-    _optional_number(source.get("last_vs_low_pct"), field=f"probe artifact source[{index}] last_vs_low_pct")
-    windows = _mapping(source.get("windows"), field=f"probe artifact source[{index}] windows")
-    _require_exact_keys(windows, frozenset({"15m", "30m"}), label=f"probe artifact source[{index}] windows")
+    _strict_bool(
+        source.get("last_above_vwap"),
+        field=f"probe artifact source[{index}] last_above_vwap",
+    )
+    _optional_number(
+        source.get("last_vs_low_pct"),
+        field=f"probe artifact source[{index}] last_vs_low_pct",
+    )
+    windows = _mapping(
+        source.get("windows"), field=f"probe artifact source[{index}] windows"
+    )
+    _require_exact_keys(
+        windows,
+        frozenset({"15m", "30m"}),
+        label=f"probe artifact source[{index}] windows",
+    )
     parsed_window_end_times: list[time] = []
     for window_name in ("15m", "30m"):
-        end_time = _validate_probe_window(windows.get(window_name), field=f"probe artifact source[{index}] windows[{window_name}]")
+        end_time = _validate_probe_window(
+            windows.get(window_name),
+            field=f"probe artifact source[{index}] windows[{window_name}]",
+        )
         if end_time is not None:
             parsed_window_end_times.append(end_time)
     if parsed_quote_time is not None:
         if any(end_time != parsed_quote_time for end_time in parsed_window_end_times):
-            raise ValueError("probe artifact source window end time must match quote_time")
+            raise ValueError(
+                "probe artifact source window end time must match quote_time"
+            )
         if high_time is not None and high_time > parsed_quote_time:
-            raise ValueError("probe artifact source event time cannot be after quote_time")
+            raise ValueError(
+                "probe artifact source event time cannot be after quote_time"
+            )
         if low_time is not None and low_time > parsed_quote_time:
-            raise ValueError("probe artifact source event time cannot be after quote_time")
-    if len(parsed_window_end_times) == 2 and parsed_window_end_times[0] != parsed_window_end_times[1]:
+            raise ValueError(
+                "probe artifact source event time cannot be after quote_time"
+            )
+    if (
+        len(parsed_window_end_times) == 2
+        and parsed_window_end_times[0] != parsed_window_end_times[1]
+    ):
         raise ValueError("probe artifact source windows must share the same end time")
-    return canonical, {
-        "source": canonical,
-        "date": source_trade_date,
-        "last": source["last"],
-        "high": source["high"],
-        "low": source["low"],
-    }, high_time_verifiable and low_time_verifiable
+    return (
+        canonical,
+        {
+            "source": canonical,
+            "date": source_trade_date,
+            "last": source["last"],
+            "high": source["high"],
+            "low": source["low"],
+        },
+        high_time_verifiable and low_time_verifiable,
+    )
 
 
 def _validate_probe_window(value: Any, *, field: str) -> time | None:
@@ -1472,12 +1886,18 @@ def _validate_probe_window(value: Any, *, field: str) -> time | None:
     _finite_number(window.get("low"), field=f"{field} low")
     _finite_number(window.get("high"), field=f"{field} high")
     _strict_bool(window.get("made_new_low"), field=f"{field} made_new_low")
-    _optional_number(window.get("last_vs_window_low_pct"), field=f"{field} last_vs_window_low_pct")
-    _optional_number(window.get("last_vs_day_low_pct"), field=f"{field} last_vs_day_low_pct")
+    _optional_number(
+        window.get("last_vs_window_low_pct"), field=f"{field} last_vs_window_low_pct"
+    )
+    _optional_number(
+        window.get("last_vs_day_low_pct"), field=f"{field} last_vs_day_low_pct"
+    )
     _finite_number(window.get("day_low"), field=f"{field} day_low")
     _finite_number(window.get("day_high"), field=f"{field} day_high")
     _optional_number(window.get("vwap"), field=f"{field} vwap")
-    _strict_bool(window.get("last_above_window_vwap"), field=f"{field} last_above_window_vwap")
+    _strict_bool(
+        window.get("last_above_window_vwap"), field=f"{field} last_above_window_vwap"
+    )
     return end_time
 
 
@@ -1569,7 +1989,10 @@ def _probe_extrema_time(value: Any, *, field: str) -> tuple[time | None, bool]:
 
 
 def _is_trading_session_time(value: time) -> bool:
-    return MORNING_OPEN <= value <= MORNING_CLOSE or AFTERNOON_OPEN <= value <= AFTERNOON_CLOSE
+    return (
+        MORNING_OPEN <= value <= MORNING_CLOSE
+        or AFTERNOON_OPEN <= value <= AFTERNOON_CLOSE
+    )
 
 
 def _mapping(value: Any, *, field: str) -> dict[str, Any]:
@@ -1620,11 +2043,15 @@ def _validate_required_source_observations(
             field=f"{field} observation[{index}] source",
         )
         if canonical in seen_sources:
-            raise ValueError(f"{field} observations contain a duplicate normalized source")
+            raise ValueError(
+                f"{field} observations contain a duplicate normalized source"
+            )
         seen_sources.add(canonical)
 
 
-def _canonical_named_source(value: Any, *, allowed_sources: frozenset[str], field: str) -> str:
+def _canonical_named_source(
+    value: Any, *, allowed_sources: frozenset[str], field: str
+) -> str:
     token = _string(value, field=field).strip().lower()
     if token not in allowed_sources:
         raise ValueError(f"{field} has an unsupported source")

@@ -15,3 +15,8 @@ data/reports/*
 !data/processed/.gitkeep
 !data/reports/.gitkeep
 .omc/
+.claude/worktrees/agent-af1af67d9f2710281/
+*.egg-info/
+dist/
+build/
+.ruff_cache/

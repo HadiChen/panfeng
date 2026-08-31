@@ -13,7 +13,11 @@ import subprocess
 import sys
 from typing import Any
 
-from panfeng.reports.artifacts import _bundle_lock, atomic_write_immutable, project_relative_path
+from panfeng.reports.artifacts import (
+    _bundle_lock,
+    atomic_write_immutable,
+    project_relative_path,
+)
 from panfeng.symbols import normalize_thscode
 
 
@@ -25,7 +29,9 @@ SESSIONS = frozenset({"preopen", "intraday", "close"})
 MAX_ERROR_ITEMS = 20
 MAX_TEXT_CHARS = 240
 MAX_ACTIONS = 3
-_ABSOLUTE_PATH_RE = re.compile(r"(?:^|[\s\"'])/(?:[^\s\"']+)|(?:^|[\s\"'])[A-Za-z]:[\\/]")
+_ABSOLUTE_PATH_RE = re.compile(
+    r"(?:^|[\s\"'])/(?:[^\s\"']+)|(?:^|[\s\"'])[A-Za-z]:[\\/]"
+)
 
 
 @dataclass(frozen=True)
@@ -48,15 +54,32 @@ def validate_heartbeat_result(value: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("heartbeat result must be an object")
     required = {
-        "schema_version", "automation_type", "research_only", "trade_date", "session",
-        "run_id", "generated_at", "status", "decision_status", "failed_layer", "steps",
-        "artifacts", "data_integrity", "final_actions", "errors",
+        "schema_version",
+        "automation_type",
+        "research_only",
+        "trade_date",
+        "session",
+        "run_id",
+        "generated_at",
+        "status",
+        "decision_status",
+        "failed_layer",
+        "steps",
+        "artifacts",
+        "data_integrity",
+        "final_actions",
+        "errors",
     }
     missing = sorted(required - set(value))
     if missing:
-        raise ValueError("heartbeat result missing required fields: " + ", ".join(missing))
+        raise ValueError(
+            "heartbeat result missing required fields: " + ", ".join(missing)
+        )
     result = json.loads(json.dumps(dict(value), ensure_ascii=False, allow_nan=False))
-    if result["schema_version"] != SCHEMA_VERSION or result["automation_type"] != AUTOMATION_TYPE:
+    if (
+        result["schema_version"] != SCHEMA_VERSION
+        or result["automation_type"] != AUTOMATION_TYPE
+    ):
         raise ValueError("unsupported heartbeat result schema")
     if result["research_only"] is not True:
         raise ValueError("heartbeat result must be research_only")
@@ -64,12 +87,20 @@ def validate_heartbeat_result(value: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("invalid heartbeat status")
     if result["decision_status"] not in DECISION_STATUSES:
         raise ValueError("invalid heartbeat decision_status")
-    if not isinstance(result["trade_date"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", result["trade_date"]):
+    if not isinstance(result["trade_date"], str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}", result["trade_date"]
+    ):
         raise ValueError("invalid heartbeat trade_date")
-    if result["session"] not in SESSIONS or not isinstance(result["run_id"], str) or not result["run_id"]:
+    if (
+        result["session"] not in SESSIONS
+        or not isinstance(result["run_id"], str)
+        or not result["run_id"]
+    ):
         raise ValueError("invalid heartbeat identity")
     try:
-        generated_at = datetime.fromisoformat(result["generated_at"].replace("Z", "+00:00"))
+        generated_at = datetime.fromisoformat(
+            result["generated_at"].replace("Z", "+00:00")
+        )
     except (AttributeError, TypeError, ValueError) as exc:
         raise ValueError("invalid heartbeat generated_at") from exc
     if generated_at.tzinfo is None or generated_at.utcoffset() is None:
@@ -80,14 +111,23 @@ def validate_heartbeat_result(value: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("failed heartbeat result cannot contain final_actions")
     if not isinstance(result["steps"], list) or not isinstance(result["errors"], list):
         raise ValueError("steps and errors must be arrays")
-    if not isinstance(result["artifacts"], Mapping) or not isinstance(result["data_integrity"], Mapping):
+    if not isinstance(result["artifacts"], Mapping) or not isinstance(
+        result["data_integrity"], Mapping
+    ):
         raise ValueError("artifacts and data_integrity must be objects")
-    if not isinstance(result["final_actions"], list) or len(result["final_actions"]) > MAX_ACTIONS:
+    if (
+        not isinstance(result["final_actions"], list)
+        or len(result["final_actions"]) > MAX_ACTIONS
+    ):
         raise ValueError("heartbeat final_actions exceed bounded limit")
     if len(result["errors"]) > MAX_ERROR_ITEMS:
         raise ValueError("heartbeat errors exceed bounded limit")
     for item in result["errors"]:
-        if not isinstance(item, str) or len(item) > MAX_TEXT_CHARS or _ABSOLUTE_PATH_RE.search(item):
+        if (
+            not isinstance(item, str)
+            or len(item) > MAX_TEXT_CHARS
+            or _ABSOLUTE_PATH_RE.search(item)
+        ):
             raise ValueError("invalid heartbeat error")
     _reject_absolute_paths(result["artifacts"])
     return result
@@ -163,7 +203,12 @@ def write_heartbeat_artifacts(
     directory = Path(run_dir)
     json_path = directory / "heartbeat.json"
     text_path = directory / "heartbeat.txt"
-    json_bytes = (json.dumps(validated, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+    json_bytes = (
+        json.dumps(
+            validated, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False
+        )
+        + "\n"
+    ).encode("utf-8")
     text_bytes = render_heartbeat_text(validated).encode("utf-8")
     with _bundle_lock(directory / ".heartbeat.lock"):
         _check_immutable(json_path, json_bytes)
@@ -182,13 +227,20 @@ def write_heartbeat_json(path: str | Path, result: Mapping[str, Any]) -> None:
     """Write an optional projection with the same per-target immutable lock."""
     destination = Path(path)
     validated = validate_heartbeat_result(result)
-    content = (json.dumps(validated, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+    content = (
+        json.dumps(
+            validated, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False
+        )
+        + "\n"
+    ).encode("utf-8")
     with _bundle_lock(destination.parent / f".{destination.name}.lock"):
         _check_immutable(destination, content)
         _write_immutable(destination, content)
 
 
-def summarize_command_output(result: CommandResult, *, allow: Sequence[str] = ()) -> dict[str, Any]:
+def summarize_command_output(
+    result: CommandResult, *, allow: Sequence[str] = ()
+) -> dict[str, Any]:
     """Decode bounded JSON output and retain only explicitly allowlisted keys."""
     summary: dict[str, Any] = {"returncode": result.returncode}
     try:
@@ -216,7 +268,13 @@ def _action_line(action: Any) -> str:
 
 
 def _compact_json(value: Any) -> str:
-    rendered = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    rendered = json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
     return _bounded_text(rendered.encode("utf-8"))
 
 
@@ -234,7 +292,10 @@ def _bounded_value(value: Any, *, depth: int = 0) -> Any:
     if isinstance(value, (int, float, bool)) or value is None:
         return value
     if isinstance(value, Mapping):
-        return {str(key)[:64]: _bounded_value(item, depth=depth + 1) for key, item in list(value.items())[:20]}
+        return {
+            str(key)[:64]: _bounded_value(item, depth=depth + 1)
+            for key, item in list(value.items())[:20]
+        }
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
         return [_bounded_value(item, depth=depth + 1) for item in list(value)[:20]]
     return _bounded_text(repr(value).encode("utf-8"))
@@ -257,7 +318,12 @@ class SubprocessRunner:
 
     def run(self, argv: Sequence[str], *, cwd: Path) -> CommandResult:
         completed = subprocess.run(
-            list(argv), cwd=str(cwd), shell=False, capture_output=True, text=False, check=False
+            list(argv),
+            cwd=str(cwd),
+            shell=False,
+            capture_output=True,
+            text=False,
+            check=False,
         )
         return CommandResult(completed.returncode, completed.stdout, completed.stderr)
 
@@ -265,10 +331,38 @@ class SubprocessRunner:
 _OUTPUT_ALLOWLISTS: dict[str, tuple[str, ...]] = {
     "data_refresh": ("coverage", "symbols", "rows_written", "errors", "status"),
     "signal_input": ("artifact_type", "trade_date", "row_count", "output_json"),
-    "pre_scan": ("artifact_type", "trade_date", "candidate_count", "actionable_count", "blocked_count", "output_json"),
-    "final_scan": ("artifact_type", "trade_date", "candidate_count", "actionable_count", "blocked_count", "output_json"),
-    "probe": ("ok", "thscode", "trade_date", "validation", "signal_ready", "schema_version"),
-    "daily_report": ("report_id", "trade_date", "decision_status", "indexed", "signal_count", "bundle"),
+    "pre_scan": (
+        "artifact_type",
+        "trade_date",
+        "candidate_count",
+        "actionable_count",
+        "blocked_count",
+        "output_json",
+    ),
+    "final_scan": (
+        "artifact_type",
+        "trade_date",
+        "candidate_count",
+        "actionable_count",
+        "blocked_count",
+        "output_json",
+    ),
+    "probe": (
+        "ok",
+        "thscode",
+        "trade_date",
+        "validation",
+        "signal_ready",
+        "schema_version",
+    ),
+    "daily_report": (
+        "report_id",
+        "trade_date",
+        "decision_status",
+        "indexed",
+        "signal_count",
+        "bundle",
+    ),
 }
 
 
@@ -279,7 +373,9 @@ def _argv_artifact_paths(argv: Sequence[str], *, project_root: Path) -> list[str
         if item not in options:
             continue
         try:
-            relative = project_relative_path(Path(argv[index + 1]), project_root=project_root)
+            relative = project_relative_path(
+                Path(argv[index + 1]), project_root=project_root
+            )
         except ValueError:
             continue
         if relative not in paths:
@@ -311,29 +407,147 @@ def build_command_plan(
     py = sys.executable
     commands: list[list[str]] = []
     if refresh in {"primary", "all"}:
-        commands.append([py, "tools/fetch_hithink.py", "--date", trade_date, "--start-date", start, "--watchlist", str(watchlist), "--root", str(root)])
-    if refresh == "all":
-        commands.append([py, "tools/fetch_akshare.py", "--start", start, "--end", trade_date, "--watchlist", str(watchlist), "--root", str(root), "--adjust", adjust])
+        commands.append(
+            [
+                py,
+                "tools/fetch_hithink.py",
+                "--date",
+                trade_date,
+                "--start-date",
+                start,
+                "--watchlist",
+                str(watchlist),
+                "--root",
+                str(root),
+            ]
+        )
+    if refresh in {"primary", "all"}:
+        akshare = [
+            py,
+            "tools/fetch_akshare.py",
+            "--start",
+            start,
+            "--end",
+            trade_date,
+            "--watchlist",
+            str(watchlist),
+            "--root",
+            str(root),
+            "--adjust",
+            adjust,
+        ]
+        if refresh == "primary":
+            akshare.extend(["--asset-type", "etf"])
+        commands.append(akshare)
     pre = run_dir / "signal-input-pre.json"
     pre_scan = run_dir / "signal-scan-pre.json"
-    commands.append([py, "tools/build_signal_input.py", "--date", trade_date, "--root", str(root), "--db", str(db), "--watchlist", str(watchlist), "--automation-config", str(automation_config), "--output-json", str(pre), "--generated-at", generated_at.isoformat()])
-    commands.append([py, "tools/signal_scan.py", "--input", str(pre), "--output-json", str(pre_scan), "--output-markdown", str(run_dir / "signal-scan-pre.md")])
+    commands.append(
+        [
+            py,
+            "tools/build_signal_input.py",
+            "--date",
+            trade_date,
+            "--root",
+            str(root),
+            "--db",
+            str(db),
+            "--watchlist",
+            str(watchlist),
+            "--automation-config",
+            str(automation_config),
+            "--output-json",
+            str(pre),
+            "--generated-at",
+            generated_at.isoformat(),
+        ]
+    )
+    commands.append(
+        [
+            py,
+            "tools/signal_scan.py",
+            "--input",
+            str(pre),
+            "--output-json",
+            str(pre_scan),
+            "--output-markdown",
+            str(run_dir / "signal-scan-pre.md"),
+        ]
+    )
     for code in probe_codes:
-        commands.append([py, "tools/a_share_intraday_probe.py", code, "--date", target.strftime("%Y%m%d"), "--period", "1", "--source", "both"])
+        commands.append(
+            [
+                py,
+                "tools/a_share_intraday_probe.py",
+                code,
+                "--date",
+                target.strftime("%Y%m%d"),
+                "--period",
+                "1",
+                "--source",
+                "both",
+            ]
+        )
     final = run_dir / "signal-input-final.json"
-    final_cmd = [py, "tools/build_signal_input.py", "--date", trade_date, "--root", str(root), "--db", str(db), "--watchlist", str(watchlist), "--automation-config", str(automation_config)]
+    final_cmd = [
+        py,
+        "tools/build_signal_input.py",
+        "--date",
+        trade_date,
+        "--root",
+        str(root),
+        "--db",
+        str(db),
+        "--watchlist",
+        str(watchlist),
+        "--automation-config",
+        str(automation_config),
+    ]
     for code in probe_codes:
         final_cmd.extend(["--probe-json", str(run_dir / "probes" / f"{code}.json")])
-    final_cmd.extend(["--output-json", str(final), "--generated-at", generated_at.isoformat()])
+    final_cmd.extend(
+        ["--output-json", str(final), "--generated-at", generated_at.isoformat()]
+    )
     commands.append(final_cmd)
-    commands.append([py, "tools/signal_scan.py", "--input", str(final), "--output-json", str(run_dir / "signal-scan.json"), "--output-markdown", str(run_dir / "signal-scan.md")])
+    commands.append(
+        [
+            py,
+            "tools/signal_scan.py",
+            "--input",
+            str(final),
+            "--output-json",
+            str(run_dir / "signal-scan.json"),
+            "--output-markdown",
+            str(run_dir / "signal-scan.md"),
+        ]
+    )
     report = output_root
-    report_cmd = [py, "tools/daily_report.py", "--root", str(root), "--db", str(db), "--watchlist", str(watchlist), "--output-root", str(report), "--date", trade_date, "--session", session, "--generated-at", generated_at.isoformat(), "--report-id", run_dir.name]
+    report_cmd = [
+        py,
+        "tools/daily_report.py",
+        "--root",
+        str(root),
+        "--db",
+        str(db),
+        "--watchlist",
+        str(watchlist),
+        "--output-root",
+        str(report),
+        "--date",
+        trade_date,
+        "--session",
+        session,
+        "--generated-at",
+        generated_at.isoformat(),
+        "--report-id",
+        run_dir.name,
+    ]
     if include_signal:
         report_cmd.extend(["--signal-json", str(run_dir / "signal-scan.json")])
     if probe_codes:
         for code in probe_codes:
-            report_cmd.extend(["--probe-json", str(run_dir / "probes" / f"{code}.json")])
+            report_cmd.extend(
+                ["--probe-json", str(run_dir / "probes" / f"{code}.json")]
+            )
     commands.append(report_cmd)
     return commands
 
@@ -352,7 +566,10 @@ def select_probe_candidates(scan: Mapping[str, Any], *, cap: int) -> list[str]:
         if candidate.get("classification") != "tomorrow_confirm":
             continue
         reasons = candidate.get("reason_codes", [])
-        if not isinstance(reasons, list) or "intraday_confirmation_missing" not in reasons:
+        if (
+            not isinstance(reasons, list)
+            or "intraday_confirmation_missing" not in reasons
+        ):
             continue
         code = _canonical_probe_code(candidate.get("code"))
         if code is None or code in seen:
@@ -365,7 +582,11 @@ def select_probe_candidates(scan: Mapping[str, Any], *, cap: int) -> list[str]:
 
 
 def _canonical_probe_code(raw: Any) -> str | None:
-    if not isinstance(raw, str) or raw != raw.strip() or any(char in raw for char in ("/", "\\", "..")):
+    if (
+        not isinstance(raw, str)
+        or raw != raw.strip()
+        or any(char in raw for char in ("/", "\\", ".."))
+    ):
         return None
     try:
         return normalize_thscode(raw).thscode
@@ -391,7 +612,7 @@ def run_heartbeat(
     runner: Any | None = None,
 ) -> dict[str, Any]:
     """Run the safe child-command flow, degrading to an offline report when possible."""
-    runner = runner or SubprocessRunner()
+    active_runner = runner if runner is not None else SubprocessRunner()
     if refresh not in {"none", "primary", "all"}:
         raise ValueError("invalid refresh mode")
     if max_probe_candidates < 0:
@@ -407,7 +628,7 @@ def run_heartbeat(
 
     def execute(argv: list[str], layer: str) -> CommandResult:
         nonlocal failed_layer
-        result = runner.run(argv, cwd=root)
+        result = active_runner.run(argv, cwd=root)
         failed = result.returncode != 0
         step = {
             "layer": layer,
@@ -417,7 +638,9 @@ def run_heartbeat(
             "started_at": generated_at.isoformat(),
             "finished_at": generated_at.isoformat(),
             "artifact_paths": _argv_artifact_paths(argv, project_root=root),
-            "stdout_summary": summarize_command_output(result, allow=_OUTPUT_ALLOWLISTS.get(layer, ())),
+            "stdout_summary": summarize_command_output(
+                result, allow=_OUTPUT_ALLOWLISTS.get(layer, ())
+            ),
         }
         if failed:
             step["stderr"] = _bounded_text(result.stderr)
@@ -428,24 +651,38 @@ def run_heartbeat(
 
     # Refresh is optional; all later commands consume local artifacts.
     plan = build_command_plan(
-        trade_date=trade_date, session=session, refresh=refresh, root=root, db=db,
-        watchlist=watchlist, automation_config=automation_config, output_root=output_root,
-        run_dir=run_dir, generated_at=generated_at,
+        trade_date=trade_date,
+        session=session,
+        refresh=refresh,
+        root=root,
+        db=db,
+        watchlist=watchlist,
+        automation_config=automation_config,
+        output_root=output_root,
+        run_dir=run_dir,
+        generated_at=generated_at,
         history_lookback_calendar_days=history_lookback_calendar_days,
-        adjust=adjust, probe_codes=(),
+        adjust=adjust,
+        probe_codes=(),
     )
-    refresh_count = (1 if refresh in {"primary", "all"} else 0) + (1 if refresh == "all" else 0)
+    refresh_count = 2 if refresh in {"primary", "all"} else 0
     for argv in plan[:refresh_count]:
         execute(argv, "data_refresh")
     pre_builder = plan[refresh_count]
     pre_result = execute(pre_builder, "signal_input")
-    pre_scan_result = execute(plan[refresh_count + 1], "pre_scan") if pre_result.returncode == 0 else CommandResult(1)
+    pre_scan_result = (
+        execute(plan[refresh_count + 1], "pre_scan")
+        if pre_result.returncode == 0
+        else CommandResult(1)
+    )
     if pre_scan_result.returncode == 0:
         try:
             pre_scan_path = run_dir / "signal-scan-pre.json"
             pre_scan = json.loads(pre_scan_path.read_text(encoding="utf-8"))
             if isinstance(pre_scan, Mapping):
-                probe_codes = select_probe_candidates(pre_scan, cap=max_probe_candidates)
+                probe_codes = select_probe_candidates(
+                    pre_scan, cap=max_probe_candidates
+                )
             else:
                 raise ValueError("pre-scan artifact must be an object")
         except Exception:
@@ -464,7 +701,17 @@ def run_heartbeat(
             failed_layer = failed_layer or "probe"
             continue
         result = execute(
-            [sys.executable, "tools/a_share_intraday_probe.py", code, "--date", datetime.fromisoformat(trade_date).strftime("%Y%m%d"), "--period", "1", "--source", "both"],
+            [
+                sys.executable,
+                "tools/a_share_intraday_probe.py",
+                code,
+                "--date",
+                datetime.fromisoformat(trade_date).strftime("%Y%m%d"),
+                "--period",
+                "1",
+                "--source",
+                "both",
+            ],
             "probe",
         )
         if result.returncode != 0:
@@ -482,31 +729,55 @@ def run_heartbeat(
     final_result = CommandResult(1)
     if can_finalize:
         final_builder = build_command_plan(
-            trade_date=trade_date, session=session, refresh="none", root=root, db=db,
-            watchlist=watchlist, automation_config=automation_config, output_root=output_root,
-            run_dir=run_dir, generated_at=generated_at,
+            trade_date=trade_date,
+            session=session,
+            refresh="none",
+            root=root,
+            db=db,
+            watchlist=watchlist,
+            automation_config=automation_config,
+            output_root=output_root,
+            run_dir=run_dir,
+            generated_at=generated_at,
             history_lookback_calendar_days=history_lookback_calendar_days,
-            adjust=adjust, probe_codes=persisted_probe_codes,
+            adjust=adjust,
+            probe_codes=persisted_probe_codes,
         )[-3]
         final_result = execute(final_builder, "final_input")
     final_scan_ok = False
     if final_result.returncode == 0:
         final_scan_result = execute(
             build_command_plan(
-                trade_date=trade_date, session=session, refresh="none", root=root, db=db,
-                watchlist=watchlist, automation_config=automation_config, output_root=output_root,
-                run_dir=run_dir, generated_at=generated_at,
+                trade_date=trade_date,
+                session=session,
+                refresh="none",
+                root=root,
+                db=db,
+                watchlist=watchlist,
+                automation_config=automation_config,
+                output_root=output_root,
+                run_dir=run_dir,
+                generated_at=generated_at,
                 history_lookback_calendar_days=history_lookback_calendar_days,
-                adjust=adjust, probe_codes=persisted_probe_codes,
+                adjust=adjust,
+                probe_codes=persisted_probe_codes,
             )[-2],
             "final_scan",
         )
         final_scan_ok = final_scan_result.returncode == 0
     report_plan = build_command_plan(
-        trade_date=trade_date, session=session, refresh="none", root=root, db=db,
-        watchlist=watchlist, automation_config=automation_config, output_root=output_root,
-        run_dir=run_dir, generated_at=generated_at,
-        history_lookback_calendar_days=history_lookback_calendar_days, adjust=adjust,
+        trade_date=trade_date,
+        session=session,
+        refresh="none",
+        root=root,
+        db=db,
+        watchlist=watchlist,
+        automation_config=automation_config,
+        output_root=output_root,
+        run_dir=run_dir,
+        generated_at=generated_at,
+        history_lookback_calendar_days=history_lookback_calendar_days,
+        adjust=adjust,
         probe_codes=persisted_probe_codes if final_scan_ok else (),
         include_signal=final_scan_ok,
     )
@@ -517,13 +788,26 @@ def run_heartbeat(
     # outside the exchange session (for example, Tencent's post-close 15:15
     # marker).  Probe evidence is optional and must not prevent the daily
     # report from recording a fail-closed decision, so retry once without it.
-    if report_result.returncode != 0 and persisted_probe_codes and _is_probe_rejection(report_result):
+    if (
+        report_result.returncode != 0
+        and persisted_probe_codes
+        and _is_probe_rejection(report_result)
+    ):
         fallback_plan = build_command_plan(
-            trade_date=trade_date, session=session, refresh="none", root=root, db=db,
-            watchlist=watchlist, automation_config=automation_config, output_root=output_root,
-            run_dir=run_dir, generated_at=generated_at,
-            history_lookback_calendar_days=history_lookback_calendar_days, adjust=adjust,
-            probe_codes=(), include_signal=final_scan_ok,
+            trade_date=trade_date,
+            session=session,
+            refresh="none",
+            root=root,
+            db=db,
+            watchlist=watchlist,
+            automation_config=automation_config,
+            output_root=output_root,
+            run_dir=run_dir,
+            generated_at=generated_at,
+            history_lookback_calendar_days=history_lookback_calendar_days,
+            adjust=adjust,
+            probe_codes=(),
+            include_signal=final_scan_ok,
         )
         fallback_result = execute(fallback_plan[-1], "daily_report")
         if fallback_result.returncode == 0:
@@ -539,7 +823,9 @@ def run_heartbeat(
     report_actions: list[Any] = []
     decision_status = "unavailable"
     data_integrity: Mapping[str, Any] = {}
-    report_artifacts: dict[str, Any] = {"run_dir": project_relative_path(run_dir, project_root=root)}
+    report_artifacts: dict[str, Any] = {
+        "run_dir": project_relative_path(run_dir, project_root=root)
+    }
     if report_result.returncode == 0 and report_path.exists():
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -557,7 +843,9 @@ def run_heartbeat(
             report_actions = actions
             decision_status = str(decision_value)
             data_integrity = integrity
-            report_artifacts["report"] = project_relative_path(report_path, project_root=root)
+            report_artifacts["report"] = project_relative_path(
+                report_path, project_root=root
+            )
         except Exception:
             errors.append("daily_report_invalid_artifact")
             failed_layer = failed_layer or "daily_report"
@@ -566,14 +854,24 @@ def run_heartbeat(
         errors.append("daily_report_missing")
         failed_layer = failed_layer or "daily_report"
         report_result = CommandResult(1)
-    status = "failed" if report_result.returncode != 0 else ("degraded" if failed_layer else "completed")
+    status = (
+        "failed"
+        if report_result.returncode != 0
+        else ("degraded" if failed_layer else "completed")
+    )
     return make_heartbeat_result(
-        trade_date=trade_date, session=session, run_id=run_dir.name, generated_at=generated_at,
-        status=status, decision_status=decision_status if status != "failed" else "unavailable",
-        failed_layer=failed_layer if status != "completed" else None, steps=steps,
+        trade_date=trade_date,
+        session=session,
+        run_id=run_dir.name,
+        generated_at=generated_at,
+        status=status,
+        decision_status=decision_status if status != "failed" else "unavailable",
+        failed_layer=failed_layer if status != "completed" else None,
+        steps=steps,
         artifacts=report_artifacts,
         data_integrity=data_integrity,
-        final_actions=report_actions if status != "failed" else [], errors=errors,
+        final_actions=report_actions if status != "failed" else [],
+        errors=errors,
     )
 
 

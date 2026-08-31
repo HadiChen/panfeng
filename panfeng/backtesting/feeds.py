@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 import math
+from typing import Any, cast
 
 import backtrader as bt
 import pandas as pd
@@ -15,7 +16,17 @@ from panfeng.symbols import normalize_thscode
 DEFAULT_WARMUP_BARS = 60
 BENCHMARK_SYMBOL = "000001.SH"
 BENCHMARK_ADJUST = "none"
-BAR_COLUMNS = ["thscode", "trade_date", "open", "high", "low", "close", "volume", "source", "adjust"]
+BAR_COLUMNS = [
+    "thscode",
+    "trade_date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "source",
+    "adjust",
+]
 
 
 def load_stock_frame(
@@ -31,7 +42,9 @@ def load_stock_frame(
 
     canonical = normalize_thscode(symbol)
     if canonical.asset_type != "stock":
-        raise ValueError(f"stock feeds require a stock symbol, got {canonical.thscode} ({canonical.asset_type})")
+        raise ValueError(
+            f"stock feeds require a stock symbol, got {canonical.thscode} ({canonical.asset_type})"
+        )
     return _load_frame(
         store=store,
         table="daily_bars",
@@ -76,7 +89,9 @@ def load_benchmark_feed(
     """Load the non-tradable benchmark feed used for market state context."""
 
     return to_backtrader_feed(
-        load_benchmark_frame(store, start=start, end=end, source=source, warmup_bars=warmup_bars),
+        load_benchmark_frame(
+            store, start=start, end=end, source=source, warmup_bars=warmup_bars
+        ),
         name=BENCHMARK_SYMBOL,
         tradable=False,
     )
@@ -111,22 +126,34 @@ def validate_bar_frame(
     if not validated["thscode"].eq(symbol).all():
         raise ValueError(f"mixed symbols are not allowed in one feed for {symbol}")
     if not validated["source"].eq(source).all():
-        raise ValueError(f"mixed source values are not allowed in one feed for {symbol}")
+        raise ValueError(
+            f"mixed source values are not allowed in one feed for {symbol}"
+        )
     if adjust is None:
         if not validated["adjust"].isna().all():
-            raise ValueError(f"mixed adjust values are not allowed in one feed for {symbol}")
+            raise ValueError(
+                f"mixed adjust values are not allowed in one feed for {symbol}"
+            )
     elif not validated["adjust"].eq(adjust).all():
-        raise ValueError(f"mixed adjust values are not allowed in one feed for {symbol}")
+        raise ValueError(
+            f"mixed adjust values are not allowed in one feed for {symbol}"
+        )
 
     for column in ("open", "high", "low", "close"):
         validated[column] = pd.to_numeric(validated[column], errors="coerce")
-        if validated[column].isna().any() or not validated[column].map(math.isfinite).all():
+        if (
+            validated[column].isna().any()
+            or not validated[column].map(math.isfinite).all()
+        ):
             raise ValueError(f"OHLC values must be finite for {symbol}")
         if (validated[column] <= 0).any():
             raise ValueError(f"OHLC values must be positive for {symbol}")
 
     validated["volume"] = pd.to_numeric(validated["volume"], errors="coerce")
-    if validated["volume"].isna().any() or not validated["volume"].map(math.isfinite).all():
+    if (
+        validated["volume"].isna().any()
+        or not validated["volume"].map(math.isfinite).all()
+    ):
         raise ValueError(f"volume must be finite for {symbol}")
     if (validated["volume"] < 0).any():
         raise ValueError(f"volume must be nonnegative for {symbol}")
@@ -158,7 +185,8 @@ def to_backtrader_feed(
         raise ValueError("frame index must be a DatetimeIndex")
 
     feed_frame = frame.loc[:, ["open", "high", "low", "close", "volume"]].copy()
-    feed = bt.feeds.PandasData(dataname=feed_frame)
+    feed_factory = cast(Any, bt.feeds.PandasData)
+    feed = feed_factory(dataname=feed_frame)
     feed._name = name
     feed.panfeng_symbol = name
     feed.panfeng_tradable = tradable

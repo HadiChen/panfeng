@@ -1,3 +1,15 @@
+# This project uses Conda for dependency management.
+#
+# Create the environment with:
+#   conda env create -f environment.yml
+#
+# Update an existing environment with:
+#   conda env update -f environment.yml --prune
+#
+# Then activate it with:
+#   conda activate panfeng
+
+# Kept for compatibility with existing pip-based bootstrap and automation.
 akshare>=1.16
 duckdb>=1.0
 backtrader>=1.9

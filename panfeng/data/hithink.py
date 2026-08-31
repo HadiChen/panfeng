@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import subprocess
 import time
 from dataclasses import dataclass
@@ -34,9 +36,14 @@ class HithinkClient:
         backoff_seconds: float = 1.0,
         index_history_cache_ttl_seconds: float = 86400,
         sleep=time.sleep,
-        monotonic=time.monotonic,
+        wall_time=time.time,
     ):
-        if min_interval_seconds < 0 or max_retries < 0 or backoff_seconds < 0 or index_history_cache_ttl_seconds < 0:
+        if (
+            min_interval_seconds < 0
+            or max_retries < 0
+            or backoff_seconds < 0
+            or index_history_cache_ttl_seconds < 0
+        ):
             raise ValueError("Hithink retry and cache settings must be non-negative")
         self.executable = executable
         self.raw_cache = raw_cache
@@ -46,8 +53,7 @@ class HithinkClient:
         self.backoff_seconds = backoff_seconds
         self.index_history_cache_ttl_seconds = index_history_cache_ttl_seconds
         self._sleep = sleep
-        self._monotonic = monotonic
-        self._last_request_at: float | None = None
+        self._wall_time = wall_time
 
     def run(self, command: Sequence[str], request_key: str) -> HithinkResponse:
         command_name = ".".join(command[:2]) if len(command) >= 2 else " ".join(command)
@@ -66,7 +72,25 @@ class HithinkClient:
         args = [self.executable, "--format", "json", "--no-input", *command]
         last_error: DataSourceError | None = None
         for attempt in range(self.max_retries + 1):
-            self._wait_for_slot()
+            try:
+                self._wait_for_slot()
+            except OSError as exc:
+                try:
+                    path = self.raw_cache.write(
+                        "hithink",
+                        "request_limiter",
+                        request_key,
+                        {"error": str(exc)},
+                        ok=False,
+                        error_message=str(exc),
+                    )
+                except OSError:
+                    raise DataSourceError(
+                        f"hithink request limiter failed: {exc}; raw unavailable"
+                    ) from exc
+                raise DataSourceError(
+                    f"hithink request limiter failed: {exc}; raw={path}"
+                ) from exc
             try:
                 return self._run_once(args, command_name, request_key)
             except DataSourceError as exc:
@@ -77,7 +101,9 @@ class HithinkClient:
         assert last_error is not None
         raise last_error
 
-    def _run_once(self, args: list[str], command_name: str, request_key: str) -> HithinkResponse:
+    def _run_once(
+        self, args: list[str], command_name: str, request_key: str
+    ) -> HithinkResponse:
         try:
             completed = subprocess.run(
                 args,
@@ -87,16 +113,36 @@ class HithinkClient:
                 timeout=self.timeout_seconds,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            path = self.raw_cache.write("hithink", command_name, request_key, {"stdout": "", "stderr": str(exc)}, ok=False, error_message=str(exc))
-            raise DataSourceError(f"hithink command failed to start or timed out: {exc}; raw={path}") from exc
+            path = self.raw_cache.write(
+                "hithink",
+                command_name,
+                request_key,
+                {"stdout": "", "stderr": str(exc)},
+                ok=False,
+                error_message=str(exc),
+            )
+            raise DataSourceError(
+                f"hithink command failed to start or timed out: {exc}; raw={path}"
+            ) from exc
 
         stdout = completed.stdout.strip()
         stderr = completed.stderr.strip()
         response_text = stdout or stderr
         try:
-            payload = json.loads(response_text) if response_text else {"ok": False, "error": {"message": "empty response"}}
+            payload = (
+                json.loads(response_text)
+                if response_text
+                else {"ok": False, "error": {"message": "empty response"}}
+            )
         except json.JSONDecodeError as exc:
-            path = self.raw_cache.write("hithink", command_name, request_key, {"stdout": stdout, "stderr": stderr}, ok=False, error_message="invalid JSON response")
+            path = self.raw_cache.write(
+                "hithink",
+                command_name,
+                request_key,
+                {"stdout": stdout, "stderr": stderr},
+                ok=False,
+                error_message="invalid JSON response",
+            )
             raise DataSourceError(f"hithink returned invalid JSON; raw={path}") from exc
 
         payload_ok = bool(payload.get("ok"))
@@ -106,24 +152,64 @@ class HithinkClient:
         ok = payload_ok and process_ok
         if not process_ok:
             exit_detail = f"process exited with code {completed.returncode}"
-            error_message = f"{error_message}; {exit_detail}" if error_message else exit_detail
-        path = self.raw_cache.write("hithink", command_name, request_key, payload, ok=ok, error_message=error_message)
+            error_message = (
+                f"{error_message}; {exit_detail}" if error_message else exit_detail
+            )
+        path = self.raw_cache.write(
+            "hithink",
+            command_name,
+            request_key,
+            payload,
+            ok=ok,
+            error_message=error_message,
+        )
         if not ok:
             code = error.get("code") if isinstance(error, dict) else None
-            detail = f"{code}: {error_message}" if code else (error_message or "unknown source error")
-            raise DataSourceError(f"hithink {command_name} failed: {detail}; raw={path}")
+            detail = (
+                f"{code}: {error_message}"
+                if code
+                else (error_message or "unknown source error")
+            )
+            raise DataSourceError(
+                f"hithink {command_name} failed: {detail}; raw={path}"
+            )
         return HithinkResponse(command_name, payload, str(path))
 
     def _wait_for_slot(self) -> None:
-        now = self._monotonic()
-        if self._last_request_at is not None:
-            remaining = self.min_interval_seconds - (now - self._last_request_at)
-            if remaining > 0:
-                self._sleep(remaining)
-                now = self._monotonic()
-        self._last_request_at = now
+        if self.min_interval_seconds == 0:
+            return
+        directory = self.raw_cache.root / "hithink"
+        directory.mkdir(parents=True, exist_ok=True)
+        lock_path = directory / ".request-rate"
+        with lock_path.open("a+", encoding="ascii") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                now = self._wall_time()
+                handle.seek(0)
+                raw = handle.read().strip()
+                try:
+                    previous = float(raw) if raw else None
+                except ValueError:
+                    previous = None
+                reserved = (
+                    max(now, previous + self.min_interval_seconds)
+                    if previous is not None
+                    else now
+                )
+                handle.seek(0)
+                handle.truncate()
+                handle.write(f"{reserved:.9f}\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        remaining = reserved - now
+        if remaining > 0:
+            self._sleep(remaining)
 
     @staticmethod
     def _retryable(error: DataSourceError) -> bool:
         text = str(error).lower()
-        return any(token in text for token in ("429", "rate limit", "timed out", "timeout"))
+        return any(
+            token in text for token in ("429", "rate limit", "timed out", "timeout")
+        )
