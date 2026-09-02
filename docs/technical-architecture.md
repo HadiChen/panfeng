@@ -205,6 +205,10 @@ Phase 8 的正式规格和实施计划位于：
 - `docs/superpowers/specs/2026-08-28-phase8-local-dashboard-design.md`
 - `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md`
 
-首期仅供本机单人使用。FastAPI 默认且只允许监听 `127.0.0.1`；前端使用 React + TypeScript + Vite，通用 UI 统一使用 Semi Design。FastAPI 通过独立的 DuckDB read-only 连接查询窄索引，再从路径受限的不可变 `report.json` / review JSON 读取事实；不得复用会执行 schema 初始化或迁移的 `DuckDBStore`。
+首期仅供本机单人使用。FastAPI 默认且只允许监听 `127.0.0.1`；前端使用 React + TypeScript 7 + Rspack，测试使用 Rstest，代码检查和格式化使用 Biome，包管理使用 pnpm，通用 UI 统一使用 Semi Design。FastAPI 通过独立的 DuckDB read-only 连接查询窄索引，再从路径受限的不可变 `report.json` / review JSON 读取事实；不得复用会执行 schema 初始化或迁移的 `DuckDBStore`。
 
-首期只有 GET API 和只读页面，不刷新行情、不运行 heartbeat、不修改配置、不连接券商。`report.json` 仍是最终动作唯一事实源，UI 不重新计算、排序或升级 `executable`。heartbeat 运行状态、当前可变 `source_status` 监控和需要连续时间序列的 ECharts 图表延后到单独规格。
+首期只有 GET API 和只读页面，不刷新行情、不运行 heartbeat、不修改配置、不连接券商。`report.json` 仍是最终动作唯一事实源，review JSON 是复盘事实源，UI 不重新计算、排序或升级 `executable`。heartbeat 运行状态、当前可变 `source_status` 监控和需要连续时间序列的 ECharts 图表延后到单独规格。
+
+运行时由 `scripts/panfeng-dashboard.sh` 调用 `tools.dashboard`，默认绑定 `127.0.0.1:8765`，并拒绝其他 host。生产态 FastAPI 同源托管 `web/dist`，对无扩展名路径提供 SPA fallback；缺少构建产物、未知 API、缺失静态资源和路径穿越分别返回受控 JSON 错误。开发态由 Rspack Dev Server 监听 `127.0.0.1:5173` 并仅代理 `/api` 到后端。
+
+前端依赖通过 `web/pnpm-lock.yaml` 锁定，使用 React、TypeScript 7+、Rspack、Rstest、Biome、Semi Design、TanStack Query 和 React Router。OpenAPI 文档保存在 `web/openapi.json`，`pnpm run api:types` 生成 `web/src/api/schema.d.ts`，`api:types:check` 防止声明漂移。后端与前端均使用临时 fixture 做自动化验证，不读取或修改当前工作区数据库。

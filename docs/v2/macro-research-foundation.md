@@ -213,8 +213,11 @@ source_note
 ## 十一、与现有 v2 文档的分工
 
 - 本文：宏观、行业、板块选择和研究参考；不定义个股买点，也不要求采集完整业务数据。
+- [Panfeng 多策略业务架构](00-business-architecture.md)：说明研究、策略、组合、执行和复盘的整体业务关系。
+- [策略族目录与适用边界](strategy-family-catalog.md)：说明板块研究结果如何进入不同策略族。
 - [远近斜率交易架构](slope-regime-classifier.md)：看长做短、均线斜率、结构阶段、支撑带、T+1 与执行。
 - [指标冲突优先级与背离风控](signal-conflict-and-divergence.md)：处理 K 线、背离、资金逃逸、顶部结构和分时之间的冲突。
+- [组合与资金配置业务规则](portfolio-and-capital-allocation.md)：决定多个方向和策略如何竞争有限资金。
 
 最终报告应遵循：
 

@@ -183,6 +183,23 @@ ingested_at
 raw_path
 ```
 
+## Phase 8 仪表盘接口
+
+仪表盘不新增行情源，也不把当前可变的 `source_status` 当作历史结论。FastAPI 通过独立 DuckDB read-only 连接读取报告/复盘索引，再从路径受限的不可变工件目录加载事实：
+
+```text
+GET /api/v1/health
+GET /api/v1/meta
+GET /api/v1/reports
+GET /api/v1/reports/latest
+GET /api/v1/reports/{report_id}
+GET /api/v1/reports/{report_id}/reviews
+GET /api/v1/reports/{report_id}/data-quality
+GET /api/v1/reviews/{review_id}
+```
+
+`report.json` 的 `final_actions`、`data_integrity.source_gates`、候选和 T+1 字段原样投影；review JSON 的结果和窗口字段原样投影。路径身份、schema 版本和索引摘要不一致时请求失败，不使用猜测值补齐。响应错误只包含稳定错误码、受控消息和 request id，不泄露绝对路径、provider URL、凭据、raw response 或 traceback。首期接口没有 POST/PUT/PATCH/DELETE 路由，也不会写入数据库或工件。
+
 ## 数据完整性规则
 
 - 每一份报告都必须展示数据日期/时间和来源。

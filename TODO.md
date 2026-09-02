@@ -10,9 +10,9 @@
 ## Next product target
 
 - [x] Prepare and approve the Phase 8 local read-only dashboard specification.
-- [x] Write the Phase 8 implementation plan for FastAPI + React + TypeScript + Vite + Semi Design.
-- [ ] Execute `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md` task by task, starting with the read-only repository and artifact-security boundaries.
-- [ ] Reuse `report.json` as the only action fact source; expose provenance, gate status, blocked reasons, and review state without any order or broker path.
+- [x] Write the Phase 8 implementation plan for FastAPI + React + TypeScript 7 + Rspack + Rstest + Biome + Semi Design.
+- [x] Execute `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md` task by task, starting with the read-only repository and artifact-security boundaries. Completed with backend, frontend, and desktop/mobile E2E verification on 2026-09-01.
+- [x] Reuse `report.json` as the only action fact source; expose provenance, gate status, blocked reasons, and review state without any order or broker path.
 
 ## Current evidence
 
@@ -38,3 +38,10 @@
 - Data coverage still has 10 fail-closed `daily_history` provenance conflicts,
   including both ETFs. No ingestion failure was added on 2026-08-31, but the
   historical provenance conflicts remain an explicit residual risk.
+- Phase 8 verification on 2026-09-01: backend full suite `703 passed`; frontend
+  frozen-lockfile install, generated API type check, TypeScript, Biome, Rstest
+  (`45 passed`), Rspack build, and Playwright desktop/mobile E2E (`10 passed`)
+  all succeeded. The build retains non-failing bundle-size warnings.
+- Phase 8 remains read-only and loopback-only. Follow-up product work is limited
+  to the explicitly deferred heartbeat monitoring, ECharts time-series contract,
+  and bundle-size optimization; none changes the current market-dependent gate.

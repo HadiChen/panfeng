@@ -1,0 +1,1298 @@
+{
+  "components": {
+    "schemas": {
+      "DataIntegrity": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked_sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocked Sections",
+            "type": "array"
+          },
+          "failed_ingestions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Failed Ingestions",
+            "type": "array"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "source_gates": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceGate"
+            },
+            "title": "Source Gates",
+            "type": "object"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["status"],
+        "title": "DataIntegrity",
+        "type": "object"
+      },
+      "DataQualityResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DataQualityRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": ["report_id", "rows"],
+        "title": "DataQualityResponse",
+        "type": "object"
+      },
+      "DataQualityRow": {
+        "additionalProperties": true,
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "gate_key": {
+            "title": "Gate Key",
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/SourceObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SourceGateStatus"
+          }
+        },
+        "required": ["gate_key", "status", "allowed"],
+        "title": "DataQualityRow",
+        "type": "object"
+      },
+      "DecisionStatus": {
+        "enum": ["ready", "partial", "blocked"],
+        "title": "DecisionStatus",
+        "type": "string"
+      },
+      "FinalAction": {
+        "additionalProperties": true,
+        "properties": {
+          "action_type": {
+            "title": "Action Type",
+            "type": "string"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "executable": {
+            "title": "Executable",
+            "type": "boolean"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "required": ["rank", "action_type", "executable"],
+        "title": "FinalAction",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "database_readable": {
+            "title": "Database Readable",
+            "type": "boolean"
+          },
+          "local_mode": {
+            "default": true,
+            "title": "Local Mode",
+            "type": "boolean"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "reports_readable": {
+            "title": "Reports Readable",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["status", "database_readable", "reports_readable"],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "MetaResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "api_version": {
+            "title": "Api Version",
+            "type": "string"
+          },
+          "local_mode": {
+            "default": true,
+            "title": "Local Mode",
+            "type": "boolean"
+          },
+          "read_only": {
+            "default": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "supported_report_schemas": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Supported Report Schemas",
+            "type": "array"
+          },
+          "supported_review_schemas": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Supported Review Schemas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "api_version",
+          "supported_report_schemas",
+          "supported_review_schemas"
+        ],
+        "title": "MetaResponse",
+        "type": "object"
+      },
+      "OpportunityPool": {
+        "additionalProperties": true,
+        "properties": {
+          "actionable_count": {
+            "default": 0,
+            "title": "Actionable Count",
+            "type": "integer"
+          },
+          "blocked_count": {
+            "default": 0,
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "candidate_count": {
+            "default": 0,
+            "title": "Candidate Count",
+            "type": "integer"
+          },
+          "candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Candidates",
+            "type": "array"
+          }
+        },
+        "title": "OpportunityPool",
+        "type": "object"
+      },
+      "ReportDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "data_integrity": {
+            "$ref": "#/components/schemas/DataIntegrity"
+          },
+          "decision_status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          },
+          "final_actions": {
+            "items": {
+              "$ref": "#/components/schemas/FinalAction"
+            },
+            "title": "Final Actions",
+            "type": "array"
+          },
+          "fixed_watchlist": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Fixed Watchlist",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "input_digest": {
+            "title": "Input Digest",
+            "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": true,
+            "title": "Inputs",
+            "type": "object"
+          },
+          "market_state": {
+            "additionalProperties": true,
+            "title": "Market State",
+            "type": "object"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "opportunity_pool": {
+            "$ref": "#/components/schemas/OpportunityPool"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "report_type": {
+            "title": "Report Type",
+            "type": "string"
+          },
+          "research_only": {
+            "title": "Research Only",
+            "type": "boolean"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sector_rotation": {
+            "additionalProperties": true,
+            "title": "Sector Rotation",
+            "type": "object"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "trade_date": {
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          },
+          "warnings": {
+            "items": {},
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "report_id",
+          "trade_date",
+          "session",
+          "generated_at",
+          "decision_status",
+          "schema_version",
+          "input_digest",
+          "report_type",
+          "research_only",
+          "offline",
+          "data_integrity",
+          "opportunity_pool"
+        ],
+        "title": "ReportDetail",
+        "type": "object"
+      },
+      "ReportListResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items"],
+        "title": "ReportListResponse",
+        "type": "object"
+      },
+      "ReportSummary": {
+        "additionalProperties": true,
+        "properties": {
+          "decision_status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "input_digest": {
+            "title": "Input Digest",
+            "type": "string"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "trade_date": {
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id",
+          "trade_date",
+          "session",
+          "generated_at",
+          "decision_status",
+          "schema_version",
+          "input_digest"
+        ],
+        "title": "ReportSummary",
+        "type": "object"
+      },
+      "ReviewDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "ambiguous_count": {
+            "title": "Ambiguous Count",
+            "type": "integer"
+          },
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "confirmed_count": {
+            "title": "Confirmed Count",
+            "type": "integer"
+          },
+          "evaluation_horizon_trading_days": {
+            "title": "Evaluation Horizon Trading Days",
+            "type": "integer"
+          },
+          "false_positive_count": {
+            "title": "False Positive Count",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "missed_count": {
+            "title": "Missed Count",
+            "type": "integer"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "report_type": {
+            "title": "Report Type",
+            "type": "string"
+          },
+          "review_date": {
+            "format": "date",
+            "title": "Review Date",
+            "type": "string"
+          },
+          "review_id": {
+            "title": "Review Id",
+            "type": "string"
+          },
+          "reviewed_signals": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSignal"
+            },
+            "title": "Reviewed Signals",
+            "type": "array"
+          },
+          "signal_trade_date": {
+            "format": "date",
+            "title": "Signal Trade Date",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReviewSummaryCounts"
+          },
+          "window_end": {
+            "format": "date",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_id",
+          "report_id",
+          "review_date",
+          "evaluation_horizon_trading_days",
+          "confirmed_count",
+          "missed_count",
+          "false_positive_count",
+          "pending_count",
+          "ambiguous_count",
+          "blocked_count",
+          "report_type",
+          "signal_trade_date",
+          "generated_at",
+          "window_start",
+          "window_end",
+          "summary"
+        ],
+        "title": "ReviewDetail",
+        "type": "object"
+      },
+      "ReviewListResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "ReviewListResponse",
+        "type": "object"
+      },
+      "ReviewResult": {
+        "enum": [
+          "confirmed",
+          "missed",
+          "not_missed",
+          "false_positive",
+          "pending",
+          "ambiguous",
+          "review_blocked"
+        ],
+        "title": "ReviewResult",
+        "type": "string"
+      },
+      "ReviewSignal": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "review_reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Reason Codes",
+            "type": "array"
+          },
+          "review_result": {
+            "$ref": "#/components/schemas/ReviewResult"
+          },
+          "signal_classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Classification"
+          },
+          "signal_reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Signal Reason Codes",
+            "type": "array"
+          }
+        },
+        "required": ["code", "review_result"],
+        "title": "ReviewSignal",
+        "type": "object"
+      },
+      "ReviewSummary": {
+        "additionalProperties": true,
+        "properties": {
+          "ambiguous_count": {
+            "title": "Ambiguous Count",
+            "type": "integer"
+          },
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "confirmed_count": {
+            "title": "Confirmed Count",
+            "type": "integer"
+          },
+          "evaluation_horizon_trading_days": {
+            "title": "Evaluation Horizon Trading Days",
+            "type": "integer"
+          },
+          "false_positive_count": {
+            "title": "False Positive Count",
+            "type": "integer"
+          },
+          "missed_count": {
+            "title": "Missed Count",
+            "type": "integer"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "review_date": {
+            "format": "date",
+            "title": "Review Date",
+            "type": "string"
+          },
+          "review_id": {
+            "title": "Review Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_id",
+          "report_id",
+          "review_date",
+          "evaluation_horizon_trading_days",
+          "confirmed_count",
+          "missed_count",
+          "false_positive_count",
+          "pending_count",
+          "ambiguous_count",
+          "blocked_count"
+        ],
+        "title": "ReviewSummary",
+        "type": "object"
+      },
+      "ReviewSummaryCounts": {
+        "additionalProperties": true,
+        "properties": {
+          "ambiguous_count": {
+            "title": "Ambiguous Count",
+            "type": "integer"
+          },
+          "blocked_count": {
+            "title": "Blocked Count",
+            "type": "integer"
+          },
+          "confirmed_count": {
+            "title": "Confirmed Count",
+            "type": "integer"
+          },
+          "execution_error_count": {
+            "default": 0,
+            "title": "Execution Error Count",
+            "type": "integer"
+          },
+          "false_positive_count": {
+            "title": "False Positive Count",
+            "type": "integer"
+          },
+          "missed_count": {
+            "title": "Missed Count",
+            "type": "integer"
+          },
+          "not_missed_count": {
+            "default": 0,
+            "title": "Not Missed Count",
+            "type": "integer"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "default": 0,
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confirmed_count",
+          "missed_count",
+          "false_positive_count",
+          "pending_count",
+          "ambiguous_count",
+          "blocked_count"
+        ],
+        "title": "ReviewSummaryCounts",
+        "type": "object"
+      },
+      "SourceGate": {
+        "additionalProperties": true,
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/SourceObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SourceGateStatus"
+          }
+        },
+        "required": ["status", "allowed"],
+        "title": "SourceGate",
+        "type": "object"
+      },
+      "SourceGateStatus": {
+        "enum": [
+          "available",
+          "unavailable",
+          "stale",
+          "conflict",
+          "single_source"
+        ],
+        "title": "SourceGateStatus",
+        "type": "string"
+      },
+      "SourceObservation": {
+        "additionalProperties": true,
+        "properties": {
+          "adjustment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Date"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["source", "status"],
+        "title": "SourceObservation",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": ["loc", "msg", "type"],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Local read-only views of immutable Panfeng reports.",
+    "title": "Panfeng Local Dashboard",
+    "version": "1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "meta_api_v1_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Meta"
+      }
+    },
+    "/api/v1/reports": {
+      "get": {
+        "operationId": "reports_api_v1_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "trade_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trade_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trade_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          },
+          {
+            "in": "query",
+            "name": "decision_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reports"
+      }
+    },
+    "/api/v1/reports/latest": {
+      "get": {
+        "operationId": "latest_report_api_v1_reports_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Report"
+      }
+    },
+    "/api/v1/reports/{report_id}": {
+      "get": {
+        "operationId": "report_detail_api_v1_reports__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Detail"
+      }
+    },
+    "/api/v1/reports/{report_id}/data-quality": {
+      "get": {
+        "operationId": "report_data_quality_api_v1_reports__report_id__data_quality_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataQualityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Data Quality"
+      }
+    },
+    "/api/v1/reports/{report_id}/reviews": {
+      "get": {
+        "operationId": "report_reviews_api_v1_reports__report_id__reviews_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Reviews"
+      }
+    },
+    "/api/v1/reviews/{review_id}": {
+      "get": {
+        "operationId": "review_detail_api_v1_reviews__review_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Detail"
+      }
+    }
+  }
+}

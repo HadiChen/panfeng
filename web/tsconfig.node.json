@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "composite": true,
+    "skipLibCheck": true,
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowSyntheticDefaultImports": true,
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": [
+    "rspack.config.ts",
+    "rstest.config.ts",
+    "playwright.config.ts",
+    "e2e/**/*.ts"
+  ]
+}

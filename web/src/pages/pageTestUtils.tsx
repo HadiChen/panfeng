@@ -1,0 +1,99 @@
+import { afterAll, afterEach, beforeAll } from "@rstest/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { server } from "../test/server";
+
+if (!("ResizeObserver" in globalThis)) {
+  class TestResizeObserver implements ResizeObserver {
+    disconnect() {}
+    observe() {}
+    unobserve() {}
+  }
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    value: TestResizeObserver,
+  });
+}
+
+const originalCreateRange = document.createRange.bind(document);
+Object.defineProperty(document, "createRange", {
+  configurable: true,
+  value: () => {
+    const range = originalCreateRange();
+    const rect = {
+      bottom: 0,
+      height: 0,
+      left: 0,
+      right: 0,
+      top: 0,
+      width: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    };
+    Object.defineProperty(range, "getBoundingClientRect", {
+      configurable: true,
+      value: () => rect,
+    });
+    Object.defineProperty(range, "getClientRects", {
+      configurable: true,
+      value: () => ({
+        item: () => null,
+        length: 0,
+        [Symbol.iterator]: function* () {},
+      }),
+    });
+    return range;
+  },
+});
+
+export function setupPageServer() {
+  beforeAll(() => {
+    server.listen({ onUnhandledRequest: "error" });
+  });
+  afterEach(() => {
+    cleanup();
+    server.resetHandlers();
+  });
+  afterAll(() => {
+    server.close();
+  });
+}
+
+export function renderPage({
+  route,
+  path,
+  element,
+}: {
+  route: string;
+  path: string;
+  element: ReactElement;
+}) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+    },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[route]}>
+        <Routes>
+          <Route path={path} element={element} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+export function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output data-testid="location">
+      {location.pathname}
+      {location.search}
+      {location.hash}
+    </output>
+  );
+}

@@ -143,6 +143,8 @@ class ReportCursor:
 @dataclass(frozen=True)
 class ReportFilters:
     trade_date: date | None = None
+    trade_date_from: date | None = None
+    trade_date_to: date | None = None
     sessions: tuple[str, ...] = ()
     decision_statuses: tuple[str, ...] = ()
 
@@ -152,6 +154,18 @@ class ReportFilters:
             "trade_date",
             _require_optional_filter_date(self.trade_date, field="trade_date"),
         )
+        for field in ("trade_date_from", "trade_date_to"):
+            object.__setattr__(
+                self,
+                field,
+                _require_optional_filter_date(getattr(self, field), field=field),
+            )
+        if (
+            self.trade_date_from is not None
+            and self.trade_date_to is not None
+            and self.trade_date_from > self.trade_date_to
+        ):
+            raise ValueError("trade_date_from must be on or before trade_date_to")
         object.__setattr__(
             self,
             "sessions",
@@ -341,6 +355,8 @@ class ReadOnlyReportRepository:
             FROM report_runs
             WHERE
               (? IS NULL OR trade_date = ?)
+              AND (? IS NULL OR trade_date >= ?)
+              AND (? IS NULL OR trade_date <= ?)
               AND (? = FALSE OR session = ? OR session = ? OR session = ?)
               AND (? = FALSE OR decision_status = ? OR decision_status = ? OR decision_status = ?)
               AND (
@@ -354,6 +370,10 @@ class ReadOnlyReportRepository:
                 [
                     active_filters.trade_date,
                     active_filters.trade_date,
+                    active_filters.trade_date_from,
+                    active_filters.trade_date_from,
+                    active_filters.trade_date_to,
+                    active_filters.trade_date_to,
                     bool(active_filters.sessions),
                     session_values[0],
                     session_values[1],

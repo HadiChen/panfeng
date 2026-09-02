@@ -4,9 +4,9 @@
 
 **Goal:** Build a local single-user, read-only dashboard that presents immutable Panfeng daily reports and reviews without changing Phase 3-7 decisions or artifacts.
 
-**Architecture:** A FastAPI application bound to `127.0.0.1` reads DuckDB indexes through a dedicated read-only connection and loads indexed immutable report/review JSON through a root-confined artifact loader. A React + TypeScript + Vite frontend uses Semi Design for the application shell, tables, filters, status semantics, and detail panels; production assets are served by FastAPI as one local service.
+**Architecture:** A FastAPI application bound to `127.0.0.1` reads DuckDB indexes through a dedicated read-only connection and loads indexed immutable report/review JSON through a root-confined artifact loader. A React + TypeScript + Rspack frontend uses Semi Design for the application shell, tables, filters, status semantics, and detail panels; production assets are served by FastAPI as one local service.
 
-**Tech Stack:** Python 3.11, FastAPI, Pydantic, DuckDB read-only connection, React, TypeScript, Vite, Semi Design, TanStack Query, React Router, Vitest, Testing Library, MSW, Playwright.
+**Tech Stack:** Python 3.11, FastAPI, Pydantic, DuckDB read-only connection, React, TypeScript 7+, Rspack, Semi Design, TanStack Query, React Router, Rstest, Testing Library, MSW, Playwright, Biome.
 
 **Approved Spec:** `docs/superpowers/specs/2026-08-28-phase8-local-dashboard-design.md`
 
@@ -45,9 +45,9 @@ generated report artifacts.
 
 ### React frontend
 
-- `web/package.json`, `web/package-lock.json`: locked frontend dependencies and scripts.
-- `web/vite.config.ts`, `web/tsconfig*.json`, `web/eslint.config.js`: build, proxy, typecheck, lint and test configuration.
-- `web/index.html`: Vite entry.
+- `web/package.json`, `web/pnpm-lock.yaml`: locked frontend dependencies and scripts.
+- `web/rspack.config.ts`, `web/rstest.config.ts`, `web/tsconfig*.json`, `web/biome.json`: build, proxy, typecheck, lint and test configuration.
+- `web/index.html`: Rspack HTML entry.
 - `web/src/main.tsx`: providers and root mount.
 - `web/src/app/router.tsx`: application routes.
 - `web/src/app/AppShell.tsx`: Semi Design navigation shell and responsive layout.
@@ -100,7 +100,7 @@ Do not start a later task while an earlier contract test is red.
 - Create: `panfeng/dashboard/config.py`
 - Create: `tests/test_dashboard_config.py`
 
-- [ ] **Step 1: Write failing configuration tests**
+- [x] **Step 1: Write failing configuration tests**
 
 Add tests that assert:
 
@@ -110,7 +110,7 @@ Add tests that assert:
 - database and reports directories may be configured outside `project_root`, while every indexed artifact must remain under the resolved configured reports root; the current opaque `external/<digest>` locator must fail closed until a reversible versioned locator contract is implemented;
 - constructing dashboard configuration does not create directories or database files.
 
-- [ ] **Step 2: Run the tests and confirm RED**
+- [x] **Step 2: Run the tests and confirm RED**
 
 Run:
 
@@ -120,7 +120,7 @@ conda run -n panfeng pytest -q tests/test_dashboard_config.py
 
 Expected: collection or import failure because `panfeng.dashboard.config` does not exist.
 
-- [ ] **Step 3: Add optional Python dependencies**
+- [x] **Step 3: Add optional Python dependencies**
 
 Add a `dashboard` optional dependency group containing FastAPI and Uvicorn. Add `httpx` to development dependencies for `TestClient`. Do not put Web dependencies into the core dependency list and do not modify `requirements.txt`, which remains the core CLI environment.
 
@@ -130,7 +130,7 @@ Install the approved optional group into the project environment before running 
 conda run -n panfeng python -m pip install -e '.[dashboard,dev]'
 ```
 
-- [ ] **Step 4: Implement immutable configuration**
+- [x] **Step 4: Implement immutable configuration**
 
 Create a frozen configuration model with:
 
@@ -143,7 +143,7 @@ Create a frozen configuration model with:
 
 Reject `0.0.0.0`, LAN addresses and malformed ports. Resolve database and reports paths exactly through existing `load_config(root)` semantics, including legitimate absolute paths outside `project_root`; do not replace them with project-relative guesses. Keep `static_root` fixed to the dashboard build location under the project, and do not accept arbitrary client-controlled filesystem roots. Do not call `StoragePaths.ensure()`.
 
-- [ ] **Step 5: Run focused verification**
+- [x] **Step 5: Run focused verification**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_config.py
@@ -161,11 +161,11 @@ Expected: all focused tests pass and pyflakes is silent.
 - Create: `tests/dashboard_fixtures.py`
 - Create: `tests/test_dashboard_repository.py`
 
-- [ ] **Step 1: Build a minimal temporary index fixture**
+- [x] **Step 1: Build a minimal temporary index fixture**
 
 Create a temporary DuckDB with only the existing `report_runs`, `signals`, and `daily_reviews` schemas plus deterministic rows covering multiple dates, sessions and statuses. Create the database before opening the repository.
 
-- [ ] **Step 2: Write failing repository tests**
+- [x] **Step 2: Write failing repository tests**
 
 Cover:
 
@@ -179,7 +179,7 @@ Cover:
 - database bytes, size and mtime do not change after reads;
 - SQL injection strings are treated as values and never identifiers.
 
-- [ ] **Step 3: Run RED**
+- [x] **Step 3: Run RED**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_repository.py
@@ -187,13 +187,13 @@ conda run -n panfeng pytest -q tests/test_dashboard_repository.py
 
 Expected: import failure or unimplemented repository failures.
 
-- [ ] **Step 4: Implement minimal read-only queries**
+- [x] **Step 4: Implement minimal read-only queries**
 
 Use `duckdb.connect(str(path), read_only=True)`. Keep SQL static and bind all user values. Do not call schema initialization, migrations, `CREATE`, `PRAGMA` mutation, `INSERT`, `UPDATE`, `DELETE` or `COPY`.
 
 Return immutable repository records rather than raw DuckDB connections or tuples.
 
-- [ ] **Step 5: Run GREEN and mutation audit**
+- [x] **Step 5: Run GREEN and mutation audit**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_repository.py
@@ -211,7 +211,7 @@ Expected: tests pass; the audit finds no `DuckDBStore` or write statements.
 - Create: `tests/test_dashboard_artifacts.py`
 - Modify: `tests/dashboard_fixtures.py`
 
-- [ ] **Step 1: Add representative immutable fixtures**
+- [x] **Step 1: Add representative immutable fixtures**
 
 Create compact version-1 `report.json` and review JSON fixtures containing:
 
@@ -221,7 +221,7 @@ Create compact version-1 `report.json` and review JSON fixtures containing:
 - `pending`, `not_missed` and `review_blocked` review results;
 - bounded provider errors containing fake absolute paths to verify redaction.
 
-- [ ] **Step 2: Write failing security and identity tests**
+- [x] **Step 2: Write failing security and identity tests**
 
 Cover:
 
@@ -234,17 +234,17 @@ Cover:
 - loader never searches for a nearby replacement when an indexed file is missing;
 - public exceptions do not contain absolute paths or raw provider responses.
 
-- [ ] **Step 3: Run RED**
+- [x] **Step 3: Run RED**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_artifacts.py
 ```
 
-- [ ] **Step 4: Implement root-confined loaders**
+- [x] **Step 4: Implement root-confined loaders**
 
 Reuse existing report identifier and JSON-safety validation helpers where they are public and exact. Do not weaken Phase 6 validation to accept malformed historical artifacts. Return typed internal records with the original payload held read-only.
 
-- [ ] **Step 5: Run GREEN**
+- [x] **Step 5: Run GREEN**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_artifacts.py
@@ -260,7 +260,7 @@ conda run -n panfeng pyflakes panfeng/dashboard/artifacts.py tests/test_dashboar
 - Create: `panfeng/dashboard/service.py`
 - Create: `tests/test_dashboard_service.py`
 
-- [ ] **Step 1: Write failing DTO and no-reinterpretation tests**
+- [x] **Step 1: Write failing DTO and no-reinterpretation tests**
 
 Lock these contracts:
 
@@ -271,21 +271,21 @@ Lock these contracts:
 - no service method derives heartbeat `completed/degraded/failed` state;
 - no service method recomputes candidate ranking, actionability, indicators or review verdicts.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_service.py
 ```
 
-- [ ] **Step 3: Implement explicit Pydantic response models**
+- [x] **Step 3: Implement explicit Pydantic response models**
 
 Create purpose-specific DTOs for health, metadata, paginated reports, report detail, review summary/detail, data-quality rows and error responses. Use explicit enums and bounded strings; do not expose arbitrary database rows.
 
-- [ ] **Step 4: Implement projection service**
+- [x] **Step 4: Implement projection service**
 
 Join repository locators to validated artifacts. Treat indexed-but-missing artifacts, unsupported schema and identity conflicts as distinct typed service errors. Flatten source gates deterministically without consulting the mutable `source_status` table.
 
-- [ ] **Step 5: Run GREEN**
+- [x] **Step 5: Run GREEN**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_service.py
@@ -302,7 +302,7 @@ conda run -n panfeng python -m compileall -q panfeng/dashboard tests/test_dashbo
 - Modify: `tests/test_dashboard_api.py`
 - Create: `tests/test_dashboard_openapi.py`
 
-- [ ] **Step 1: Write failing API contract tests**
+- [x] **Step 1: Write failing API contract tests**
 
 Cover:
 
@@ -316,25 +316,25 @@ Cover:
 - API requests leave database and artifact hashes unchanged;
 - unknown enum values never map to `ready` or executable.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_api.py -k api
 ```
 
-- [ ] **Step 3: Implement the app factory and routes**
+- [x] **Step 3: Implement the app factory and routes**
 
 Use dependency injection for repository/service fixtures. Generate a per-request local request ID. Keep exception logging local and return only the stable error envelope.
 
-Do not add CORS. Development uses the Vite proxy; production is same-origin.
+Do not add CORS. Development uses the Rspack dev-server proxy; production is same-origin.
 
 Register `/reports/latest` and other static subpaths before `/reports/{report_id}` so the dynamic route cannot capture them. Keep all report/review routes explicitly `GET` handlers.
 
-- [ ] **Step 4: Inspect the OpenAPI contract without coupling it to the frontend scaffold**
+- [x] **Step 4: Inspect the OpenAPI contract without coupling it to the frontend scaffold**
 
 Add a deterministic exporter and test helper that build the app with dependency wiring that does not open any database, serialize a stable OpenAPI document, and support an explicit `--output` path. Tests write only to `tmp_path`. Do not write `web/openapi.json` yet; the `web/` directory is created in Task 6.
 
-- [ ] **Step 5: Run GREEN and boundary audit**
+- [x] **Step 5: Run GREEN and boundary audit**
 
 ```bash
 conda run -n panfeng pytest -q tests/test_dashboard_api.py
@@ -345,16 +345,17 @@ conda run -n panfeng pyflakes panfeng/dashboard tools/export_dashboard_openapi.p
 
 ---
 
-### Task 6: Scaffold React, TypeScript, Vite and Semi Design
+### Task 6: Scaffold React, TypeScript, Rspack and Semi Design
 
 **Files:**
 - Create: `web/package.json`
-- Create: `web/package-lock.json`
-- Create: `web/vite.config.ts`
+- Create: `web/pnpm-lock.yaml`
+- Create: `web/rspack.config.ts`
 - Create: `web/tsconfig.json`
 - Create: `web/tsconfig.app.json`
 - Create: `web/tsconfig.node.json`
-- Create: `web/eslint.config.js`
+- Create: `web/rstest.config.ts`
+- Create: `web/biome.json`
 - Create: `web/index.html`
 - Create: `web/src/main.tsx`
 - Create: `web/src/app/router.tsx`
@@ -362,9 +363,9 @@ conda run -n panfeng pyflakes panfeng/dashboard tools/export_dashboard_openapi.p
 - Create: `web/src/styles/theme.css`
 - Create: `web/src/test/setup.ts`
 
-- [ ] **Step 1: Initialize only the approved frontend dependencies**
+- [x] **Step 1: Initialize only the approved frontend dependencies**
 
-Install these runtime packages and generate `package-lock.json`:
+Install these runtime packages and generate `pnpm-lock.yaml`:
 
 - `react`, `react-dom`
 - `@douyinfe/semi-ui`, `@douyinfe/semi-icons`
@@ -373,20 +374,19 @@ Install these runtime packages and generate `package-lock.json`:
 
 Install these development packages:
 
-- `typescript`, `@types/react`, `@types/react-dom`
-- `vite`, `@vitejs/plugin-react`
-- `vitest`, `jsdom`
+- `typescript` 7+, `@types/node`, `@types/react`, `@types/react-dom`
+- `@rspack/core`, `@rspack/cli`, `jsdom`
+- `@rstest/core`, `@rstest/adapter-rspack`
 - `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`
 - `msw`
 - `@playwright/test`, `@axe-core/playwright`
-- `eslint`, `@eslint/js`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-react-refresh`
-- `openapi-typescript`
+- `@biomejs/biome`
 
 Do not install shadcn/ui, Radix, Ant Design, Material UI, Redux, Zustand, Tailwind or ECharts.
 
-- [ ] **Step 2: Add scripts and strict configuration**
+- [x] **Step 2: Add scripts and strict configuration**
 
-Required npm scripts:
+Required pnpm scripts:
 
 - `dev`
 - `typecheck`
@@ -397,24 +397,24 @@ Required npm scripts:
 - `api:types`
 - `api:types:check`
 
-Configure Vite to proxy `/api` to `http://127.0.0.1:<dashboard-port>`.
+Configure Rspack dev server to proxy `/api` to `http://127.0.0.1:<dashboard-port>`; Rstest uses the same Rspack configuration through its adapter.
 
-- [ ] **Step 3: Write a failing shell-render test**
+- [x] **Step 3: Write a failing shell-render test**
 
 Assert that the app shell renders the four approved navigation items, the local/read-only label, and a mobile navigation trigger.
 
-- [ ] **Step 4: Implement the Semi application shell**
+- [x] **Step 4: Implement the Semi application shell**
 
 Use Semi `Layout`, `Nav`, `Typography` and responsive CSS. Import Semi CSS once at the root. Define Panfeng semantic tokens without cloning Semi component styles.
 
-- [ ] **Step 5: Run frontend foundation checks**
+- [x] **Step 5: Run frontend foundation checks**
 
 ```bash
 cd web
-npm run typecheck
-npm run lint
-npm run test -- --run
-npm run build
+pnpm run typecheck
+pnpm run lint
+pnpm run test
+pnpm run build
 ```
 
 Expected: all commands pass and `web/dist` is generated.
@@ -435,7 +435,7 @@ Expected: all commands pass and `web/dist` is generated.
 - Create: `web/src/test/handlers.ts`
 - Create: `web/src/test/server.ts`
 
-- [ ] **Step 1: Persist the verified OpenAPI document and generate types**
+- [x] **Step 1: Persist the verified OpenAPI document and generate types**
 
 From the repository root, run the tested exporter to write the validated app-factory OpenAPI document to `web/openapi.json`:
 
@@ -443,16 +443,16 @@ From the repository root, run the tested exporter to write the validated app-fac
 conda run -n panfeng python tools/export_dashboard_openapi.py --output web/openapi.json
 ```
 
-Then generate types with the pinned `openapi-typescript` binary:
+Then generate types with the checked-in deterministic generator (compatible with TypeScript 7):
 
 ```bash
 cd web
-npx openapi-typescript openapi.json -o src/api/schema.d.ts
+pnpm run api:types
 ```
 
 The generation command must consume the checked-in `web/openapi.json`; it must not require a running server.
 
-- [ ] **Step 2: Add typed MSW fixtures**
+- [x] **Step 2: Add typed MSW fixtures**
 
 Fixtures must separately cover:
 
@@ -461,21 +461,21 @@ Fixtures must separately cover:
 - review `pending`, `not_missed` and `review_blocked` results;
 - missing report, unsupported artifact and sanitized server error.
 
-- [ ] **Step 3: Write failing client tests**
+- [x] **Step 3: Write failing client tests**
 
 Assert correct decoding of success, stable API error envelope, abort signal handling, cursor forwarding and rejection of malformed success bodies.
 
-- [ ] **Step 4: Implement client and query keys**
+- [x] **Step 4: Implement client and query keys**
 
 Keep URL filters serializable. Do not add polling. Provide explicit `refetch` behavior for rereading local files.
 
-- [ ] **Step 5: Verify generated types are current**
+- [x] **Step 5: Verify generated types are current**
 
 ```bash
 cd web
-npm run api:types
-npm run typecheck
-npm run test -- --run src/api/client.test.ts
+pnpm run api:types
+pnpm run typecheck
+pnpm run test -- src/api/client.test.ts
 ```
 
 Implement `api:types:check` through `web/scripts/check-api-types.mjs`: generate to a temporary file and byte-compare it with `src/api/schema.d.ts`. It must fail without relying on Git metadata when types are stale.
@@ -491,20 +491,20 @@ Implement `api:types:check` through `web/scripts/check-api-types.mjs`: generate 
 - Create: `web/src/components/EvidencePanel.tsx`
 - Create: colocated `*.test.tsx` files
 
-- [ ] **Step 1: Write parameterized RED tests**
+- [x] **Step 1: Write parameterized RED tests**
 
 For every supported enum, assert visible text, semantic icon, accessible name and no color-only meaning. Assert unknown enum values render “未知状态” with the original bounded value and never render as ready/actionable.
 
-- [ ] **Step 2: Implement semantic wrappers with Semi components**
+- [x] **Step 2: Implement semantic wrappers with Semi components**
 
 Use Semi `Tag`, `Badge`, `Tooltip`, `Descriptions` and `Collapsible`/equivalent primitives. Do not copy basic component behavior.
 
-- [ ] **Step 3: Verify accessibility and semantics**
+- [x] **Step 3: Verify accessibility and semantics**
 
 ```bash
 cd web
-npm run test -- --run src/components
-npm run typecheck
+pnpm run test -- src/components
+pnpm run typecheck
 ```
 
 ---
@@ -518,7 +518,7 @@ npm run typecheck
 - Create: colocated page tests
 - Modify: `web/src/app/router.tsx`
 
-- [ ] **Step 1: Write RED page tests against MSW**
+- [x] **Step 1: Write RED page tests against MSW**
 
 Cover:
 
@@ -531,17 +531,17 @@ Cover:
 - loading, empty, missing and conflict states are distinct;
 - refresh invokes GET refetch only.
 
-- [ ] **Step 2: Implement with Semi primitives**
+- [x] **Step 2: Implement with Semi primitives**
 
 Use Semi `Card`, `Banner`, `Table`, `Form`, `Select`, `DatePicker`, `Tabs`, `SideSheet`, `Skeleton` and `Empty`. Do not rerank or recompute candidates in React.
 
-- [ ] **Step 3: Run focused frontend verification**
+- [x] **Step 3: Run focused frontend verification**
 
 ```bash
 cd web
-npm run test -- --run src/pages/OverviewPage.test.tsx src/pages/ReportsPage.test.tsx src/pages/ReportDetailPage.test.tsx
-npm run typecheck
-npm run lint
+pnpm run test -- src/pages/OverviewPage.test.tsx src/pages/ReportsPage.test.tsx src/pages/ReportDetailPage.test.tsx
+pnpm run typecheck
+pnpm run lint
 ```
 
 ---
@@ -555,7 +555,7 @@ npm run lint
 - Create: colocated page tests
 - Modify: `web/src/app/router.tsx`
 
-- [ ] **Step 1: Write RED tests**
+- [x] **Step 1: Write RED tests**
 
 Cover:
 
@@ -567,16 +567,16 @@ Cover:
 - filters operate only on frozen report gates;
 - page never labels mutable current source status as historical evidence.
 
-- [ ] **Step 2: Implement the pages**
+- [x] **Step 2: Implement the pages**
 
 Use Semi tables, filters, Descriptions, Banner and Empty states. Represent counts with `Statistic` or textual summaries; do not install ECharts.
 
-- [ ] **Step 3: Verify page behavior**
+- [x] **Step 3: Verify page behavior**
 
 ```bash
 cd web
-npm run test -- --run src/pages/ReviewsPage.test.tsx src/pages/ReviewDetailPage.test.tsx src/pages/DataQualityPage.test.tsx
-npm run typecheck
+pnpm run test -- src/pages/ReviewsPage.test.tsx src/pages/ReviewDetailPage.test.tsx src/pages/DataQualityPage.test.tsx
+pnpm run typecheck
 ```
 
 ---
@@ -590,7 +590,7 @@ npm run typecheck
 - Modify: `panfeng/dashboard/api.py`
 - Modify: `tests/test_dashboard_api.py`
 
-- [ ] **Step 1: Write RED launcher and static-routing tests**
+- [x] **Step 1: Write RED launcher and static-routing tests**
 
 Cover:
 
@@ -602,15 +602,15 @@ Cover:
 - SPA fallback never intercepts `/api/v1/*` or turns API 404 into HTML;
 - asset traversal and symlink escape are rejected.
 
-- [ ] **Step 2: Implement CLI and wrapper**
+- [x] **Step 2: Implement CLI and wrapper**
 
 Start Uvicorn programmatically from parsed, validated configuration. The shell wrapper must use `exec` and quoted fixed arguments; do not use `eval` or concatenate a shell command string.
 
-- [ ] **Step 3: Implement production static serving**
+- [x] **Step 3: Implement production static serving**
 
 Mount hashed assets and add a final SPA fallback only for non-API GET routes. Do not expose the project root or report directory as static mounts.
 
-- [ ] **Step 4: Verify launch boundaries**
+- [x] **Step 4: Verify launch boundaries**
 
 ```bash
 bash -n scripts/panfeng-dashboard.sh
@@ -630,11 +630,11 @@ Expected: tests pass; forbidden patterns are absent except explicit negative-tes
 - Modify: `web/package.json`
 - Modify: `tests/dashboard_fixtures.py`
 
-- [ ] **Step 1: Build an isolated end-to-end fixture**
+- [x] **Step 1: Build an isolated end-to-end fixture**
 
 Start FastAPI against a temporary read-only DuckDB and fixture report tree. Never use or mutate `data/panfeng.duckdb` in automated E2E.
 
-- [ ] **Step 2: Write Playwright journeys**
+- [x] **Step 2: Write Playwright journeys**
 
 Cover desktop and mobile widths:
 
@@ -646,16 +646,16 @@ Cover desktop and mobile widths:
 6. Confirm no UI control sends POST/PUT/PATCH/DELETE.
 7. Confirm keyboard navigation reaches navigation, filters, table rows and close controls.
 
-- [ ] **Step 3: Add path and privacy browser assertions**
+- [x] **Step 3: Add path and privacy browser assertions**
 
 Assert visible text and network bodies do not contain the temporary absolute project path, raw provider URL, API key labels or Python traceback.
 
-- [ ] **Step 4: Run the built application E2E**
+- [x] **Step 4: Run the built application E2E**
 
 ```bash
 cd web
-npm run build
-npm run test:e2e
+pnpm run build
+pnpm run test:e2e
 ```
 
 Expected: all desktop and mobile-width journeys pass against production assets.
@@ -671,15 +671,15 @@ Expected: all desktop and mobile-width journeys pass against production assets.
 - Modify: `docs/data-sources-and-interfaces.md`
 - Modify: `TODO.md`
 
-- [ ] **Step 1: Document exact operator behavior**
+- [x] **Step 1: Document exact operator behavior**
 
 Document optional dependency installation, frontend install/build, local startup, loopback-only binding, report/review fact sources, GET-only API, missing-build behavior and test commands.
 
-- [ ] **Step 2: Update roadmap and TODO from actual evidence only**
+- [x] **Step 2: Update roadmap and TODO from actual evidence only**
 
 Do not mark Phase 8 complete until all backend, frontend and E2E commands pass. Preserve the market-dependent TODO items unrelated to Phase 8.
 
-- [ ] **Step 3: Run full backend verification**
+- [x] **Step 3: Run full backend verification**
 
 ```bash
 conda run -n panfeng pytest -q
@@ -691,22 +691,22 @@ Expected: all tests pass and static checks are silent. Automated Phase 8 complet
 
 An operator may separately run `conda run -n panfeng hithink-finance data validate --db data/panfeng.duckdb` as a non-mutating environment diagnostic, but its result is not a Phase 8 implementation gate because it reflects live market-data state outside the dashboard change.
 
-- [ ] **Step 4: Run full frontend verification**
+- [x] **Step 4: Run full frontend verification**
 
 ```bash
 cd web
-npm ci
-npm run api:types
-npm run typecheck
-npm run lint
-npm run test -- --run
-npm run build
-npm run test:e2e
+pnpm install --frozen-lockfile
+pnpm run api:types
+pnpm run typecheck
+pnpm run lint
+pnpm run test
+pnpm run build
+pnpm run test:e2e
 ```
 
-Expected: all commands pass from a clean `npm ci` install.
+Expected: all commands pass from a clean `pnpm install --frozen-lockfile` install.
 
-- [ ] **Step 5: Run boundary audits**
+- [x] **Step 5: Run boundary audits**
 
 ```bash
 rg -n "@(app|router)\.(post|put|patch|delete)" panfeng/dashboard
@@ -720,7 +720,16 @@ Expected:
 - no writable store, remote bind, broker or shell-string path;
 - no competing UI library, global state library or premature chart dependency.
 
-- [ ] **Step 6: Perform a requirement-by-requirement completion audit**
+- [x] **Step 6: Perform a requirement-by-requirement completion audit**
+
+Completion evidence (2026-09-01): the API contract tests prove GET-only routes,
+loopback and privacy boundaries; artifact/repository/service tests prove immutable
+identity and fail-closed projections; Rstest proves status, client and page
+semantics; the built-app Playwright suite proves desktop/mobile journeys,
+keyboard access, URL filter round-trips, frozen evidence and absence of mutation
+requests/private facts. The remaining bundle-size warnings are non-failing
+performance recommendations and are tracked outside the Phase 8 read-only
+contract.
 
 For every acceptance criterion in the approved spec, record the authoritative test, rendered page or API response that proves it. Treat missing evidence as incomplete; do not infer completion from a green subset.
 

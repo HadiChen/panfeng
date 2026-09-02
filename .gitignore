@@ -20,3 +20,5 @@ data/reports/*
 dist/
 build/
 .ruff_cache/
+web/*.tsbuildinfo
+web/test-results/

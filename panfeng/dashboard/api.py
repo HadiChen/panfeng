@@ -1,0 +1,369 @@
+"""GET-only FastAPI application for the local read-only dashboard."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from datetime import date
+from pathlib import Path, PurePosixPath
+import re
+from urllib.parse import unquote
+import uuid
+
+from fastapi import Depends, FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import ValidationError
+
+from panfeng.dashboard.config import DashboardConfig, load_dashboard_config
+from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
+from panfeng.dashboard.schemas import (
+    DataQualityResponse,
+    ErrorBody,
+    ErrorResponse,
+    HealthResponse,
+    MetaResponse,
+    ReportDetail,
+    ReportListResponse,
+    ReviewDetail,
+    ReviewListResponse,
+)
+from panfeng.dashboard.service import (
+    ArtifactIdentityConflictError,
+    ArtifactNotFoundError,
+    ArtifactValidationServiceError,
+    DashboardService,
+    ReportNotFoundError,
+    ReviewNotFoundError,
+    UnsupportedArtifactError,
+)
+
+
+def create_app(
+    config: DashboardConfig | None = None,
+    *,
+    service: DashboardService | None = None,
+) -> FastAPI:
+    """Build an app without opening storage until a request needs it."""
+
+    active_config = config or load_dashboard_config()
+    app = FastAPI(
+        title="Panfeng Local Dashboard",
+        version="1.0",
+        description="Local read-only views of immutable Panfeng reports.",
+    )
+    app.state.dashboard_config = active_config
+    app.state.dashboard_service = service
+
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next):
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        request.state.request_id = request_id[:128]
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    @app.exception_handler(DashboardApiError)
+    async def dashboard_error_handler(request: Request, exc: DashboardApiError):
+        return _error_response(request, exc.code, exc.message, exc.status_code)
+
+    @app.exception_handler(ValueError)
+    async def value_error_handler(request: Request, exc: ValueError):
+        return _error_response(request, "invalid_request", str(exc), 422)
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error_handler(
+        request: Request, exc: RequestValidationError
+    ):
+        return _error_response(
+            request, "invalid_request", "invalid request parameters", 422
+        )
+
+    @app.exception_handler(ValidationError)
+    async def pydantic_validation_error_handler(request: Request, exc: ValidationError):
+        return _error_response(
+            request, "artifact_invalid", "artifact validation failed", 422
+        )
+
+    def get_service() -> Generator[DashboardService, None, None]:
+        injected = app.state.dashboard_service
+        if injected is not None:
+            yield injected
+            return
+        repository = ReadOnlyReportRepository(active_config.database_path)
+        try:
+            yield DashboardService(
+                repository, daily_reports_root=active_config.daily_reports_root
+            )
+        finally:
+            repository.close()
+
+    @app.get("/api/v1/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            database_readable=active_config.database_path.is_file(),
+            reports_readable=active_config.daily_reports_root.is_dir(),
+        )
+
+    @app.get("/api/v1/meta", response_model=MetaResponse)
+    def meta() -> MetaResponse:
+        return MetaResponse(
+            api_version="v1",
+            supported_report_schemas=[1],
+            supported_review_schemas=[1],
+        )
+
+    @app.get("/api/v1/reports", response_model=ReportListResponse)
+    def reports(
+        trade_date: date | None = Query(default=None),
+        trade_date_from: date | None = Query(default=None),
+        trade_date_to: date | None = Query(default=None),
+        session: str | None = Query(default=None),
+        decision_status: str | None = Query(default=None),
+        limit: int = Query(default=50, ge=1, le=500),
+        cursor: str | None = Query(default=None),
+        dashboard_service: DashboardService = Depends(get_service),
+    ) -> ReportListResponse:
+        filters = ReportFilters(
+            trade_date=trade_date,
+            trade_date_from=trade_date_from,
+            trade_date_to=trade_date_to,
+            sessions=(session,) if session is not None else (),
+            decision_statuses=(decision_status,) if decision_status is not None else (),
+        )
+        return dashboard_service.list_reports(
+            filters=filters, limit=limit, cursor=cursor
+        )
+
+    @app.get("/api/v1/reports/latest", response_model=ReportDetail)
+    def latest_report(
+        dashboard_service: DashboardService = Depends(get_service),
+    ) -> ReportDetail:
+        return dashboard_service.get_latest_report()
+
+    @app.get("/api/v1/reports/{report_id}", response_model=ReportDetail)
+    def report_detail(
+        report_id: str,
+        dashboard_service: DashboardService = Depends(get_service),
+    ) -> ReportDetail:
+        return dashboard_service.get_report_detail(_bounded_id(report_id, "report_id"))
+
+    @app.get("/api/v1/reports/{report_id}/reviews", response_model=ReviewListResponse)
+    def report_reviews(
+        report_id: str,
+        dashboard_service: DashboardService = Depends(get_service),
+    ) -> ReviewListResponse:
+        return dashboard_service.list_report_reviews(
+            _bounded_id(report_id, "report_id")
+        )
+
+    @app.get(
+        "/api/v1/reports/{report_id}/data-quality",
+        response_model=DataQualityResponse,
+    )
+    def report_data_quality(
+        report_id: str,
+        dashboard_service: DashboardService = Depends(get_service),
+    ) -> DataQualityResponse:
+        return dashboard_service.get_data_quality(_bounded_id(report_id, "report_id"))
+
+    @app.get("/api/v1/reviews/{review_id}", response_model=ReviewDetail)
+    def review_detail(
+        review_id: str,
+        dashboard_service: DashboardService = Depends(get_service),
+    ) -> ReviewDetail:
+        return dashboard_service.get_review_detail(_bounded_id(review_id, "review_id"))
+
+    install_service_error_mapping(app)
+    return app
+
+
+class DashboardApiError(Exception):
+    def __init__(self, code: str, message: str, status_code: int) -> None:
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+        super().__init__(message)
+
+
+def _bounded_id(value: str, field: str) -> str:
+    if (
+        not value
+        or len(value) > 256
+        or value != value.strip()
+        or "/" in value
+        or "\\" in value
+    ):
+        raise DashboardApiError("invalid_request", f"invalid {field}", 422)
+    return value
+
+
+def _error_response(
+    request: Request, code: str, message: str, status_code: int
+) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", uuid.uuid4().hex)
+    safe_message = _safe_message(message)
+    body = ErrorResponse(
+        error=ErrorBody(code=code, message=safe_message, request_id=request_id)
+    )
+    return JSONResponse(status_code=status_code, content=body.model_dump(mode="json"))
+
+
+def _safe_message(message: str) -> str:
+    if not isinstance(message, str):
+        return "dashboard request failed"
+    if re.search(
+        r"raw_provider_response|select\s|traceback|https?://|"
+        r"api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|"
+        r"client[-_ ]?secret|authorization|bearer\s|\btoken\b|\bsecret\b",
+        message,
+        flags=re.IGNORECASE,
+    ):
+        return "dashboard request failed"
+    if (
+        re.search(r"(?:^|[\s:(='\"])/(?!/)[^\s]+", message)
+        or re.search(r"(?:^|[\s:(='\"])[A-Za-z]:[\\/]", message)
+        or re.search(r"(?:^|[\s:(='\"])(?:\\{2,}|//+)[^\\/\s]+[\\/]+", message)
+    ):
+        return "dashboard request failed"
+    return message[:512]
+
+
+def install_service_error_mapping(app: FastAPI) -> None:
+    """Map service exceptions after app creation (keeps the factory testable)."""
+
+    mappings = (
+        (ReportNotFoundError, "report_not_found", "report not found", 404),
+        (ReviewNotFoundError, "review_not_found", "review not found", 404),
+        (
+            ArtifactNotFoundError,
+            "artifact_missing",
+            "indexed artifact is unavailable",
+            404,
+        ),
+        (
+            UnsupportedArtifactError,
+            "unsupported_artifact_schema",
+            "artifact schema is unsupported",
+            422,
+        ),
+        (
+            ArtifactIdentityConflictError,
+            "artifact_identity_conflict",
+            "artifact identity conflict",
+            409,
+        ),
+        (
+            ArtifactValidationServiceError,
+            "artifact_invalid",
+            "artifact validation failed",
+            422,
+        ),
+    )
+    for exception_type, code, message, status in mappings:
+
+        async def handler(
+            request: Request,
+            exc: Exception,
+            *,
+            _code=code,
+            _message=message,
+            _status=status,
+        ):
+            return _error_response(request, _code, _message, _status)
+
+        app.add_exception_handler(exception_type, handler)
+
+
+def create_dashboard_app(
+    config: DashboardConfig | None = None, *, service: DashboardService | None = None
+) -> FastAPI:
+    active_config = config or load_dashboard_config()
+    app = create_app(active_config, service=service)
+    _install_production_ui(app, active_config)
+    return app
+
+
+def _install_production_ui(app: FastAPI, config: DashboardConfig) -> None:
+    @app.get("/api", include_in_schema=False)
+    @app.get("/api/{api_path:path}", include_in_schema=False)
+    def unknown_api_route(request: Request, api_path: str = "") -> JSONResponse:
+        return _error_response(
+            request, "api_route_not_found", "API route not found", 404
+        )
+
+    @app.get("/{frontend_path:path}", include_in_schema=False)
+    def production_ui(request: Request, frontend_path: str) -> Response:
+        static_root = _trusted_static_root(config)
+        if static_root is None:
+            return _error_response(
+                request, "ui_not_built", "dashboard UI is not built", 503
+            )
+        if _unsafe_frontend_path(request, frontend_path):
+            return _error_response(
+                request, "static_path_invalid", "static path is invalid", 404
+            )
+
+        requested_file = _confined_file(static_root, frontend_path)
+        if requested_file is not None:
+            return FileResponse(requested_file)
+
+        path = PurePosixPath(frontend_path)
+        if frontend_path.startswith("assets/") or path.suffix:
+            return _error_response(
+                request, "static_asset_not_found", "static asset not found", 404
+            )
+
+        index_file = _confined_file(static_root, "index.html")
+        if index_file is None:
+            return _error_response(
+                request, "ui_not_built", "dashboard UI is not built", 503
+            )
+        return FileResponse(index_file, media_type="text/html")
+
+
+def _trusted_static_root(config: DashboardConfig) -> Path | None:
+    try:
+        project_root = config.project_root.resolve(strict=True)
+        static_root = config.static_root.resolve(strict=True)
+    except OSError:
+        return None
+    if not static_root.is_dir() or not static_root.is_relative_to(project_root):
+        return None
+    return static_root
+
+
+def _unsafe_frontend_path(request: Request, frontend_path: str) -> bool:
+    raw_path = request.scope.get("raw_path", b"")
+    if isinstance(raw_path, bytes):
+        raw = raw_path.decode("ascii", errors="replace")
+    else:
+        raw = str(raw_path)
+    candidates = (frontend_path, raw)
+    for candidate in candidates:
+        decoded = candidate
+        for _ in range(3):
+            decoded = unquote(decoded)
+        if "\\" in decoded or "\x00" in decoded:
+            return True
+        segments = decoded.split("?", 1)[0].lstrip("/").split("/")
+        if any(segment in {".", ".."} for segment in segments):
+            return True
+    return False
+
+
+def _confined_file(static_root: Path, frontend_path: str) -> Path | None:
+    if not frontend_path:
+        return None
+    relative_path = PurePosixPath(frontend_path)
+    if relative_path.is_absolute() or any(
+        part in {"", ".", ".."} for part in relative_path.parts
+    ):
+        return None
+    try:
+        candidate = static_root.joinpath(*relative_path.parts).resolve(strict=True)
+    except OSError:
+        return None
+    if not candidate.is_relative_to(static_root) or not candidate.is_file():
+        return None
+    return candidate

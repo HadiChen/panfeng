@@ -10,12 +10,17 @@
 
 它不是技术实现说明，也不是回测报告，而是业务视角的总纲。
 
-v2 的其他文档按以下关系使用，避免重复定义规则：
+v2 的其他文档按以下关系使用，避免重复定义规则。多策略业务的上层规划见 [Panfeng 多策略业务架构](00-business-architecture.md)：
 
-- 本文：唯一业务总纲，定义决策顺序和信息边界。
+- 本文：v2 核心交易决策总纲，定义市场、板块、个股、风险和动作的决策顺序。
 - [宏观与板块研究参考底座](macro-research-foundation.md)：只提供板块研究参考。
+- [策略族目录与适用边界](strategy-family-catalog.md)：定义不同策略的业务角色和适用范围。
 - [远近斜率交易架构](slope-regime-classifier.md)：定义个股结构、买点和执行规则。
 - [指标冲突优先级与背离风控](signal-conflict-and-divergence.md)：只处理风险覆盖和指标冲突。
+- [持仓管理与跟踪框架](position-management-and-monitoring.md)：定义已有仓位、批次、正T/反T和组合级处理。
+- [组合与资金配置业务规则](portfolio-and-capital-allocation.md)：定义多策略和多股票的资金分配。
+- [执行与交易计划](execution-and-trading-plan.md)：定义交易制度下的可执行动作和次日计划。
+- [验证与策略学习闭环](validation-and-learning.md)：定义策略验证、启停和复盘。
 
 ---
 
@@ -208,6 +213,12 @@ v2 不是“写完规则就结束”，而是要通过复盘不断校准：
 - 最终动作只允许 `watch_only`、`starter_only`、`confirmed_entry`、`hold_manage`、`temporary_exit_watch`、`reject`。
 
 辅助指标不得形成“多数投票”。五个弱指标同时看多，不能覆盖一个已经发生的价格失效；五个相关的风险现象，也不能被重复计算成五次降级。
+
+已有仓位另走持仓管理流程：
+
+```text
+持仓账本 -> 仓位角色与周期 -> 当前结构 -> 风险覆盖 -> 持有/减仓/正T/反T/撤离
+```
 
 ### 4.7 防止条件过多导致交易异常
 

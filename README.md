@@ -34,10 +34,12 @@ Panfeng 是一个本地 A 股 T+1 右侧交易研究与决策支持系统。
 - [数据源与接口](docs/data-sources-and-interfaces.md)
 - [实现路线图](docs/implementation-roadmap.md)
 - [Backtrader 研究回测](docs/backtesting.md)
+- [V2 业务文档导航](docs/v2/README.md)
 - [V2 业务决策总纲](docs/v2/business-decision-framework.md)
 - [V2 宏观与板块研究参考](docs/v2/macro-research-foundation.md)
 - [V2 远近斜率交易架构](docs/v2/slope-regime-classifier.md)
 - [V2 指标冲突与背离风控](docs/v2/signal-conflict-and-divergence.md)
+- [V2 持仓管理与跟踪框架](docs/v2/position-management-and-monitoring.md)
 - [量化标准与边界](docs/quant-standards-and-limits.md)
 
 ## Python 环境
@@ -212,3 +214,64 @@ scripts/panfeng-heartbeat.sh --date 2026-08-24 --session close --refresh none --
 `--refresh primary` 先运行 Hithink，再只用 AKShare 刷新 ETF，确保 Hithink 明确不支持 ETF 时仍有受控 fallback；`--refresh all` 才会用 AKShare 刷新股票和 ETF。`--refresh none` 是确定性的离线 smoke 模式。输出状态分为 `completed`、`degraded` 和 `failed`；上游失败会尽量继续生成诚实的 blocked/partial 日报，日报本身失败时 `final_actions=[]`。`report.json` 是结论事实源，`heartbeat.json` 和固定五段 `heartbeat.txt` 只复制其 `decision_status`、`data_integrity` 和 `final_actions`，不会重新排序、升级或解释候选。
 
 signal-input builder、日报和复盘均不联网；网络只存在于已有的 hithink、AKShare 和双源盘中 probe CLI。该链路不连接券商、不创建订单、不执行自动交易，也不会把周末或节假日自动回滚为前一个交易日。
+
+## 第 8 阶段本地只读仪表盘
+
+仪表盘是本机单人只读界面。后端只监听 `127.0.0.1`，只提供 `GET` API；它不会刷新行情、运行 heartbeat、修改配置、连接券商或创建订单。日报动作来自不可变 `report.json`，复盘来自 review JSON，前端不会重新排序候选或改写 `executable`。
+
+首次准备 Python 依赖（已有 `panfeng` 环境时可跳过创建）：
+
+```bash
+conda env create -f environment.yml
+conda run -n panfeng python -m pip install -e '.[dashboard]'
+```
+
+安装并构建 React 前端：
+
+```bash
+export PATH="/Users/huadi/.nvm/versions/node/v22.18.0/bin:$PATH"
+cd web
+pnpm install --frozen-lockfile
+pnpm run api:types
+pnpm run typecheck
+pnpm run lint
+pnpm run test
+pnpm run build
+cd ..
+```
+
+Rspack/Rstest 需要 Node.js `20.19+` 或 `22.12+`；上面的路径是本机示例，其他环境请使用满足该版本要求的 Node.js。
+
+生产态由 FastAPI 同源托管构建产物：
+
+```bash
+scripts/panfeng-dashboard.sh
+# 浏览器打开 http://127.0.0.1:8765
+```
+
+开发态可以分别启动后端和 Rspack Dev Server；前端的 `/api` 请求只代理到本机后端：
+
+```bash
+scripts/panfeng-dashboard.sh --port 8765
+cd web && pnpm run dev
+# 浏览器打开 http://127.0.0.1:5173
+```
+
+也可以从项目根目录一键启动开发态前后端。脚本会等待 FastAPI 健康检查通过后再启动 Rspack，并在任一进程退出时清理另一端：
+
+```bash
+scripts/panfeng-dev.sh
+# 浏览器打开 http://127.0.0.1:5173
+```
+
+需要临时更换端口时，可使用 `--api-port`、`--web-port`，或设置 `PANFENG_API_PORT`、`PANFENG_WEB_PORT`；两端仍只绑定 `127.0.0.1`。
+
+如果尚未执行 `pnpm run build`，API 仍可用，但 UI 路由会返回受控的 `ui_not_built`（503），而不会返回伪造页面。主要只读接口为 `/api/v1/health`、`/api/v1/meta`、`/api/v1/reports`、`/api/v1/reports/latest`、`/api/v1/reports/{report_id}`、`/api/v1/reports/{report_id}/reviews`、`/api/v1/reports/{report_id}/data-quality` 和 `/api/v1/reviews/{review_id}`。
+
+前端验证命令：
+
+```bash
+cd web
+pnpm run api:types:check
+pnpm run test:e2e
+```

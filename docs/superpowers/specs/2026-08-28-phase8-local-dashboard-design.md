@@ -7,10 +7,10 @@
 ## 1. 已批准决策
 
 - 运行形态：仅供本机单人使用，不设计账号、角色、租户或局域网访问。
-- Web 架构：FastAPI + React + TypeScript + Vite。
+- Web 架构：FastAPI + React + TypeScript 7 + Rspack。
 - UI 基础：Semi Design，不引入 shadcn/ui 或第二套通用组件库。
 - 图表：Apache ECharts 作为后续有明确时间序列 DTO 时的唯一图表库；首期不安装、不渲染伪造序列。
-- 部署：开发时 Vite 与 FastAPI 分开运行；生产态由 FastAPI 托管前端构建产物，仅监听 `127.0.0.1`。
+- 部署：开发时 Rspack Dev Server 与 FastAPI 分开运行；生产态由 FastAPI 托管前端构建产物，仅监听 `127.0.0.1`。
 - 产品边界：Phase 8 首期只读，不刷新行情、不运行 heartbeat、不修改配置、不连接券商、不创建订单。
 
 ## 2. 目标
@@ -219,7 +219,7 @@ indexes           report/review bundles
 ## 12. 安全和本地运行边界
 
 - 默认只绑定 `127.0.0.1`，CLI 不提供隐式 `0.0.0.0` 默认值。
-- 生产态同源托管，不开启宽泛 CORS；开发态仅允许明确的 Vite localhost origin。
+- 生产态同源托管，不开启宽泛 CORS；开发态由 Rspack Dev Server 仅代理本机 `/api` 请求。
 - 静态文件和工件加载都防止路径穿越与符号链接越界。
 - OpenAPI 文档可以在本地开发模式启用；生产本地模式可以保留，但不得暴露敏感路径或调试异常。
 - 不读取或返回 `.env`、API key、完整 provider error 或 raw response。
@@ -235,7 +235,7 @@ indexes           report/review bundles
 
 ### 13.2 前端
 
-- Vitest + Testing Library 覆盖状态语义、错误展示、筛选参数和候选详情。
+- Rstest + Testing Library 覆盖状态语义、错误展示、筛选参数和候选详情。
 - Mock Service Worker 提供固定 API fixture，覆盖 `ready`、`blocked`、`available`、`single_source`、`conflict`、`pending`、`review_blocked` 和空状态；fixture 必须注明字段所属 DTO，不能混用决策、source gate 和 review 枚举。
 - Playwright 覆盖：打开最新日报、查看候选证据、切换历史日报、打开 review、查看数据质量、刷新页面保持 URL 状态。
 - axe 或等价检查覆盖键盘操作、名称、对比度和非颜色状态表达。
@@ -250,7 +250,7 @@ indexes           report/review bundles
 
 - Python Web 依赖放入独立可选依赖组，避免核心 CLI 用户被迫安装 Web 依赖。
 - 前端独立使用 `web/package.json` 和 lockfile。
-- 开发入口分别启动 FastAPI 与 Vite；Vite 将 `/api` 代理到本地 FastAPI。
+- 开发入口分别启动 FastAPI 与 Rspack Dev Server；Rspack 将 `/api` 代理到本地 FastAPI。
 - 生产构建生成 `web/dist`，FastAPI 从固定目录提供 SPA 静态文件。
 - 提供项目自有启动脚本，使用固定 argv，不使用 shell 字符串拼接。
 
