@@ -45,3 +45,19 @@
 - Phase 8 remains read-only and loopback-only. Follow-up product work is limited
   to the explicitly deferred heartbeat monitoring, ECharts time-series contract,
   and bundle-size optimization; none changes the current market-dependent gate.
+- The 2026-09-02 backtest follow-up covered all 8 stock symbols in the three
+  watchlist stock groups, with full-sample, 0/0.1%/0.2%/0.5% slippage scans,
+  fixed `2026-03-31` in/out-of-sample splits, and 120/20 trading-day rolling
+  out-of-sample windows for all three strategies. Results and reproducible
+  commands are recorded in
+  `docs/real-data-backtest-followup-2026-09-02.md`; sparse and mixed OOS
+  windows do not support parameter changes.
+
+## Research validation follow-up
+
+- [x] Expand the real backtest universe to all 8 current watchlist stocks and
+  run baseline, slippage sensitivity, fixed split OOS, and rolling OOS checks
+  without changing strategy parameters (2026-09-02).
+- [ ] Accumulate additional market regimes and independent validation data
+  before considering any pre-registered parameter hypothesis; do not select an
+  optimum from the current small or sparse samples.
