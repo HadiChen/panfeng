@@ -3,6 +3,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 import json
 from pathlib import Path
+import subprocess
+import sys
+import time
 
 import pytest
 
@@ -53,7 +56,9 @@ def assert_root_contract(
     assert report["groups_by_symbol"] == groups_by_symbol
 
 
-def make_trading_dates(start: date, *, count: int, closed_dates: set[date] | None = None) -> list[date]:
+def make_trading_dates(
+    start: date, *, count: int, closed_dates: set[date] | None = None
+) -> list[date]:
     closed = closed_dates or set()
     trading_dates: list[date] = []
     current = start
@@ -111,7 +116,9 @@ def make_custom_bar_rows(
         raise ValueError("trading_dates and closes must have the same length")
     lows = low_overrides or {}
     rows: list[dict[str, object]] = []
-    for offset, (trade_date, close_price) in enumerate(zip(trading_dates, closes, strict=True)):
+    for offset, (trade_date, close_price) in enumerate(
+        zip(trading_dates, closes, strict=True)
+    ):
         open_price = close_price - 0.02
         high_price = max(open_price, close_price) + 0.02
         low_price = lows.get(offset, min(open_price, close_price) - 0.02)
@@ -172,7 +179,9 @@ def make_bar_frame(
 def write_bars(store: DuckDBStore, table: str, rows: list[dict[str, object]]) -> None:
     import pandas as pd
 
-    store.write_dataframe(table, pd.DataFrame(rows), ["thscode", "trade_date", "source", "adjust"])
+    store.write_dataframe(
+        table, pd.DataFrame(rows), ["thscode", "trade_date", "source", "adjust"]
+    )
 
 
 @pytest.fixture()
@@ -195,9 +204,19 @@ def watchlist_path(tmp_path: Path) -> Path:
 def end_to_end_db(tmp_path: Path) -> Path:
     db_path = tmp_path / "phase5.duckdb"
     with DuckDBStore(db_path) as store:
-        benchmark = make_bar_frame("000001.SH", start=date(2026, 1, 1), count=90, adjust=BENCHMARK_ADJUST, start_price=3000.0)
-        stock = make_bar_frame("600000.SH", start=date(2026, 1, 1), count=90, start_price=10.0)
-        stock_two = make_bar_frame("600001.SH", start=date(2026, 1, 1), count=90, start_price=20.0)
+        benchmark = make_bar_frame(
+            "000001.SH",
+            start=date(2026, 1, 1),
+            count=90,
+            adjust=BENCHMARK_ADJUST,
+            start_price=3000.0,
+        )
+        stock = make_bar_frame(
+            "600000.SH", start=date(2026, 1, 1), count=90, start_price=10.0
+        )
+        stock_two = make_bar_frame(
+            "600001.SH", start=date(2026, 1, 1), count=90, start_price=20.0
+        )
         write_bars(store, "index_daily_bars", benchmark)
         write_bars(store, "daily_bars", stock)
         write_bars(store, "daily_bars", stock_two)
@@ -220,29 +239,45 @@ def gapped_end_to_end_db(tmp_path: Path, gapped_trading_dates: list[date]) -> Pa
         write_bars(
             store,
             "index_daily_bars",
-            make_bar_rows_for_dates("000001.SH", trading_dates=gapped_trading_dates, adjust=BENCHMARK_ADJUST, start_price=3000.0),
+            make_bar_rows_for_dates(
+                "000001.SH",
+                trading_dates=gapped_trading_dates,
+                adjust=BENCHMARK_ADJUST,
+                start_price=3000.0,
+            ),
         )
         write_bars(
             store,
             "daily_bars",
-            make_bar_rows_for_dates("600000.SH", trading_dates=gapped_trading_dates, start_price=10.0),
+            make_bar_rows_for_dates(
+                "600000.SH", trading_dates=gapped_trading_dates, start_price=10.0
+            ),
         )
     return db_path
 
 
 @pytest.fixture()
-def gapped_insufficient_warmup_db(tmp_path: Path, gapped_trading_dates: list[date]) -> Path:
+def gapped_insufficient_warmup_db(
+    tmp_path: Path, gapped_trading_dates: list[date]
+) -> Path:
     db_path = tmp_path / "gapped-insufficient.duckdb"
     with DuckDBStore(db_path) as store:
         write_bars(
             store,
             "index_daily_bars",
-            make_bar_rows_for_dates("000001.SH", trading_dates=gapped_trading_dates, adjust=BENCHMARK_ADJUST, start_price=3000.0),
+            make_bar_rows_for_dates(
+                "000001.SH",
+                trading_dates=gapped_trading_dates,
+                adjust=BENCHMARK_ADJUST,
+                start_price=3000.0,
+            ),
         )
         write_bars(
             store,
             "daily_bars",
-            make_bar_rows_for_dates("600002.SH", trading_dates=gapped_trading_dates[10:], start_price=12.0),
+            make_bar_rows_for_dates(
+                "600002.SH", trading_dates=gapped_trading_dates[10:], start_price=12.0
+            ),
         )
     return db_path
 
@@ -259,12 +294,19 @@ def sparse_stock_warmup_case(tmp_path: Path):
         write_bars(
             store,
             "index_daily_bars",
-            make_bar_rows_for_dates("000001.SH", trading_dates=benchmark_dates, adjust=BENCHMARK_ADJUST, start_price=3000.0),
+            make_bar_rows_for_dates(
+                "000001.SH",
+                trading_dates=benchmark_dates,
+                adjust=BENCHMARK_ADJUST,
+                start_price=3000.0,
+            ),
         )
         write_bars(
             store,
             "daily_bars",
-            make_bar_rows_for_dates("600003.SH", trading_dates=stock_dates, start_price=18.0),
+            make_bar_rows_for_dates(
+                "600003.SH", trading_dates=stock_dates, start_price=18.0
+            ),
         )
 
     return db_path, benchmark_dates, stock_dates, trading_start
@@ -281,7 +323,23 @@ def trend_walk_forward_case(tmp_path: Path):
     )
     base_pattern = [10.00, 10.02, 10.01, 10.03, 10.02]
     closes = [base_pattern[index % len(base_pattern)] for index in range(65)]
-    closes.extend([10.30, 10.12, 10.18, 9.95, 9.92, 9.90, 9.91, 9.92, 9.93, 9.94, 9.95, 9.96, 9.97])
+    closes.extend(
+        [
+            10.30,
+            10.12,
+            10.18,
+            9.95,
+            9.92,
+            9.90,
+            9.91,
+            9.92,
+            9.93,
+            9.94,
+            9.95,
+            9.96,
+            9.97,
+        ]
+    )
     low_overrides = {65: 10.00, 67: 9.90}
     stock_rows = make_custom_bar_rows(
         "600010.SH",
@@ -329,7 +387,24 @@ def trend_walk_forward_weak_prestart_case(tmp_path: Path):
     )
     base_pattern = [10.00, 10.02, 10.01, 10.03, 10.02]
     closes = [base_pattern[index % len(base_pattern)] for index in range(64)]
-    closes.extend([10.30, 10.12, 10.18, 9.95, 9.92, 9.90, 9.91, 9.92, 9.93, 9.94, 9.95, 9.96, 9.97, 9.98])
+    closes.extend(
+        [
+            10.30,
+            10.12,
+            10.18,
+            9.95,
+            9.92,
+            9.90,
+            9.91,
+            9.92,
+            9.93,
+            9.94,
+            9.95,
+            9.96,
+            9.97,
+            9.98,
+        ]
+    )
     low_overrides = {64: 10.00, 65: 10.00, 66: 9.90}
     stock_rows = make_custom_bar_rows(
         "600011.SH",
@@ -360,7 +435,10 @@ def trend_walk_forward_weak_prestart_case(tmp_path: Path):
         ({"adjust": "qfq"}, "adjust"),
         ({"split_date": date(2026, 1, 15)}, "split_date"),
         ({"walk_forward_train_days": 0}, "walk_forward_train_days"),
-        ({"walk_forward_train_days": 60, "walk_forward_test_days": 0}, "walk_forward_test_days"),
+        (
+            {"walk_forward_train_days": 60, "walk_forward_test_days": 0},
+            "walk_forward_test_days",
+        ),
         ({"walk_forward_test_days": 10}, "walk_forward_train_days"),
     ],
 )
@@ -386,14 +464,34 @@ def test_strategy_registry_exposes_expected_phase5_rules():
     }
 
 
-def test_resolve_backtest_symbols_supports_explicit_symbols_and_watchlist_groups(watchlist_path: Path):
-    explicit = resolve_backtest_symbols(symbols=("600000.SH", "300001.SZ"), watchlist_groups=None, watchlist_path=watchlist_path)
-    from_group = resolve_backtest_symbols(symbols=(), watchlist_groups=("metals",), watchlist_path=watchlist_path)
+def test_resolve_backtest_symbols_supports_explicit_symbols_and_watchlist_groups(
+    watchlist_path: Path,
+):
+    explicit = resolve_backtest_symbols(
+        symbols=("600000.SH", "300001.SZ"),
+        watchlist_groups=None,
+        watchlist_path=watchlist_path,
+    )
+    from_group = resolve_backtest_symbols(
+        symbols=(), watchlist_groups=("metals",), watchlist_path=watchlist_path
+    )
 
     assert explicit.symbols == ("300001.SZ", "600000.SH")
     assert explicit.groups_by_symbol == {}
     assert from_group.symbols == ("600000.SH", "600001.SH")
     assert from_group.groups_by_symbol == {"600000.SH": "metals", "600001.SH": "metals"}
+
+
+def test_resolve_backtest_symbols_accepts_real_zero_prefixed_stock_codes(
+    watchlist_path: Path,
+):
+    resolved = resolve_backtest_symbols(
+        symbols=("000426.SZ", "000603.SZ", "600183.SH"),
+        watchlist_groups=None,
+        watchlist_path=watchlist_path,
+    )
+
+    assert resolved.symbols == ("000426.SZ", "000603.SZ", "600183.SH")
 
 
 @pytest.mark.parametrize(
@@ -412,7 +510,11 @@ def test_resolve_backtest_symbols_fails_closed_for_non_stock_or_missing_groups(
     message: str,
 ):
     with pytest.raises(BacktestError, match=message):
-        resolve_backtest_symbols(symbols=symbols, watchlist_groups=watchlist_groups, watchlist_path=watchlist_path)
+        resolve_backtest_symbols(
+            symbols=symbols,
+            watchlist_groups=watchlist_groups,
+            watchlist_path=watchlist_path,
+        )
 
 
 @pytest.mark.parametrize(
@@ -423,11 +525,15 @@ def test_resolve_backtest_symbols_fails_closed_for_non_stock_or_missing_groups(
         ("", {}),
     ],
 )
-def test_parse_symbol_limit_pcts_accepts_valid_mapping(raw: str | None, expected: dict[str, float]):
+def test_parse_symbol_limit_pcts_accepts_valid_mapping(
+    raw: str | None, expected: dict[str, float]
+):
     assert parse_symbol_limit_pcts(raw) == expected
 
 
-@pytest.mark.parametrize("raw", ["600000.SH", "510300.SH=0.2", "600000.SH=0", "600000.SH=1.2", "bad=0.1"])
+@pytest.mark.parametrize(
+    "raw", ["600000.SH", "510300.SH=0.2", "600000.SH=0", "600000.SH=1.2", "bad=0.1"]
+)
 def test_parse_symbol_limit_pcts_rejects_malformed_or_non_stock_values(raw: str):
     with pytest.raises(BacktestError, match="limit"):
         parse_symbol_limit_pcts(raw)
@@ -468,7 +574,16 @@ def test_split_in_sample_out_of_sample_uses_actual_trading_dates_for_warmup_hist
 
     assert outsample.trading_start == trading_dates[5]
     assert outsample.data_start == trading_dates[2]
-    assert len([item for item in trading_dates if outsample.data_start <= item < outsample.trading_start]) == 3
+    assert (
+        len(
+            [
+                item
+                for item in trading_dates
+                if outsample.data_start <= item < outsample.trading_start
+            ]
+        )
+        == 3
+    )
 
 
 def test_walk_forward_segments_use_non_overlapping_test_windows_and_warmup_history():
@@ -482,10 +597,21 @@ def test_walk_forward_segments_use_non_overlapping_test_windows_and_warmup_histo
 
     assert len(segments) >= 2
     assert all(isinstance(segment, WalkForwardSegment) for segment in segments)
-    assert [segment.test_start for segment in segments] == sorted(segment.test_start for segment in segments)
-    assert all(current.test_start > previous.test_end for previous, current in zip(segments, segments[1:]))
-    assert all(segment.data_start < segment.trading_start == segment.test_start for segment in segments)
-    assert all(segment.train_start <= segment.train_end < segment.test_start for segment in segments)
+    assert [segment.test_start for segment in segments] == sorted(
+        segment.test_start for segment in segments
+    )
+    assert all(
+        current.test_start > previous.test_end
+        for previous, current in zip(segments, segments[1:])
+    )
+    assert all(
+        segment.data_start < segment.trading_start == segment.test_start
+        for segment in segments
+    )
+    assert all(
+        segment.train_start <= segment.train_end < segment.test_start
+        for segment in segments
+    )
 
 
 def test_walk_forward_segments_use_actual_trading_bars_instead_of_calendar_days():
@@ -504,8 +630,18 @@ def test_walk_forward_segments_use_actual_trading_bars_instead_of_calendar_days(
         trading_dates=trading_dates,
     )
 
-    assert [segment.test_start for segment in segments] == [trading_dates[5], trading_dates[8], trading_dates[11], trading_dates[14]]
-    assert [segment.test_end for segment in segments] == [trading_dates[7], trading_dates[10], trading_dates[13], trading_dates[16]]
+    assert [segment.test_start for segment in segments] == [
+        trading_dates[5],
+        trading_dates[8],
+        trading_dates[11],
+        trading_dates[14],
+    ]
+    assert [segment.test_end for segment in segments] == [
+        trading_dates[7],
+        trading_dates[10],
+        trading_dates[13],
+        trading_dates[16],
+    ]
     assert all(segment.data_start == segment.train_start for segment in segments)
 
 
@@ -531,13 +667,22 @@ def test_segment_helpers_reject_invalid_actual_trading_dates(trading_dates: list
 def test_sensitivity_variants_are_predeclared_and_keep_baseline_label():
     variants = sensitivity_variants()
 
-    assert [variant.label for variant in variants] == ["conservative", "baseline", "lenient"]
+    assert [variant.label for variant in variants] == [
+        "conservative",
+        "baseline",
+        "lenient",
+    ]
     assert all(isinstance(variant, SensitivityVariant) for variant in variants)
-    assert all("best" not in variant.label and "optimal" not in variant.label for variant in variants)
+    assert all(
+        "best" not in variant.label and "optimal" not in variant.label
+        for variant in variants
+    )
     assert variants[1].strategy_params == {}
 
 
-def test_run_backtest_returns_serializable_report_with_json_markdown_parity(end_to_end_db: Path):
+def test_run_backtest_returns_serializable_report_with_json_markdown_parity(
+    end_to_end_db: Path,
+):
     config = BacktestConfig(
         strategy="ma5_pullback_right_side",
         start=date(2026, 1, 1),
@@ -565,13 +710,17 @@ def test_run_backtest_returns_serializable_report_with_json_markdown_parity(end_
     assert report["summary"]["start_cash"] == 100_000.0
     assert report["summary"]["end_value"] >= report["summary"]["end_cash"]
     assert report["orders"]["rejected_count"] >= 0
-    assert report["assumptions"]["default_limit_pct"] == pytest.approx(DEFAULT_LIMIT_PCT)
+    assert report["assumptions"]["default_limit_pct"] == pytest.approx(
+        DEFAULT_LIMIT_PCT
+    )
     assert r"Strategy: ma5\_pullback\_right\_side" in markdown
     assert "Source / adjust: hithink / forward" in markdown
     json.dumps(report, allow_nan=False)
 
 
-def test_run_backtest_supports_watchlist_groups_and_segmented_outputs(end_to_end_db: Path, watchlist_path: Path):
+def test_run_backtest_supports_watchlist_groups_and_segmented_outputs(
+    end_to_end_db: Path, watchlist_path: Path
+):
     config = BacktestConfig(
         strategy="ma5_pullback_right_side",
         start=date(2026, 1, 1),
@@ -595,9 +744,18 @@ def test_run_backtest_supports_watchlist_groups_and_segmented_outputs(end_to_end
         tradable_symbols=["600000.SH", "600001.SH"],
         groups_by_symbol={"600000.SH": "metals", "600001.SH": "metals"},
     )
-    assert [segment["label"] for segment in report["segments"]] == ["in_sample", "out_of_sample"]
-    assert all("by_group" in segment and "by_symbol" in segment and "by_regime" in segment for segment in report["segments"])
-    assert report["segments"][1]["data"]["start"] < report["segments"][1]["segment"]["trading_start"]
+    assert [segment["label"] for segment in report["segments"]] == [
+        "in_sample",
+        "out_of_sample",
+    ]
+    assert all(
+        "by_group" in segment and "by_symbol" in segment and "by_regime" in segment
+        for segment in report["segments"]
+    )
+    assert (
+        report["segments"][1]["data"]["start"]
+        < report["segments"][1]["segment"]["trading_start"]
+    )
 
 
 def test_run_backtest_uses_real_trading_calendar_for_gapped_out_of_sample_warmup(
@@ -621,13 +779,16 @@ def test_run_backtest_uses_real_trading_calendar_for_gapped_out_of_sample_warmup
     outsample_start_index = gapped_trading_dates.index(trading_start)
 
     assert trading_start == gapped_trading_dates[outsample_start_index]
-    assert outsample["data"]["start"] == gapped_trading_dates[outsample_start_index - 60].isoformat()
+    assert (
+        outsample["data"]["start"]
+        == gapped_trading_dates[outsample_start_index - 60].isoformat()
+    )
     assert outsample["data"]["start"] == outsample["segment"]["data_start"]
 
 
-
-
-def test_run_backtest_uses_earliest_shared_load_start_for_sparse_stock_warmup(sparse_stock_warmup_case):
+def test_run_backtest_uses_earliest_shared_load_start_for_sparse_stock_warmup(
+    sparse_stock_warmup_case,
+):
     db_path, benchmark_dates, stock_dates, trading_start = sparse_stock_warmup_case
     config = BacktestConfig(
         strategy="ma5_pullback_right_side",
@@ -647,11 +808,20 @@ def test_run_backtest_uses_earliest_shared_load_start_for_sparse_stock_warmup(sp
     expected_start = [item for item in stock_dates if item < trading_start][-60]
     buggy_start = [item for item in benchmark_dates if item < trading_start][-60]
 
-    assert len([item for item in stock_dates if buggy_start <= item < trading_start]) == 53
+    assert (
+        len([item for item in stock_dates if buggy_start <= item < trading_start]) == 53
+    )
     assert report_start == expected_start
     assert segment_start == expected_start
-    assert len([item for item in stock_dates if report_start <= item < trading_start]) >= 60
-    assert len([item for item in benchmark_dates if report_start <= item < trading_start]) >= 60
+    assert (
+        len([item for item in stock_dates if report_start <= item < trading_start])
+        >= 60
+    )
+    assert (
+        len([item for item in benchmark_dates if report_start <= item < trading_start])
+        >= 60
+    )
+
 
 def test_run_backtest_fails_closed_when_segment_lacks_real_warmup_rows(
     gapped_insufficient_warmup_db: Path,
@@ -672,12 +842,16 @@ def test_run_backtest_fails_closed_when_segment_lacks_real_warmup_rows(
         run_backtest(config, db_path=gapped_insufficient_warmup_db)
 
 
-def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_boundary(trend_walk_forward_case, monkeypatch):
+def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_boundary(
+    trend_walk_forward_case, monkeypatch
+):
     db_path, trading_dates = trend_walk_forward_case
     captured_closed_trades: list[list[dict[str, object]]] = []
     original_build = backtest_engine.build_backtest_report
 
-    def capture_build_backtest_report(*, metadata, closed_trades, equity_curve, rejected_orders=()):
+    def capture_build_backtest_report(
+        *, metadata, closed_trades, equity_curve, rejected_orders=()
+    ):
         captured_closed_trades.append(list(closed_trades))
         return original_build(
             metadata=metadata,
@@ -686,7 +860,9 @@ def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_bound
             rejected_orders=rejected_orders,
         )
 
-    monkeypatch.setattr(backtest_engine, "build_backtest_report", capture_build_backtest_report)
+    monkeypatch.setattr(
+        backtest_engine, "build_backtest_report", capture_build_backtest_report
+    )
     config = BacktestConfig(
         strategy="trend_breakout_pullback",
         start=trading_dates[0],
@@ -707,7 +883,10 @@ def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_bound
     assert first_segment["segment"]["trading_start"] == trading_dates[65].isoformat()
     assert captured_closed_trades[0][0]["entry_date"] == trading_dates[66].isoformat()
     assert captured_closed_trades[0][0]["exit_date"] == trading_dates[69].isoformat()
-    assert captured_closed_trades[0][0]["entry_date"] > first_segment["segment"]["trading_start"]
+    assert (
+        captured_closed_trades[0][0]["entry_date"]
+        > first_segment["segment"]["trading_start"]
+    )
 
 
 def test_run_backtest_walk_forward_drops_weak_regime_prestart_breakout_state(
@@ -718,7 +897,9 @@ def test_run_backtest_walk_forward_drops_weak_regime_prestart_breakout_state(
     captured_closed_trades: list[list[dict[str, object]]] = []
     original_build = backtest_engine.build_backtest_report
 
-    def capture_build_backtest_report(*, metadata, closed_trades, equity_curve, rejected_orders=()):
+    def capture_build_backtest_report(
+        *, metadata, closed_trades, equity_curve, rejected_orders=()
+    ):
         captured_closed_trades.append(list(closed_trades))
         return original_build(
             metadata=metadata,
@@ -727,7 +908,9 @@ def test_run_backtest_walk_forward_drops_weak_regime_prestart_breakout_state(
             rejected_orders=rejected_orders,
         )
 
-    monkeypatch.setattr(backtest_engine, "build_backtest_report", capture_build_backtest_report)
+    monkeypatch.setattr(
+        backtest_engine, "build_backtest_report", capture_build_backtest_report
+    )
     config = BacktestConfig(
         strategy="trend_breakout_pullback",
         start=trading_dates[0],
@@ -774,17 +957,29 @@ def test_run_backtest_walk_forward_returns_complete_segment_shape(end_to_end_db:
         groups_by_symbol={},
     )
     assert len(report["segments"]) >= 2
-    assert [segment["segment"]["test_start"] for segment in report["segments"]] == sorted(segment["segment"]["test_start"] for segment in report["segments"])
+    assert [
+        segment["segment"]["test_start"] for segment in report["segments"]
+    ] == sorted(segment["segment"]["test_start"] for segment in report["segments"])
     assert all(
         current["segment"]["test_start"] > previous["segment"]["test_end"]
         for previous, current in zip(report["segments"], report["segments"][1:])
     )
-    assert all("annual" in segment and "by_symbol" in segment and "by_regime" in segment and "performance" in segment for segment in report["segments"])
-    assert all("worst_period" in segment["performance"] for segment in report["segments"])
+    assert all(
+        "annual" in segment
+        and "by_symbol" in segment
+        and "by_regime" in segment
+        and "performance" in segment
+        for segment in report["segments"]
+    )
+    assert all(
+        "worst_period" in segment["performance"] for segment in report["segments"]
+    )
     assert set(report["aggregate"]) == {"trade_count", "rejected_count", "segments"}
 
 
-def test_run_backtest_sensitivity_returns_fixed_labels_and_wrapper_markdown(end_to_end_db: Path):
+def test_run_backtest_sensitivity_returns_fixed_labels_and_wrapper_markdown(
+    end_to_end_db: Path,
+):
     config = BacktestConfig(
         strategy="ma5_pullback_right_side",
         start=date(2026, 1, 1),
@@ -808,9 +1003,27 @@ def test_run_backtest_sensitivity_returns_fixed_labels_and_wrapper_markdown(end_
         tradable_symbols=["600000.SH"],
         groups_by_symbol={},
     )
-    assert [item["label"] for item in report["variants"]] == ["conservative", "baseline", "lenient"]
-    assert [item["label"] for item in report["comparison"]] == ["conservative", "baseline", "lenient"]
-    assert all(set(item) == {"label", "trade_count", "win_rate_pct", "total_return_pct", "max_drawdown_pct"} for item in report["comparison"])
+    assert [item["label"] for item in report["variants"]] == [
+        "conservative",
+        "baseline",
+        "lenient",
+    ]
+    assert [item["label"] for item in report["comparison"]] == [
+        "conservative",
+        "baseline",
+        "lenient",
+    ]
+    assert all(
+        set(item)
+        == {
+            "label",
+            "trade_count",
+            "win_rate_pct",
+            "total_return_pct",
+            "max_drawdown_pct",
+        }
+        for item in report["comparison"]
+    )
     assert "Mode: sensitivity" in markdown
     assert "Variant: conservative" in markdown
     assert "Variant: baseline" in markdown
@@ -826,14 +1039,21 @@ def test_cli_main_writes_sensitivity_outputs(end_to_end_db: Path, tmp_path: Path
 
     exit_code = backtest_cli.main(
         [
-            "--db", str(end_to_end_db),
-            "--strategy", "ma5_pullback_right_side",
-            "--start", "2026-01-01",
-            "--end", "2026-03-31",
-            "--symbols", "600000.SH",
+            "--db",
+            str(end_to_end_db),
+            "--strategy",
+            "ma5_pullback_right_side",
+            "--start",
+            "2026-01-01",
+            "--end",
+            "2026-03-31",
+            "--symbols",
+            "600000.SH",
             "--sensitivity",
-            "--output-json", str(output_json),
-            "--output-markdown", str(output_md),
+            "--output-json",
+            str(output_json),
+            "--output-markdown",
+            str(output_md),
         ]
     )
 
@@ -841,24 +1061,37 @@ def test_cli_main_writes_sensitivity_outputs(end_to_end_db: Path, tmp_path: Path
     report = json.loads(output_json.read_text(encoding="utf-8"))
     markdown = output_md.read_text(encoding="utf-8")
     assert report["mode"] == "sensitivity"
-    assert [item["label"] for item in report["comparison"]] == ["conservative", "baseline", "lenient"]
+    assert [item["label"] for item in report["comparison"]] == [
+        "conservative",
+        "baseline",
+        "lenient",
+    ]
     assert "Mode: sensitivity" in markdown
     assert "best" not in markdown.lower()
 
 
-def test_cli_main_writes_same_report_to_json_and_markdown(end_to_end_db: Path, tmp_path: Path):
+def test_cli_main_writes_same_report_to_json_and_markdown(
+    end_to_end_db: Path, tmp_path: Path
+):
     output_json = tmp_path / "report.json"
     output_md = tmp_path / "report.md"
 
     exit_code = backtest_cli.main(
         [
-            "--db", str(end_to_end_db),
-            "--strategy", "ma5_pullback_right_side",
-            "--start", "2026-01-01",
-            "--end", "2026-03-31",
-            "--symbols", "600000.SH",
-            "--output-json", str(output_json),
-            "--output-markdown", str(output_md),
+            "--db",
+            str(end_to_end_db),
+            "--strategy",
+            "ma5_pullback_right_side",
+            "--start",
+            "2026-01-01",
+            "--end",
+            "2026-03-31",
+            "--symbols",
+            "600000.SH",
+            "--output-json",
+            str(output_json),
+            "--output-markdown",
+            str(output_md),
         ]
     )
 
@@ -870,14 +1103,21 @@ def test_cli_main_writes_same_report_to_json_and_markdown(end_to_end_db: Path, t
     assert "Strategy: ma5\\_pullback\\_right\\_side" in markdown
 
 
-def test_cli_expected_errors_return_nonzero_without_traceback(end_to_end_db: Path, capsys: pytest.CaptureFixture[str]):
+def test_cli_expected_errors_return_nonzero_without_traceback(
+    end_to_end_db: Path, capsys: pytest.CaptureFixture[str]
+):
     exit_code = backtest_cli.main(
         [
-            "--db", str(end_to_end_db),
-            "--strategy", "ma5_pullback_right_side",
-            "--start", "2026-01-01",
-            "--end", "2026-03-31",
-            "--symbols", "510300.SH",
+            "--db",
+            str(end_to_end_db),
+            "--strategy",
+            "ma5_pullback_right_side",
+            "--start",
+            "2026-01-01",
+            "--end",
+            "2026-03-31",
+            "--symbols",
+            "510300.SH",
         ]
     )
 
@@ -885,3 +1125,46 @@ def test_cli_expected_errors_return_nonzero_without_traceback(end_to_end_db: Pat
     assert exit_code != 0
     assert "Traceback" not in captured.err
     assert "stock-only" in captured.err
+
+
+def test_database_lock_serializes_independent_processes(tmp_path: Path):
+    db_path = tmp_path / "shared.duckdb"
+    script = "\n".join(
+        [
+            "import sys, time",
+            "from pathlib import Path",
+            "from tools.backtest import _database_lock",
+            "with _database_lock(sys.argv[1]):",
+            "    Path(sys.argv[2]).write_text('ready')",
+            "    time.sleep(0.35)",
+        ]
+    )
+    ready_path = tmp_path / "first.ready"
+    first = subprocess.Popen(
+        [sys.executable, "-c", script, str(db_path), str(ready_path)]
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while not ready_path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert ready_path.exists()
+        started = time.monotonic()
+        second = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                script,
+                str(db_path),
+                str(tmp_path / "second.ready"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        assert first.wait(timeout=5) == 0
+
+    assert second.stdout == ""
+    assert elapsed >= 0.2
+    assert (tmp_path / ".shared.duckdb.backtest.lock").is_file()

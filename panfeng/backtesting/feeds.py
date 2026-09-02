@@ -40,7 +40,16 @@ def load_stock_frame(
 ) -> pd.DataFrame:
     """Load a validated A-share stock frame from daily_bars."""
 
-    canonical = normalize_thscode(symbol)
+    inferred = normalize_thscode(symbol)
+    if inferred.asset_type != "stock" and not (
+        inferred.asset_type == "index"
+        and inferred.market == "SZ"
+        and inferred.ticker.startswith("000")
+    ):
+        raise ValueError(
+            f"stock feeds require a stock symbol, got {inferred.thscode} ({inferred.asset_type})"
+        )
+    canonical = normalize_thscode(symbol, asset_type="stock")
     if canonical.asset_type != "stock":
         raise ValueError(
             f"stock feeds require a stock symbol, got {canonical.thscode} ({canonical.asset_type})"

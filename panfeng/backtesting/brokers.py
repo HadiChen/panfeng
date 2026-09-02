@@ -261,7 +261,16 @@ class AShareBroker(bt.brokers.BackBroker):
 
 
 def _normalize_stock_symbol(raw_symbol: str) -> str:
-    symbol = normalize_thscode(raw_symbol)
+    inferred = normalize_thscode(raw_symbol)
+    if inferred.asset_type != "stock" and not (
+        inferred.asset_type == "index"
+        and inferred.market == "SZ"
+        and inferred.ticker.startswith("000")
+    ):
+        raise ValueError(
+            f"symbol_limit_pcts only supports stock symbols, got {inferred.thscode} ({inferred.asset_type})"
+        )
+    symbol = normalize_thscode(raw_symbol, asset_type="stock")
     if symbol.asset_type != "stock":
         raise ValueError(
             f"symbol_limit_pcts only supports stock symbols, got {symbol.thscode} ({symbol.asset_type})"

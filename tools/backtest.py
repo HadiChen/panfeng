@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import date
+import fcntl
 import sys
 from pathlib import Path
+from typing import Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -24,11 +27,15 @@ from panfeng.backtesting.engine import (
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", required=True, help="DuckDB path")
-    parser.add_argument("--strategy", required=True, choices=sorted(BACKTEST_STRATEGIES))
+    parser.add_argument(
+        "--strategy", required=True, choices=sorted(BACKTEST_STRATEGIES)
+    )
     parser.add_argument("--start", required=True, type=_iso_date)
     parser.add_argument("--end", required=True, type=_iso_date)
     parser.add_argument("--symbols", default="", help="comma-separated stock symbols")
-    parser.add_argument("--watchlist-groups", default="", help="comma-separated watchlist stock groups")
+    parser.add_argument(
+        "--watchlist-groups", default="", help="comma-separated watchlist stock groups"
+    )
     parser.add_argument("--watchlist", default=None, help="watchlist YAML path")
     parser.add_argument("--cash", type=float, default=100_000.0)
     parser.add_argument("--commission-rate", type=float, default=None)
@@ -36,7 +43,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--stamp-tax-rate", type=float, default=None)
     parser.add_argument("--slippage-perc", type=float, default=0.0)
     parser.add_argument("--limit-pct", type=float, default=None)
-    parser.add_argument("--symbol-limit-pcts", default=None, help="SYMBOL=pct,SYMBOL=pct")
+    parser.add_argument(
+        "--symbol-limit-pcts", default=None, help="SYMBOL=pct,SYMBOL=pct"
+    )
     parser.add_argument("--position-cash-pct", type=float, default=0.2)
     parser.add_argument("--max-positions", type=int, default=3)
     parser.add_argument("--warmup-bars", type=int, default=60)
@@ -64,9 +73,15 @@ def main(argv: list[str] | None = None) -> int:
             symbols=_csv(args.symbols),
             watchlist_groups=_csv(args.watchlist_groups),
             watchlist_path=Path(args.watchlist) if args.watchlist else None,
-            commission_rate=args.commission_rate if args.commission_rate is not None else 0.0003,
-            minimum_commission=args.minimum_commission if args.minimum_commission is not None else 5.0,
-            stamp_tax_rate=args.stamp_tax_rate if args.stamp_tax_rate is not None else 0.001,
+            commission_rate=args.commission_rate
+            if args.commission_rate is not None
+            else 0.0003,
+            minimum_commission=args.minimum_commission
+            if args.minimum_commission is not None
+            else 5.0,
+            stamp_tax_rate=args.stamp_tax_rate
+            if args.stamp_tax_rate is not None
+            else 0.001,
             slippage_perc=args.slippage_perc,
             limit_pct=args.limit_pct if args.limit_pct is not None else 0.10,
             symbol_limit_pcts=parse_symbol_limit_pcts(args.symbol_limit_pcts),
@@ -78,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
             walk_forward_test_days=args.walk_forward_test_days,
             sensitivity=args.sensitivity,
         )
-        report = run_backtest(config, db_path=args.db)
+        with _database_lock(args.db):
+            report = run_backtest(config, db_path=args.db)
         json_text = dump_report_json(report)
         markdown_text = render_run_markdown(report)
         if args.output_json:
@@ -98,6 +114,21 @@ def main(argv: list[str] | None = None) -> int:
 
 def _csv(raw: str) -> tuple[str, ...]:
     return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
+@contextmanager
+def _database_lock(db_path: str | Path) -> Iterator[None]:
+    """Serialize CLI backtests that target the same DuckDB file."""
+
+    database = Path(db_path).expanduser().resolve(strict=False)
+    database.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = database.with_name(f".{database.name}.backtest.lock")
+    with lock_path.open("a+", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 def _iso_date(raw: str) -> date:
