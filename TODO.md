@@ -61,3 +61,16 @@
 - [ ] Accumulate additional market regimes and independent validation data
   before considering any pre-registered parameter hypothesis; do not select an
   optimum from the current small or sparse samples.
+
+- [x] Freeze a research specification before evaluating the newly fetched
+  historical segment; use the 2022-01-04 to 2025-08-22 period as an unseen
+  historical holdout and keep the previously inspected 2025-08-25 onward
+  period labeled as replication only (2026-09-02).
+- [x] Fetch and validate Hithink history back to 2022-01-04, then run all three
+  strategies across the full 8-stock universe with baseline, four slippage
+  levels, and 120/20 rolling OOS windows. Results are recorded in
+  `docs/real-data-backtest-independent-validation-2026-09-02.md`; no parameter
+  changes were made.
+- [ ] Run a true forward holdout after this specification freeze using newly
+  available trading-day data; do not reuse the current historical results as
+  an independent future validation set.
