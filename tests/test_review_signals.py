@@ -254,8 +254,28 @@ def _report(
     *,
     final_actions: list[dict[str, object]] | None = None,
     trade_date: date = SIGNAL_DATE,
+    fixed_watchlist: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     final_actions = final_actions if final_actions is not None else []
+    fixed_watchlist_rows = (
+        deepcopy(fixed_watchlist)
+        if fixed_watchlist is not None
+        else [
+            {
+                "code": str(candidate["code"]),
+                "name": f"name-{candidate['code']}",
+                "asset_type": "etf" if str(candidate["code"]).startswith(("15", "5")) else "stock",
+                "groups": ["generated"],
+                "data_date": trade_date.isoformat(),
+                "source": "hithink",
+                "close": 11.2,
+                "signal_classification": candidate["classification"],
+                "watch_status": "watch",
+                "reason_codes": ["signal_not_evaluated"],
+            }
+            for candidate in candidates
+        ]
+    )
     return {
         "schema_version": 1,
         "report_type": "daily_decision_report",
@@ -265,6 +285,7 @@ def _report(
         "session": "close",
         "generated_at": "2026-08-26T07:10:00+00:00",
         "decision_status": "ready",
+        "fixed_watchlist": fixed_watchlist_rows,
         "opportunity_pool": {
             "candidate_count": len(candidates),
             "actionable_count": sum(item["classification"] == "today_actionable" for item in candidates),
@@ -1818,3 +1839,172 @@ def test_review_signals_loads_realized_etf_bars_from_akshare_fallback(tmp_path):
     assert realized["159652.SZ"]
     assert realized["159652.SZ"][0]["source"] == "akshare"
     assert realized["159652.SZ"][0]["adjust"] == "none"
+
+
+def test_review_validator_uses_fixed_watchlist_asset_type_for_000603_stock():
+    candidate = _candidate(
+        "000603.SZ",
+        classification="today_actionable",
+        signal_stage="right_side_confirmed",
+        action_strength="actionable",
+        reason_codes=["range_ma5_pullback"],
+        entry_band={"low": 11.0, "high": 11.5},
+    )
+    report = _report(
+        [candidate],
+        final_actions=[_final_action(candidate, rank=1)],
+        fixed_watchlist=[
+            {
+                "code": "000603.SZ",
+                "name": "name-000603.SZ",
+                "asset_type": "stock",
+                "groups": ["metals"],
+                "data_date": SIGNAL_DATE.isoformat(),
+                "source": "hithink",
+                "close": 11.2,
+                "signal_classification": candidate["classification"],
+                "watch_status": "watch",
+                "reason_codes": ["signal_not_evaluated"],
+            }
+        ],
+    )
+
+    review = _build_review(
+        report,
+        realized_bars={
+            "000603.SZ": [
+                _bar(
+                    date(2026, 8, 27),
+                    open_price=11.3,
+                    high=12.6,
+                    low=11.2,
+                    close=12.4,
+                    provenance="daily_bars:2026-08-27",
+                )
+            ]
+        },
+    )
+
+    assert review["reviewed_signals"][0]["review_result"] == "confirmed"
+
+
+def test_review_signals_rejects_missing_fixed_watchlist_asset_type(tmp_path):
+    module = importlib.import_module("tools.review_signals")
+    report = _cli_report(code="000603.SZ")
+    report["fixed_watchlist"] = [
+        {
+            "code": "000603.SZ",
+            "name": "name-000603.SZ",
+            "groups": ["metals"],
+            "data_date": SIGNAL_DATE.isoformat(),
+            "source": "hithink",
+            "close": 11.2,
+            "signal_classification": "today_actionable",
+            "watch_status": "watch",
+            "reason_codes": ["signal_not_evaluated"],
+        }
+    ]
+    db_path = tmp_path / "panfeng.duckdb"
+    _write_test_config(tmp_path, db_path=db_path)
+    _seed_review_market_data(db_path, code="000603.SZ")
+    with DuckDBStore(db_path) as store, pytest.raises(
+        ValueError, match="fixed_watchlist asset_type"
+    ):
+        module._load_realized_bars(
+            store,
+            report,
+            signal_trade_date=SIGNAL_DATE,
+            review_date=REVIEW_DATE,
+            horizon=3,
+            trading_dates=(SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)),
+        )
+
+
+def test_review_signals_rejects_duplicate_fixed_watchlist_codes(tmp_path):
+    module = importlib.import_module("tools.review_signals")
+    report = _cli_report(code="000603.SZ")
+    report["fixed_watchlist"] = [
+        {
+            "code": "000603.SZ",
+            "name": "name-000603.SZ",
+            "asset_type": "stock",
+            "groups": ["metals"],
+            "data_date": SIGNAL_DATE.isoformat(),
+            "source": "hithink",
+            "close": 11.2,
+            "signal_classification": "today_actionable",
+            "watch_status": "watch",
+            "reason_codes": ["signal_not_evaluated"],
+        },
+        {
+            "code": "000603.SZ",
+            "name": "name-000603.SZ",
+            "asset_type": "stock",
+            "groups": ["metals"],
+            "data_date": SIGNAL_DATE.isoformat(),
+            "source": "hithink",
+            "close": 11.2,
+            "signal_classification": "today_actionable",
+            "watch_status": "watch",
+            "reason_codes": ["signal_not_evaluated"],
+        },
+    ]
+    db_path = tmp_path / "panfeng.duckdb"
+    _write_test_config(tmp_path, db_path=db_path)
+    _seed_review_market_data(db_path, code="000603.SZ")
+    with DuckDBStore(db_path) as store, pytest.raises(
+        ValueError, match="duplicate fixed_watchlist code"
+    ):
+        module._load_realized_bars(
+            store,
+            report,
+            signal_trade_date=SIGNAL_DATE,
+            review_date=REVIEW_DATE,
+            horizon=3,
+            trading_dates=(SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)),
+        )
+
+
+def test_review_signals_rejects_conflicting_fixed_watchlist_asset_types(tmp_path):
+    module = importlib.import_module("tools.review_signals")
+    report = _cli_report(code="000603.SZ")
+    report["fixed_watchlist"] = [
+        {
+            "code": "000603.SZ",
+            "name": "name-000603.SZ",
+            "asset_type": "stock",
+            "groups": ["metals"],
+            "data_date": SIGNAL_DATE.isoformat(),
+            "source": "hithink",
+            "close": 11.2,
+            "signal_classification": "today_actionable",
+            "watch_status": "watch",
+            "reason_codes": ["signal_not_evaluated"],
+        },
+        {
+            "code": "000603.SZ",
+            "name": "name-000603.SZ",
+            "asset_type": "index",
+            "groups": ["indices"],
+            "data_date": SIGNAL_DATE.isoformat(),
+            "source": "hithink",
+            "close": 11.2,
+            "signal_classification": "today_actionable",
+            "watch_status": "watch",
+            "reason_codes": ["signal_not_evaluated"],
+        },
+    ]
+    db_path = tmp_path / "panfeng.duckdb"
+    _write_test_config(tmp_path, db_path=db_path)
+    _seed_review_market_data(db_path, code="000603.SZ")
+    with DuckDBStore(db_path) as store, pytest.raises(
+        ValueError, match="conflicting fixed_watchlist asset_type"
+    ):
+        module._load_realized_bars(
+            store,
+            report,
+            signal_trade_date=SIGNAL_DATE,
+            review_date=REVIEW_DATE,
+            horizon=3,
+            trading_dates=(SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)),
+        )

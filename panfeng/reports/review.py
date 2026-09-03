@@ -7,9 +7,6 @@ from datetime import date, datetime, time
 import math
 from typing import Any
 
-from panfeng.symbols import normalize_thscode
-
-
 REVIEW_RESULTS = frozenset(
     {
         "confirmed",
@@ -47,6 +44,7 @@ REVIEW_REASON_CODES = frozenset(
 )
 NON_ACTIONABLE_CLASSIFICATIONS = frozenset({"tomorrow_confirm", "watch_only", "reject"})
 SOURCE_BLOCKING_CODES = frozenset({"daily_source_blocked", "intraday_confirmation_missing"})
+FIXED_WATCHLIST_ASSET_TYPES = frozenset({"stock", "etf", "index", "sector_index"})
 
 
 def build_signal_review(
@@ -77,6 +75,7 @@ def build_signal_review(
     opportunity_pool = _mapping(report_map.get("opportunity_pool"), field="report opportunity_pool")
     candidates = _mapping_sequence(opportunity_pool.get("candidates"), field="report opportunity_pool candidates")
     final_actions = _mapping_sequence(report_map.get("final_actions"), field="report final_actions")
+    fixed_watchlist_asset_types = build_fixed_watchlist_asset_type_index(report_map)
     final_codes = {
         _string(action.get("code"), field="final_action code")
         for action in final_actions
@@ -103,6 +102,7 @@ def build_signal_review(
             realized_bars=realized_bars,
             probe_index=probe_index,
             probe_problems=probe_problems,
+            fixed_watchlist_asset_types=fixed_watchlist_asset_types,
         )
         for index, candidate in enumerate(candidates)
     ]
@@ -148,6 +148,7 @@ def _review_candidate(
     realized_bars: Mapping[str, Sequence[Mapping[str, Any]]],
     probe_index: Mapping[tuple[str, date], list[dict[str, Any]]],
     probe_problems: Mapping[tuple[str, date], str],
+    fixed_watchlist_asset_types: Mapping[str, str],
 ) -> dict[str, Any]:
     candidate_map = _mapping(candidate, field=f"candidate[{index}]")
     code = _string(candidate_map.get("code"), field=f"candidate[{index}] code")
@@ -225,6 +226,7 @@ def _review_candidate(
         code,
         candidate=candidate_map,
         bars=realized_bars.get(code, ()),
+        fixed_watchlist_asset_types=fixed_watchlist_asset_types,
     )
     if bars_by_date is None:
         review_reason_codes.append(bars_issue or "review_missing_realized_bar")
@@ -505,10 +507,15 @@ def _bars_by_date(
     *,
     candidate: Mapping[str, Any],
     bars: Sequence[Mapping[str, Any]] | Any,
+    fixed_watchlist_asset_types: Mapping[str, str],
 ) -> tuple[dict[date, dict[str, Any]] | None, str | None]:
     if not isinstance(bars, Sequence) or isinstance(bars, (str, bytes)):
         return None, "review_missing_realized_bar"
-    expected_prefix = _expected_provenance_prefix(code, candidate=candidate)
+    expected_prefix = _expected_provenance_prefix(
+        code,
+        candidate=candidate,
+        fixed_watchlist_asset_types=fixed_watchlist_asset_types,
+    )
     normalized: dict[date, dict[str, Any]] = {}
     for index, item in enumerate(bars):
         bar = _mapping(item, field=f"realized_bars[{code}][{index}]")
@@ -543,9 +550,49 @@ def _bar_provenance_matches(provenance: Any, *, expected_trade_date: date, expec
     return provenance == f"{expected_prefix}:{expected_trade_date.isoformat()}"
 
 
-def _expected_provenance_prefix(code: str, *, candidate: Mapping[str, Any]) -> str:
-    symbol = normalize_thscode(code)
-    if symbol.asset_type == "etf":
+def build_fixed_watchlist_asset_type_index(report: Mapping[str, Any]) -> dict[str, str]:
+    fixed_watchlist = _mapping_sequence(
+        report.get("fixed_watchlist"),
+        field="report fixed_watchlist",
+    )
+    result: dict[str, str] = {}
+    for index, raw_row in enumerate(fixed_watchlist):
+        row = _mapping(raw_row, field=f"report fixed_watchlist[{index}]")
+        code = _string(row.get("code"), field=f"report fixed_watchlist[{index}] code")
+        asset_type = row.get("asset_type")
+        if not isinstance(asset_type, str) or asset_type not in FIXED_WATCHLIST_ASSET_TYPES:
+            raise ValueError("fixed_watchlist asset_type must be stock, etf, index, or sector_index")
+        previous = result.get(code)
+        if previous is not None:
+            if previous != asset_type:
+                raise ValueError(f"conflicting fixed_watchlist asset_type for {code}")
+            raise ValueError(f"duplicate fixed_watchlist code: {code}")
+        result[code] = asset_type
+    return result
+
+
+def resolve_fixed_watchlist_asset_type(
+    code: str,
+    *,
+    fixed_watchlist_asset_types: Mapping[str, str],
+) -> str:
+    asset_type = fixed_watchlist_asset_types.get(code)
+    if asset_type is None:
+        raise ValueError(f"candidate code must exist in fixed_watchlist: {code}")
+    return asset_type
+
+
+def _expected_provenance_prefix(
+    code: str,
+    *,
+    candidate: Mapping[str, Any],
+    fixed_watchlist_asset_types: Mapping[str, str],
+) -> str:
+    asset_type = resolve_fixed_watchlist_asset_type(
+        code,
+        fixed_watchlist_asset_types=fixed_watchlist_asset_types,
+    )
+    if asset_type == "etf":
         return "fund_daily_bars"
     return "daily_bars"
 
@@ -589,9 +636,9 @@ def _index_probes(
         validation = content.get("validation")
         if not isinstance(code_value, str) or not isinstance(validation, Mapping):
             saw_schema_mismatch = True
-            probe_identity = _probe_identity(content)
-            if probe_identity[0] is not None and probe_identity[1] is not None:
-                problems[probe_identity] = "schema_mismatch"
+            probe_code, probe_date = _probe_identity(content)
+            if probe_code is not None and probe_date is not None:
+                problems[(probe_code, probe_date)] = "schema_mismatch"
             continue
         if content.get("signal_ready") is not True:
             continue
@@ -700,6 +747,10 @@ def _source_order(tencent: Mapping[str, Any], eastmoney: Mapping[str, Any]) -> s
     eastmoney_low = _probe_time(eastmoney.get("low_time"))
     if None in {tencent_high, tencent_low, eastmoney_high, eastmoney_low}:
         return None
+    assert tencent_high is not None
+    assert tencent_low is not None
+    assert eastmoney_high is not None
+    assert eastmoney_low is not None
     if tencent_high != eastmoney_high or tencent_low != eastmoney_low:
         return None
     if tencent_high == tencent_low:

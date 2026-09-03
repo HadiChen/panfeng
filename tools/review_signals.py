@@ -21,10 +21,13 @@ from panfeng.reports.artifacts import (
     write_review_bundle,
 )
 from panfeng.reports.render import render_review_markdown
-from panfeng.reports.review import build_signal_review
+from panfeng.reports.review import (
+    build_fixed_watchlist_asset_type_index,
+    build_signal_review,
+    resolve_fixed_watchlist_asset_type,
+)
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore
-from panfeng.symbols import normalize_thscode
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -296,6 +299,7 @@ def _load_realized_bars(
     candidates = report.get("opportunity_pool", {}).get("candidates", [])
     if not isinstance(candidates, list):
         raise ValueError("report opportunity_pool candidates must be a list")
+    fixed_watchlist_asset_types = build_fixed_watchlist_asset_type_index(report)
     realized: dict[str, list[dict[str, Any]]] = {}
     for item in candidates:
         if not isinstance(item, dict):
@@ -303,8 +307,11 @@ def _load_realized_bars(
         code = item.get("code")
         if not isinstance(code, str) or not code.strip():
             raise ValueError("report candidate code must be a non-empty string")
-        symbol = normalize_thscode(code)
-        table = "fund_daily_bars" if symbol.asset_type == "etf" else "daily_bars"
+        asset_type = resolve_fixed_watchlist_asset_type(
+            code,
+            fixed_watchlist_asset_types=fixed_watchlist_asset_types,
+        )
+        table = "fund_daily_bars" if asset_type == "etf" else "daily_bars"
         source = _candidate_daily_source(item)
         adjust = _candidate_adjust(item, source=source)
         rows = store.connection.execute(
@@ -318,7 +325,7 @@ def _load_realized_bars(
               AND adjust IS NOT DISTINCT FROM ?
             ORDER BY trade_date ASC
             """,
-            [symbol.thscode, signal_trade_date, end_date, source, adjust],
+            [code, signal_trade_date, end_date, source, adjust],
         ).fetchall()
         realized[code] = [
             {
