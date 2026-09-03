@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timezone
+import json
 from pathlib import Path
 import re
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.source_status import SourceObservation, evaluate, observation_issue
 
 
@@ -170,6 +172,7 @@ ALL_TABLES = DATA_TABLES | {
     "signals",
     "daily_reviews",
     "source_status",
+    "fact_provenance",
 }
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
@@ -435,6 +438,77 @@ def _stored_daily_review_row(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
+def _migration_name(path: Path) -> str:
+    return path.name
+
+
+def _load_sql(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _fact_provenance_row(
+    manifest: FrozenRunInputManifest,
+    fact: DailyBarFact,
+) -> dict[str, Any]:
+    return {
+        "run_id": manifest.run_id,
+        "manifest_digest": manifest.digest,
+        "fact_key": fact.fact_key,
+        "thscode": fact.thscode,
+        "asset_type": fact.asset_type,
+        "data_kind": fact.data_kind,
+        "source": fact.source,
+        "requested_at": fact.requested_at,
+        "checked_at": fact.checked_at,
+        "as_of": fact.as_of,
+        "data_date": _iso_date(fact.data_date, field="data_date")
+        if fact.data_date is not None
+        else None,
+        "timezone": fact.timezone,
+        "requested_adjust": fact.requested_adjust,
+        "effective_adjust": fact.effective_adjust,
+        "raw_path": fact.raw_path,
+        "raw_content_hash": fact.raw_content_hash,
+        "reason_codes_json": json.dumps(list(fact.reason_codes), ensure_ascii=False),
+        "open": fact.open,
+        "high": fact.high,
+        "low": fact.low,
+        "close": fact.close,
+        "volume": fact.volume,
+        "turnover": fact.turnover,
+        "timestamp_ms": fact.timestamp_ms,
+    }
+
+
+def _stored_fact_provenance_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {
+        "run_id": row[0],
+        "manifest_digest": row[1],
+        "fact_key": row[2],
+        "thscode": row[3],
+        "asset_type": row[4],
+        "data_kind": row[5],
+        "source": row[6],
+        "requested_at": row[7].replace(tzinfo=UTC) if row[7] is not None else None,
+        "checked_at": row[8].replace(tzinfo=UTC) if row[8] is not None else None,
+        "as_of": row[9].replace(tzinfo=UTC) if row[9] is not None else None,
+        "data_date": row[10],
+        "timezone": row[11],
+        "requested_adjust": row[12],
+        "effective_adjust": row[13],
+        "raw_path": row[14],
+        "raw_content_hash": row[15],
+        "reason_codes_json": row[16],
+        "open": row[17],
+        "high": row[18],
+        "low": row[19],
+        "close": row[20],
+        "volume": row[21],
+        "turnover": row[22],
+        "timestamp_ms": row[23],
+    }
+
+
 def _ensure_matching_row(
     existing: Mapping[str, Any], incoming: Mapping[str, Any], *, conflict_label: str
 ) -> None:
@@ -561,6 +635,27 @@ class DuckDBStore:
         self.connection.execute(
             "ALTER TABLE source_status ADD COLUMN IF NOT EXISTS data_date DATE"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "001_fact_provenance.sql"
+        )
+
+    def _apply_sql_migration(self, migration_path: Path) -> None:
+        self.connection.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+        )
+        name = _migration_name(migration_path)
+        existing = self.connection.execute(
+            "SELECT 1 FROM schema_migrations WHERE name = ?",
+            [name],
+        ).fetchone()
+        if existing is None:
+            self.connection.execute(_load_sql(migration_path))
+            self.connection.execute(
+                "INSERT INTO schema_migrations VALUES (?, ?)",
+                [name, datetime.now()],
+            )
+            return
+        self.connection.execute(_load_sql(migration_path))
 
     def close(self) -> None:
         self.connection.close()
@@ -845,6 +940,7 @@ class DuckDBStore:
             effective_adjust=row[6],
             error_message=row[7],
             data_date=row[8].isoformat() if row[8] else None,
+            content_hash=None,
         )
 
     def read_source_status(self, thscode: str, data_kind: str) -> list[tuple[Any, ...]]:
@@ -880,6 +976,115 @@ class DuckDBStore:
         rows = self.read_source_status(thscode, data_kind)
         observations = [self._source_observation_from_storage_row(row) for row in rows]
         return evaluate(observations, require_dual=require_dual, conflict=conflict)
+
+    def write_fact_provenance(
+        self,
+        manifest: FrozenRunInputManifest,
+        facts: Iterable[DailyBarFact],
+    ) -> None:
+        rows = [_fact_provenance_row(manifest, fact) for fact in facts]
+        if len({row["fact_key"] for row in rows}) != len(rows):
+            raise ValueError("duplicate fact_key")
+
+        def _body() -> None:
+            for row in rows:
+                existing = self.connection.execute(
+                    """SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                              requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                              effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                              high, low, close, volume, turnover, timestamp_ms
+                       FROM fact_provenance
+                       WHERE run_id = ? AND fact_key = ?""",
+                    [row["run_id"], row["fact_key"]],
+                ).fetchone()
+                if existing is not None:
+                    _ensure_matching_row(
+                        _stored_fact_provenance_row(existing),
+                        row,
+                        conflict_label="fact provenance",
+                    )
+                    continue
+                self.connection.execute(
+                    """INSERT INTO fact_provenance
+                    (run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                     requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                     effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                     high, low, close, volume, turnover, timestamp_ms, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        row["run_id"],
+                        row["manifest_digest"],
+                        row["fact_key"],
+                        row["thscode"],
+                        row["asset_type"],
+                        row["data_kind"],
+                        row["source"],
+                        _naive_utc(row["requested_at"]),
+                        _naive_utc(row["checked_at"]),
+                        _naive_utc(row["as_of"]),
+                        row["data_date"],
+                        row["timezone"],
+                        row["requested_adjust"],
+                        row["effective_adjust"],
+                        row["raw_path"],
+                        row["raw_content_hash"],
+                        row["reason_codes_json"],
+                        row["open"],
+                        row["high"],
+                        row["low"],
+                        row["close"],
+                        row["volume"],
+                        row["turnover"],
+                        row["timestamp_ms"],
+                        datetime.now(),
+                    ],
+                )
+
+        _execute_transaction(self.connection, _body)
+
+    def read_fact_provenance(self, run_id: str) -> list[DailyBarFact]:
+        rows = self.connection.execute(
+            """SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                      requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                      effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                      high, low, close, volume, turnover, timestamp_ms
+               FROM fact_provenance
+               WHERE run_id = ?
+               ORDER BY fact_key""",
+            [run_id],
+        ).fetchall()
+        result: list[DailyBarFact] = []
+        for row in rows:
+            stored = _stored_fact_provenance_row(row)
+            result.append(
+                DailyBarFact(
+                    fact_key=stored["fact_key"],
+                    thscode=stored["thscode"],
+                    asset_type=stored["asset_type"],
+                    data_kind=stored["data_kind"],
+                    source=stored["source"],
+                    requested_at=stored["requested_at"],
+                    checked_at=stored["checked_at"],
+                    as_of=stored["as_of"],
+                    data_date=stored["data_date"].isoformat()
+                    if stored["data_date"] is not None
+                    else None,
+                    timezone=stored["timezone"],
+                    requested_adjust=stored["requested_adjust"],
+                    effective_adjust=stored["effective_adjust"],
+                    raw_path=stored["raw_path"],
+                    raw_content_hash=stored["raw_content_hash"],
+                    reason_codes=tuple(json.loads(stored["reason_codes_json"])),
+                    open=stored["open"],
+                    high=stored["high"],
+                    low=stored["low"],
+                    close=stored["close"],
+                    volume=stored["volume"],
+                    turnover=stored["turnover"],
+                    timestamp_ms=stored["timestamp_ms"],
+                )
+            )
+        return result
 
     def count(self, table: str) -> int:
         if table not in ALL_TABLES:

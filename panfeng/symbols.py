@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 
@@ -24,6 +25,23 @@ class Symbol:
             raise ValueError(f"vendor code is unavailable for {self.thscode}")
         exchange = "1" if self.market == "SH" else "0"
         return f"{exchange}.{self.ticker}"
+
+
+def _canonical_thscode(raw: str) -> str:
+    token = raw.strip().upper()
+    if "." in token:
+        ticker, suffix = token.split(".", 1)
+        if suffix not in {"SH", "SZ", "TI"}:
+            raise ValueError(f"unsupported thscode suffix: {raw}")
+    elif token.startswith(("SH", "SZ")):
+        ticker, suffix = token[2:], token[:2]
+    else:
+        raise ValueError(
+            "symbol resolution requires an explicit catalog or group context"
+        )
+    if not (ticker.isdigit() and len(ticker) == 6):
+        raise ValueError(f"invalid thscode: {raw}")
+    return f"{ticker}.{suffix}"
 
 
 def normalize_thscode(raw: str, asset_type: str | None = None) -> Symbol:
@@ -49,7 +67,9 @@ def normalize_thscode(raw: str, asset_type: str | None = None) -> Symbol:
         inferred = "etf"
     else:
         inferred = "stock"
-    return Symbol(thscode=f"{ticker}.{suffix}", ticker=ticker, market=suffix, asset_type=inferred)
+    return Symbol(
+        thscode=f"{ticker}.{suffix}", ticker=ticker, market=suffix, asset_type=inferred
+    )
 
 
 def classify_watchlist_group(group: str, raw: str) -> Symbol:
@@ -79,3 +99,64 @@ def flatten_watchlist(watchlist: dict[str, list[str]]) -> list[Symbol]:
             result.append(symbol)
             seen[symbol.thscode] = symbol
     return result
+
+
+@dataclass(frozen=True)
+class SymbolCatalogEntry:
+    symbol: Symbol
+    groups: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SymbolCatalog:
+    entries: Mapping[str, SymbolCatalogEntry]
+
+    @classmethod
+    def from_watchlist(cls, watchlist: Mapping[str, Sequence[str]]) -> "SymbolCatalog":
+        entries: dict[str, SymbolCatalogEntry] = {}
+        for group, values in watchlist.items():
+            for raw in values:
+                symbol = classify_watchlist_group(group, raw)
+                previous = entries.get(symbol.thscode)
+                if previous is None:
+                    entries[symbol.thscode] = SymbolCatalogEntry(
+                        symbol=symbol, groups=(group,)
+                    )
+                    continue
+                if previous.symbol.asset_type != symbol.asset_type:
+                    raise ValueError(
+                        f"conflicting asset types for {symbol.thscode}: "
+                        f"{previous.symbol.asset_type} vs {symbol.asset_type}"
+                    )
+                if group not in previous.groups:
+                    entries[symbol.thscode] = SymbolCatalogEntry(
+                        symbol=previous.symbol,
+                        groups=previous.groups + (group,),
+                    )
+        return cls(entries=entries)
+
+    def resolve(self, raw: str) -> Symbol:
+        canonical = _canonical_thscode(raw)
+        entry = self.entries.get(canonical)
+        if entry is None:
+            raise ValueError(
+                "symbol resolution requires an explicit catalog or group context"
+            )
+        return entry.symbol
+
+
+def resolve_symbol_context(
+    raw: str,
+    *,
+    group: str | None = None,
+    catalog: SymbolCatalog | None = None,
+) -> Symbol:
+    if catalog is not None:
+        try:
+            return catalog.resolve(raw)
+        except ValueError:
+            if group is None:
+                raise
+    if group is not None:
+        return classify_watchlist_group(group, raw)
+    raise ValueError("symbol resolution requires an explicit catalog or group context")
