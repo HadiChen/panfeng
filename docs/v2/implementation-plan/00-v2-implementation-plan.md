@@ -86,12 +86,12 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Modify: `pyproject.toml` only if package discovery or test paths require it
 - Test existing: `tests/test_daily_report.py`, `tests/test_review_signals.py`, `tests/test_signal_scan.py`
 
-- [ ] **Step 1: Write failing contract tests** for canonical enums and DTO validation: `DecisionStatus`, `StructureStage`, `SetupType`, `RiskOverlay`, `ActionType`, `Classification`, `EvidenceStatus`; reject unknown action combinations and invalid dates/source metadata. Add complete `ResearchThesis` (`research_thesis`) and `SectorView` (`sector_view`) tests for version, horizon, assumptions, invalidation, status, market/sector state, source gate and evidence references.
-- [ ] **Step 2: Run the focused tests** with `pytest tests/test_contracts.py tests/test_research_contracts.py tests/test_v1_compat.py -q`; expected failure because the canonical DTOs do not exist.
-- [ ] **Step 3: Implement immutable shared DTOs** in `contracts.py` with explicit `unknown` propagation, timezone-aware timestamps, `as_of`, `source`, `data_date`, `confidence`, `is_hard_constraint`, `evidence_refs` and `research_only=True` defaults. Implement `ResearchThesis` and `SectorView` in `research.py`; neither object may emit a stock setup or action, and the later decision bundle must reference their stable IDs and versions rather than copying ad hoc dictionaries.
-- [ ] **Step 4: Implement v1 adapters** in `compat.py`: map v1 `classification`/`action_strength`/`final_actions.action_type` to canonical v2 values and preserve original fields for round-trip rendering; never infer `confirmed_entry` from `actionable` alone.
-- [ ] **Step 5: Run focused and existing report tests**; expected all pass and existing v1 JSON contracts remain byte-compatible for unchanged inputs.
-- [ ] **Step 6: Commit only Task 0 files** using a Lore message that records the canonical enum decision and the rejected direct v1 field rewrite.
+- [x] **Step 1: Write failing contract tests** for canonical enums and DTO validation: `DecisionStatus`, `StructureStage`, `SetupType`, `RiskOverlay`, `ActionType`, `Classification`, `EvidenceStatus`; reject unknown action combinations and invalid dates/source metadata. Add complete `ResearchThesis` (`research_thesis`) and `SectorView` (`sector_view`) tests for version, horizon, assumptions, invalidation, status, market/sector state, source gate and evidence references.
+- [x] **Step 2: Run the focused tests** with `pytest tests/test_contracts.py tests/test_research_contracts.py tests/test_v1_compat.py -q`; expected failure because the canonical DTOs do not exist.
+- [x] **Step 3: Implement immutable shared DTOs** in `contracts.py` with explicit `unknown` propagation, timezone-aware timestamps, `as_of`, `source`, `data_date`, `confidence`, `is_hard_constraint`, `evidence_refs` and `research_only=True` defaults. Implement `ResearchThesis` and `SectorView` in `research.py`; neither object may emit a stock setup or action, and the later decision bundle must reference their stable IDs and versions rather than copying ad hoc dictionaries.
+- [x] **Step 4: Implement v1 adapters** in `compat.py`: map v1 `classification`/`action_strength`/`final_actions.action_type` to canonical v2 values and preserve original fields for round-trip rendering; never infer `confirmed_entry` from `actionable` alone.
+- [x] **Step 5: Run focused and existing report tests**; expected all pass and existing v1 JSON contracts remain byte-compatible for unchanged inputs.
+- [x] **Step 6: Commit only Task 0 files** using a Lore message that records the canonical enum decision and the rejected direct v1 field rewrite.
 
 **Acceptance gate:** one canonical enum table is imported by every later v2 module; `ResearchThesis` and `SectorView` have versioned, provenance-bearing contracts consumable by a decision bundle; a v1 report can be adapted without changing its persisted JSON; invalid source/position/action combinations fail before any action is generated.
 
@@ -113,17 +113,19 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create migration: `panfeng/storage/migrations/001_fact_provenance.sql`
 - Create tool: `tools/validate_facts.py`
 
-- [ ] **Step 1: Add failing tests** for stock `000xxx`, ETF, index and sector symbols; prove asset type comes from catalog/context, not prefix; cover split-adjustment mismatch, stale date, duplicate bars, suspended/zero-volume bars and missing trading-calendar days.
-- [ ] **Step 2: Add source-gate truth-table tests** for `available`, `stale`, `single_source`, `diverged`, `conflict`, `unavailable`; assert `diverged` intraday and core source conflict cannot produce an executable downstream state.
-- [ ] **Step 3: Implement typed fact/provenance records** reading existing normalized DuckDB tables and raw-cache references; include source identity, request time, data date, adjustment mode, timezone, response hash and reason codes.
-- [ ] **Step 4: Implement calendar and point-in-time helpers** in `time_context.py`; reject future rows, natural-day lookahead and stale cached values; make a frozen input manifest for each run.
-- [ ] **Step 5: Write storage-coordination tests** proving one process holds the DuckDB writer lease at a time, a second writer fails with a bounded diagnostic instead of racing, and concurrent research reads use read-only connections or an explicit snapshot copy.
-- [ ] **Step 6: Implement `write_coordinator.py`** and route v2 migrations/writes through a project-local lock/queue contract; expose lock owner, start time and target DB in diagnostics, guarantee lock release on failure, and leave v1 read-only/report paths unchanged.
-- [ ] **Step 7: Add `validate_facts.py`** to emit JSON/Markdown audit reports without network access; failures retain raw references and exit non-zero.
-- [ ] **Step 8: Run** `pytest tests/test_facts.py tests/test_source_gate_contract.py tests/test_time_context.py tests/test_storage_coordination.py tests/test_symbols.py tests/test_source_status.py tests/test_storage.py -q` and `python tools/validate_facts.py --db data/panfeng.duckdb --date 2026-09-02 --format json`.
-- [ ] **Step 9: Commit** with a Lore record describing the fail-closed, asset-type and single-writer constraints.
+- [x] **Step 1: Add failing tests** for stock `000xxx`, ETF, index and sector symbols; prove asset type comes from catalog/context, not prefix; cover split-adjustment mismatch, stale date, duplicate bars, suspended/zero-volume bars and missing trading-calendar days.
+- [x] **Step 2: Add source-gate truth-table tests** for `available`, `stale`, `single_source`, `diverged`, `conflict`, `unavailable`; assert `diverged` intraday and core source conflict cannot produce an executable downstream state.
+- [x] **Step 3: Implement typed fact/provenance records** reading existing normalized DuckDB tables and raw-cache references; include source identity, request time, data date, adjustment mode, timezone, response hash and reason codes.
+- [x] **Step 4: Implement calendar and point-in-time helpers** in `time_context.py`; reject future rows, natural-day lookahead and stale cached values; make a frozen input manifest for each run.
+- [x] **Step 5: Write storage-coordination tests** proving one process holds the DuckDB writer lease at a time, a second writer fails with a bounded diagnostic instead of racing, and concurrent research reads use read-only connections or an explicit snapshot copy.
+- [x] **Step 6: Implement `write_coordinator.py`** and route v2 migrations/writes through a project-local lock/queue contract; expose lock owner, start time and target DB in diagnostics, guarantee lock release on failure, and leave v1 read-only/report paths unchanged.
+- [x] **Step 7: Add `validate_facts.py`** to emit JSON/Markdown audit reports without network access; failures retain raw references and exit non-zero.
+- [x] **Step 8: Run** `pytest tests/test_facts.py tests/test_source_gate_contract.py tests/test_time_context.py tests/test_storage_coordination.py tests/test_symbols.py tests/test_source_status.py tests/test_storage.py -q` and `python tools/validate_facts.py --db data/panfeng.duckdb --date 2026-09-02 --format json`.
+- [x] **Step 9: Commit** with a Lore record describing the fail-closed, asset-type and single-writer constraints.
 
 **Acceptance gate:** a real fixed watchlist validation is reproducible; no missing/stale/conflicting core source can reach `executable`; facts are traceable to raw input and cannot be overwritten for the same run ID; simultaneous writers are rejected or serialized deterministically while parallel readers use a read-only connection/snapshot.
+
+**Completion record (2026-09-03):** Task 1 focused regression gate passed with 230 tests; mypy passed on 18 production sources; specification and code-quality reviews passed. The real `2026-09-02` fixed-watchlist audit loaded 10 immutable facts from 10,646 provenance rows and exited 0 with `issues: []`.
 
 ### Task 2: 指标、市场/板块状态和结构阶段
 
