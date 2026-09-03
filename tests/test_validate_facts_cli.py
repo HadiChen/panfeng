@@ -4,6 +4,9 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 
+import duckdb
+import pytest
+
 from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.time_context import TradingCalendar
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -141,6 +144,51 @@ def test_audit_rejects_a_persisted_raw_hash_mismatch(tmp_path):
         )
 
     assert {issue.code for issue in issues} == {"raw_content_hash_mismatch"}
+
+
+def test_audit_surfaces_fact_provenance_schema_errors_instead_of_downgrading_to_missing(
+    tmp_path,
+):
+    database = tmp_path / "broken.duckdb"
+    with duckdb.connect(str(database)) as connection:
+        connection.execute("CREATE TABLE fact_provenance (fact_key VARCHAR)")
+
+    catalog = SymbolCatalog.from_watchlist({"metals": ["000603.SZ"]})
+    with open_read_connection(database) as connection:
+        with pytest.raises(duckdb.BinderException):
+            validate_facts.load_persisted_audit_facts(
+                connection,
+                symbols=validate_facts._fixed_watchlist(catalog),
+                trade_date=date(2026, 9, 2),
+                project_root=tmp_path,
+            )
+
+
+def test_raw_audit_rejects_command_that_does_not_match_fact_data_kind(tmp_path):
+    raw_path = tmp_path / "data" / "raw" / "hithink" / "market.history" / "raw.json"
+    raw_path.parent.mkdir(parents=True)
+    raw_path.write_text(
+        json.dumps(
+            {
+                "source": "hithink",
+                "command": "market.snapshot",
+                "request_key": "history:000603.SZ:2026-01-01:2026-09-02",
+                "requested_at": "2026-09-02T06:50:00+00:00",
+                "ok": True,
+                "payload": {"data": {}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    fact = _fact(
+        str(raw_path),
+        "sha256:" + hashlib.sha256(raw_path.read_bytes()).hexdigest(),
+    )
+
+    issue = validate_facts._raw_artifact_issue(fact, project_root=tmp_path)
+
+    assert issue is not None
+    assert issue.code == "raw_envelope_mismatch"
 
 
 def test_audit_uses_persisted_run_timestamps_for_post_close_validation(tmp_path):

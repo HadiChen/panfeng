@@ -15,6 +15,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config, load_watchlist
+from panfeng.data.fact_provenance import _command_matches_data_kind
 from panfeng.data.facts import (
     DailyBarFact,
     FactValidationIssue,
@@ -195,6 +196,9 @@ def _raw_artifact_issue(
         envelope = None
         requested_at = None
     request_key = envelope.get("request_key") if isinstance(envelope, dict) else None
+    command = (
+        str(envelope.get("command", "")).lower() if isinstance(envelope, dict) else ""
+    )
     dates = (
         [date.fromisoformat(value) for value in ISO_DATE_PATTERN.findall(request_key)]
         if isinstance(request_key, str)
@@ -208,6 +212,7 @@ def _raw_artifact_issue(
         not isinstance(envelope, dict)
         or envelope.get("ok") is not True
         or str(envelope.get("source", "")).lower() != fact.source
+        or not _command_matches_data_kind(command, fact.data_kind)
         or not isinstance(request_key, str)
         or fact.thscode not in request_key
         or not covers_date
@@ -232,20 +237,17 @@ def load_persisted_audit_facts(
     project_root: Path,
 ) -> tuple[list[DailyBarFact], tuple[FactValidationIssue, ...]]:
     expected_codes = {symbol.thscode for symbol in symbols}
-    try:
-        rows = connection.execute(
-            """SELECT fact_key, thscode, asset_type, data_kind, source,
-                      requested_at, checked_at, as_of, data_date, timezone,
-                      requested_adjust, effective_adjust, raw_path, raw_content_hash,
-                      reason_codes_json, open, high, low, close, volume, turnover,
-                      timestamp_ms
-               FROM fact_provenance
-               WHERE data_date = ? AND data_kind = 'daily_history'
-               ORDER BY created_at DESC, run_id DESC, fact_key ASC""",
-            [trade_date],
-        ).fetchall()
-    except Exception:
-        rows = []
+    rows = connection.execute(
+        """SELECT fact_key, thscode, asset_type, data_kind, source,
+                  requested_at, checked_at, as_of, data_date, timezone,
+                  requested_adjust, effective_adjust, raw_path, raw_content_hash,
+                  reason_codes_json, open, high, low, close, volume, turnover,
+                  timestamp_ms
+           FROM fact_provenance
+           WHERE data_date = ? AND data_kind = 'daily_history'
+           ORDER BY created_at DESC, run_id DESC, fact_key ASC""",
+        [trade_date],
+    ).fetchall()
     if not rows:
         return [], tuple(
             FactValidationIssue(
