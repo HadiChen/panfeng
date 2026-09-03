@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from panfeng.v2.contracts import (
+from panfeng.contracts import (
     CANONICAL_OBJECT_TYPES,
     ActionDirective,
     ActionType,

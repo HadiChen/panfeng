@@ -4,12 +4,12 @@ from copy import deepcopy
 
 import pytest
 
-from panfeng.v2.compat import (
+from panfeng.contracts import ActionType, Classification, DecisionStatus
+from panfeng.reports.compat import (
     adapt_v1_candidate,
     adapt_v1_final_action,
     adapt_v1_report,
 )
-from panfeng.v2.contracts import ActionType, Classification, DecisionStatus
 
 
 def _candidate(*, classification: str, action_strength: str) -> dict[str, object]:
@@ -48,6 +48,41 @@ def _final_action(
         "summary": "ok",
         "reason_codes": ["range_ma5_pullback"],
         "evidence_refs": ["#/opportunity_pool/candidates/0"],
+    }
+
+
+def _report(
+    *,
+    opportunity_pool: object | None = None,
+    final_actions: object | None = None,
+) -> dict[str, object]:
+    return {
+        "report_id": "2026-08-26-close-1",
+        "trade_date": "2026-08-26",
+        "generated_at": "2026-08-26T15:00:00+00:00",
+        "decision_status": "partial",
+        "research_only": True,
+        "offline": True,
+        "opportunity_pool": (
+            {
+                "candidates": [
+                    _candidate(
+                        classification="watch_only", action_strength="small_watch"
+                    )
+                ]
+            }
+            if opportunity_pool is None
+            else opportunity_pool
+        ),
+        "final_actions": (
+            [
+                _final_action(
+                    classification="watch_only", action_type="watch", executable=False
+                )
+            ]
+            if final_actions is None
+            else final_actions
+        ),
     }
 
 
@@ -110,22 +145,7 @@ def test_adapt_v1_final_action_maps_known_types_and_preserves_legacy_fields():
 
 
 def test_adapt_v1_report_keeps_v1_json_unchanged_and_projects_canonical_views():
-    candidate = _candidate(classification="watch_only", action_strength="small_watch")
-    action = _final_action(
-        classification="watch_only",
-        action_type="watch",
-        executable=False,
-    )
-    report = {
-        "report_id": "2026-08-26-close-1",
-        "trade_date": "2026-08-26",
-        "generated_at": "2026-08-26T15:00:00+00:00",
-        "decision_status": "partial",
-        "research_only": True,
-        "offline": True,
-        "opportunity_pool": {"candidates": [candidate]},
-        "final_actions": [action],
-    }
+    report = _report()
     original = deepcopy(report)
 
     adapted = adapt_v1_report(report)
@@ -135,6 +155,27 @@ def test_adapt_v1_report_keeps_v1_json_unchanged_and_projects_canonical_views():
     assert adapted.candidates[0].classification is Classification.WATCH_ONLY
     assert adapted.final_actions[0].action_type is ActionType.NO_ACTION
     assert report == original
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("opportunity_pool", None, "opportunity_pool must be an object"),
+        ("opportunity_pool", [], "opportunity_pool must be an object"),
+        (
+            "opportunity_pool",
+            {"candidates": None},
+            "opportunity_pool candidates must be a list",
+        ),
+        ("final_actions", None, "final_actions must be a list"),
+    ],
+)
+def test_adapt_v1_report_rejects_malformed_container_shapes(field, value, message):
+    report = _report()
+    report[field] = value
+
+    with pytest.raises(ValueError, match=message):
+        adapt_v1_report(report)
 
 
 @pytest.mark.parametrize(

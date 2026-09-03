@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from panfeng.v2.contracts import DecisionStatus, EvidenceStatus, SourceGate
-from panfeng.v2.research import ResearchThesis, SectorView
+from panfeng.contracts import DecisionStatus, EvidenceStatus, SourceGate
+from panfeng.research import ResearchThesis, SectorView
 
 
 UTC = timezone.utc

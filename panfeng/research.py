@@ -1,4 +1,4 @@
-"""Research-only versioned v2 contracts."""
+"""Research-only versioned contracts."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from panfeng.v2.contracts import (
+from panfeng.contracts import (
     CANONICAL_OBJECT_TYPES,
     DecisionStatus,
     SourceGate,

@@ -1,4 +1,4 @@
-"""Fail-closed v1 compatibility adapters for the additive v2 layer."""
+"""Fail-closed v1 compatibility adapters for the additive contracts layer."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from panfeng.v2.contracts import (
+from panfeng.contracts import (
     ActionType,
     CANONICAL_OBJECT_TYPES,
     Classification,
@@ -287,7 +287,10 @@ def adapt_v1_report(report: Mapping[str, Any]) -> AdaptedV1Report:
         raise ValueError("research_only must remain true")
     if report.get("offline") is not True:
         raise ValueError("offline must remain true")
-    raw_candidates = report.get("opportunity_pool", {}).get("candidates", [])
+    opportunity_pool = report.get("opportunity_pool", {})
+    if not isinstance(opportunity_pool, Mapping):
+        raise ValueError("opportunity_pool must be an object")
+    raw_candidates = opportunity_pool.get("candidates", [])
     if not isinstance(raw_candidates, Sequence) or isinstance(
         raw_candidates, (str, bytes)
     ):
