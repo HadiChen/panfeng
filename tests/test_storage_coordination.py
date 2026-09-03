@@ -13,6 +13,7 @@ from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.storage.write_coordinator import (
     WriterLeaseError,
+    open_snapshot_store,
     open_read_connection,
     snapshot_database,
     writer_lease,
@@ -110,6 +111,52 @@ def test_research_reads_use_read_only_or_snapshot_copy(tmp_path: Path):
     assert snapshot_path != database
     with duckdb.connect(str(snapshot_path), read_only=True) as connection:
         assert connection.execute("SELECT value FROM numbers").fetchone() == (1,)
+
+
+def test_snapshot_database_freezes_a_consistent_view_before_later_writes(
+    tmp_path: Path,
+):
+    database = tmp_path / "snapshot-source.duckdb"
+    with DuckDBStore(database) as store:
+        store.connection.execute("CREATE TABLE IF NOT EXISTS numbers(value INTEGER)")
+        store.connection.execute("INSERT INTO numbers VALUES (1)")
+        snapshot_path = snapshot_database(
+            database,
+            connection=store.connection,
+            target_directory=tmp_path / "snapshots",
+        )
+        store.connection.execute("INSERT INTO numbers VALUES (2)")
+
+    with duckdb.connect(str(snapshot_path), read_only=True) as connection:
+        assert connection.execute(
+            "SELECT value FROM numbers ORDER BY value"
+        ).fetchall() == [
+            (1,),
+        ]
+    with duckdb.connect(str(database), read_only=True) as connection:
+        assert connection.execute(
+            "SELECT value FROM numbers ORDER BY value"
+        ).fetchall() == [
+            (1,),
+            (2,),
+        ]
+
+
+def test_open_snapshot_store_keeps_snapshot_available_during_read_and_cleans_up_after(
+    tmp_path: Path,
+):
+    database = tmp_path / "snapshot-context.duckdb"
+    with DuckDBStore(database) as store:
+        store.connection.execute("CREATE TABLE IF NOT EXISTS numbers(value INTEGER)")
+        store.connection.execute("INSERT INTO numbers VALUES (1)")
+
+    with open_snapshot_store(database, owner="snapshot-reader") as store:
+        snapshot_path = store.path
+        assert snapshot_path.exists()
+        assert store.read_only is True
+        assert store.connection.execute("SELECT value FROM numbers").fetchone() == (1,)
+
+    assert not snapshot_path.exists()
 
 
 def test_fact_provenance_is_immutable_for_same_run_id(tmp_path: Path):

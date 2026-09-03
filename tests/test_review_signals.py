@@ -1,9 +1,12 @@
+# mypy: disable-error-code="attr-defined,call-overload,dict-item,index"
+from contextlib import contextmanager
 from copy import deepcopy
 import importlib
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -25,6 +28,11 @@ TRADING_DATES = [
     date(2026, 9, 3),
 ]
 _DEFAULT_PROVENANCE = object()
+
+
+@contextmanager
+def _fake_open_snapshot_store(path: Path):
+    yield SimpleNamespace(path=Path(path), read_only=True)
 
 
 def _candidate(
@@ -1397,6 +1405,11 @@ def test_review_signals_cli_indexes_only_after_bundle_exists_pending_exit_zero(t
 
     fake_store = FakeStore(db_path)
     monkeypatch.setattr(module, "DuckDBStore", lambda path: fake_store)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     exit_code = module.main(
         [
@@ -1428,6 +1441,101 @@ def test_review_signals_cli_indexes_only_after_bundle_exists_pending_exit_zero(t
     assert payload["review_id"] == pending_review["review_id"]
     assert payload["status"] == "pending"
     assert payload["bundle"]["json"].endswith(f"{pending_review['review_id']}.json")
+
+
+def test_review_signals_cli_reads_from_read_only_snapshot_and_indexes_with_fresh_writer_store(
+    tmp_path, monkeypatch, capsys
+):
+    module = importlib.import_module("tools.review_signals")
+    report = _cli_report()
+    output_root = tmp_path / "data" / "reports" / "daily"
+    report_path = _write_report_json(output_root, report)
+    db_path = tmp_path / "panfeng.duckdb"
+    db_path.write_bytes(b"live-db")
+    snapshot_db_path = tmp_path / "snapshots" / "review-snapshot.duckdb"
+    snapshot_db_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_db_path.write_bytes(b"snapshot-db")
+    _write_test_config(tmp_path, db_path=db_path)
+    pending_review = _build_review(
+        report,
+        review_date=PENDING_REVIEW_DATE,
+        realized_bars={
+            "002185.SZ": [
+                _bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)
+            ]
+        },
+    )
+
+    created_stores = []
+    trading_store_calls = []
+    realized_store_calls = []
+    index_calls = []
+
+    class FakeStore:
+        def __init__(self, path: Path, *, read_only: bool = False):
+            self.path = Path(path)
+            self.read_only = read_only
+            self.connection = object()
+            created_stores.append((self.path, self.read_only))
+
+        def close(self):
+            return None
+
+        def index_daily_review(self, row):
+            index_calls.append(
+                {
+                    "path": self.path,
+                    "read_only": self.read_only,
+                    "row": dict(row),
+                }
+            )
+
+    def fake_load_trading_dates(store, **kwargs):
+        trading_store_calls.append((store.path, store.read_only, kwargs))
+        return TRADING_DATES
+
+    def fake_load_realized_bars(store, *args, **kwargs):
+        realized_store_calls.append((store.path, store.read_only, kwargs))
+        return {
+            "002185.SZ": [
+                _bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)
+            ]
+        }
+
+    monkeypatch.setattr(module, "_load_trading_dates", fake_load_trading_dates)
+    monkeypatch.setattr(module, "_load_realized_bars", fake_load_realized_bars)
+    monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: pending_review)
+    monkeypatch.setattr(module, "DuckDBStore", FakeStore)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(snapshot_db_path),
+    )
+
+    exit_code = module.main(
+        [
+            "--db",
+            str(db_path),
+            "--root",
+            str(tmp_path),
+            "--report-json",
+            str(report_path),
+            "--evaluation-horizon-trading-days",
+            "3",
+            "--review-date",
+            PENDING_REVIEW_DATE.isoformat(),
+        ],
+        now=datetime(2026, 8, 27, 8, 30, 0, 654321, tzinfo=UTC),
+    )
+    stdout = capsys.readouterr().out.strip()
+
+    assert exit_code == 0
+    assert trading_store_calls == [(snapshot_db_path, True, trading_store_calls[0][2])]
+    assert realized_store_calls == [(snapshot_db_path, True, realized_store_calls[0][2])]
+    assert index_calls and index_calls[0]["path"] == db_path
+    assert index_calls[0]["read_only"] is False
+    assert created_stores == [(db_path, False)]
+    assert json.loads(stdout)["indexed"] is True
 
 
 def test_review_signals_cli_rejects_malformed_report_or_missing_db_without_traceback(tmp_path, capsys):
@@ -1474,6 +1582,11 @@ def test_review_signals_cli_preserves_bundle_when_index_fails_and_replay_indexes
     monkeypatch.setattr(module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES)
     monkeypatch.setattr(module, "_load_realized_bars", lambda *args, **kwargs: {"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4)]})
     monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: review)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FailingStore:
         def __init__(self, path: Path):
@@ -1561,6 +1674,11 @@ def test_review_signals_cli_does_not_touch_network_or_fetch_layers(tmp_path, mon
     monkeypatch.setattr(module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES)
     monkeypatch.setattr(module, "_load_realized_bars", lambda *args, **kwargs: {"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]})
     monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: pending_review)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):

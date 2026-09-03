@@ -24,7 +24,7 @@ from panfeng.reports.daily import build_daily_report
 from panfeng.reports.render import render_daily_markdown
 from panfeng.reports.snapshot import build_report_snapshot
 from panfeng.storage.duckdb_store import DuckDBStore
-from panfeng.storage.write_coordinator import writer_lease
+from panfeng.storage.write_coordinator import open_snapshot_store, writer_lease
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -105,14 +105,11 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
         probe_paths = tuple(Path(path).expanduser() for path in args.probe_json)
         _require_existing_database(db_path)
 
-        with writer_lease(db_path, owner="daily_report:migrate"):
-            store = DuckDBStore(db_path)
-            initialize = getattr(store, "initialize", None)
-            if callable(initialize):
-                initialize()
-        try:
+        with open_snapshot_store(
+            db_path, owner="daily_report:migrate"
+        ) as snapshot_store:
             snapshot = build_report_snapshot(
-                store,
+                snapshot_store,
                 project_root=project_root,
                 trade_date=trade_date,
                 generated_at=generated_at,
@@ -120,37 +117,37 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
                 signal_path=signal_path,
                 probe_paths=probe_paths,
             )
-            snapshot_payload = snapshot.to_dict()
-            report = build_daily_report(
-                snapshot, report_id=report_id, session=args.session
-            )
-            markdown = render_daily_markdown(report)
-            bundle = write_daily_bundle(run_dir, snapshot_payload, report, markdown)
-            run_row = {
-                "report_id": report_id,
-                "trade_date": trade_date,
-                "session": args.session,
-                "generated_at": generated_at,
-                "decision_status": report["decision_status"],
-                "schema_version": report["schema_version"],
-                "input_digest": bundle["input_digest"],
-                "snapshot_path": project_relative_path(
-                    bundle["snapshot_path"], project_root=project_root
-                ),
-                "json_path": project_relative_path(
-                    bundle["report_path"], project_root=project_root
-                ),
-                "markdown_path": project_relative_path(
-                    bundle["markdown_path"], project_root=project_root
-                ),
-            }
-            signals = _signal_rows(report, snapshot_payload)
-            with writer_lease(db_path, owner="daily_report"):
+        snapshot_payload = snapshot.to_dict()
+        report = build_daily_report(snapshot, report_id=report_id, session=args.session)
+        markdown = render_daily_markdown(report)
+        bundle = write_daily_bundle(run_dir, snapshot_payload, report, markdown)
+        run_row = {
+            "report_id": report_id,
+            "trade_date": trade_date,
+            "session": args.session,
+            "generated_at": generated_at,
+            "decision_status": report["decision_status"],
+            "schema_version": report["schema_version"],
+            "input_digest": bundle["input_digest"],
+            "snapshot_path": project_relative_path(
+                bundle["snapshot_path"], project_root=project_root
+            ),
+            "json_path": project_relative_path(
+                bundle["report_path"], project_root=project_root
+            ),
+            "markdown_path": project_relative_path(
+                bundle["markdown_path"], project_root=project_root
+            ),
+        }
+        signals = _signal_rows(report, snapshot_payload)
+        with writer_lease(db_path, owner="daily_report"):
+            store = DuckDBStore(db_path)
+            try:
                 store.index_daily_report(run_row, signals)
-        finally:
-            close = getattr(store, "close", None)
-            if callable(close):
-                close()
+            finally:
+                close = getattr(store, "close", None)
+                if callable(close):
+                    close()
 
         summary = {
             "report_id": report_id,

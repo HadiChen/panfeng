@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import shutil
 import tempfile
 import time
 import uuid
@@ -109,6 +108,7 @@ def writer_lease(
 def snapshot_database(
     database: str | Path,
     *,
+    connection: duckdb.DuckDBPyConnection | None = None,
     target_directory: str | Path | None = None,
 ) -> Path:
     source = Path(database).resolve()
@@ -119,8 +119,41 @@ def snapshot_database(
     )
     destination_root.mkdir(parents=True, exist_ok=True)
     destination = destination_root / f"{source.stem}-{uuid.uuid4().hex}{source.suffix}"
-    shutil.copy2(source, destination)
+    if connection is None:
+        snapshot_connection = duckdb.connect(str(source))
+        try:
+            _copy_database(snapshot_connection, source=source, destination=destination)
+        finally:
+            snapshot_connection.close()
+    else:
+        _copy_database(connection, source=source, destination=destination)
     return destination
+
+
+@contextmanager
+def open_snapshot_store(database: str | Path, *, owner: str):
+    from panfeng.storage.duckdb_store import DuckDBStore
+
+    path = Path(database).resolve()
+    with tempfile.TemporaryDirectory(prefix="panfeng-duckdb-snapshot-") as snapshot_dir:
+        with writer_lease(path, owner=owner):
+            store = DuckDBStore(path)
+            try:
+                initialize = getattr(store, "initialize", None)
+                if callable(initialize):
+                    initialize()
+                snapshot_path = snapshot_database(
+                    path,
+                    connection=store.connection,
+                    target_directory=snapshot_dir,
+                )
+            finally:
+                store.close()
+        snapshot_store = DuckDBStore(snapshot_path, read_only=True)
+        try:
+            yield snapshot_store
+        finally:
+            snapshot_store.close()
 
 
 @contextmanager
@@ -140,3 +173,42 @@ def open_read_connection(
         yield connection
     finally:
         connection.close()
+
+
+def _sql_literal(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _sql_identifier(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
+
+
+def _copy_database(
+    connection: duckdb.DuckDBPyConnection, *, source: Path, destination: Path
+) -> None:
+    catalog_name = _connected_catalog_name(connection, source=source)
+    connection.execute("CHECKPOINT")
+    connection.execute(f"ATTACH {_sql_literal(str(destination))} AS snapshot_target")
+    try:
+        connection.execute(
+            f"COPY FROM DATABASE {_sql_identifier(catalog_name)} TO snapshot_target"
+        )
+    finally:
+        connection.execute("DETACH snapshot_target")
+
+
+def _connected_catalog_name(
+    connection: duckdb.DuckDBPyConnection, *, source: Path
+) -> str:
+    normalized_source = source.resolve()
+    rows = connection.execute("PRAGMA database_list").fetchall()
+    for row in rows:
+        if len(row) < 3:
+            continue
+        try:
+            candidate = Path(str(row[2])).resolve()
+        except OSError:
+            continue
+        if candidate == normalized_source:
+            return str(row[1])
+    raise ValueError(f"cannot resolve connected DuckDB catalog for {normalized_source}")

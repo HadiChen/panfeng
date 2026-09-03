@@ -28,7 +28,7 @@ from panfeng.reports.review import (
 )
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore
-from panfeng.storage.write_coordinator import writer_lease
+from panfeng.storage.write_coordinator import open_snapshot_store, writer_lease
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -79,67 +79,66 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
             evaluation_horizon_trading_days=horizon,
             generated_at=generated_at,
         )
-        with writer_lease(db_path, owner="review_signals:migrate"):
-            store = DuckDBStore(db_path)
-            initialize = getattr(store, "initialize", None)
-            if callable(initialize):
-                initialize()
-        try:
-            signal_trade_date = date.fromisoformat(str(report["trade_date"]))
+        signal_trade_date = date.fromisoformat(str(report["trade_date"]))
+        with open_snapshot_store(
+            db_path, owner="review_signals:migrate"
+        ) as snapshot_store:
             trading_dates = _load_trading_dates(
-                store,
+                snapshot_store,
                 start=signal_trade_date,
                 end=review_date,
             )
             realized_bars = _load_realized_bars(
-                store,
+                snapshot_store,
                 report,
                 signal_trade_date=signal_trade_date,
                 review_date=review_date,
                 horizon=horizon,
                 trading_dates=trading_dates,
             )
-            probes = _load_probe_artifacts(
-                tuple(Path(path).expanduser() for path in args.probe_json)
-            )
-            review = build_signal_review(
-                report,
-                review_id=review_id,
-                review_date=review_date,
-                generated_at=generated_at,
-                evaluation_horizon_trading_days=horizon,
-                trading_dates=trading_dates,
-                realized_bars=realized_bars,
-                probes=probes,
-            )
-            markdown = render_review_markdown(review)
-            bundle = write_review_bundle(run_dir, review, markdown)
-            index_row = {
-                "review_id": review["review_id"],
-                "report_id": review["report_id"],
-                "review_date": review_date,
-                "evaluation_horizon_trading_days": review[
-                    "evaluation_horizon_trading_days"
-                ],
-                "confirmed_count": review["summary"]["confirmed_count"],
-                "missed_count": review["summary"]["missed_count"],
-                "false_positive_count": review["summary"]["false_positive_count"],
-                "pending_count": review["summary"]["pending_count"],
-                "ambiguous_count": review["summary"]["ambiguous_count"],
-                "blocked_count": review["summary"]["blocked_count"],
-                "json_path": project_relative_path(
-                    bundle["json_path"], project_root=project_root
-                ),
-                "markdown_path": project_relative_path(
-                    bundle["markdown_path"], project_root=project_root
-                ),
-            }
-            with writer_lease(db_path, owner="review_signals"):
+        probes = _load_probe_artifacts(
+            tuple(Path(path).expanduser() for path in args.probe_json)
+        )
+        review = build_signal_review(
+            report,
+            review_id=review_id,
+            review_date=review_date,
+            generated_at=generated_at,
+            evaluation_horizon_trading_days=horizon,
+            trading_dates=trading_dates,
+            realized_bars=realized_bars,
+            probes=probes,
+        )
+        markdown = render_review_markdown(review)
+        bundle = write_review_bundle(run_dir, review, markdown)
+        index_row = {
+            "review_id": review["review_id"],
+            "report_id": review["report_id"],
+            "review_date": review_date,
+            "evaluation_horizon_trading_days": review[
+                "evaluation_horizon_trading_days"
+            ],
+            "confirmed_count": review["summary"]["confirmed_count"],
+            "missed_count": review["summary"]["missed_count"],
+            "false_positive_count": review["summary"]["false_positive_count"],
+            "pending_count": review["summary"]["pending_count"],
+            "ambiguous_count": review["summary"]["ambiguous_count"],
+            "blocked_count": review["summary"]["blocked_count"],
+            "json_path": project_relative_path(
+                bundle["json_path"], project_root=project_root
+            ),
+            "markdown_path": project_relative_path(
+                bundle["markdown_path"], project_root=project_root
+            ),
+        }
+        with writer_lease(db_path, owner="review_signals"):
+            store = DuckDBStore(db_path)
+            try:
                 store.index_daily_review(index_row)
-        finally:
-            close = getattr(store, "close", None)
-            if callable(close):
-                close()
+            finally:
+                close = getattr(store, "close", None)
+                if callable(close):
+                    close()
 
         summary = {
             "review_id": review["review_id"],

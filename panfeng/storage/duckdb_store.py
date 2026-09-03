@@ -614,12 +614,15 @@ def _migrate_daily_bar_copy_table(
 
 
 class DuckDBStore:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, read_only: bool = False):
         self.path = Path(path)
+        self.read_only = read_only
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = duckdb.connect(str(self.path))
+        self.connection = duckdb.connect(str(self.path), read_only=read_only)
 
     def initialize(self) -> None:
+        if self.read_only:
+            return
         self.connection.execute(SCHEMA_SQL)
         for table in ("index_daily_bars", "fund_daily_bars"):
             if _daily_bar_copy_schema_matches(self.connection, table):
@@ -665,7 +668,8 @@ class DuckDBStore:
         self.connection.close()
 
     def __enter__(self) -> "DuckDBStore":
-        self.initialize()
+        if not self.read_only:
+            self.initialize()
         return self
 
     def __exit__(self, *_: Any) -> None:

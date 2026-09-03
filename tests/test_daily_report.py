@@ -1,5 +1,7 @@
 from __future__ import annotations
+# mypy: disable-error-code="attr-defined,call-overload,index"
 
+from contextlib import contextmanager
 from copy import deepcopy
 import importlib
 import json
@@ -8,6 +10,7 @@ from datetime import date, datetime, timezone
 import shutil
 from pathlib import Path
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,6 +25,11 @@ TRADE_DATE = date(2026, 8, 26)
 TRADE_DATE_TEXT = TRADE_DATE.isoformat()
 GENERATED_AT = "2026-08-26T07:10:00+00:00"
 REPORT_ID = "2026-08-26-close-20260826T071000123456Z"
+
+
+@contextmanager
+def _fake_open_snapshot_store(path: Path):
+    yield SimpleNamespace(path=Path(path), read_only=True)
 
 
 def _gate_dict(*, sources: list[str], checked_at: datetime, data_date: str, status: str = "available") -> dict[str, object]:
@@ -1294,6 +1302,11 @@ def test_daily_report_cli_indexes_only_after_bundle_exists(tmp_path, monkeypatch
 
     fake_store = FakeStore(db_path)
     monkeypatch.setattr(module, "DuckDBStore", lambda path: fake_store)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     exit_code = module.main(
             [
@@ -1338,6 +1351,96 @@ def test_daily_report_cli_indexes_only_after_bundle_exists(tmp_path, monkeypatch
     assert json.loads(stdout)["decision_status"] == status
 
 
+def test_daily_report_cli_builds_from_read_only_snapshot_and_indexes_with_fresh_writer_store(
+    tmp_path, monkeypatch, capsys
+):
+    module = importlib.import_module("tools.daily_report")
+    snapshot = _cli_snapshot("blocked")
+    output_root = tmp_path / "daily"
+    db_path = tmp_path / "panfeng.duckdb"
+    db_path.write_bytes(b"live-db")
+    snapshot_db_path = tmp_path / "snapshots" / "daily-report-snapshot.duckdb"
+    snapshot_db_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_db_path.write_bytes(b"snapshot-db")
+    watchlist_path = tmp_path / "watchlist.yaml"
+    watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
+
+    created_stores = []
+    build_calls = []
+    index_calls = []
+
+    class FakeStore:
+        def __init__(self, path: Path, *, read_only: bool = False):
+            self.path = Path(path)
+            self.read_only = read_only
+            self.connection = object()
+            created_stores.append((self.path, self.read_only))
+
+        def close(self):
+            return None
+
+        def index_daily_report(self, run, signals):
+            index_calls.append(
+                {
+                    "path": self.path,
+                    "read_only": self.read_only,
+                    "run": dict(run),
+                    "signals": [dict(item) for item in signals],
+                }
+            )
+
+    def fake_build_report_snapshot(store, **kwargs):
+        build_calls.append(
+            {
+                "path": store.path,
+                "read_only": store.read_only,
+                "kwargs": kwargs,
+            }
+        )
+        return snapshot
+
+    monkeypatch.setattr(module, "build_report_snapshot", fake_build_report_snapshot)
+    monkeypatch.setattr(module, "DuckDBStore", FakeStore)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(snapshot_db_path),
+    )
+
+    exit_code = module.main(
+        [
+            "--db",
+            str(db_path),
+            "--watchlist",
+            str(watchlist_path),
+            "--output-root",
+            str(output_root),
+            "--date",
+            TRADE_DATE_TEXT,
+            "--session",
+            "close",
+            "--generated-at",
+            "2026-08-26T07:10:00.123456+00:00",
+            "--report-id",
+            REPORT_ID,
+        ]
+    )
+    stdout = capsys.readouterr().out.strip()
+
+    assert exit_code == 0
+    assert build_calls == [
+        {
+            "path": snapshot_db_path,
+            "read_only": True,
+            "kwargs": build_calls[0]["kwargs"],
+        }
+    ]
+    assert index_calls and index_calls[0]["path"] == db_path
+    assert index_calls[0]["read_only"] is False
+    assert created_stores == [(db_path, False)]
+    assert json.loads(stdout)["indexed"] is True
+
+
 def test_daily_report_cli_accepts_trade_date_alias_and_rejects_conflicts(tmp_path, monkeypatch, capsys):
     module = importlib.import_module("tools.daily_report")
     snapshot = _cli_snapshot("blocked")
@@ -1348,6 +1451,11 @@ def test_daily_report_cli_accepts_trade_date_alias_and_rejects_conflicts(tmp_pat
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
     monkeypatch.setattr(module, "build_report_snapshot", lambda *args, **kwargs: snapshot)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
@@ -1415,6 +1523,11 @@ def test_daily_report_cli_preserves_bundle_when_index_fails(tmp_path, monkeypatc
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
 
     monkeypatch.setattr(module, "build_report_snapshot", lambda *args, **kwargs: snapshot)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
@@ -1578,6 +1691,11 @@ def test_daily_report_cli_does_not_touch_network_or_fetch_layers(tmp_path, monke
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
     monkeypatch.setattr(module, "build_report_snapshot", lambda *args, **kwargs: snapshot)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
