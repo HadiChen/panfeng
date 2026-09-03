@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -24,6 +26,7 @@ from panfeng.symbols import SymbolCatalog
 
 
 UTC = timezone.utc
+ISO_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _fixed_watchlist(catalog: SymbolCatalog) -> list[Any]:
@@ -73,66 +76,172 @@ def _calendar(connection, trade_date: date) -> TradingCalendar:
     return TradingCalendar(mapping)
 
 
-def _status_map(connection, thscode: str) -> dict[str, tuple[Any, ...]]:
-    rows = connection.execute(
-        """
-        SELECT source, checked_at, requested_adjust, effective_adjust, data_date
-        FROM source_status
-        WHERE thscode = ? AND data_kind = 'daily_history'
-        """,
-        [thscode],
-    ).fetchall()
-    return {str(row[0]).lower(): row for row in rows}
+def _database_timestamp(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, datetime):
+        raise ValueError("persisted provenance timestamp must be a datetime")
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
-def _build_fact(
-    symbol, row: tuple[Any, ...], status_row: tuple[Any, ...] | None
-) -> DailyBarFact:
-    source = str(row[8]).lower()
-    checked_at = (
-        status_row[1].replace(tzinfo=UTC)
-        if status_row is not None and status_row[1] is not None
-        else None
-    )
-    requested_adjust = (
-        str(status_row[2])
-        if status_row is not None and status_row[2] is not None
-        else None
-    )
-    effective_adjust = (
-        str(status_row[3])
-        if status_row is not None and status_row[3] is not None
-        else row[9]
-    )
-    data_date = (
-        status_row[4].isoformat()
-        if status_row is not None and status_row[4] is not None
-        else row[1].isoformat()
-    )
+def _fact_from_provenance_row(row: tuple[Any, ...]) -> DailyBarFact:
     return DailyBarFact(
-        fact_key=f"{symbol.thscode}:{source}:{row[1].isoformat()}",
-        thscode=symbol.thscode,
-        asset_type=symbol.asset_type,
-        data_kind="daily_history",
-        source=source,
-        requested_at=None,
-        checked_at=checked_at,
-        as_of=checked_at,
-        data_date=data_date,
-        timezone="Asia/Shanghai",
-        requested_adjust=requested_adjust,
-        effective_adjust=effective_adjust,
-        raw_path=None,
-        raw_content_hash=None,
-        reason_codes=(),
-        open=row[2],
-        high=row[3],
-        low=row[4],
-        close=row[5],
-        volume=row[6],
-        turnover=row[7],
-        timestamp_ms=row[10],
+        fact_key=str(row[0]),
+        thscode=str(row[1]),
+        asset_type=str(row[2]),
+        data_kind=str(row[3]),
+        source=str(row[4]),
+        requested_at=_database_timestamp(row[5]),
+        checked_at=_database_timestamp(row[6]),
+        as_of=_database_timestamp(row[7]),
+        data_date=row[8].isoformat() if row[8] is not None else None,
+        timezone=str(row[9]),
+        requested_adjust=str(row[10]) if row[10] is not None else None,
+        effective_adjust=str(row[11]) if row[11] is not None else None,
+        raw_path=str(row[12]) if row[12] is not None else None,
+        raw_content_hash=str(row[13]) if row[13] is not None else None,
+        reason_codes=tuple(json.loads(row[14])),
+        open=row[15],
+        high=row[16],
+        low=row[17],
+        close=row[18],
+        volume=row[19],
+        turnover=row[20],
+        timestamp_ms=row[21],
     )
+
+
+def _raw_artifact_issue(
+    fact: DailyBarFact,
+    *,
+    project_root: Path,
+) -> FactValidationIssue | None:
+    if fact.raw_path is None or fact.raw_content_hash is None:
+        return None
+    root = project_root.resolve()
+    raw_path = Path(fact.raw_path).expanduser()
+    candidate = (
+        raw_path.resolve() if raw_path.is_absolute() else (root / raw_path).resolve()
+    )
+    if not candidate.is_relative_to(root):
+        return FactValidationIssue(
+            code="raw_path_outside_root",
+            message="raw provenance path must remain inside the project root",
+            thscode=fact.thscode,
+            source=fact.source,
+        )
+    try:
+        content = candidate.read_bytes()
+    except OSError:
+        return FactValidationIssue(
+            code="raw_path_unreadable",
+            message="raw provenance artifact is missing or unreadable",
+            thscode=fact.thscode,
+            source=fact.source,
+        )
+    actual_hash = "sha256:" + hashlib.sha256(content).hexdigest()
+    if actual_hash != fact.raw_content_hash:
+        return FactValidationIssue(
+            code="raw_content_hash_mismatch",
+            message="raw provenance artifact does not match its persisted hash",
+            thscode=fact.thscode,
+            source=fact.source,
+        )
+    try:
+        envelope = json.loads(content)
+        requested_at = datetime.fromisoformat(
+            str(envelope["requested_at"]).replace("Z", "+00:00")
+        )
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        envelope = None
+        requested_at = None
+    request_key = envelope.get("request_key") if isinstance(envelope, dict) else None
+    dates = (
+        [date.fromisoformat(value) for value in ISO_DATE_PATTERN.findall(request_key)]
+        if isinstance(request_key, str)
+        else []
+    )
+    data_date = date.fromisoformat(fact.data_date) if fact.data_date else None
+    covers_date = bool(
+        data_date is not None and dates and min(dates) <= data_date <= max(dates)
+    )
+    if (
+        not isinstance(envelope, dict)
+        or envelope.get("ok") is not True
+        or str(envelope.get("source", "")).lower() != fact.source
+        or not isinstance(request_key, str)
+        or fact.thscode not in request_key
+        or not covers_date
+        or requested_at is None
+        or requested_at.tzinfo is None
+        or requested_at.utcoffset() is None
+    ):
+        return FactValidationIssue(
+            code="raw_envelope_mismatch",
+            message="raw envelope does not prove the persisted fact identity and date",
+            thscode=fact.thscode,
+            source=fact.source,
+        )
+    return None
+
+
+def load_persisted_audit_facts(
+    connection: Any,
+    *,
+    symbols: list[Any],
+    trade_date: date,
+    project_root: Path,
+) -> tuple[list[DailyBarFact], tuple[FactValidationIssue, ...]]:
+    expected_codes = {symbol.thscode for symbol in symbols}
+    try:
+        run_row = connection.execute(
+            """SELECT run_id
+               FROM fact_provenance
+               WHERE data_date = ? AND data_kind = 'daily_history'
+               ORDER BY created_at DESC, run_id DESC
+               LIMIT 1""",
+            [trade_date],
+        ).fetchone()
+    except Exception:
+        run_row = None
+    if run_row is None:
+        return [], tuple(
+            FactValidationIssue(
+                code="missing_persisted_fact",
+                message="no immutable fact provenance run exists for the requested date",
+                thscode=code,
+            )
+            for code in sorted(expected_codes)
+        )
+    rows = connection.execute(
+        """SELECT fact_key, thscode, asset_type, data_kind, source,
+                  requested_at, checked_at, as_of, data_date, timezone,
+                  requested_adjust, effective_adjust, raw_path, raw_content_hash,
+                  reason_codes_json, open, high, low, close, volume, turnover,
+                  timestamp_ms
+           FROM fact_provenance
+           WHERE run_id = ? AND data_date = ? AND data_kind = 'daily_history'
+           ORDER BY fact_key""",
+        [run_row[0], trade_date],
+    ).fetchall()
+    facts = [
+        _fact_from_provenance_row(row) for row in rows if str(row[1]) in expected_codes
+    ]
+    present_codes = {fact.thscode for fact in facts}
+    issues = [
+        FactValidationIssue(
+            code="missing_persisted_fact",
+            message="selected provenance run does not cover the watchlist symbol",
+            thscode=code,
+        )
+        for code in sorted(expected_codes - present_codes)
+    ]
+    issues.extend(
+        issue
+        for fact in facts
+        if (issue := _raw_artifact_issue(fact, project_root=project_root)) is not None
+    )
+    return facts, tuple(issues)
 
 
 def _json_issue(issue: FactValidationIssue) -> dict[str, Any]:
@@ -144,19 +253,35 @@ def _json_issue(issue: FactValidationIssue) -> dict[str, Any]:
     }
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=None)
-    parser.add_argument("--trade-date", default=None)
+    parser.add_argument(
+        "--db", default=None, help="DuckDB path; defaults to project config"
+    )
+    parser.add_argument("--date", "--trade-date", dest="trade_date", default=None)
+    parser.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("json", "markdown"),
+        default="json",
+    )
     parser.add_argument("--json-out", default=None)
     parser.add_argument("--markdown-out", default=None)
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
 
     config = load_config(args.root)
+    database = Path(args.db).expanduser() if args.db else config.storage.database
+    if not database.is_absolute():
+        database = (config.root / database).resolve()
     watchlist = load_watchlist(root=config.root)
     catalog = SymbolCatalog.from_watchlist(watchlist)
     fixed_watchlist = _fixed_watchlist(catalog)
-    with open_read_connection(config.storage.database) as connection:
+    with open_read_connection(database) as connection:
         trade_date = (
             date.fromisoformat(args.trade_date)
             if args.trade_date
@@ -172,44 +297,16 @@ def main() -> int:
             ),
             calendar=calendar,
         )
-        facts: list[DailyBarFact] = []
-        for symbol in fixed_watchlist:
-            table = "fund_daily_bars" if symbol.asset_type == "etf" else "daily_bars"
-            rows = connection.execute(
-                f"""
-                SELECT thscode, trade_date, open, high, low, close, volume, turnover, source, adjust, timestamp
-                FROM {table}
-                WHERE thscode = ? AND trade_date = ?
-                ORDER BY source
-                """,
-                [symbol.thscode, trade_date],
-            ).fetchall()
-            status_map = _status_map(connection, symbol.thscode)
-            if not rows:
-                facts.append(
-                    DailyBarFact(
-                        fact_key=f"{symbol.thscode}:missing:{trade_date.isoformat()}",
-                        thscode=symbol.thscode,
-                        asset_type=symbol.asset_type,
-                        data_kind="daily_history",
-                        source="missing",
-                        requested_at=None,
-                        checked_at=None,
-                        as_of=None,
-                        data_date=None,
-                        timezone="Asia/Shanghai",
-                        reason_codes=("missing_bar",),
-                    )
-                )
-                continue
-            for row in rows:
-                facts.append(
-                    _build_fact(symbol, row, status_map.get(str(row[8]).lower()))
-                )
+        facts, persisted_issues = load_persisted_audit_facts(
+            connection,
+            symbols=fixed_watchlist,
+            trade_date=trade_date,
+            project_root=config.root,
+        )
 
-    issues = validate_daily_bar_facts(facts, time_context=context)
+    issues = persisted_issues + validate_daily_bar_facts(facts, time_context=context)
     report = {
-        "database": str(config.storage.database),
+        "database": str(database),
         "trade_date": trade_date.isoformat(),
         "facts": [
             {
@@ -251,7 +348,7 @@ def main() -> int:
     lines = [
         "# Panfeng Facts Audit",
         "",
-        f"- Database: `{config.storage.database}`",
+        f"- Database: `{database}`",
         f"- Trade date: `{trade_date.isoformat()}`",
         f"- Fact rows: {len(facts)}",
         f"- Issues: {len(issues)}",
@@ -266,19 +363,12 @@ def main() -> int:
         )
     else:
         lines.append("- none")
-    markdown_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(
-        json.dumps(
-            {
-                "json": str(json_path),
-                "markdown": str(markdown_path),
-                "trade_date": trade_date.isoformat(),
-                "issues": len(issues),
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
+    markdown = "\n".join(lines) + "\n"
+    markdown_path.write_text(markdown, encoding="utf-8")
+    if args.output_format == "markdown":
+        print(markdown, end="")
+    else:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
     return 1 if issues else 0
 
 
