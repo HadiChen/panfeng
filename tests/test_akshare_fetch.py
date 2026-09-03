@@ -128,7 +128,23 @@ def test_fetch_akshare_asset_type_etf_excludes_stock_requests(tmp_path, monkeypa
 
     frame = pd.DataFrame([{"date": "2026-08-31", "close": 1.0}])
     frame.attrs.update(provider="fund_etf_hist_em", effective_adjust="qfq")
-    normalized = pd.DataFrame([{"trade_date": date(2026, 8, 31)}])
+    normalized = pd.DataFrame(
+        [
+            {
+                "thscode": "159652.SZ",
+                "trade_date": date(2026, 8, 31),
+                "open": 1.0,
+                "high": 1.0,
+                "low": 1.0,
+                "close": 1.0,
+                "volume": 1,
+                "turnover": 1.0,
+                "source": "akshare",
+                "adjust": "qfq",
+                "timestamp": 1788105600000,
+            }
+        ]
+    )
 
     class Store:
         upserted = []

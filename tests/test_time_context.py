@@ -94,3 +94,16 @@ def test_close_session_allows_same_day_rows_after_close():
     ]
 
     assert filter_point_in_time_rows(rows, time_context=context) == rows
+
+
+def test_intraday_expected_data_date_requires_a_previous_trading_day():
+    context = TimeContext(
+        trade_date=date(2026, 9, 3),
+        session="intraday",
+        as_of=datetime.fromisoformat("2026-09-03T10:30:00+08:00"),
+        checked_at=datetime.fromisoformat("2026-09-03T10:35:00+08:00"),
+        calendar=TradingCalendar({"2026-09-03": ("preopen", "intraday", "close")}),
+    )
+
+    with pytest.raises(ValueError, match="missing trading calendar session"):
+        _ = context.expected_data_date

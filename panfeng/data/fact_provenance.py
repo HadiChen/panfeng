@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 from typing import Any
 
 from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
@@ -14,6 +15,7 @@ from panfeng.symbols import Symbol
 
 
 UTC = timezone.utc
+ISO_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def symbol_manifest_entries(symbols: list[Symbol]) -> tuple[dict[str, str], ...]:
@@ -69,7 +71,16 @@ def daily_bar_facts_from_frame(
         trade_date = _iso_date(trade_date_value)
         adjust = _text_or_none(row.get("adjust"))
         adjust_key = adjust if adjust is not None else "na"
-        source = _text_or_none(row.get("source")) or "unknown"
+        source = _text_or_none(row.get("source"))
+        if source is None:
+            raise ValueError("normalized row source is required for fact provenance")
+        _validate_raw_artifact(
+            raw_artifact,
+            symbol=symbol,
+            source=source,
+            data_kind=data_kind,
+            data_date=trade_date,
+        )
         facts.append(
             DailyBarFact(
                 fact_key=(
@@ -105,15 +116,66 @@ def _raw_artifact(raw_path: str | Path) -> dict[str, Any]:
     path = Path(raw_path)
     content = path.read_bytes()
     envelope = json.loads(content)
+    if not isinstance(envelope, dict):
+        raise ValueError("raw envelope must be an object")
+    if envelope.get("ok") is not True:
+        raise ValueError("raw envelope must be successful")
+    source = _text_or_none(envelope.get("source"))
+    if source is None:
+        raise ValueError("raw envelope source must be a non-empty string")
+    command = _text_or_none(envelope.get("command"))
+    if command is None:
+        raise ValueError("raw envelope command must be a non-empty string")
+    request_key = _text_or_none(envelope.get("request_key"))
+    if request_key is None:
+        raise ValueError("raw envelope request_key must be a non-empty string")
     requested_at = datetime.fromisoformat(
         str(envelope["requested_at"]).replace("Z", "+00:00")
     )
     if requested_at.tzinfo is None or requested_at.utcoffset() is None:
         raise ValueError("raw envelope requested_at must be timezone-aware")
     return {
+        "source": source.lower(),
+        "command": command.lower(),
+        "request_key": request_key,
+        "request_dates": tuple(
+            date.fromisoformat(value) for value in ISO_DATE_PATTERN.findall(request_key)
+        ),
         "requested_at": requested_at.astimezone(UTC),
         "content_hash": "sha256:" + hashlib.sha256(content).hexdigest(),
     }
+
+
+def _validate_raw_artifact(
+    raw_artifact: dict[str, Any],
+    *,
+    symbol: Symbol,
+    source: str,
+    data_kind: str,
+    data_date: str,
+) -> None:
+    if raw_artifact["source"] != source.lower():
+        raise ValueError("raw envelope source does not match fact source")
+    if symbol.thscode not in raw_artifact["request_key"]:
+        raise ValueError("raw envelope request_key must include the fact symbol")
+    if not _command_matches_data_kind(raw_artifact["command"], data_kind):
+        raise ValueError("raw envelope command does not match fact data_kind")
+    request_dates = raw_artifact["request_dates"]
+    target_date = date.fromisoformat(data_date)
+    if (
+        not request_dates
+        or target_date < min(request_dates)
+        or target_date > max(request_dates)
+    ):
+        raise ValueError("raw envelope request_key must cover the fact data_date")
+
+
+def _command_matches_data_kind(command: str, data_kind: str) -> bool:
+    if data_kind == "daily_history":
+        return "history" in command
+    if data_kind == "daily_snapshot":
+        return "snapshot" in command
+    return False
 
 
 def _text_or_none(value: Any) -> str | None:

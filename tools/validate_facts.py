@@ -233,17 +233,20 @@ def load_persisted_audit_facts(
 ) -> tuple[list[DailyBarFact], tuple[FactValidationIssue, ...]]:
     expected_codes = {symbol.thscode for symbol in symbols}
     try:
-        run_row = connection.execute(
-            """SELECT run_id
+        rows = connection.execute(
+            """SELECT fact_key, thscode, asset_type, data_kind, source,
+                      requested_at, checked_at, as_of, data_date, timezone,
+                      requested_adjust, effective_adjust, raw_path, raw_content_hash,
+                      reason_codes_json, open, high, low, close, volume, turnover,
+                      timestamp_ms
                FROM fact_provenance
                WHERE data_date = ? AND data_kind = 'daily_history'
-               ORDER BY created_at DESC, run_id DESC
-               LIMIT 1""",
+               ORDER BY created_at DESC, run_id DESC, fact_key ASC""",
             [trade_date],
-        ).fetchone()
+        ).fetchall()
     except Exception:
-        run_row = None
-    if run_row is None:
+        rows = []
+    if not rows:
         return [], tuple(
             FactValidationIssue(
                 code="missing_persisted_fact",
@@ -252,25 +255,18 @@ def load_persisted_audit_facts(
             )
             for code in sorted(expected_codes)
         )
-    rows = connection.execute(
-        """SELECT fact_key, thscode, asset_type, data_kind, source,
-                  requested_at, checked_at, as_of, data_date, timezone,
-                  requested_adjust, effective_adjust, raw_path, raw_content_hash,
-                  reason_codes_json, open, high, low, close, volume, turnover,
-                  timestamp_ms
-           FROM fact_provenance
-           WHERE run_id = ? AND data_date = ? AND data_kind = 'daily_history'
-           ORDER BY fact_key""",
-        [run_row[0], trade_date],
-    ).fetchall()
-    facts = [
-        _fact_from_provenance_row(row) for row in rows if str(row[1]) in expected_codes
-    ]
+    selected_by_fact_key: dict[str, DailyBarFact] = {}
+    for row in rows:
+        if str(row[1]) not in expected_codes:
+            continue
+        fact = _fact_from_provenance_row(row)
+        selected_by_fact_key.setdefault(fact.fact_key, fact)
+    facts = sorted(selected_by_fact_key.values(), key=lambda fact: fact.fact_key)
     present_codes = {fact.thscode for fact in facts}
     issues = [
         FactValidationIssue(
             code="missing_persisted_fact",
-            message="selected provenance run does not cover the watchlist symbol",
+            message="aggregated immutable provenance does not cover the watchlist symbol",
             thscode=code,
         )
         for code in sorted(expected_codes - present_codes)

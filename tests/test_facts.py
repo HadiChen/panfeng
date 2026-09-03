@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+import json
 from types import MappingProxyType
 
+import pandas as pd
 import pytest
 
+from panfeng.data.fact_provenance import daily_bar_facts_from_frame
 from panfeng.data.facts import (
     DailyBarFact,
     FrozenRunInputManifest,
@@ -169,3 +172,113 @@ def test_fact_validation_issue_contract_is_typed():
 
     assert issue.code == "future_data_date"
     assert issue.source == "hithink"
+
+
+@pytest.mark.parametrize(
+    ("data_kind", "envelope", "expected_message"),
+    [
+        ("daily_history", [], "raw envelope must be an object"),
+        (
+            "daily_history",
+            {
+                "source": "hithink",
+                "command": "market.history",
+                "request_key": "history:002185.SZ:2026-09-01:2026-09-03",
+                "requested_at": "2026-09-03T06:55:00+00:00",
+                "ok": False,
+            },
+            "raw envelope must be successful",
+        ),
+        (
+            "daily_history",
+            {
+                "source": "akshare",
+                "command": "market.history",
+                "request_key": "history:002185.SZ:2026-09-01:2026-09-03",
+                "requested_at": "2026-09-03T06:55:00+00:00",
+                "ok": True,
+            },
+            "raw envelope source does not match fact source",
+        ),
+        (
+            "daily_history",
+            {
+                "source": "hithink",
+                "command": "market.history",
+                "request_key": "",
+                "requested_at": "2026-09-03T06:55:00+00:00",
+                "ok": True,
+            },
+            "raw envelope request_key must be a non-empty string",
+        ),
+        (
+            "daily_history",
+            {
+                "source": "hithink",
+                "command": "market.history",
+                "request_key": "history:159516.SZ:2026-09-01:2026-09-03",
+                "requested_at": "2026-09-03T06:55:00+00:00",
+                "ok": True,
+            },
+            "raw envelope request_key must include the fact symbol",
+        ),
+        (
+            "daily_history",
+            {
+                "source": "hithink",
+                "command": "market.history",
+                "request_key": "history:002185.SZ:2026-09-01:2026-09-02",
+                "requested_at": "2026-09-03T06:55:00+00:00",
+                "ok": True,
+            },
+            "raw envelope request_key must cover the fact data_date",
+        ),
+        (
+            "daily_snapshot",
+            {
+                "source": "hithink",
+                "command": "market.history",
+                "request_key": "snapshot:002185.SZ:2026-09-03",
+                "requested_at": "2026-09-03T06:55:00+00:00",
+                "ok": True,
+            },
+            "raw envelope command does not match fact data_kind",
+        ),
+    ],
+)
+def test_daily_bar_fact_provenance_rejects_invalid_raw_envelopes(
+    tmp_path,
+    data_kind,
+    envelope,
+    expected_message,
+):
+    raw_path = tmp_path / "data" / "raw" / "example.json"
+    raw_path.parent.mkdir(parents=True)
+    raw_path.write_text(json.dumps(envelope), encoding="utf-8")
+    frame = pd.DataFrame(
+        [
+            {
+                "thscode": "002185.SZ",
+                "trade_date": date(2026, 9, 3),
+                "open": 1.0,
+                "high": 1.1,
+                "low": 0.9,
+                "close": 1.05,
+                "volume": 1,
+                "turnover": 100.0,
+                "source": "hithink",
+                "adjust": "qfq",
+                "timestamp": 1788393600000,
+            }
+        ]
+    )
+
+    with pytest.raises(ValueError, match=expected_message):
+        daily_bar_facts_from_frame(
+            frame,
+            symbol=SymbolCatalog.from_watchlist({"metals": ["002185.SZ"]}).resolve(
+                "002185.SZ"
+            ),
+            data_kind=data_kind,
+            raw_path=raw_path,
+        )
