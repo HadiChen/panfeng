@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -295,12 +295,10 @@ def adapt_v1_report(report: Mapping[str, Any]) -> AdaptedV1Report:
     if not isinstance(opportunity_pool, Mapping):
         raise ValueError("opportunity_pool must be an object")
     raw_candidates = opportunity_pool.get("candidates", [])
-    if not isinstance(raw_candidates, Sequence) or isinstance(
-        raw_candidates, (str, bytes)
-    ):
+    if not isinstance(raw_candidates, list):
         raise ValueError("opportunity_pool candidates must be a list")
     raw_actions = report.get("final_actions", [])
-    if not isinstance(raw_actions, Sequence) or isinstance(raw_actions, (str, bytes)):
+    if not isinstance(raw_actions, list):
         raise ValueError("final_actions must be a list")
     candidates = tuple(
         adapt_v1_candidate(candidate, trade_date=trade_date, index=index)

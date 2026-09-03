@@ -218,7 +218,27 @@ def test_adapt_v1_report_rejects_invalid_trade_date(trade_date):
             {"candidates": None},
             "opportunity_pool candidates must be a list",
         ),
+        (
+            "opportunity_pool",
+            {
+                "candidates": (
+                    _candidate(
+                        classification="watch_only", action_strength="small_watch"
+                    ),
+                )
+            },
+            "opportunity_pool candidates must be a list",
+        ),
         ("final_actions", None, "final_actions must be a list"),
+        (
+            "final_actions",
+            (
+                _final_action(
+                    classification="watch_only", action_type="watch", executable=False
+                ),
+            ),
+            "final_actions must be a list",
+        ),
     ],
 )
 def test_adapt_v1_report_rejects_malformed_container_shapes(field, value, message):
