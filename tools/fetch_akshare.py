@@ -20,6 +20,7 @@ from panfeng.data.normalize import normalize_akshare
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
 from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.write_coordinator import writer_lease
 from panfeng.symbols import flatten_watchlist
 
 
@@ -149,7 +150,10 @@ def main() -> int:
     raw_cache = RawCache(config.storage.raw_directory)
     errors: list[str] = []
     rows_written = 0
-    with DuckDBStore(config.storage.database) as store:
+    with (
+        writer_lease(config.storage.database, owner="fetch_akshare"),
+        DuckDBStore(config.storage.database) as store,
+    ):
         store.upsert_symbols(symbols, source="watchlist")
         for symbol in symbols:
             request_key = f"akshare:{symbol.thscode}:{args.start.isoformat()}:{args.end.isoformat()}:{adjust}"

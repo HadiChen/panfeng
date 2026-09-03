@@ -17,6 +17,7 @@ from panfeng.data.normalize import normalize_history, normalize_snapshot
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
 from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.write_coordinator import writer_lease
 from panfeng.symbols import Symbol, flatten_watchlist, normalize_thscode
 
 
@@ -44,7 +45,11 @@ def _effective_history_adjust(symbol: Symbol, payload: dict) -> str | None:
 
 
 def _snapshot_fills_missing_history_date(history_frame, snapshot_date: date) -> bool:
-    if history_frame is None or history_frame.empty or "trade_date" not in history_frame:
+    if (
+        history_frame is None
+        or history_frame.empty
+        or "trade_date" not in history_frame
+    ):
         return True
     return snapshot_date not in set(history_frame["trade_date"])
 
@@ -53,7 +58,9 @@ def _is_expected_etf_failure(symbol: Symbol, error: Exception) -> bool:
     return symbol.asset_type == "etf" and "FUYAO_3004" in str(error)
 
 
-def symbols_for(config_root: Path, watchlist_path: str | None, extras: list[str]) -> list[Symbol]:
+def symbols_for(
+    config_root: Path, watchlist_path: str | None, extras: list[str]
+) -> list[Symbol]:
     symbols = flatten_watchlist(load_watchlist(watchlist_path, config_root))
     existing = {item.thscode: item for item in symbols}
     for raw in extras:
@@ -99,17 +106,30 @@ def _write_status(
             requested_adjust=adjust,
             effective_adjust=adjust,
             error_message=str(error) if error else None,
-            data_date=data_date.isoformat() if hasattr(data_date, "isoformat") else data_date,
+            data_date=data_date.isoformat()
+            if hasattr(data_date, "isoformat")
+            else data_date,
         ),
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--date", required=True, type=parse_date, help="target trading date, YYYY-MM-DD")
-    parser.add_argument("--start-date", type=parse_date, help="history start; defaults to one year before target")
+    parser.add_argument(
+        "--date", required=True, type=parse_date, help="target trading date, YYYY-MM-DD"
+    )
+    parser.add_argument(
+        "--start-date",
+        type=parse_date,
+        help="history start; defaults to one year before target",
+    )
     parser.add_argument("--watchlist", default=None)
-    parser.add_argument("--extra-etf", action="append", default=[], help="additional ETF for source coverage checks")
+    parser.add_argument(
+        "--extra-etf",
+        action="append",
+        default=[],
+        help="additional ETF for source coverage checks",
+    )
     parser.add_argument("--root", default=None)
     parser.add_argument("--no-snapshots", action="store_true")
     parser.add_argument("--no-limit-up-pool", action="store_true")
@@ -131,15 +151,35 @@ def main() -> int:
     errors: list[str] = []
     coverage: dict[str, int] = {"history": 0, "snapshot": 0, "limit_up_pool": 0}
 
-    with DuckDBStore(config.storage.database) as store:
+    with (
+        writer_lease(config.storage.database, owner="fetch_hithink"),
+        DuckDBStore(config.storage.database) as store,
+    ):
         store.upsert_symbols(symbols, source="watchlist")
         for symbol in symbols:
-            command_group = "fund" if symbol.asset_type == "etf" else ("index" if symbol.asset_type in {"index", "sector_index"} else "market")
+            command_group = (
+                "fund"
+                if symbol.asset_type == "etf"
+                else (
+                    "index"
+                    if symbol.asset_type in {"index", "sector_index"}
+                    else "market"
+                )
+            )
             history = None
             history_frame = None
             try:
                 history = client.run(
-                    [command_group, "history", "--thscode", symbol.thscode, "--start-ms", str(date_ms(start)), "--end-ms", str(date_ms(args.date))],
+                    [
+                        command_group,
+                        "history",
+                        "--thscode",
+                        symbol.thscode,
+                        "--start-ms",
+                        str(date_ms(start)),
+                        "--end-ms",
+                        str(date_ms(args.date)),
+                    ],
                     f"history:{symbol.thscode}:{start.isoformat()}:{args.date.isoformat()}",
                 )
                 effective_adjust = _effective_history_adjust(symbol, history.payload)
@@ -150,10 +190,22 @@ def main() -> int:
                 )
                 if history_frame.empty:
                     raise ValueError(f"{symbol.thscode} history returned no rows")
-                table = "fund_daily_bars" if symbol.asset_type == "etf" else ("index_daily_bars" if symbol.asset_type in {"index", "sector_index"} else "daily_bars")
-                store.write_dataframe(table, history_frame, ["thscode", "trade_date", "source", "adjust"])
+                table = (
+                    "fund_daily_bars"
+                    if symbol.asset_type == "etf"
+                    else (
+                        "index_daily_bars"
+                        if symbol.asset_type in {"index", "sector_index"}
+                        else "daily_bars"
+                    )
+                )
+                store.write_dataframe(
+                    table, history_frame, ["thscode", "trade_date", "source", "adjust"]
+                )
                 coverage["history"] += len(history_frame)
-                store.record_raw_ingestion(history.raw_path, "hithink", history.command, True)
+                store.record_raw_ingestion(
+                    history.raw_path, "hithink", history.command, True
+                )
                 _write_status(
                     store,
                     symbol,
@@ -172,21 +224,33 @@ def main() -> int:
                 snapshot = None
                 try:
                     snapshot = client.run(
-                        [command_group, "snapshot", "--thscode" if command_group == "fund" else "--thscodes", symbol.thscode],
+                        [
+                            command_group,
+                            "snapshot",
+                            "--thscode" if command_group == "fund" else "--thscodes",
+                            symbol.thscode,
+                        ],
                         f"snapshot:{symbol.thscode}:{args.date.isoformat()}",
                     )
                     data = snapshot.payload.get("data") or {}
                     timestamp = data.get("timestamp")
-                    snapshot_date = datetime.fromtimestamp(float(timestamp) / 1000, TZ).date() if timestamp else args.date
+                    snapshot_date = (
+                        datetime.fromtimestamp(float(timestamp) / 1000, TZ).date()
+                        if timestamp
+                        else args.date
+                    )
                     if symbol.asset_type == "sector_index":
                         import pandas as pd
+
                         rows = [
                             {
                                 "thscode": symbol.thscode,
                                 "trade_date": snapshot_date,
                                 "name": item.get("name"),
                                 "last_price": item.get("last_price"),
-                                "price_change_ratio_pct": item.get("price_change_ratio_pct"),
+                                "price_change_ratio_pct": item.get(
+                                    "price_change_ratio_pct"
+                                ),
                                 "source": "hithink",
                                 "timestamp": timestamp,
                                 "ingested_at": datetime.now(),
@@ -194,56 +258,121 @@ def main() -> int:
                             for item in data.get("item") or []
                         ]
                         if not rows:
-                            raise ValueError(f"{symbol.thscode} snapshot returned no rows")
-                        store.write_dataframe("sector_snapshots", pd.DataFrame(rows), ["thscode", "trade_date", "source"])
+                            raise ValueError(
+                                f"{symbol.thscode} snapshot returned no rows"
+                            )
+                        store.write_dataframe(
+                            "sector_snapshots",
+                            pd.DataFrame(rows),
+                            ["thscode", "trade_date", "source"],
+                        )
                         coverage["snapshot"] += len(rows)
                     else:
-                        snapshot_frame = normalize_snapshot(snapshot.payload, symbol.thscode, snapshot_date)
+                        snapshot_frame = normalize_snapshot(
+                            snapshot.payload, symbol.thscode, snapshot_date
+                        )
                         if snapshot_frame.empty:
-                            raise ValueError(f"{symbol.thscode} snapshot returned no rows")
-                        if _snapshot_fills_missing_history_date(history_frame, snapshot_date):
-                            table = "fund_daily_bars" if symbol.asset_type == "etf" else ("index_daily_bars" if symbol.asset_type == "index" else "daily_bars")
-                            store.write_dataframe(table, snapshot_frame, ["thscode", "trade_date", "source", "adjust"])
+                            raise ValueError(
+                                f"{symbol.thscode} snapshot returned no rows"
+                            )
+                        if _snapshot_fills_missing_history_date(
+                            history_frame, snapshot_date
+                        ):
+                            table = (
+                                "fund_daily_bars"
+                                if symbol.asset_type == "etf"
+                                else (
+                                    "index_daily_bars"
+                                    if symbol.asset_type == "index"
+                                    else "daily_bars"
+                                )
+                            )
+                            store.write_dataframe(
+                                table,
+                                snapshot_frame,
+                                ["thscode", "trade_date", "source", "adjust"],
+                            )
                             coverage["snapshot"] += len(snapshot_frame)
-                    store.record_raw_ingestion(snapshot.raw_path, "hithink", snapshot.command, True)
-                    _write_status(store, symbol, "daily_snapshot", ok=True, adjust="none", data_date=snapshot_date)
+                    store.record_raw_ingestion(
+                        snapshot.raw_path, "hithink", snapshot.command, True
+                    )
+                    _write_status(
+                        store,
+                        symbol,
+                        "daily_snapshot",
+                        ok=True,
+                        adjust="none",
+                        data_date=snapshot_date,
+                    )
                 except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
                     if not _is_expected_etf_failure(symbol, exc):
                         errors.append(f"{symbol.thscode} snapshot: {exc}")
-                    _record_hithink_failure(store, snapshot, f"{command_group}.snapshot", exc)
-                    _write_status(store, symbol, "daily_snapshot", ok=False, error=exc, adjust="none")
+                    _record_hithink_failure(
+                        store, snapshot, f"{command_group}.snapshot", exc
+                    )
+                    _write_status(
+                        store,
+                        symbol,
+                        "daily_snapshot",
+                        ok=False,
+                        error=exc,
+                        adjust="none",
+                    )
 
         if not args.no_limit_up_pool:
             response = None
             try:
                 response = client.run(
-                    ["special", "limit-up-pool", "--date-ms", str(date_ms(args.date)), "--page", "1", "--size", "200"],
+                    [
+                        "special",
+                        "limit-up-pool",
+                        "--date-ms",
+                        str(date_ms(args.date)),
+                        "--page",
+                        "1",
+                        "--size",
+                        "200",
+                    ],
                     f"limit-up-pool:{args.date.isoformat()}",
                 )
                 data = response.payload.get("data") or {}
                 rows = []
                 for item in data.get("item") or []:
-                    rows.append({
-                        "trade_date": args.date,
-                        "thscode": item.get("thscode"),
-                        "name": item.get("name"),
-                        "last_price": item.get("last_price"),
-                        "continue_day_cnt": item.get("continue_day_cnt"),
-                        "seal_money": item.get("seal_money"),
-                        "limit_up_time": item.get("limit_up_time"),
-                        "source": "hithink",
-                        "timestamp": (data.get("timestamp")),
-                        "ingested_at": datetime.now(),
-                    })
+                    rows.append(
+                        {
+                            "trade_date": args.date,
+                            "thscode": item.get("thscode"),
+                            "name": item.get("name"),
+                            "last_price": item.get("last_price"),
+                            "continue_day_cnt": item.get("continue_day_cnt"),
+                            "seal_money": item.get("seal_money"),
+                            "limit_up_time": item.get("limit_up_time"),
+                            "source": "hithink",
+                            "timestamp": (data.get("timestamp")),
+                            "ingested_at": datetime.now(),
+                        }
+                    )
                 if rows:
                     import pandas as pd
-                    store.write_dataframe("limit_up_pool", pd.DataFrame(rows), ["trade_date", "thscode", "source"])
+
+                    store.write_dataframe(
+                        "limit_up_pool",
+                        pd.DataFrame(rows),
+                        ["trade_date", "thscode", "source"],
+                    )
                 coverage["limit_up_pool"] = len(rows)
-                store.record_raw_ingestion(response.raw_path, "hithink", response.command, True)
+                store.record_raw_ingestion(
+                    response.raw_path, "hithink", response.command, True
+                )
                 store.write_source_status(
                     "__market__",
                     "limit_up_pool",
-                    observe("hithink", ok=True, provider="hithink-finance", data_date=args.date.isoformat()),
+                    observe(
+                        "hithink",
+                        ok=True,
+                        provider="hithink-finance",
+                        data_date=args.date.isoformat(),
+                    ),
                 )
             except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
                 errors.append(f"limit_up_pool: {exc}")
@@ -251,7 +380,12 @@ def main() -> int:
                 store.write_source_status(
                     "__market__",
                     "limit_up_pool",
-                    observe("hithink", ok=False, provider="hithink-finance", error_message=str(exc)),
+                    observe(
+                        "hithink",
+                        ok=False,
+                        provider="hithink-finance",
+                        error_message=str(exc),
+                    ),
                 )
 
     result = {"coverage": coverage, "symbols": len(symbols), "errors": errors}

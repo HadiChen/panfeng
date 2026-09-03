@@ -953,6 +953,18 @@ class DuckDBStore:
     def read_source_status(self, thscode: str, data_kind: str) -> list[tuple[Any, ...]]:
         return self.connection.execute(
             """SELECT source, status, checked_at, last_success_at, provider,
+                      requested_adjust, effective_adjust, error_message, data_date
+               FROM source_status
+               WHERE thscode = ? AND data_kind = ?
+               ORDER BY source""",
+            [thscode, data_kind],
+        ).fetchall()
+
+    def _read_source_observation_rows(
+        self, thscode: str, data_kind: str
+    ) -> list[tuple[Any, ...]]:
+        return self.connection.execute(
+            """SELECT source, status, checked_at, last_success_at, provider,
                       requested_adjust, effective_adjust, error_message, data_date,
                       content_hash
                FROM source_status
@@ -982,7 +994,7 @@ class DuckDBStore:
         require_dual: bool = False,
         conflict: bool = False,
     ):
-        rows = self.read_source_status(thscode, data_kind)
+        rows = self._read_source_observation_rows(thscode, data_kind)
         observations = [self._source_observation_from_storage_row(row) for row in rows]
         return evaluate(observations, require_dual=require_dual, conflict=conflict)
 

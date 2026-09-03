@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import importlib
+import inspect
 from pathlib import Path
+from types import SimpleNamespace
 
 import duckdb
 import pytest
@@ -125,3 +128,38 @@ def test_fact_provenance_is_immutable_for_same_run_id(tmp_path: Path):
 
     assert len(rows) == 1
     assert rows[0].raw_content_hash == "sha256:" + "1" * 64
+
+
+@pytest.mark.parametrize(
+    "module_name",
+    [
+        "tools.init_db",
+        "tools.fetch_hithink",
+        "tools.fetch_akshare",
+        "tools.daily_report",
+        "tools.review_signals",
+    ],
+)
+def test_production_write_entrypoints_use_the_writer_lease(module_name: str):
+    module = importlib.import_module(module_name)
+
+    assert "writer_lease(" in inspect.getsource(module.main)
+
+
+def test_init_db_fails_cleanly_while_another_writer_holds_the_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    module = importlib.import_module("tools.init_db")
+    database = tmp_path / "panfeng.duckdb"
+    storage = SimpleNamespace(database=database, ensure=lambda: None)
+    config = SimpleNamespace(root=tmp_path, storage=storage)
+    monkeypatch.setattr(module, "load_config", lambda _root: config)
+    monkeypatch.setattr(module, "load_watchlist", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(module, "flatten_watchlist", lambda _watchlist: [])
+    monkeypatch.setattr("sys.argv", ["init_db.py", "--root", str(tmp_path)])
+
+    with writer_lease(database, owner="existing", timeout_seconds=0.01):
+        with pytest.raises(WriterLeaseError, match="existing"):
+            module.main()
+
+    assert not database.exists()
