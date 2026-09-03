@@ -199,6 +199,7 @@ def test_failed_status_persists_last_success_timestamp(tmp_path):
         row = store.connection.execute(
             "SELECT status, last_success_at, error_message FROM source_status WHERE thscode = '002185.SZ'"
         ).fetchone()
+    assert row is not None
     assert row[0] == "unavailable"
     assert row[1] is not None
     assert row[2] == "timeout"
@@ -242,6 +243,27 @@ def test_store_round_trips_observation_data_date(tmp_path):
         )
         gate = store.source_gate("002185.SZ", "intraday")
     assert gate.observations[0].data_date == "2026-08-25"
+
+
+def test_store_round_trips_content_hash_and_diverged_status(tmp_path):
+    checked = datetime(2026, 8, 25, tzinfo=UTC)
+    observation = SourceObservation(
+        source="tencent",
+        status="diverged",
+        checked_at=checked,
+        last_success_at=checked,
+        provider="quote",
+        data_date="2026-08-25",
+        content_hash="sha256:" + "1" * 64,
+    )
+
+    with DuckDBStore(tmp_path / "diverged.duckdb") as store:
+        store.write_source_status("002185.SZ", "intraday", observation)
+        rows = store.read_all_source_status()
+
+    assert len(rows) == 1
+    assert rows[0][2].status == "diverged"
+    assert rows[0][2].content_hash == "sha256:" + "1" * 64
 
 
 def test_store_normalizes_offset_timestamps_to_utc(tmp_path):

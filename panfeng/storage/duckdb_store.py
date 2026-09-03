@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS source_status (
   effective_adjust VARCHAR,
   error_message VARCHAR,
   data_date DATE,
+  content_hash VARCHAR,
   PRIMARY KEY (thscode, data_kind, source)
 );
 """
@@ -635,6 +636,9 @@ class DuckDBStore:
         self.connection.execute(
             "ALTER TABLE source_status ADD COLUMN IF NOT EXISTS data_date DATE"
         )
+        self.connection.execute(
+            "ALTER TABLE source_status ADD COLUMN IF NOT EXISTS content_hash VARCHAR"
+        )
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "001_fact_provenance.sql"
         )
@@ -744,6 +748,7 @@ class DuckDBStore:
             "unavailable",
             "conflict",
             "single_source",
+            "diverged",
         }:
             raise ValueError(f"unsupported source status: {observation.status}")
         issue = observation_issue(observation)
@@ -765,8 +770,9 @@ class DuckDBStore:
         self.connection.execute(
             """INSERT OR REPLACE INTO source_status
             (thscode, data_kind, source, status, checked_at, last_success_at,
-             provider, requested_adjust, effective_adjust, error_message, data_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             provider, requested_adjust, effective_adjust, error_message, data_date,
+             content_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
                 thscode,
                 data_kind,
@@ -779,6 +785,7 @@ class DuckDBStore:
                 observation.effective_adjust,
                 observation.error_message,
                 observation.data_date,
+                observation.content_hash,
             ],
         )
 
@@ -940,13 +947,14 @@ class DuckDBStore:
             effective_adjust=row[6],
             error_message=row[7],
             data_date=row[8].isoformat() if row[8] else None,
-            content_hash=None,
+            content_hash=row[9],
         )
 
     def read_source_status(self, thscode: str, data_kind: str) -> list[tuple[Any, ...]]:
         return self.connection.execute(
             """SELECT source, status, checked_at, last_success_at, provider,
-                      requested_adjust, effective_adjust, error_message, data_date
+                      requested_adjust, effective_adjust, error_message, data_date,
+                      content_hash
                FROM source_status
                WHERE thscode = ? AND data_kind = ?
                ORDER BY source""",
@@ -956,7 +964,8 @@ class DuckDBStore:
     def read_all_source_status(self) -> list[tuple[str, str, SourceObservation]]:
         rows = self.connection.execute(
             """SELECT thscode, data_kind, source, status, checked_at, last_success_at, provider,
-                      requested_adjust, effective_adjust, error_message, data_date
+                      requested_adjust, effective_adjust, error_message, data_date,
+                      content_hash
                FROM source_status
                ORDER BY thscode, data_kind, source"""
         ).fetchall()

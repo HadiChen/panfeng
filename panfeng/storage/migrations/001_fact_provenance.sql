@@ -3,6 +3,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at TIMESTAMP NOT NULL
 );
 
+ALTER TABLE source_status ADD COLUMN IF NOT EXISTS content_hash VARCHAR;
+
 CREATE TABLE IF NOT EXISTS fact_provenance (
   run_id VARCHAR NOT NULL,
   manifest_digest VARCHAR NOT NULL,
