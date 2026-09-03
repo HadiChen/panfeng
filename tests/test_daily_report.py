@@ -1,5 +1,4 @@
 from __future__ import annotations
-# mypy: disable-error-code="attr-defined,call-overload,index"
 
 from contextlib import contextmanager
 from copy import deepcopy

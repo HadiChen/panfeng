@@ -1,4 +1,3 @@
-# mypy: disable-error-code="attr-defined,call-overload,dict-item,index"
 from contextlib import contextmanager
 from copy import deepcopy
 import importlib
