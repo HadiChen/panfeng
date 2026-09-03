@@ -12,6 +12,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config, load_watchlist
+from panfeng.data.fact_provenance import (
+    daily_bar_facts_from_frame,
+    freeze_fetch_manifest,
+    symbol_manifest_entries,
+)
 from panfeng.data.hithink import HithinkClient
 from panfeng.data.normalize import normalize_history, normalize_snapshot
 from panfeng.data.raw_cache import RawCache
@@ -139,6 +144,24 @@ def main() -> int:
     config.storage.ensure()
     start = args.start_date or (args.date - timedelta(days=365))
     symbols = symbols_for(config.root, args.watchlist, args.extra_etf)
+    run_started_at = datetime.now(timezone.utc)
+    manifest = freeze_fetch_manifest(
+        tool_name="fetch_hithink",
+        started_at=run_started_at,
+        payload={
+            "source": "hithink",
+            "trade_date": args.date.isoformat(),
+            "start_date": start.isoformat(),
+            "watchlist": args.watchlist,
+            "extra_etf": tuple(sorted(args.extra_etf)),
+            "symbols": symbol_manifest_entries(symbols),
+            "include_snapshots": not args.no_snapshots,
+            "include_limit_up_pool": not args.no_limit_up_pool,
+            "history_default_adjustments": {
+                symbol.thscode: _history_default_adjust(symbol) for symbol in symbols
+            },
+        },
+    )
     client = HithinkClient(
         config.hithink_executable,
         RawCache(config.storage.raw_directory),
@@ -201,6 +224,15 @@ def main() -> int:
                 )
                 store.write_dataframe(
                     table, history_frame, ["thscode", "trade_date", "source", "adjust"]
+                )
+                store.write_fact_provenance(
+                    manifest,
+                    daily_bar_facts_from_frame(
+                        history_frame,
+                        symbol=symbol,
+                        data_kind="daily_history",
+                        raw_path=history.raw_path,
+                    ),
                 )
                 coverage["history"] += len(history_frame)
                 store.record_raw_ingestion(
@@ -291,6 +323,15 @@ def main() -> int:
                                 table,
                                 snapshot_frame,
                                 ["thscode", "trade_date", "source", "adjust"],
+                            )
+                            store.write_fact_provenance(
+                                manifest,
+                                daily_bar_facts_from_frame(
+                                    snapshot_frame,
+                                    symbol=symbol,
+                                    data_kind="daily_snapshot",
+                                    raw_path=snapshot.raw_path,
+                                ),
                             )
                             coverage["snapshot"] += len(snapshot_frame)
                     store.record_raw_ingestion(

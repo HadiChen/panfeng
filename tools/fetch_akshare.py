@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -16,6 +16,11 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config, load_watchlist
+from panfeng.data.fact_provenance import (
+    daily_bar_facts_from_frame,
+    freeze_fetch_manifest,
+    symbol_manifest_entries,
+)
 from panfeng.data.normalize import normalize_akshare
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
@@ -147,6 +152,19 @@ def main() -> int:
         for symbol in flatten_watchlist(load_watchlist(args.watchlist, config.root))
         if symbol.asset_type in allowed_asset_types
     ]
+    manifest = freeze_fetch_manifest(
+        tool_name="fetch_akshare",
+        started_at=datetime.now(timezone.utc),
+        payload={
+            "source": "akshare",
+            "start_date": args.start.isoformat(),
+            "end_date": args.end.isoformat(),
+            "watchlist": args.watchlist,
+            "asset_type": args.asset_type,
+            "requested_adjust": adjust,
+            "symbols": symbol_manifest_entries(symbols),
+        },
+    )
     raw_cache = RawCache(config.storage.raw_directory)
     errors: list[str] = []
     rows_written = 0
@@ -185,6 +203,15 @@ def main() -> int:
                 )
                 rows_written += store.write_dataframe(
                     table, normalized, ["thscode", "trade_date", "source", "adjust"]
+                )
+                store.write_fact_provenance(
+                    manifest,
+                    daily_bar_facts_from_frame(
+                        normalized,
+                        symbol=symbol,
+                        data_kind="daily_history",
+                        raw_path=upstream_path,
+                    ),
                 )
                 store.record_raw_ingestion(
                     str(upstream_path), "akshare", "daily_history", True

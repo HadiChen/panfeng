@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,11 @@ from panfeng.data.facts import (
     FactValidationIssue,
     validate_daily_bar_facts,
 )
-from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.data.time_context import (
+    MARKET_TZ,
+    TimeContext,
+    TradingCalendar,
+)
 from panfeng.storage.write_coordinator import open_read_connection
 from panfeng.symbols import SymbolCatalog
 
@@ -74,6 +78,41 @@ def _calendar(connection, trade_date: date) -> TradingCalendar:
         raise ValueError("cannot build trading calendar from DuckDB")
     mapping = {row[0].isoformat(): ("preopen", "intraday", "close") for row in rows}
     return TradingCalendar(mapping)
+
+
+def _build_audit_time_context(
+    *,
+    trade_date: date,
+    calendar: TradingCalendar,
+    facts: list[DailyBarFact],
+) -> TimeContext:
+    default_as_of = datetime.fromisoformat(f"{trade_date.isoformat()}T15:05:00+08:00")
+    default_checked_at = datetime.fromisoformat(
+        f"{trade_date.isoformat()}T15:10:00+08:00"
+    )
+    close_window_end = time(16, 0, 59)
+    latest_fact_time = max(
+        (
+            candidate
+            for fact in facts
+            for candidate in (fact.as_of, fact.checked_at)
+            if candidate is not None
+            and candidate.astimezone(MARKET_TZ).date() == trade_date
+            and candidate.astimezone(MARKET_TZ).time().replace(tzinfo=None)
+            <= close_window_end
+        ),
+        default=None,
+    )
+    if latest_fact_time is not None:
+        default_as_of = max(default_as_of, latest_fact_time)
+        default_checked_at = max(default_checked_at, latest_fact_time)
+    return TimeContext(
+        trade_date=trade_date,
+        session="close",
+        as_of=default_as_of,
+        checked_at=max(default_checked_at, default_as_of),
+        calendar=calendar,
+    )
 
 
 def _database_timestamp(value: Any) -> datetime | None:
@@ -288,20 +327,16 @@ def main(argv: list[str] | None = None) -> int:
             else _discover_trade_date(connection, fixed_watchlist)
         )
         calendar = _calendar(connection, trade_date)
-        context = TimeContext(
-            trade_date=trade_date,
-            session="close",
-            as_of=datetime.fromisoformat(f"{trade_date.isoformat()}T15:05:00+08:00"),
-            checked_at=datetime.fromisoformat(
-                f"{trade_date.isoformat()}T15:10:00+08:00"
-            ),
-            calendar=calendar,
-        )
         facts, persisted_issues = load_persisted_audit_facts(
             connection,
             symbols=fixed_watchlist,
             trade_date=trade_date,
             project_root=config.root,
+        )
+        context = _build_audit_time_context(
+            trade_date=trade_date,
+            calendar=calendar,
+            facts=facts,
         )
 
     issues = persisted_issues + validate_daily_bar_facts(facts, time_context=context)
