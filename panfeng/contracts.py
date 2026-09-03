@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from enum import StrEnum
+import math
 from types import MappingProxyType
 from typing import Any, TypeVar
 
@@ -150,6 +151,18 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
+def _freeze_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return MappingProxyType(
+            {str(key): _freeze_value(item) for key, item in value.items()}
+        )
+    if isinstance(value, list):
+        return tuple(_freeze_value(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_freeze_value(item) for item in value)
+    return value
+
+
 def _coerce_date(value: object, field_name: str) -> str:
     if isinstance(value, datetime):
         raise ValueError(f"{field_name} must be an ISO date")
@@ -190,6 +203,8 @@ def _coerce_float(
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field_name} must be a number")
     result = float(value)
+    if not math.isfinite(result):
+        raise ValueError(f"{field_name} must be finite")
     if minimum is not None and result < minimum:
         raise ValueError(f"{field_name} must be between 0 and 1")
     if maximum is not None and result > maximum:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from typing import Any
 
 import pytest
@@ -134,6 +135,35 @@ def test_sector_view_requires_valid_dates_ids_and_evidence_refs():
             market_regime="trend",
             sector_stage="trend_extension",
             relative_strength=1.84,
+            breadth_evidence=("limit_up_ladder_expanding",),
+            core_symbols=("300001.SZ",),
+            source_gate=gate,
+            evidence_refs=("signal:sector-1",),
+            status=DecisionStatus.READY,
+            as_of=datetime(2026, 9, 2, 14, 55, tzinfo=UTC),
+            generated_at=datetime(2026, 9, 2, 15, 0, tzinfo=UTC),
+        )
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_sector_view_rejects_non_finite_relative_strength(value):
+    gate = SourceGate(
+        gate_id="gate-power-2026-09-02",
+        status=EvidenceStatus.AVAILABLE,
+        reason="market and sector snapshots are current",
+        evidence_refs=("signal:sector-1",),
+    )
+
+    with pytest.raises(ValueError, match="relative_strength must be finite"):
+        SectorView(
+            view_id="sector-view-power-2026-09-02",
+            thesis_id="thesis-ai-power",
+            sector_id="power_equipment",
+            version=2,
+            trade_date="2026-09-02",
+            market_regime="trend",
+            sector_stage="trend_extension",
+            relative_strength=value,
             breadth_evidence=("limit_up_ladder_expanding",),
             core_symbols=("300001.SZ",),
             source_gate=gate,

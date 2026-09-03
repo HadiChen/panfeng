@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from types import MappingProxyType
+from typing import Any, cast
 
 import pytest
 
@@ -104,6 +106,16 @@ def test_adapt_v1_candidate_fails_closed_but_preserves_legacy_payload():
     assert candidate == original
 
 
+@pytest.mark.parametrize("trade_date", ["2026/08/26", "08-26-2026", " "])
+def test_adapt_v1_candidate_rejects_invalid_trade_date(trade_date):
+    with pytest.raises(ValueError, match="trade_date must be an ISO date"):
+        adapt_v1_candidate(
+            _candidate(classification="today_actionable", action_strength="actionable"),
+            trade_date=trade_date,
+            index=0,
+        )
+
+
 def test_adapt_v1_candidate_never_promotes_actionable_into_confirmed_entry():
     adapted = adapt_v1_candidate(
         _candidate(classification="today_actionable", action_strength="actionable"),
@@ -144,6 +156,33 @@ def test_adapt_v1_final_action_maps_known_types_and_preserves_legacy_fields():
     assert action == original
 
 
+@pytest.mark.parametrize("trade_date", ["2026/08/26", "08-26-2026", " "])
+def test_adapt_v1_final_action_rejects_invalid_trade_date(trade_date):
+    with pytest.raises(ValueError, match="trade_date must be an ISO date"):
+        adapt_v1_final_action(
+            _final_action(
+                classification="today_actionable",
+                action_type="actionable",
+                executable=True,
+            ),
+            trade_date=trade_date,
+            index=0,
+        )
+
+
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None])
+def test_adapt_v1_final_action_requires_boolean_executable(value):
+    action = _final_action(
+        classification="today_actionable",
+        action_type="actionable",
+        executable=True,
+    )
+    action["executable"] = value
+
+    with pytest.raises(ValueError, match="executable must be boolean"):
+        adapt_v1_final_action(action, trade_date="2026-08-26", index=0)
+
+
 def test_adapt_v1_report_keeps_v1_json_unchanged_and_projects_canonical_views():
     report = _report()
     original = deepcopy(report)
@@ -155,6 +194,18 @@ def test_adapt_v1_report_keeps_v1_json_unchanged_and_projects_canonical_views():
     assert adapted.candidates[0].classification is Classification.WATCH_ONLY
     assert adapted.final_actions[0].action_type is ActionType.NO_ACTION
     assert report == original
+
+
+@pytest.mark.parametrize(
+    "trade_date",
+    ["2026/08/26", "08-26-2026", " "],
+)
+def test_adapt_v1_report_rejects_invalid_trade_date(trade_date):
+    report = _report()
+    report["trade_date"] = trade_date
+
+    with pytest.raises(ValueError, match="trade_date must be an ISO date"):
+        adapt_v1_report(report)
 
 
 @pytest.mark.parametrize(
@@ -176,6 +227,58 @@ def test_adapt_v1_report_rejects_malformed_container_shapes(field, value, messag
 
     with pytest.raises(ValueError, match=message):
         adapt_v1_report(report)
+
+
+def test_adapted_candidate_legacy_payload_is_recursively_frozen():
+    candidate = _candidate(
+        classification="today_actionable",
+        action_strength="actionable",
+    )
+    adapted = adapt_v1_candidate(candidate, trade_date="2026-08-26", index=0)
+    legacy_payload = cast(dict[str, Any], adapted.to_dict()["legacy_payload"])
+    frozen_payload = cast(MappingProxyType[str, Any], adapted.legacy_payload)
+
+    with pytest.raises(TypeError):
+        cast(MappingProxyType[str, Any], frozen_payload["source_status"])["daily"][
+            "allowed"
+        ] = False
+    with pytest.raises(AttributeError):
+        getattr(cast(object, frozen_payload["reason_codes"]), "append")("late-mutation")
+
+    candidate["source_status"] = cast(dict[str, object], candidate["source_status"])
+    cast(dict[str, object], candidate["source_status"])["daily"] = cast(
+        dict[str, object], cast(dict[str, object], candidate["source_status"])["daily"]
+    )
+    cast(
+        dict[str, object], cast(dict[str, object], candidate["source_status"])["daily"]
+    )["allowed"] = False
+    cast(list[str], candidate["reason_codes"]).append("mutated-input")
+
+    assert legacy_payload["source_status"]["daily"]["allowed"] is True
+    assert legacy_payload["reason_codes"] == ["range_ma5_pullback"]
+
+
+def test_adapted_report_legacy_payload_is_recursively_frozen():
+    report = _report()
+    adapted = adapt_v1_report(report)
+    legacy_payload = cast(dict[str, Any], adapted.to_dict()["legacy_payload"])
+    frozen_payload = cast(MappingProxyType[str, Any], adapted.legacy_payload)
+
+    with pytest.raises(TypeError):
+        cast(MappingProxyType[str, Any], frozen_payload["opportunity_pool"])[
+            "candidates"
+        ][0]["name"] = "mutated"
+    with pytest.raises(AttributeError):
+        getattr(cast(object, frozen_payload["final_actions"]), "append")({})
+
+    report["opportunity_pool"] = cast(dict[str, object], report["opportunity_pool"])
+    candidates = cast(
+        list[dict[str, object]],
+        cast(dict[str, object], report["opportunity_pool"])["candidates"],
+    )
+    candidates[0]["name"] = "changed-after-adapt"
+
+    assert legacy_payload["opportunity_pool"]["candidates"][0]["name"] == "fixture"
 
 
 @pytest.mark.parametrize(

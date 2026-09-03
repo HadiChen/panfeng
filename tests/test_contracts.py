@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from typing import Any
 
 import pytest
@@ -129,6 +130,8 @@ def test_signal_evidence_requires_valid_provenance_and_preserves_unknown():
         ("source", "   ", "source must be a non-empty string"),
         ("data_date", "2026/09/02", "data_date must be an ISO date"),
         ("confidence", 1.2, "confidence must be between 0 and 1"),
+        ("confidence", math.nan, "confidence must be finite"),
+        ("confidence", math.inf, "confidence must be finite"),
         ("evidence_refs", ("",), "evidence_refs must contain non-empty strings"),
         ("research_only", False, "research_only must remain true"),
     ],
