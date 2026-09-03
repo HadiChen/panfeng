@@ -155,7 +155,7 @@ def test_fetch_hithink_main_only_suppresses_known_etf_unsupported_failures(
 
     class Client:
         def run(self, _command, _request_key):
-            raise RuntimeError(message)
+            raise fetch_hithink.DataSourceError(message)
 
     class Store:
         def __init__(self):
@@ -417,3 +417,110 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
     assert snapshot_fact.turnover == 1200.0
     assert snapshot_fact.requested_adjust == "none"
     assert snapshot_fact.effective_adjust == "none"
+
+
+def test_fetch_hithink_postprocess_failure_does_not_write_unavailable_source_status(
+    tmp_path, monkeypatch
+):
+    class Storage:
+        database = tmp_path / "panfeng.duckdb"
+        raw_directory = tmp_path / "raw"
+
+        @staticmethod
+        def ensure():
+            return None
+
+    config = SimpleNamespace(
+        root=tmp_path,
+        storage=Storage(),
+        hithink_executable="hithink-finance",
+        hithink_timeout_seconds=1,
+        hithink_min_interval_seconds=0,
+        hithink_max_retries=0,
+        hithink_backoff_seconds=0,
+        hithink_index_history_cache_ttl_seconds=60,
+    )
+    history_raw = tmp_path / "raw" / "hithink" / "market.history" / "history.json"
+    history_raw.parent.mkdir(parents=True, exist_ok=True)
+    history_raw.write_text(
+        json.dumps(
+            {
+                "source": "hithink",
+                "command": "market.history",
+                "request_key": "history:002185.SZ:2026-08-30:2026-08-31",
+                "requested_at": "2026-08-31T06:50:00+00:00",
+                "ok": True,
+                "payload": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    class Client:
+        def run(self, command, _request_key):
+            if command[1] != "history":
+                raise AssertionError(command)
+            return SimpleNamespace(
+                command="market.history",
+                payload={"data": {"adjust": "qfq", "item": [{}]}},
+                raw_path=str(history_raw),
+            )
+
+    class Store:
+        def __init__(self):
+            self.source_status = []
+            self.raw_ingestions = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def upsert_symbols(self, *_args, **_kwargs):
+            return None
+
+        def record_raw_ingestion(self, *args):
+            self.raw_ingestions.append(args)
+
+        def write_source_status(self, thscode, data_kind, observation):
+            self.source_status.append((thscode, data_kind, observation.status))
+
+    store = Store()
+    monkeypatch.setattr(fetch_hithink, "load_config", lambda _root: config)
+    monkeypatch.setattr(
+        fetch_hithink,
+        "load_watchlist",
+        lambda *_args, **_kwargs: {"metals": ["002185.SZ"]},
+    )
+    monkeypatch.setattr(
+        fetch_hithink, "HithinkClient", lambda *_args, **_kwargs: Client()
+    )
+    monkeypatch.setattr(fetch_hithink, "DuckDBStore", lambda _path: store)
+    monkeypatch.setattr(
+        fetch_hithink,
+        "normalize_history",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(ValueError("normalize failed")),
+    )
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "fetch_hithink.py",
+            "--date",
+            "2026-08-31",
+            "--start-date",
+            "2026-08-30",
+            "--root",
+            str(tmp_path),
+            "--no-snapshots",
+            "--no-limit-up-pool",
+        ],
+    )
+
+    with pytest.raises(ValueError, match="normalize failed"):
+        fetch_hithink.main()
+
+    assert store.source_status == []
+    assert store.raw_ingestions == [
+        (str(history_raw), "hithink", "market.history", False, "normalize failed")
+    ]

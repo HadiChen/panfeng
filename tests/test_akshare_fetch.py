@@ -342,3 +342,84 @@ def test_fetch_akshare_main_persists_daily_history_fact_provenance(
     assert fact.volume == 100
     assert fact.turnover == 200.0
     assert fact.timestamp_ms == 1788105600000
+
+
+def test_fetch_akshare_postprocess_failure_does_not_write_unavailable_source_status(
+    tmp_path, monkeypatch
+):
+    storage = SimpleNamespace(
+        raw_directory=tmp_path / "raw",
+        database=tmp_path / "panfeng.duckdb",
+        ensure=lambda: None,
+    )
+    config = SimpleNamespace(root=tmp_path, storage=storage, akshare_adjust="qfq")
+    symbol = SimpleNamespace(thscode="159652.SZ", asset_type="etf")
+    frame = pd.DataFrame(
+        [
+            {
+                "date": "2026-08-31",
+                "open": 1.0,
+                "high": 1.2,
+                "low": 0.9,
+                "close": 1.1,
+                "volume": 100,
+                "amount": 200.0,
+            }
+        ]
+    )
+    frame.attrs.update(provider="fund_etf_hist_sina", effective_adjust="none")
+
+    class Store:
+        def __init__(self, _path):
+            self.source_status = []
+            self.raw_ingestions = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def upsert_symbols(self, *_args, **_kwargs):
+            return None
+
+        def record_raw_ingestion(self, *args, **_kwargs):
+            self.raw_ingestions.append(args)
+
+        def write_source_status(self, thscode, data_kind, observation):
+            self.source_status.append((thscode, data_kind, observation.status))
+
+    store = Store(storage.database)
+    monkeypatch.setattr(fetch_akshare, "load_config", lambda _root: config)
+    monkeypatch.setattr(fetch_akshare, "load_watchlist", lambda *_args: {})
+    monkeypatch.setattr(fetch_akshare, "flatten_watchlist", lambda _watchlist: [symbol])
+    monkeypatch.setattr(fetch_akshare, "DuckDBStore", lambda _path: store)
+    monkeypatch.setattr(fetch_akshare, "fetch_frame", lambda *_args: frame)
+    monkeypatch.setattr(
+        fetch_akshare,
+        "normalize_akshare",
+        lambda *_args: (_ for _ in ()).throw(ValueError("normalize failed")),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fetch_akshare.py",
+            "--start",
+            "2026-08-01",
+            "--end",
+            "2026-08-31",
+            "--asset-type",
+            "etf",
+            "--root",
+            str(tmp_path),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="normalize failed"):
+        fetch_akshare.main()
+
+    assert store.source_status == []
+    assert len(store.raw_ingestions) == 1
+    assert store.raw_ingestions[0][1:4] == ("akshare", "daily_history", False)
+    assert store.raw_ingestions[0][4] == "normalize failed"

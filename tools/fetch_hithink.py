@@ -17,7 +17,7 @@ from panfeng.data.fact_provenance import (
     freeze_fetch_manifest,
     symbol_manifest_entries,
 )
-from panfeng.data.hithink import HithinkClient
+from panfeng.data.hithink import DataSourceError, HithinkClient
 from panfeng.data.normalize import normalize_history, normalize_snapshot
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
@@ -205,52 +205,61 @@ def main() -> int:
                     ],
                     f"history:{symbol.thscode}:{start.isoformat()}:{args.date.isoformat()}",
                 )
-                effective_adjust = _effective_history_adjust(symbol, history.payload)
-                history_frame = normalize_history(
-                    history.payload,
-                    symbol.thscode,
-                    default_adjust=effective_adjust,
-                )
-                if history_frame.empty:
-                    raise ValueError(f"{symbol.thscode} history returned no rows")
-                table = (
-                    "fund_daily_bars"
-                    if symbol.asset_type == "etf"
-                    else (
-                        "index_daily_bars"
-                        if symbol.asset_type in {"index", "sector_index"}
-                        else "daily_bars"
-                    )
-                )
-                store.write_dataframe(
-                    table, history_frame, ["thscode", "trade_date", "source", "adjust"]
-                )
-                store.write_fact_provenance(
-                    manifest,
-                    daily_bar_facts_from_frame(
-                        history_frame,
-                        symbol=symbol,
-                        data_kind="daily_history",
-                        raw_path=history.raw_path,
-                    ),
-                )
-                coverage["history"] += len(history_frame)
-                store.record_raw_ingestion(
-                    history.raw_path, "hithink", history.command, True
-                )
-                _write_status(
-                    store,
-                    symbol,
-                    "daily_history",
-                    ok=True,
-                    adjust=effective_adjust,
-                    data_date=max(history_frame["trade_date"]),
-                )
-            except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
+            except DataSourceError as exc:
                 if not _is_expected_etf_failure(symbol, exc):
                     errors.append(f"{symbol.thscode} history: {exc}")
                 _record_hithink_failure(store, history, f"{command_group}.history", exc)
                 _write_status(store, symbol, "daily_history", ok=False, error=exc)
+            else:
+                effective_adjust = _effective_history_adjust(symbol, history.payload)
+                try:
+                    history_frame = normalize_history(
+                        history.payload,
+                        symbol.thscode,
+                        default_adjust=effective_adjust,
+                    )
+                    if history_frame.empty:
+                        raise ValueError(f"{symbol.thscode} history returned no rows")
+                    table = (
+                        "fund_daily_bars"
+                        if symbol.asset_type == "etf"
+                        else (
+                            "index_daily_bars"
+                            if symbol.asset_type in {"index", "sector_index"}
+                            else "daily_bars"
+                        )
+                    )
+                    store.write_dataframe(
+                        table,
+                        history_frame,
+                        ["thscode", "trade_date", "source", "adjust"],
+                    )
+                    store.write_fact_provenance(
+                        manifest,
+                        daily_bar_facts_from_frame(
+                            history_frame,
+                            symbol=symbol,
+                            data_kind="daily_history",
+                            raw_path=history.raw_path,
+                        ),
+                    )
+                    coverage["history"] += len(history_frame)
+                    store.record_raw_ingestion(
+                        history.raw_path, "hithink", history.command, True
+                    )
+                    _write_status(
+                        store,
+                        symbol,
+                        "daily_history",
+                        ok=True,
+                        adjust=effective_adjust,
+                        data_date=max(history_frame["trade_date"]),
+                    )
+                except Exception as exc:
+                    _record_hithink_failure(
+                        store, history, f"{command_group}.history", exc
+                    )
+                    raise
 
             if not args.no_snapshots:
                 snapshot = None
@@ -264,6 +273,22 @@ def main() -> int:
                         ],
                         f"snapshot:{symbol.thscode}:{args.date.isoformat()}",
                     )
+                except DataSourceError as exc:
+                    if not _is_expected_etf_failure(symbol, exc):
+                        errors.append(f"{symbol.thscode} snapshot: {exc}")
+                    _record_hithink_failure(
+                        store, snapshot, f"{command_group}.snapshot", exc
+                    )
+                    _write_status(
+                        store,
+                        symbol,
+                        "daily_snapshot",
+                        ok=False,
+                        error=exc,
+                        adjust="none",
+                    )
+                    continue
+                try:
                     data = snapshot.payload.get("data") or {}
                     timestamp = data.get("timestamp")
                     snapshot_date = (
@@ -345,20 +370,11 @@ def main() -> int:
                         adjust="none",
                         data_date=snapshot_date,
                     )
-                except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
-                    if not _is_expected_etf_failure(symbol, exc):
-                        errors.append(f"{symbol.thscode} snapshot: {exc}")
+                except Exception as exc:
                     _record_hithink_failure(
                         store, snapshot, f"{command_group}.snapshot", exc
                     )
-                    _write_status(
-                        store,
-                        symbol,
-                        "daily_snapshot",
-                        ok=False,
-                        error=exc,
-                        adjust="none",
-                    )
+                    raise
 
         if not args.no_limit_up_pool:
             response = None
@@ -376,6 +392,20 @@ def main() -> int:
                     ],
                     f"limit-up-pool:{args.date.isoformat()}",
                 )
+            except DataSourceError as exc:
+                errors.append(f"limit_up_pool: {exc}")
+                _record_hithink_failure(store, response, "special.limit-up-pool", exc)
+                store.write_source_status(
+                    "__market__",
+                    "limit_up_pool",
+                    observe(
+                        "hithink",
+                        ok=False,
+                        provider="hithink-finance",
+                        error_message=str(exc),
+                    ),
+                )
+            else:
                 data = response.payload.get("data") or {}
                 rows = []
                 for item in data.get("item") or []:
@@ -413,19 +443,6 @@ def main() -> int:
                         ok=True,
                         provider="hithink-finance",
                         data_date=args.date.isoformat(),
-                    ),
-                )
-            except Exception as exc:  # noqa: BLE001 - retain and audit every upstream/post-fetch failure
-                errors.append(f"limit_up_pool: {exc}")
-                _record_hithink_failure(store, response, "special.limit-up-pool", exc)
-                store.write_source_status(
-                    "__market__",
-                    "limit_up_pool",
-                    observe(
-                        "hithink",
-                        ok=False,
-                        provider="hithink-finance",
-                        error_message=str(exc),
                     ),
                 )
 

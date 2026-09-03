@@ -175,11 +175,35 @@ def main() -> int:
         store.upsert_symbols(symbols, source="watchlist")
         for symbol in symbols:
             request_key = f"akshare:{symbol.thscode}:{args.start.isoformat()}:{args.end.isoformat()}:{adjust}"
-            upstream_path = None
             try:
                 frame = fetch_frame(
                     symbol.thscode, args.start.isoformat(), args.end.isoformat(), adjust
                 )
+            except Exception as exc:
+                raw_path = _cache_akshare_failure(
+                    raw_cache,
+                    request_key,
+                    exc,
+                    upstream_written=False,
+                )
+                store.record_raw_ingestion(
+                    str(raw_path), "akshare", "daily_history", False, str(exc)
+                )
+                store.write_source_status(
+                    symbol.thscode,
+                    "daily_history",
+                    observe(
+                        "akshare",
+                        ok=False,
+                        provider=None,
+                        requested_adjust=adjust,
+                        error_message=str(exc),
+                    ),
+                )
+                errors.append(f"{symbol.thscode}: {exc}")
+                continue
+            upstream_path = None
+            try:
                 effective_adjust = frame.attrs.get("effective_adjust", adjust)
                 upstream_path = raw_cache.write(
                     "akshare",
@@ -235,18 +259,7 @@ def main() -> int:
                 store.record_raw_ingestion(
                     str(raw_path), "akshare", "daily_history", False, str(exc)
                 )
-                store.write_source_status(
-                    symbol.thscode,
-                    "daily_history",
-                    observe(
-                        "akshare",
-                        ok=False,
-                        provider=None,
-                        requested_adjust=adjust,
-                        error_message=str(exc),
-                    ),
-                )
-                errors.append(f"{symbol.thscode}: {exc}")
+                raise
     result = {"symbols": len(symbols), "rows_written": rows_written, "errors": errors}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 1 if errors else 0
