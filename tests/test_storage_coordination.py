@@ -159,6 +159,21 @@ def test_open_snapshot_store_keeps_snapshot_available_during_read_and_cleans_up_
     assert not snapshot_path.exists()
 
 
+def test_open_read_connection_cleans_up_implicit_snapshot_directory(tmp_path: Path):
+    database = tmp_path / "snapshot-read.duckdb"
+    with DuckDBStore(database) as store:
+        store.connection.execute("CREATE TABLE IF NOT EXISTS numbers(value INTEGER)")
+        store.connection.execute("INSERT INTO numbers VALUES (1)")
+
+    with open_read_connection(database, snapshot=True) as connection:
+        snapshot_path = Path(connection.execute("PRAGMA database_list").fetchone()[2])
+        snapshot_directory = snapshot_path.parent
+        assert snapshot_path.exists()
+        assert connection.execute("SELECT value FROM numbers").fetchone() == (1,)
+
+    assert not snapshot_directory.exists()
+
+
 def test_fact_provenance_is_immutable_for_same_run_id(tmp_path: Path):
     database = tmp_path / "facts.duckdb"
     manifest = _manifest()

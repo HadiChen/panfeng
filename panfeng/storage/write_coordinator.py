@@ -163,16 +163,26 @@ def open_read_connection(
     snapshot: bool = False,
     target_directory: str | Path | None = None,
 ):
-    path = (
-        snapshot_database(database, target_directory=target_directory)
-        if snapshot
-        else Path(database).resolve()
-    )
-    connection = duckdb.connect(str(path), read_only=True)
+    temporary_directory: tempfile.TemporaryDirectory[str] | None = None
     try:
-        yield connection
+        if snapshot and target_directory is None:
+            temporary_directory = tempfile.TemporaryDirectory(
+                prefix="panfeng-duckdb-snapshot-"
+            )
+            target_directory = temporary_directory.name
+        path = (
+            snapshot_database(database, target_directory=target_directory)
+            if snapshot
+            else Path(database).resolve()
+        )
+        connection = duckdb.connect(str(path), read_only=True)
+        try:
+            yield connection
+        finally:
+            connection.close()
     finally:
-        connection.close()
+        if temporary_directory is not None:
+            temporary_directory.cleanup()
 
 
 def _sql_literal(value: str) -> str:
