@@ -1,3 +1,6 @@
+@layer theme, base, semi, components, utilities;
+@import "tailwindcss";
+
 :root {
   --canvas: #f4f3ef;
   --surface: #fffefa;

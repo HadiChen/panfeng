@@ -27,7 +27,19 @@ const config: Configuration = {
           },
         },
       },
-      { test: /\.css$/, type: "css" },
+      {
+        test: /\.css$/,
+        oneOf: [
+          {
+            include: /node_modules/,
+            type: "css",
+          },
+          {
+            use: ["postcss-loader"],
+            type: "css",
+          },
+        ],
+      },
     ],
   },
   plugins:
