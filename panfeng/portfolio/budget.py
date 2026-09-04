@@ -50,6 +50,20 @@ class BudgetDecision:
 def propose_budget(
     request: BudgetRequest, context: BudgetContext, policy: BudgetPolicy
 ) -> BudgetDecision:
+    if not request.action_plan.executable:
+        return BudgetDecision("rejected", 0, reason_codes=("action_plan_blocked",))
+    if (
+        isinstance(request.desired_quantity, bool)
+        or not isinstance(request.desired_quantity, int)
+        or request.desired_quantity < 1
+    ):
+        raise ValueError("desired_quantity must be a positive integer")
+    if request.price <= 0:
+        raise ValueError("price must be positive")
+    if context.available_cash < 0:
+        raise ValueError("available_cash must be non-negative")
+    if policy.hard_risk_cash_reserve < 0:
+        raise ValueError("hard_risk_cash_reserve must be non-negative")
     if (
         request.action_plan.action_type.value == "add"
         and request.position is not None
@@ -103,6 +117,10 @@ def allocate_budget(
         ),
     )
     remaining = context.available_cash
+    symbol_exposure = dict(context.symbol_exposure or {})
+    strategy_exposure = dict(context.strategy_exposure or {})
+    sector_exposure = dict(context.sector_exposure or {})
+    correlation_exposure = dict(context.correlation_exposure or {})
     decisions: list[BudgetDecision | None] = [None] * len(requests)
     for index, request in ordered:
         decision = propose_budget(
@@ -110,13 +128,29 @@ def allocate_budget(
             BudgetContext(
                 context.as_of,
                 remaining,
-                context.symbol_exposure,
-                context.strategy_exposure,
-                context.sector_exposure,
-                context.correlation_exposure,
+                symbol_exposure,
+                strategy_exposure,
+                sector_exposure,
+                correlation_exposure,
             ),
             policy,
         )
         decisions[index] = decision
         remaining -= request.price * decision.proposed_quantity
+        if decision.proposed_quantity:
+            exposure_delta = request.price * decision.proposed_quantity
+            symbol_exposure[request.symbol] = (
+                symbol_exposure.get(request.symbol, Decimal("0")) + exposure_delta
+            )
+            strategy_exposure[request.strategy_id] = (
+                strategy_exposure.get(request.strategy_id, Decimal("0"))
+                + exposure_delta
+            )
+            sector_exposure[request.sector_id] = (
+                sector_exposure.get(request.sector_id, Decimal("0")) + exposure_delta
+            )
+            correlation_exposure[request.correlation_id] = (
+                correlation_exposure.get(request.correlation_id, Decimal("0"))
+                + exposure_delta
+            )
     return tuple(item for item in decisions if item is not None)

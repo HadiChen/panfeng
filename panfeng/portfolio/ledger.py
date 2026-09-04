@@ -122,7 +122,12 @@ class LotLedger:
     def snapshot_at(self, at: datetime) -> PortfolioSnapshot:
         if at.tzinfo is None:
             raise ValueError("snapshot timestamp must be timezone-aware")
-        txs = tuple(item for item in self._transactions if item.executed_at <= at)
+        txs = tuple(
+            sorted(
+                (item for item in self._transactions if item.executed_at <= at),
+                key=lambda item: (item.executed_at, item.transaction_id),
+            )
+        )
         cash = self.starting_cash
         lots: dict[str, list[Lot]] = {}
         realized: dict[str, Decimal] = {}

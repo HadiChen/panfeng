@@ -110,3 +110,20 @@ def test_execution_projection_rejects_unknown_next_day_plan():
             intraday_evidence_status="available",
             next_day_plan="tomorrow_up",
         )
+
+
+def test_execution_projection_requires_action_levels_for_open_mapping():
+    plan = project_execution_plan(
+        {
+            "action": "open",
+            "entry_band": (10.0, 10.5),
+            "no_chase": False,
+            "executable": True,
+            "reason_codes": (),
+        },
+        size=100,
+        intraday_evidence_status="available",
+        next_day_plan="flat_open",
+    )
+    assert plan.executable is False
+    assert "required_action_levels_missing" in plan.reason_codes

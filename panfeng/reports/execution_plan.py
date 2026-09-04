@@ -77,6 +77,10 @@ def project_execution_plan(
         _value(action_plan, "executable", False), field="executable"
     )
     action_reason_codes = _reason_codes(_value(action_plan, "reason_codes", ()))
+    if action in {"open", "add"} and (pressure is None or invalidation is None):
+        action_reason_codes = _unique_codes(
+            (*action_reason_codes, "required_action_levels_missing")
+        )
 
     if next_day_plan not in _ALLOWED_NEXT_DAY_PLANS:
         raise ValueError("next_day_plan must be one of high_open, flat_open, low_open")
@@ -96,6 +100,8 @@ def project_execution_plan(
     reasons: list[str] = []
     if not action_executable:
         reasons.extend(action_reason_codes or ("action_plan_blocked",))
+    elif action in {"open", "add"} and (pressure is None or invalidation is None):
+        reasons.append("required_action_levels_missing")
     if intraday_evidence_status != "available":
         reasons.append("intraday_evidence_blocked")
     if size == 0:
@@ -109,6 +115,9 @@ def project_execution_plan(
         and size > 0
         and entry_band is not None
         and entry_band[0] < entry_band[1]
+        and not (
+            action in {"open", "add"} and (pressure is None or invalidation is None)
+        )
     )
 
     return ExecutionPlan(

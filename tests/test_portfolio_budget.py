@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
+
+import pytest
 
 from panfeng.contracts import (
     ActionDirective,
@@ -199,3 +202,67 @@ def test_losing_position_cost_basis_does_not_grant_add_budget_without_fresh_setu
     assert decision.status == "rejected"
     assert decision.proposed_quantity == 0
     assert "loss_without_fresh_setup" in decision.reason_codes
+
+
+def test_allocate_budget_accumulates_exposure_across_same_batch():
+    first = request(symbol="600010.SH", desired_quantity=300)
+    second = request(symbol="600010.SH", desired_quantity=300)
+    decisions = allocate_budget(
+        (first, second),
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+        BudgetPolicy(
+            symbol_cap=Decimal("3000"),
+            strategy_cap=Decimal("20000"),
+            sector_cap=Decimal("20000"),
+            correlation_cap=Decimal("20000"),
+        ),
+    )
+    assert decisions[0].proposed_quantity == 300
+    assert decisions[1].proposed_quantity == 0
+    assert decisions[1].binding_cap == "symbol"
+    assert "capped_by_symbol_exposure" in decisions[1].reason_codes
+
+
+def test_budget_rejects_invalid_request_quantities_and_prices():
+    with pytest.raises(ValueError, match="positive integer"):
+        propose_budget(
+            request(desired_quantity=-100),
+            BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+            BudgetPolicy(
+                symbol_cap=Decimal("20000"),
+                strategy_cap=Decimal("20000"),
+                sector_cap=Decimal("20000"),
+                correlation_cap=Decimal("20000"),
+            ),
+        )
+    with pytest.raises(ValueError, match="price must be positive"):
+        propose_budget(
+            request(price="0"),
+            BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+            BudgetPolicy(
+                symbol_cap=Decimal("20000"),
+                strategy_cap=Decimal("20000"),
+                sector_cap=Decimal("20000"),
+                correlation_cap=Decimal("20000"),
+            ),
+        )
+
+
+def test_budget_does_not_allocate_to_a_blocked_action_plan():
+    blocked = request(desired_quantity=300)
+    blocked = replace(
+        blocked, action_plan=replace(blocked.action_plan, executable=False)
+    )
+    decision = propose_budget(
+        blocked,
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+        BudgetPolicy(
+            symbol_cap=Decimal("20000"),
+            strategy_cap=Decimal("20000"),
+            sector_cap=Decimal("20000"),
+            correlation_cap=Decimal("20000"),
+        ),
+    )
+    assert decision.status == "rejected"
+    assert decision.proposed_quantity == 0
+    assert decision.reason_codes == ("action_plan_blocked",)

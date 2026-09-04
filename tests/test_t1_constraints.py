@@ -4,6 +4,8 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from panfeng.contracts import ActionType
 from panfeng.portfolio.ledger import LotLedger, PortfolioTransaction
 from panfeng.portfolio.t1 import (
@@ -240,3 +242,28 @@ def test_sell_liquidity_and_t_actions_use_round_lots():
         ActionType.POSITIVE_T, state=state, desired_quantity=250
     )
     assert positive.approved_quantity == 200
+
+
+def test_t1_proposals_reject_sub_lot_and_invalid_quantities():
+    state = build_t1_position(
+        LotLedger(starting_cash=Decimal("10000")).snapshot_at(ts(2, 9, 35)),
+        "600000.SH",
+    )
+    buy = propose_trade(
+        state,
+        MarketSession("600000.SH", ts(2, 9, 35), Decimal("10")),
+        side="buy",
+        desired_quantity=50,
+    )
+    assert buy.status == "rejected"
+    assert buy.approved_quantity == 0
+    assert buy.reason_codes == ("below_round_lot",)
+    with pytest.raises(ValueError, match="positive integer"):
+        validate_t_action(ActionType.POSITIVE_T, state=state, desired_quantity=-50)
+    with pytest.raises(ValueError, match="side must be"):
+        propose_trade(
+            state,
+            MarketSession("600000.SH", ts(2, 9, 35), Decimal("10")),
+            side="short",
+            desired_quantity=100,
+        )

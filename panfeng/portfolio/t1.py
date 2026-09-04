@@ -44,6 +44,17 @@ def build_t1_position(snapshot, symbol: str) -> T1Position:
 def propose_trade(
     state: T1Position, market: MarketSession, *, side: str, desired_quantity: int
 ) -> TradeDecision:
+    if side not in {"buy", "sell"}:
+        raise ValueError("side must be buy or sell")
+    if (
+        isinstance(desired_quantity, bool)
+        or not isinstance(desired_quantity, int)
+        or desired_quantity < 1
+    ):
+        raise ValueError("desired_quantity must be a positive integer")
+    desired_quantity = (desired_quantity // 100) * 100
+    if desired_quantity == 0:
+        return TradeDecision("rejected", 0, ("below_round_lot",))
     if market.suspended:
         return TradeDecision("rejected", 0, ("suspended",))
     if side == "buy" and market.price_limit == "up":
@@ -78,7 +89,15 @@ def propose_trade(
 def validate_t_action(
     action: ActionType, *, state: T1Position, desired_quantity: int
 ) -> TradeDecision:
+    if (
+        isinstance(desired_quantity, bool)
+        or not isinstance(desired_quantity, int)
+        or desired_quantity < 1
+    ):
+        raise ValueError("desired_quantity must be a positive integer")
     desired_quantity = (desired_quantity // 100) * 100
+    if desired_quantity == 0:
+        return TradeDecision("rejected", 0, ("below_round_lot",))
     if (
         action in {ActionType.POSITIVE_T, ActionType.INVERSE_T}
         and state.sellable_quantity < desired_quantity

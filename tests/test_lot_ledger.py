@@ -231,3 +231,42 @@ def test_lot_ledger_rejects_non_round_lot_transactions():
                 strategy_id="odd_lot",
             )
         )
+
+
+def test_lot_ledger_applies_fifo_by_execution_time_for_out_of_order_imports():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        buy(
+            "tx-late-import",
+            quantity=100,
+            price="12",
+            executed_at=ts(2, 10),
+            role="trading",
+            strategy_id="late",
+        )
+    )
+    ledger.record(
+        buy(
+            "tx-early-import",
+            quantity=100,
+            price="10",
+            executed_at=ts(1, 10),
+            role="core",
+            strategy_id="early",
+        )
+    )
+    ledger.record(
+        sell(
+            "tx-sell",
+            quantity=100,
+            price="13",
+            executed_at=ts(3, 10),
+        )
+    )
+
+    position = ledger.snapshot_at(ts(3, 15)).position("600000.SH")
+    assert position is not None
+    assert position.realized_cost_basis == Decimal("1000")
+    assert [(lot.quantity, lot.cost_basis) for lot in position.lots] == [
+        (100, Decimal("12"))
+    ]
