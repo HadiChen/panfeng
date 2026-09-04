@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 import math
-from typing import Any, Mapping, Sequence, cast
+from typing import Mapping, Sequence
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,8 @@ def record_paper_order(
     live_order_calls: int = 0,
     data_status: str = "available",
 ) -> PaperOrder:
+    if not isinstance(signal_at, datetime):
+        raise ValueError("signal_at must be a datetime")
     if signal_at.tzinfo is None or signal_at.utcoffset() is None:
         raise ValueError("signal_at must be timezone-aware")
     if not isinstance(symbol, str) or not symbol.strip():
@@ -69,8 +71,11 @@ def record_paper_order(
         or t1_locked_quantity % 100 != 0
     ):
         raise ValueError("t1_locked_quantity must be non-negative")
-    if fill is not None and (not math.isfinite(float(fill)) or float(fill) <= 0):
-        raise ValueError("fill must be finite and positive")
+    if fill is not None:
+        if isinstance(fill, bool) or not isinstance(fill, (int, float)):
+            raise ValueError("fill must be a finite number")
+        if not math.isfinite(float(fill)) or float(fill) <= 0:
+            raise ValueError("fill must be finite and positive")
 
     status = "pending" if fill is None else "filled"
     reason = None
@@ -79,6 +84,8 @@ def record_paper_order(
         if isinstance(next_day_path, str) and next_day_path.strip()
         else None
     )
+    if not isinstance(data_status, str) or not data_status.strip():
+        raise ValueError("data_status must be a non-empty string")
     normalized_data_status = data_status.strip().lower()
     if normalized_data_status not in {"available", "blocked", "data_blocked"}:
         raise ValueError("data_status must be available or blocked")
@@ -194,29 +201,32 @@ def _coerce_datetime(value: object) -> datetime:
 def _coerce_optional_float(value: object) -> float | None:
     if value is None:
         return None
-    number = float(cast(Any, value))
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("fill must be a finite number")
+    number = float(value)
     if not math.isfinite(number):
         raise ValueError("fill must be finite")
     return number
 
 
 def _coerce_int(value: object) -> int:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError("quantity fields must be integers")
-    return int(cast(Any, value))
+    return value
 
 
 def _text(value: object) -> str:
-    text = str(value).strip()
-    if not text:
+    if not isinstance(value, str) or not value.strip():
         raise ValueError("text fields must be non-empty")
-    return text
+    return value.strip()
 
 
 def _optional_text(value: object) -> str | None:
     if value is None:
         return None
-    text = str(value).strip()
+    if not isinstance(value, str):
+        raise ValueError("optional text fields must be strings")
+    text = value.strip()
     return text or None
 
 

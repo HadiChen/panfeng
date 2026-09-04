@@ -70,9 +70,12 @@ def test_paper_order_rejects_live_order_calls():
     ("kwargs", "message"),
     [
         ({"quantity": 50}, "100-share lot"),
+        ({"quantity": 100.5}, "positive 100-share lot"),
         ({"fill": -1.0}, "finite and positive"),
+        ({"fill": "10.0"}, "fill must be a finite number"),
         ({"t1_locked_quantity": 200}, "t1_locked_quantity"),
         ({"data_status": "unknown"}, "data_status"),
+        ({"data_status": None}, "data_status must be a non-empty string"),
     ],
 )
 def test_paper_order_fails_closed_for_invalid_execution_evidence(kwargs, message):
