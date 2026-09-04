@@ -139,13 +139,15 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create: `tests/test_structure.py`
 - Modify: `panfeng/indicators/ma.py`, `panfeng/indicators/features.py`, `panfeng/regime/market_regime.py`, `panfeng/regime/sector_stage.py` only to reuse or expose deterministic primitives; do not alter v1 outputs without compatibility tests
 
-- [ ] **Step 1: Write deterministic fixture tests** for MA5/20/60 warm-up, five-day linear-regression slope (`+/-0.10%` initial thresholds), convergence score, price-to-MA distances, VWAP and 15/30-minute path facts.
-- [ ] **Step 2: Write structure transition tests** covering `downtrend`, `base_building`, `compression_turn`, `prelaunch_turn`, `trend_reclaim`, `trend_extension`, `breakdown`; test invalidation priority, same-day boundary, unknown propagation and no state flapping on unchanged inputs.
-- [ ] **Step 3: Implement pure feature functions** that return values plus provenance and `unknown` when sample size is insufficient; optional MACD/RSI/Bollinger/volume/chip/top fields never become hidden hard requirements.
-- [ ] **Step 4: Implement market/sector context** with source status, relative strength, breadth, core-symbol synchronization and explicit “direction only” output; a missing sector does not invent a positive or negative conclusion.
-- [ ] **Step 5: Implement the structure classifier** with ordered rules: hard breakdown -> extension -> reclaim -> prelaunch -> compression -> base -> downtrend; store the rule that won and all rejected alternatives.
-- [ ] **Step 6: Run** `pytest tests/test_structure_features.py tests/test_market_context.py tests/test_structure.py tests/test_phase3_indicators.py tests/test_signal_scan.py -q` and `mypy panfeng/contracts.py panfeng/research.py panfeng/data panfeng/indicators panfeng/regime`.
-- [ ] **Step 7: Commit** after deterministic outputs and v1 regression tests pass.
+- [x] **Step 1: Write deterministic fixture tests** for MA5/20/60 warm-up, five-day linear-regression slope (`+/-0.10%` initial thresholds), convergence score, price-to-MA distances, VWAP and 15/30-minute path facts.
+- [x] **Step 2: Write structure transition tests** covering `downtrend`, `base_building`, `compression_turn`, `prelaunch_turn`, `trend_reclaim`, `trend_extension`, `breakdown`; test invalidation priority, same-day boundary, unknown propagation and no state flapping on unchanged inputs.
+- [x] **Step 3: Implement pure feature functions** that return values plus provenance and `unknown` when sample size is insufficient; optional MACD/RSI/Bollinger/volume/chip/top fields never become hidden hard requirements.
+- [x] **Step 4: Implement market/sector context** with source status, relative strength, breadth, core-symbol synchronization and explicit “direction only” output; a missing sector does not invent a positive or negative conclusion.
+- [x] **Step 5: Implement the structure classifier** with ordered rules: hard breakdown -> extension -> reclaim -> prelaunch -> compression -> base -> downtrend; store the rule that won and all rejected alternatives.
+- [x] **Step 6: Run** `pytest tests/test_structure_features.py tests/test_market_context.py tests/test_structure.py tests/test_phase3_indicators.py tests/test_signal_scan.py -q` and `mypy panfeng/contracts.py panfeng/research.py panfeng/data panfeng/indicators panfeng/regime`.
+- [x] **Step 7: Commit** after deterministic outputs and v1 regression tests pass.
+
+**Completion record (2026-09-04):** Task 2 implementation commit `e058c27` passed focused structure/context/indicator and v1 signal regressions (`129 passed`), mypy on 21 production source files, Ruff, and diff checks. Specification and quality review found no actionable defects. The implementation remains v2-only and does not alter v1 feature, market-regime, or sector-stage contracts; later strategy/setup integration is intentionally deferred to Task 3.
 
 **Acceptance gate:** fixed input/date produces identical features and structure; missing daily samples yield `unknown` rather than stale MA; market/sector context cannot directly create a stock buy point.
 
@@ -161,14 +163,16 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create: `tests/test_setup_evaluator.py`
 - Create: `tests/test_candidate_state_machine.py`
 
-- [ ] **Step 1: Test registry behavior**: unique `strategy_id + strategy_version`, declared family, applicable market regimes, input requirements, output contract, enabled/paused status and no implicit default strategy.
-- [ ] **Step 2: Test each required setup**: `reversal_starter`, `ma_pullback_confirm`, `ma20_support_reclaim`, `trend_reclaim_vwap`, `breakout_follow`, `temporary_exit_watch`, `watch_or_reject`; distinguish `required`, `supporting` and `veto` fields.
-- [ ] **Step 3: Test candidate transitions** `candidate -> setup_confirmed -> risk_covered -> capital_available -> execution_ready`; assert starter can exist before confirmed, and invalidation or missing core evidence moves to watch/reject rather than upgrading.
-- [ ] **Step 4: Implement versioned strategy definitions** for the current three v1 strategies plus v2 trend/structure definitions; adapters must not claim v1 backtest evidence for untested v2 setups.
-- [ ] **Step 5: Implement setup evaluation** with trigger/invalidation prices, no-chase conditions, required-field checks, T+1 context requirements and explicit reason codes.
-- [ ] **Step 6: Implement candidate state machine** that records transition history and evidence references; do not emit account actions from this module.
-- [ ] **Step 7: Run** `pytest tests/test_strategy_registry.py tests/test_setup_evaluator.py tests/test_candidate_state_machine.py tests/test_backtest_strategies.py -q`.
-- [ ] **Step 8: Commit** with strategy version and evidence-boundary trailers.
+- [x] **Step 1: Test registry behavior**: unique `strategy_id + strategy_version`, declared family, applicable market regimes, input requirements, output contract, enabled/paused status and no implicit default strategy.
+- [x] **Step 2: Test each required setup**: `reversal_starter`, `ma_pullback_confirm`, `ma20_support_reclaim`, `trend_reclaim_vwap`, `breakout_follow`, `temporary_exit_watch`, `watch_or_reject`; distinguish `required`, `supporting` and `veto` fields.
+- [x] **Step 3: Test candidate transitions** `candidate -> setup_confirmed -> risk_covered -> capital_available -> execution_ready`; assert starter can exist before confirmed, and invalidation or missing core evidence moves to watch/reject rather than upgrading.
+- [x] **Step 4: Implement versioned strategy definitions** for the current three v1 strategies plus v2 trend/structure definitions; adapters must not claim v1 backtest evidence for untested v2 setups.
+- [x] **Step 5: Implement setup evaluation** with trigger/invalidation prices, no-chase conditions, required-field checks, T+1 context requirements and explicit reason codes.
+- [x] **Step 6: Implement candidate state machine** that records transition history and evidence references; do not emit account actions from this module.
+- [x] **Step 7: Run** `pytest tests/test_strategy_registry.py tests/test_setup_evaluator.py tests/test_candidate_state_machine.py tests/test_backtest_strategies.py -q`.
+- [x] **Step 8: Commit** with strategy version and evidence-boundary trailers.
+
+**Completion record (2026-09-04):** Task 3 is implemented in commit `da439e1`. Focused setup/registry/candidate plus v1 backtest regression passed (`59 passed`), with Ruff and mypy passing on all four new production modules. The state machine is sequential and timezone-aware, setup evaluation fails closed on missing core/T+1/invalidation evidence, and no module emits orders or account actions. Later risk overlays and action resolution remain Task 4 scope.
 
 **Acceptance gate:** each candidate has one versioned strategy contract, setup-specific gates and hard invalidation; a strategy can return no signal; no module in Task 3 can create an order or final account action.
 
@@ -183,14 +187,16 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create: `tests/test_conflict_resolution.py`
 - Create: `tests/test_action_plan.py`
 
-- [ ] **Step 1: Write risk tests** for `none`, soft `downgrade` and hard `veto`; cover failed breakout, MA20 break/reclaim failure, confirmed swing escape, source conflict, sector退潮 plus structure damage, and loss-driven averaging without new setup.
-- [ ] **Step 2: Write evidence-family tests** proving `structure`, `momentum`, `volume_price`, `intraday`, `sector`, `risk` are deduplicated and one family cannot repeatedly reduce the same action.
-- [ ] **Step 3: Write multi-strategy conflict tests** for same-symbol open/hold/reduce/exit and positive-T/inverse-T conflicts; require deterministic priority, reason codes, retained alternatives and optional human override record.
-- [ ] **Step 4: Implement risk overlay** as a pure, ordered cover over candidate state; risk can reduce or veto but never creates a buy setup.
-- [ ] **Step 5: Implement conflict resolver** with explicit priority: data integrity/hard invalidation > risk veto > existing-position protection > confirmed setup > starter > watch; reject unresolved mutually exclusive actions.
-- [ ] **Step 6: Implement `action_plan`** with canonical action/classification, entry band, no-chase, pressure, invalidation, position precondition, evidence refs, executable flag and reason codes; enforce `executable=false` under blocking gates.
-- [ ] **Step 7: Run** `pytest tests/test_risk_overlay.py tests/test_conflict_resolution.py tests/test_action_plan.py tests/test_daily_report.py tests/test_signal_scan.py -q`.
-- [ ] **Step 8: Commit** and record why a score/vote aggregation was rejected.
+- [x] **Step 1: Write risk tests** for `none`, soft `downgrade` and hard `veto`; cover failed breakout, MA20 break/reclaim failure, confirmed swing escape, source conflict, sector退潮 plus structure damage, and loss-driven averaging without new setup.
+- [x] **Step 2: Write evidence-family tests** proving `structure`, `momentum`, `volume_price`, `intraday`, `sector`, `risk` are deduplicated and one family cannot repeatedly reduce the same action.
+- [x] **Step 3: Write multi-strategy conflict tests** for same-symbol open/hold/reduce/exit and positive-T/inverse-T conflicts; require deterministic priority, reason codes, retained alternatives and optional human override record.
+- [x] **Step 4: Implement risk overlay** as a pure, ordered cover over candidate state; risk can reduce or veto but never creates a buy setup.
+- [x] **Step 5: Implement conflict resolver** with explicit priority: data integrity/hard invalidation > risk veto > existing-position protection > confirmed setup > starter > watch; reject unresolved mutually exclusive actions.
+- [x] **Step 6: Implement `action_plan`** with canonical action/classification, entry band, no-chase, pressure, invalidation, position precondition, evidence refs, executable flag and reason codes; enforce `executable=false` under blocking gates.
+- [x] **Step 7: Run** `pytest tests/test_risk_overlay.py tests/test_conflict_resolution.py tests/test_action_plan.py tests/test_daily_report.py tests/test_signal_scan.py -q`.
+- [x] **Step 8: Commit** and record why a score/vote aggregation was rejected.
+
+**Completion record (2026-09-04):** Task 4 is implemented in commit `6f12113`. Risk, conflict, action-plan, daily-report, and signal regressions passed (`161 passed`); Ruff and mypy passed. Intraday divergence and source conflicts fail closed, six evidence families are deduplicated, conflict priority includes data integrity and hard invalidation with retained alternatives and optional human override, and incomplete action levels cannot become executable.
 
 **Acceptance gate:** `diverged` intraday or hard veto yields zero executable buys; same-symbol conflicts always have one deterministic outcome or an explicit reject; no evidence family is double-counted.
 
@@ -208,14 +214,16 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create: `tests/test_t1_constraints.py`
 - Create migration: `panfeng/storage/migrations/002_portfolio.sql`
 
-- [ ] **Step 1: Write lot-ledger tests** for opening, partial fills, partial sells, cross-day settlement, cost basis, `core`/`trading` roles and strategy attribution.
-- [ ] **Step 2: Write T+1 tests** using 500 old shares + 500 shares bought today; assert `sellable=500`, `locked=500`, and sell quantity cannot exceed 500. Test no-base account and invalid positive/inverse T.
-- [ ] **Step 3: Write budget tests** for per-symbol, strategy, sector and correlated-exposure caps; hard risk handling and core maintenance must precede confirmed opportunities, then starter opportunities.
-- [ ] **Step 4: Implement account and lot ledger** with append-only transaction records, reconciliation source, idempotent transaction IDs and snapshot-at timestamps; never derive lots from average cost alone.
-- [ ] **Step 5: Implement T+1 calculator** with 100-share lots, suspension/limit/liquidity/fee/slippage constraints, available cash, sellable old lots and locked today-buy lots.
-- [ ] **Step 6: Implement portfolio budget** that converts an action plan into a proposed size or reject; losing position cost basis never grants budget without a fresh valid setup.
-- [ ] **Step 7: Run** `pytest tests/test_lot_ledger.py tests/test_portfolio_budget.py tests/test_t1_constraints.py tests/test_storage.py tests/test_backtest_brokers.py -q`.
-- [ ] **Step 8: Commit** with the T+1 invariant and no-broker boundary documented.
+- [x] **Step 1: Write lot-ledger tests** for opening, partial fills, partial sells, cross-day settlement, cost basis, `core`/`trading` roles and strategy attribution.
+- [x] **Step 2: Write T+1 tests** using 500 old shares + 500 shares bought today; assert `sellable=500`, `locked=500`, and sell quantity cannot exceed 500. Test no-base account and invalid positive/inverse T.
+- [x] **Step 3: Write budget tests** for per-symbol, strategy, sector and correlated-exposure caps; hard risk handling and core maintenance must precede confirmed opportunities, then starter opportunities.
+- [x] **Step 4: Implement account and lot ledger** with append-only transaction records, reconciliation source, idempotent transaction IDs and snapshot-at timestamps; never derive lots from average cost alone.
+- [x] **Step 5: Implement T+1 calculator** with 100-share lots, suspension/limit/liquidity/fee/slippage constraints, available cash, sellable old lots and locked today-buy lots.
+- [x] **Step 6: Implement portfolio budget** that converts an action plan into a proposed size or reject; losing position cost basis never grants budget without a fresh valid setup.
+- [x] **Step 7: Run** `pytest tests/test_lot_ledger.py tests/test_portfolio_budget.py tests/test_t1_constraints.py tests/test_storage.py tests/test_backtest_brokers.py -q`.
+- [x] **Step 8: Commit** with the T+1 invariant and no-broker boundary documented.
+
+**Completion record (2026-09-04):** Task 5 is implemented in commit `44179a3`. Portfolio, storage, and broker regressions passed (`70 passed`); Ruff and mypy passed. Lot age, role, strategy attribution, idempotent transaction IDs, 100-share rounding, T+1 sellable/locked quantities, market gates, and exposure/cash budgets are explicit. No broker or live-order integration is included.
 
 **Acceptance gate:** no over-sell, no same-day sale of locked shares, no false T action without base; budget caps and cash priority are auditable and deterministic.
 
@@ -239,6 +247,8 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - [ ] **Step 6: Implement `tools/decision_report.py`** to read frozen local inputs only, write an immutable directory and exit non-zero on invalid artifacts.
 - [ ] **Step 7: Run** `pytest tests/test_execution_plan.py tests/test_decision_bundle.py tests/test_report_snapshot.py tests/test_daily_report.py tests/test_dashboard_artifacts.py -q` and smoke the CLI with `--refresh none`.
 - [ ] **Step 8: Commit** with report immutability and research-only trailers.
+
+**Implementation scaffold (2026-09-04):** Commit `7f07541` contains an initial execution/decision projection scaffold with `79` focused regressions, but Task 6 remains open until full immutability, v1 additive mapping, and artifact mismatch acceptance are implemented.
 
 **Acceptance gate:** a v2 report can be reproduced from frozen local inputs; v1 reports remain compatible; a report never turns missing evidence into `ready` or creates a broker-facing side effect.
 
