@@ -1,20 +1,152 @@
 from __future__ import annotations
+
 from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class LifecyclePolicy:
+    min_backtest_trades: int = 50
+    min_oos_trades: int = 20
+    min_paper_trades: int = 10
+    min_profitable_samples: int = 2
+    active_drawdown_limit: float = -0.10
+    downgrade_drawdown_limit: float = -0.20
+    pause_drawdown_limit: float = -0.30
+    retire_drawdown_limit: float = -0.50
+    retire_false_positive_rate: float = 0.60
 
 
 @dataclass(frozen=True)
 class LifecycleDecision:
     status: str
     reason_codes: tuple[str, ...]
+    strategy_id: str | None = None
+    strategy_version: str | None = None
+    market_regime: str | None = None
+    sector_stage: str | None = None
+    setup: str | None = None
+    position: str | None = None
 
 
 def score_lifecycle(
-    *, trades: int, oos_trades: int, max_drawdown: float, promotion_min_trades: int = 30
+    *,
+    trades: int,
+    oos_trades: int,
+    max_drawdown: float,
+    paper_trades: int = 0,
+    profitable_samples: int = 0,
+    false_positive_rate: float = 0.0,
+    strategy_id: str | None = None,
+    strategy_version: str | None = None,
+    market_regime: str | None = None,
+    sector_stage: str | None = None,
+    setup: str | None = None,
+    position: str | None = None,
+    policy: LifecyclePolicy | None = None,
 ) -> LifecycleDecision:
-    if trades < promotion_min_trades or oos_trades == 0:
-        return LifecycleDecision("candidate", ("insufficient_independent_evidence",))
-    if max_drawdown <= -0.30:
-        return LifecycleDecision("paused", ("drawdown_limit",))
-    if max_drawdown <= -0.20:
-        return LifecycleDecision("downgraded", ("drawdown_warning",))
-    return LifecycleDecision("active", ())
+    policy = policy or LifecyclePolicy()
+    if trades < 0 or oos_trades < 0 or paper_trades < 0 or profitable_samples < 0:
+        raise ValueError("trade counts must be non-negative")
+    if false_positive_rate < 0 or false_positive_rate > 1:
+        raise ValueError("false_positive_rate must be between 0 and 1")
+
+    insufficient: list[str] = []
+    if trades < policy.min_backtest_trades:
+        insufficient.append("backtest_evidence")
+    if oos_trades < policy.min_oos_trades:
+        insufficient.append("oos_evidence")
+    if paper_trades < policy.min_paper_trades:
+        insufficient.append("paper_evidence")
+    if profitable_samples < policy.min_profitable_samples:
+        insufficient.append("profitable_samples")
+    if insufficient:
+        return LifecycleDecision(
+            "candidate",
+            tuple(insufficient),
+            strategy_id=strategy_id,
+            strategy_version=strategy_version,
+            market_regime=market_regime,
+            sector_stage=sector_stage,
+            setup=setup,
+            position=position,
+        )
+
+    if (
+        false_positive_rate >= policy.retire_false_positive_rate
+        or max_drawdown <= policy.retire_drawdown_limit
+    ):
+        return _decision(
+            "retired",
+            ("retirement_triggered",),
+            strategy_id,
+            strategy_version,
+            market_regime,
+            sector_stage,
+            setup,
+            position,
+        )
+    if max_drawdown <= policy.pause_drawdown_limit:
+        return _decision(
+            "paused",
+            ("drawdown_limit",),
+            strategy_id,
+            strategy_version,
+            market_regime,
+            sector_stage,
+            setup,
+            position,
+        )
+    if max_drawdown <= policy.downgrade_drawdown_limit:
+        return _decision(
+            "downgraded",
+            ("drawdown_warning",),
+            strategy_id,
+            strategy_version,
+            market_regime,
+            sector_stage,
+            setup,
+            position,
+        )
+    if max_drawdown <= policy.active_drawdown_limit:
+        return _decision(
+            "downgraded",
+            ("drawdown_warning",),
+            strategy_id,
+            strategy_version,
+            market_regime,
+            sector_stage,
+            setup,
+            position,
+        )
+    return _decision(
+        "active",
+        (),
+        strategy_id,
+        strategy_version,
+        market_regime,
+        sector_stage,
+        setup,
+        position,
+    )
+
+
+def _decision(
+    status: str,
+    reason_codes: tuple[str, ...],
+    strategy_id: str | None,
+    strategy_version: str | None,
+    market_regime: str | None,
+    sector_stage: str | None,
+    setup: str | None,
+    position: str | None,
+) -> LifecycleDecision:
+    return LifecycleDecision(
+        status,
+        reason_codes,
+        strategy_id=strategy_id,
+        strategy_version=strategy_version,
+        market_regime=market_regime,
+        sector_stage=sector_stage,
+        setup=setup,
+        position=position,
+    )
