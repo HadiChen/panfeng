@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from panfeng.contracts import (
+    ActionDirective,
+    ActionType,
+    Classification,
+    DecisionStatus,
+    EvidenceStatus,
+    RiskOverlay,
+    SetupType,
+    StructureStage,
+)
+from panfeng.portfolio.budget import (
+    BudgetContext,
+    BudgetPolicy,
+    BudgetRequest,
+    allocate_budget,
+    propose_budget,
+)
+from panfeng.portfolio.ledger import LotLedger, PortfolioTransaction
+
+
+TZ = ZoneInfo("Asia/Shanghai")
+
+
+def ts(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 9, day, hour, minute, tzinfo=TZ)
+
+
+def action_plan(
+    *,
+    action_type: ActionType,
+    classification: Classification,
+    executable: bool = True,
+) -> ActionDirective:
+    return ActionDirective(
+        action_type=action_type,
+        classification=classification,
+        decision_status=DecisionStatus.READY,
+        structure_stage=StructureStage.TREND_RECLAIM,
+        setup_type=SetupType.MA_PULLBACK_CONFIRM,
+        risk_overlay=RiskOverlay.NONE,
+        evidence_status=EvidenceStatus.AVAILABLE,
+        generated_at=ts(2, 15),
+        as_of=ts(2, 14, 55),
+        source="hithink",
+        data_date="2026-09-02",
+        confidence=0.8,
+        is_hard_constraint=True,
+        evidence_refs=("evidence:entry-1",),
+        executable=executable,
+    )
+
+
+def request(
+    *,
+    symbol: str = "600000.SH",
+    action_type: ActionType = ActionType.OPEN,
+    classification: Classification = Classification.CONFIRMED_ENTRY,
+    desired_quantity: int = 500,
+    price: str = "10",
+    role: str = "trading",
+    strategy_id: str = "trend_follow",
+    sector_id: str = "semiconductor",
+    correlation_id: str = "ai_compute",
+    has_fresh_setup: bool = True,
+    core_maintenance: bool = False,
+    position=None,
+) -> BudgetRequest:
+    return BudgetRequest(
+        symbol=symbol,
+        action_plan=action_plan(
+            action_type=action_type,
+            classification=classification,
+        ),
+        desired_quantity=desired_quantity,
+        price=Decimal(price),
+        role=role,
+        strategy_id=strategy_id,
+        sector_id=sector_id,
+        correlation_id=correlation_id,
+        has_fresh_setup=has_fresh_setup,
+        core_maintenance=core_maintenance,
+        position=position,
+    )
+
+
+def test_budget_caps_size_by_the_tightest_exposure_bucket():
+    decision = propose_budget(
+        request(desired_quantity=600, price="10"),
+        BudgetContext(
+            as_of=ts(2, 15),
+            available_cash=Decimal("10000"),
+            symbol_exposure={"600000.SH": Decimal("1000")},
+            strategy_exposure={"trend_follow": Decimal("500")},
+            sector_exposure={"semiconductor": Decimal("2000")},
+            correlation_exposure={"ai_compute": Decimal("1500")},
+        ),
+        BudgetPolicy(
+            symbol_cap=Decimal("4000"),
+            strategy_cap=Decimal("5000"),
+            sector_cap=Decimal("5000"),
+            correlation_cap=Decimal("3500"),
+        ),
+    )
+
+    assert decision.status == "proposed"
+    assert decision.proposed_quantity == 200
+    assert decision.binding_cap == "correlation"
+    assert "capped_by_correlation_exposure" in decision.reason_codes
+
+
+def test_budget_prioritizes_core_maintenance_before_confirmed_and_starter_requests():
+    starter_request = request(
+        symbol="600001.SH",
+        classification=Classification.STARTER_ONLY,
+        desired_quantity=300,
+        role="trading",
+        strategy_id="starter",
+        sector_id="robotics",
+        correlation_id="robotics_chain",
+    )
+    confirmed_request = request(
+        symbol="600002.SH",
+        desired_quantity=500,
+        role="trading",
+        strategy_id="confirmed",
+        sector_id="robotics",
+        correlation_id="robotics_chain",
+    )
+    core_request = request(
+        symbol="600003.SH",
+        action_type=ActionType.ADD,
+        desired_quantity=400,
+        role="core",
+        strategy_id="core_add",
+        sector_id="infrastructure",
+        correlation_id="domestic_demand",
+        core_maintenance=True,
+    )
+
+    starter, confirmed, core = allocate_budget(
+        (starter_request, confirmed_request, core_request),
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+        BudgetPolicy(
+            symbol_cap=Decimal("20000"),
+            strategy_cap=Decimal("20000"),
+            sector_cap=Decimal("20000"),
+            correlation_cap=Decimal("20000"),
+            hard_risk_cash_reserve=Decimal("2000"),
+        ),
+    )
+
+    assert core.proposed_quantity == 400
+    assert confirmed.proposed_quantity == 400
+    assert starter.status == "rejected"
+    assert starter.proposed_quantity == 0
+    assert "available_cash_cap" in starter.reason_codes
+
+
+def test_losing_position_cost_basis_does_not_grant_add_budget_without_fresh_setup():
+    ledger = LotLedger(starting_cash=Decimal("20000"))
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-open",
+            symbol="600000.SH",
+            side="buy",
+            quantity=500,
+            price=Decimal("12"),
+            executed_at=ts(1, 10),
+            role="trading",
+            strategy_id="trend_follow",
+            reconciliation_source="broker_import",
+        )
+    )
+    position = ledger.snapshot_at(ts(2, 15)).position("600000.SH")
+
+    decision = propose_budget(
+        request(
+            action_type=ActionType.ADD,
+            desired_quantity=300,
+            price="10",
+            has_fresh_setup=False,
+            position=position,
+        ),
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+        BudgetPolicy(
+            symbol_cap=Decimal("20000"),
+            strategy_cap=Decimal("20000"),
+            sector_cap=Decimal("20000"),
+            correlation_cap=Decimal("20000"),
+        ),
+    )
+
+    assert decision.status == "rejected"
+    assert decision.proposed_quantity == 0
+    assert "loss_without_fresh_setup" in decision.reason_codes
