@@ -1,0 +1,203 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from panfeng.dashboard.api import create_dashboard_app
+from panfeng.dashboard.config import DashboardConfig
+from panfeng.dashboard.decision_api import (
+    DecisionBundleStore,
+    DecisionProjectionService,
+)
+from panfeng.reports.decision_bundle import build_decision_bundle
+
+
+REPORT_ID = "decision-2026-09-04-close"
+
+
+def _payload() -> dict[str, object]:
+    return {
+        "data_integrity": {
+            "status": "partial",
+            "source_gates": {"intraday": {"status": "single_source", "allowed": False}},
+            "reason_codes": ["intraday_confirmation_missing"],
+        },
+        "market_state": {"regime": "risk_on"},
+        "sector_state": {"stage": "rotation"},
+        "strategy_candidates": [
+            {
+                "candidate_id": "candidate-600460",
+                "code": "600460.SH",
+                "classification": "tomorrow_confirm",
+                "evidence_refs": ["#/canonical_objects/0"],
+                "risk_overlay": {"status": "watch"},
+            }
+        ],
+        "position_actions": [
+            {"action_type": "hold", "code": "600460.SH", "executable": False}
+        ],
+        "execution_plan": {
+            "action_type": "no_action",
+            "entry_band": None,
+            "executable": False,
+            "reason_codes": ["intraday_confirmation_missing"],
+        },
+        "t1_plan": {
+            "buy_day": "tomorrow",
+            "sell_earliest": "not_applicable",
+            "note": "等待次日确认",
+        },
+        "review_hooks": {"review_due": "2026-09-08", "horizon": 3},
+        "canonical_objects": [
+            {"object_type": "action_plan", "object_id": "action-600460"}
+        ],
+        "source_dates": {"daily": "2026-09-04", "intraday": "2026-09-04"},
+        "evidence_refs": ["#/strategy_candidates/0"],
+        "transition_history": [
+            {"from": "candidate", "to": "setup_confirmed", "at": "2026-09-04"}
+        ],
+        "account_constraints": {
+            "cash_available": 100000,
+            "sellable_quantity": 500,
+            "locked_quantity": 100,
+        },
+    }
+
+
+def _app(tmp_path: Path, *, payload: dict[str, object] | None = None):
+    root = tmp_path / "v2-reports"
+    report_dir = root / REPORT_ID
+    report_dir.mkdir(parents=True)
+    bundle = build_decision_bundle(
+        report_id=REPORT_ID,
+        input_manifest_hash="sha256:manifest",
+        status="partial",
+        payload=payload or _payload(),
+    )
+    report_path = report_dir / "report.json"
+    report_path.write_text(
+        json.dumps(bundle.to_dict(), ensure_ascii=False, sort_keys=True, indent=2)
+        + "\n",
+        encoding="utf-8",
+    )
+    config = DashboardConfig(
+        project_root=tmp_path,
+        database_path=tmp_path / "missing.duckdb",
+        daily_reports_root=tmp_path / "reports" / "daily",
+        static_root=tmp_path / "web" / "dist",
+    )
+    service = DecisionProjectionService(DecisionBundleStore(root))
+    return create_dashboard_app(config, decision_service=service), report_path
+
+
+def test_v2_decision_projection_reads_immutable_bundle_sections(tmp_path):
+    app, report_path = _app(tmp_path)
+    before = hashlib.sha256(report_path.read_bytes()).hexdigest()
+    response = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["report_id"] == REPORT_ID
+    assert body["schema_version"] == 2
+    assert body["status"] == "partial"
+    assert body["execution_plan"]["executable"] is False
+    assert body["strategy_candidates"][0]["candidate_id"] == "candidate-600460"
+    assert body["account_constraints"]["locked_quantity"] == 100
+    assert hashlib.sha256(report_path.read_bytes()).hexdigest() == before
+
+
+def test_v2_decision_endpoints_project_candidate_evidence_account_and_review(tmp_path):
+    app, _ = _app(tmp_path)
+    client = TestClient(app)
+
+    assert client.get("/api/v1/decisions/latest").json()["report_id"] == REPORT_ID
+    assert client.get("/api/v1/decisions").json()["items"][0]["report_id"] == REPORT_ID
+    candidate = client.get(f"/api/v1/decisions/{REPORT_ID}/candidates/candidate-600460")
+    assert candidate.status_code == 200
+    assert candidate.json()["index"] == 0
+    assert candidate.json()["candidate"]["code"] == "600460.SH"
+
+    evidence = client.get(f"/api/v1/decisions/{REPORT_ID}/evidence")
+    assert evidence.json()["data_integrity"]["status"] == "partial"
+    assert evidence.json()["evidence_refs"] == ["#/strategy_candidates/0"]
+
+    account = client.get(f"/api/v1/decisions/{REPORT_ID}/account")
+    assert account.json()["account_constraints"]["sellable_quantity"] == 500
+    assert account.json()["t1_plan"]["buy_day"] == "tomorrow"
+
+    review = client.get(f"/api/v1/decisions/{REPORT_ID}/review")
+    assert review.json()["review_hooks"]["horizon"] == 3
+    assert review.json()["transition_history"][0]["to"] == "setup_confirmed"
+
+
+def test_v2_decision_projection_is_get_only_and_fail_closed(tmp_path):
+    app, _ = _app(tmp_path)
+    client = TestClient(app)
+
+    for method in ("post", "put", "delete"):
+        response = getattr(client, method)(f"/api/v1/decisions/{REPORT_ID}")
+        assert response.status_code == 405
+
+    missing = client.get("/api/v1/decisions/not-present")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "decision_artifact_missing"
+
+    no_data_config = DashboardConfig(
+        project_root=tmp_path / "empty",
+        database_path=tmp_path / "empty" / "missing.duckdb",
+        daily_reports_root=tmp_path / "empty" / "reports" / "daily",
+        static_root=tmp_path / "empty" / "web" / "dist",
+    )
+    empty_app = create_dashboard_app(no_data_config)
+    empty_response = TestClient(empty_app).get("/api/v1/decisions/latest")
+    assert empty_response.status_code == 404
+    assert empty_response.json()["error"]["code"] == "decision_not_found"
+
+
+def test_v2_decision_projection_rejects_top_level_payload_conflict(tmp_path):
+    app, report_path = _app(tmp_path)
+    value = json.loads(report_path.read_text(encoding="utf-8"))
+    value["market_state"] = {"regime": "tampered"}
+    report_path.write_text(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    response = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "decision_artifact_conflict"
+
+
+def test_v2_decision_projection_rejects_incomplete_payload(tmp_path):
+    app, report_path = _app(tmp_path)
+    value = json.loads(report_path.read_text(encoding="utf-8"))
+    value["payload"].pop("execution_plan")
+    value.pop("execution_plan", None)
+    report_path.write_text(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    response = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}")
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "decision_artifact_invalid"
+
+
+def test_v2_decision_projection_rejects_malformed_nested_section(tmp_path):
+    app, report_path = _app(tmp_path)
+    value = json.loads(report_path.read_text(encoding="utf-8"))
+    value["payload"]["account_constraints"] = ["erased"]
+    value["account_constraints"] = ["erased"]
+    report_path.write_text(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    response = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}/account")
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "decision_artifact_invalid"

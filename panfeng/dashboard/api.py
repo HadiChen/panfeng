@@ -15,6 +15,20 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
 from panfeng.dashboard.config import DashboardConfig, load_dashboard_config
+from panfeng.dashboard.decision_api import (
+    DecisionAccountSnapshot,
+    CandidateDetail,
+    DecisionArtifactConflictError,
+    DecisionArtifactInvalidError,
+    DecisionArtifactMissingError,
+    DecisionBundleStore,
+    DecisionDetail,
+    DecisionEvidence,
+    DecisionListResponse,
+    DecisionNotFoundError,
+    DecisionProjectionService,
+    DecisionReviewHooks,
+)
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
 from panfeng.dashboard.schemas import (
     DataQualityResponse,
@@ -42,6 +56,7 @@ def create_app(
     config: DashboardConfig | None = None,
     *,
     service: DashboardService | None = None,
+    decision_service: DecisionProjectionService | None = None,
 ) -> FastAPI:
     """Build an app without opening storage until a request needs it."""
 
@@ -53,6 +68,7 @@ def create_app(
     )
     app.state.dashboard_config = active_config
     app.state.dashboard_service = service
+    app.state.decision_service = decision_service
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -96,6 +112,15 @@ def create_app(
             )
         finally:
             repository.close()
+
+    def get_decision_service() -> Generator[DecisionProjectionService, None, None]:
+        injected = app.state.decision_service
+        if injected is not None:
+            yield injected
+            return
+        yield DecisionProjectionService(
+            DecisionBundleStore(active_config.project_root / "data" / "reports" / "v2")
+        )
 
     @app.get("/api/v1/health", response_model=HealthResponse)
     def health() -> HealthResponse:
@@ -173,6 +198,63 @@ def create_app(
         dashboard_service: DashboardService = Depends(get_service),
     ) -> ReviewDetail:
         return dashboard_service.get_review_detail(_bounded_id(review_id, "review_id"))
+
+    @app.get("/api/v1/decisions", response_model=DecisionListResponse)
+    def decisions(
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionListResponse:
+        return decision_service.list_decisions()
+
+    @app.get("/api/v1/decisions/latest", response_model=DecisionDetail)
+    def latest_decision(
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.latest()
+
+    @app.get("/api/v1/decisions/{report_id}", response_model=DecisionDetail)
+    def decision_detail(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.detail(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/candidates/{candidate_id}",
+        response_model=CandidateDetail,
+    )
+    def decision_candidate(
+        report_id: str,
+        candidate_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> CandidateDetail:
+        return decision_service.candidate(
+            _bounded_id(report_id, "report_id"),
+            _bounded_id(candidate_id, "candidate_id"),
+        )
+
+    @app.get("/api/v1/decisions/{report_id}/evidence", response_model=DecisionEvidence)
+    def decision_evidence(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionEvidence:
+        return decision_service.evidence(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/account",
+        response_model=DecisionAccountSnapshot,
+    )
+    def decision_account(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionAccountSnapshot:
+        return decision_service.account(_bounded_id(report_id, "report_id"))
+
+    @app.get("/api/v1/decisions/{report_id}/review", response_model=DecisionReviewHooks)
+    def decision_review(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionReviewHooks:
+        return decision_service.review(_bounded_id(report_id, "report_id"))
 
     install_service_error_mapping(app)
     return app
@@ -259,6 +341,25 @@ def install_service_error_mapping(app: FastAPI) -> None:
             "artifact validation failed",
             422,
         ),
+        (DecisionNotFoundError, "decision_not_found", "decision not found", 404),
+        (
+            DecisionArtifactMissingError,
+            "decision_artifact_missing",
+            "decision artifact is unavailable",
+            404,
+        ),
+        (
+            DecisionArtifactConflictError,
+            "decision_artifact_conflict",
+            "decision artifact identity conflict",
+            409,
+        ),
+        (
+            DecisionArtifactInvalidError,
+            "decision_artifact_invalid",
+            "decision artifact is invalid",
+            422,
+        ),
     )
     for exception_type, code, message, status in mappings:
 
@@ -276,10 +377,13 @@ def install_service_error_mapping(app: FastAPI) -> None:
 
 
 def create_dashboard_app(
-    config: DashboardConfig | None = None, *, service: DashboardService | None = None
+    config: DashboardConfig | None = None,
+    *,
+    service: DashboardService | None = None,
+    decision_service: DecisionProjectionService | None = None,
 ) -> FastAPI:
     active_config = config or load_dashboard_config()
-    app = create_app(active_config, service=service)
+    app = create_app(active_config, service=service, decision_service=decision_service)
     _install_production_ui(app, active_config)
     return app
 

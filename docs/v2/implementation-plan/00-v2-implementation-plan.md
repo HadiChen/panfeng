@@ -294,13 +294,13 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create/modify: `web/src/pages/DecisionPage.tsx`, `web/src/pages/DecisionPage.test.tsx`, `web/e2e/decision-dashboard.spec.ts`
 - Modify: `web/src/app/router.tsx` and navigation only after API contract tests pass
 
-- [ ] **Step 1: Write API tests** for read-only v2 report, candidate detail, evidence, account snapshot and review endpoints; reject POST/PUT/DELETE and prevent network refresh from request handlers.
-- [ ] **Step 2: Write frontend tests** for evidence status, risk overlay, canonical action, T+1 quantities, high/flat/low-open plan and blocked/partial states; do not recompute or reorder actions in React.
-- [ ] **Step 3: Implement FastAPI projection** over immutable local v2 artifacts, loopback-only and same-source as the current dashboard; preserve v1 routes and schemas.
-- [ ] **Step 4: Generate/update typed API models** and implement the page using existing Semi Design primitives and current visual conventions; avoid adding account mutation controls.
-- [ ] **Step 5: Add Playwright coverage** for overview -> candidate -> evidence -> account -> review flow at desktop and mobile widths, including no-data and blocked fixtures.
-- [ ] **Step 6: Run** `pytest tests/test_dashboard_decision_api.py tests/test_dashboard_api.py tests/test_dashboard_openapi.py -q` from the repository root; then from `web/` run `pnpm run typecheck`, `pnpm run lint`, `pnpm run test`, `pnpm run build`, `pnpm exec playwright test e2e/decision-dashboard.spec.ts`.
-- [ ] **Step 7: Commit** only after API, browser and visual checks pass; document that UI completion is not strategy validation.
+- [x] **Step 1: Write API tests** for read-only v2 report, candidate detail, evidence, account snapshot and review endpoints; reject POST/PUT/DELETE and prevent network refresh from request handlers.
+- [x] **Step 2: Write frontend tests** for evidence status, risk overlay, canonical action, T+1 quantities, high/flat/low-open plan and blocked/partial states; do not recompute or reorder actions in React.
+- [x] **Step 3: Implement FastAPI projection** over immutable local v2 artifacts, loopback-only and same-source as the current dashboard; preserve v1 routes and schemas.
+- [x] **Step 4: Generate/update typed API models** and implement the page using existing Semi Design primitives and current visual conventions; avoid adding account mutation controls.
+- [x] **Step 5: Add Playwright coverage** for overview -> candidate -> evidence -> account -> review flow at desktop and mobile widths, including no-data and blocked fixtures.
+- [x] **Step 6: Run** `pytest tests/test_dashboard_decision_api.py tests/test_dashboard_api.py tests/test_dashboard_openapi.py -q` from the repository root; then from `web/` run `pnpm run typecheck`, `pnpm run lint`, `pnpm run test`, `pnpm run build`, `pnpm exec playwright test e2e/decision-dashboard.spec.ts`.
+- [x] **Step 7: Commit** only after API, browser and visual checks pass; document that UI completion is not strategy validation.
 
 **Acceptance gate:** dashboard is loopback-only, GET-only, report-backed and non-mutating; every displayed action is traceable to persisted v2 `action_plan`; blocked and partial evidence is visually and semantically preserved.
 

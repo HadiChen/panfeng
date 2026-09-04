@@ -1,6 +1,12 @@
 import type { ApiErrorBody } from "../api/client";
 import type {
+  CandidateDetail,
   DataQualityResponse,
+  DecisionAccountSnapshot,
+  DecisionDetail,
+  DecisionEvidence,
+  DecisionListResponse,
+  DecisionReviewHooks,
   HealthResponse,
   MetaResponse,
   ReportDetail,
@@ -232,6 +238,127 @@ export const dataQualityResponse: DataQualityResponse = {
       reason: "providers disagree",
     },
   ],
+};
+
+export const decisionDetail: DecisionDetail = {
+  report_id: "decision-2026-09-04-close",
+  schema_version: 2,
+  input_manifest_hash: "sha256:decision",
+  status: "partial",
+  research_only: true,
+  offline: true,
+  data_integrity: {
+    status: "partial",
+    source_gates: {
+      intraday: { status: "single_source", allowed: false },
+    },
+    reason_codes: ["intraday_confirmation_missing"],
+  },
+  market_state: { regime: "risk_on" },
+  sector_state: { stage: "rotation" },
+  strategy_candidates: [
+    {
+      candidate_id: "candidate-600460",
+      code: "600460.SH",
+      strategy_id: "trend_breakout_pullback",
+      signal_stage: "trend_reclaim",
+      classification: "tomorrow_confirm",
+      reason_codes: ["intraday_confirmation_missing"],
+      evidence_refs: ["#/canonical_objects/0"],
+      risk_overlay: {
+        status: "downgrade",
+        reason_codes: ["divergence_warning"],
+      },
+    },
+  ],
+  position_actions: [
+    {
+      action_type: "hold",
+      code: "600460.SH",
+      executable: false,
+      reason_codes: ["intraday_confirmation_missing"],
+    },
+  ],
+  execution_plan: {
+    action_type: "no_action",
+    entry_band: null,
+    no_chase: true,
+    pressure: null,
+    invalidation: null,
+    size: 0,
+    sellable_quantity: 500,
+    locked_quantity: 100,
+    intraday_evidence_status: "single_source",
+    next_day_plan: "flat_open",
+    next_day_paths: {
+      high_open: "追踪压力位，不追高",
+      flat_open: "等待确认",
+      low_open: "跌破失效位则减仓",
+    },
+    canonical_action: "no_action",
+    executable: false,
+    reason_codes: ["intraday_confirmation_missing"],
+  },
+  t1_plan: {
+    buy_day: "tomorrow",
+    sell_earliest: "not_applicable",
+    note: "等待次日确认",
+  },
+  review_hooks: { review_due: "2026-09-08", horizon: 3 },
+  canonical_objects: [
+    { object_type: "action_plan", object_id: "action-600460" },
+  ],
+  source_dates: { daily: "2026-09-04", intraday: "2026-09-04" },
+  evidence_refs: ["#/strategy_candidates/0"],
+  transition_history: [
+    { from: "candidate", to: "setup_confirmed", at: "2026-09-04" },
+  ],
+  account_constraints: {
+    cash_available: 100000,
+    sellable_quantity: 500,
+    locked_quantity: 100,
+  },
+};
+
+export const decisionListResponse: DecisionListResponse = {
+  items: [
+    {
+      report_id: decisionDetail.report_id,
+      schema_version: decisionDetail.schema_version,
+      input_manifest_hash: decisionDetail.input_manifest_hash,
+      status: decisionDetail.status,
+      research_only: true,
+      offline: true,
+    },
+  ],
+};
+
+export const decisionCandidate: CandidateDetail = {
+  report_id: decisionDetail.report_id,
+  candidate_id: "candidate-600460",
+  index: 0,
+  candidate: decisionDetail.strategy_candidates[0],
+  evidence_refs: ["#/canonical_objects/0"],
+};
+
+export const decisionEvidence: DecisionEvidence = {
+  report_id: decisionDetail.report_id,
+  data_integrity: decisionDetail.data_integrity,
+  source_dates: decisionDetail.source_dates,
+  evidence_refs: decisionDetail.evidence_refs,
+};
+
+export const decisionAccount: DecisionAccountSnapshot = {
+  report_id: decisionDetail.report_id,
+  account_constraints: decisionDetail.account_constraints,
+  position_actions: decisionDetail.position_actions,
+  t1_plan: decisionDetail.t1_plan,
+};
+
+export const decisionReview: DecisionReviewHooks = {
+  report_id: decisionDetail.report_id,
+  review_hooks: decisionDetail.review_hooks,
+  transition_history: decisionDetail.transition_history,
 };
 
 export const healthResponse: HealthResponse = {

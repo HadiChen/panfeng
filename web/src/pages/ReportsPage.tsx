@@ -13,7 +13,13 @@ import { useSearchParams } from "react-router-dom";
 import type { ReportFilters } from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
-import { ErrorState, LoadingState, PageFrame, QueryPanel, ReportLink } from "./shared";
+import {
+  ErrorState,
+  LoadingState,
+  PageFrame,
+  QueryPanel,
+  ReportLink,
+} from "./shared";
 
 const cursorHistoryKey = "_cursor_history";
 
@@ -158,10 +164,15 @@ export function ReportsPage() {
           </>
         }
       >
-        <label className="query-field">
-          <span className="query-field-label">开始日期</span>
+        <div className="query-field">
+          <span
+            className="query-field-label"
+            id="reports-trade-date-from-label"
+          >
+            开始日期
+          </span>
           <DatePicker
-            aria-label="开始日期"
+            aria-labelledby="reports-trade-date-from-label"
             className="query-control"
             inputReadOnly={false}
             style={{ width: "100%" }}
@@ -176,11 +187,13 @@ export function ReportsPage() {
               }))
             }
           />
-        </label>
-        <label className="query-field">
-          <span className="query-field-label">结束日期</span>
+        </div>
+        <div className="query-field">
+          <span className="query-field-label" id="reports-trade-date-to-label">
+            结束日期
+          </span>
           <DatePicker
-            aria-label="结束日期"
+            aria-labelledby="reports-trade-date-to-label"
             className="query-control"
             inputReadOnly={false}
             style={{ width: "100%" }}
@@ -195,13 +208,16 @@ export function ReportsPage() {
               }))
             }
           />
-        </label>
-        <label className="query-field">
-          <span className="query-field-label">时段</span>
+        </div>
+        <label className="query-field" htmlFor="reports-session-filter">
+          <span className="query-field-label" id="reports-session-filter-label">
+            时段
+          </span>
           <Select
-            aria-label="时段"
+            aria-labelledby="reports-session-filter-label"
             className="query-control"
             data-testid="reports-session-filter"
+            id="reports-session-filter"
             value={draft.session || undefined}
             placeholder="全部时段"
             showClear
@@ -217,12 +233,18 @@ export function ReportsPage() {
             }
           />
         </label>
-        <label className="query-field">
-          <span className="query-field-label">决策状态</span>
+        <label className="query-field" htmlFor="reports-decision-status-filter">
+          <span
+            className="query-field-label"
+            id="reports-decision-status-filter-label"
+          >
+            决策状态
+          </span>
           <Select
-            aria-label="决策状态"
+            aria-labelledby="reports-decision-status-filter-label"
             className="query-control"
             data-testid="reports-decision-status-filter"
+            id="reports-decision-status-filter"
             value={draft.decisionStatus || undefined}
             placeholder="全部状态"
             showClear

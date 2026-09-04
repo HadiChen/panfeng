@@ -81,3 +81,11 @@ python tools/backtest.py \
 - 日线撮合不能证明盘中顺序、排队成交和真实冲击成本；ST、停牌及逐日真实涨跌停元数据仍不完整。
 
 结论：Task 7 的验证、OOS、paper 和 lifecycle 闭环已完成并正确 fail-closed；当前没有策略获得 `active` 晋级。后续新增真实 paper 样本只更新证据和生命周期状态，不回写本次冻结验收工件。
+
+## Task 8
+
+- 实现状态：代码和测试已完成，待本次提交后关闭 Step 7。
+- API：新增 v2 决策包、候选证据、数据证据、账户/T+1 和复盘 GET-only 投影；工件路径 root-confined，必须 `research_only=true` 且 `offline=true`，缺失/篡改/不完整工件 fail-closed。
+- UI：React/Semi 页面只展示持久化 DTO，不重算或重排动作；明确展示 partial/blocked、风险覆盖、canonical action/object、T+1 数量和 high/flat/low-open 次日路径。
+- 测试证据：dashboard API 定向测试 `30 passed`；前端需用 Node `22.18+` 运行 Rstest、typecheck、Biome、Rspack build 和双 viewport Playwright。
+- 边界：Task 8 只证明本地只读投影和发布验收，不代表策略已通过 OOS/paper 晋级门槛，也不提供账户 mutation 或券商调用。

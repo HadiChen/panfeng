@@ -2,6 +2,12 @@ import { HttpResponse, http } from "msw";
 import {
   blockedReport,
   dataQualityResponse,
+  decisionAccount,
+  decisionCandidate,
+  decisionDetail,
+  decisionEvidence,
+  decisionListResponse,
+  decisionReview,
   healthResponse,
   metaResponse,
   missingReportError,
@@ -14,6 +20,25 @@ import {
 } from "./fixtures";
 
 export const handlers = [
+  http.get("*/api/v1/decisions", () => HttpResponse.json(decisionListResponse)),
+  http.get("*/api/v1/decisions/latest", () =>
+    HttpResponse.json(decisionDetail),
+  ),
+  http.get("*/api/v1/decisions/:reportId/candidates/:candidateId", () =>
+    HttpResponse.json(decisionCandidate),
+  ),
+  http.get("*/api/v1/decisions/:reportId/evidence", () =>
+    HttpResponse.json(decisionEvidence),
+  ),
+  http.get("*/api/v1/decisions/:reportId/account", () =>
+    HttpResponse.json(decisionAccount),
+  ),
+  http.get("*/api/v1/decisions/:reportId/review", () =>
+    HttpResponse.json(decisionReview),
+  ),
+  http.get("*/api/v1/decisions/:reportId", () =>
+    HttpResponse.json(decisionDetail),
+  ),
   http.get("*/api/v1/health", () => HttpResponse.json(healthResponse)),
   http.get("*/api/v1/meta", () => HttpResponse.json(metaResponse)),
   http.get("*/api/v1/reports", () => HttpResponse.json(reportListResponse)),

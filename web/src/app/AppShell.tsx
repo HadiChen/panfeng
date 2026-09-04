@@ -1,5 +1,6 @@
 import {
   IconCalendar,
+  IconCheckList,
   IconHistogram,
   IconHome,
   IconMenu,
@@ -11,6 +12,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const navigation = [
   { itemKey: "/", text: "概览", icon: <IconHome /> },
+  { itemKey: "/decisions", text: "v2 决策", icon: <IconCheckList /> },
   { itemKey: "/reports", text: "历史日报", icon: <IconCalendar /> },
   { itemKey: "/reviews", text: "复盘", icon: <IconRefresh /> },
   { itemKey: "/data-quality", text: "数据质量", icon: <IconHistogram /> },
@@ -18,6 +20,9 @@ const navigation = [
 
 export function getSelectedNavigationKey(pathname: string) {
   if (pathname === "/") return "/";
+  if (pathname === "/decisions" || pathname.startsWith("/decisions/")) {
+    return "/decisions";
+  }
   if (pathname === "/reviews" || pathname.startsWith("/reviews/")) {
     return "/reviews";
   }

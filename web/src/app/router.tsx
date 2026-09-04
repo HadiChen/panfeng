@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { DataQualityPage } from "../pages/DataQualityPage";
+import { DecisionPage } from "../pages/DecisionPage";
 import { OverviewPage } from "../pages/OverviewPage";
 import { ReportDetailPage } from "../pages/ReportDetailPage";
 import { ReportsPage } from "../pages/ReportsPage";
@@ -12,6 +13,8 @@ export function DashboardRouter() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<OverviewPage />} />
+        <Route path="/decisions" element={<DecisionPage />} />
+        <Route path="/decisions/:reportId" element={<DecisionPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/reports/:reportId" element={<ReportDetailPage />} />
         <Route path="/reports/:reportId/reviews" element={<ReviewsPage />} />

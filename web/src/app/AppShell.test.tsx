@@ -36,7 +36,10 @@ describe("AppShell", () => {
       <MemoryRouter initialEntries={["/reports/2026-08-31/reviews"]}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route path="/reports/:reportId/reviews" element={<div>reviews</div>} />
+            <Route
+              path="/reports/:reportId/reviews"
+              element={<div>reviews</div>}
+            />
           </Route>
         </Routes>
       </MemoryRouter>,

@@ -134,13 +134,17 @@ test("round-trips historical report filters through a reload", async ({
 
   await page.getByPlaceholder("开始日期").fill("2026-08-28");
   await page.getByPlaceholder("结束日期").fill("2026-08-28");
-  const reportsForm = page.locator('form[aria-label="日报筛选"]');
-  await reportsForm.getByLabel("时段筛选").click();
+  const reportsForm = page.locator('section[aria-label="日报筛选"]');
+  await reportsForm.getByRole("combobox", { name: "时段" }).click();
   await page.getByRole("option", { name: /收盘|close/i }).click();
-  await expect(reportsForm.getByLabel("时段筛选")).toContainText("收盘");
-  await reportsForm.getByLabel("决策状态筛选").click();
+  await expect(
+    reportsForm.getByRole("combobox", { name: "时段" }),
+  ).toContainText("收盘");
+  await reportsForm.getByRole("combobox", { name: "决策状态" }).click();
   await page.getByRole("option", { name: /就绪|ready/i }).click();
-  await expect(reportsForm.getByLabel("决策状态筛选")).toContainText("就绪");
+  await expect(
+    reportsForm.getByRole("combobox", { name: "决策状态" }),
+  ).toContainText("就绪");
   await page.getByRole("button", { name: "应用筛选" }).click();
 
   await expect(page).toHaveURL(/trade_date_from=2026-08-28/);
@@ -193,7 +197,7 @@ test("filters only the selected report's frozen source gates", async ({
     page.getByText("仅展示选中日报的冻结证据", { exact: true }),
   ).toBeVisible();
   await page
-    .locator('form[aria-label="冻结数据质量筛选"]')
+    .locator('section[aria-label="冻结数据质量筛选"]')
     .getByRole("combobox")
     .last()
     .click();

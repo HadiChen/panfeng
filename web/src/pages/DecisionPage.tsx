@@ -1,0 +1,407 @@
+import {
+  Banner,
+  Button,
+  Card,
+  Descriptions,
+  Empty,
+  SideSheet,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from "@douyinfe/semi-ui";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { dashboardQueries } from "../api/queries";
+import { DecisionStatusTag } from "../components/DecisionStatusTag";
+import { SourceGateBadge } from "../components/SourceGateBadge";
+import {
+  asRecord,
+  EmptyState,
+  ErrorState,
+  isNotFound,
+  LoadingState,
+  PageFrame,
+  stringList,
+  textValue,
+} from "./shared";
+
+function jsonText(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
+
+function statusLabel(value: string): string {
+  return (
+    { ready: "就绪", partial: "部分可用", blocked: "阻断" }[value] ??
+    `未知状态: ${value}`
+  );
+}
+
+export function DecisionPage() {
+  const routeReportId = useParams().reportId ?? "";
+  const query = useQuery(
+    routeReportId
+      ? dashboardQueries.decision(routeReportId)
+      : dashboardQueries.latestDecision(),
+  );
+  const [selectedCandidate, setSelectedCandidate] = useState<string | null>(
+    null,
+  );
+  useEffect(() => {
+    if (routeReportId !== "" || query.data?.report_id) {
+      setSelectedCandidate(null);
+    }
+  }, [query.data?.report_id, routeReportId]);
+  useEffect(() => {
+    if (!selectedCandidate) return;
+    const dialog = document.querySelector<HTMLElement>(
+      ".semi-sidesheet-inner[role=dialog]",
+    );
+    dialog?.setAttribute("aria-label", "候选证据");
+    return () => dialog?.removeAttribute("aria-label");
+  }, [selectedCandidate]);
+  const reportId = query.data?.report_id ?? routeReportId;
+  const candidateQuery = useQuery(
+    dashboardQueries.decisionCandidate(reportId, selectedCandidate ?? ""),
+  );
+
+  if (query.isLoading) return <LoadingState label="正在读取 v2 决策包" />;
+  if (query.isError && isNotFound(query.error, "decision_not_found"))
+    return (
+      <EmptyState
+        title="暂无 v2 决策包"
+        description="本地还没有可展示的冻结决策包。"
+      />
+    );
+  if (query.isError && isNotFound(query.error, "decision_artifact_missing"))
+    return (
+      <EmptyState
+        title="决策工件不可用"
+        description="索引目录存在，但冻结报告工件缺失。"
+      />
+    );
+  if (query.isError)
+    return (
+      <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+    );
+  if (!query.data) return <Empty title="暂无 v2 决策包" />;
+
+  const decision = query.data;
+  const candidates = decision.strategy_candidates ?? [];
+  const actions = decision.position_actions ?? [];
+  const execution = asRecord(decision.execution_plan);
+  const t1 = asRecord(decision.t1_plan);
+  const nextDayPaths = asRecord(execution.next_day_paths);
+  const integrity = asRecord(decision.data_integrity);
+  const gates = asRecord(integrity.source_gates);
+  const blocked = decision.status !== "ready" || execution.executable !== true;
+
+  return (
+    <PageFrame
+      title="v2 决策包"
+      action={
+        <Space>
+          <Tag color="blue">只读</Tag>
+          <Button type="tertiary" onClick={() => void query.refetch()}>
+            重新读取
+          </Button>
+        </Space>
+      }
+    >
+      <div className="page-stack decision-stack">
+        <section className="decision-hero" aria-label="决策包摘要">
+          <div>
+            <span className="eyebrow">IMMUTABLE V2 DECISION BUNDLE</span>
+            <Typography.Title heading={1}>
+              {textValue(decision.market_state?.regime, "市场状态未提供")}
+            </Typography.Title>
+            <Typography.Text>
+              报告 {decision.report_id} · 输入 {decision.input_manifest_hash}
+            </Typography.Text>
+          </div>
+          <div className="decision-hero-meta">
+            <span>决策状态</span>
+            <DecisionStatusTag value={decision.status} />
+            <span>
+              {decision.research_only && decision.offline
+                ? "本地离线研究"
+                : "非研究模式"}
+            </span>
+          </div>
+        </section>
+
+        {blocked ? (
+          <Banner
+            type="warning"
+            title="当前决策不可执行"
+            description={
+              stringList(execution.reason_codes).join("；") ||
+              "冻结证据或执行门槛未满足，页面不会升级动作状态。"
+            }
+            closeIcon={null}
+          />
+        ) : null}
+
+        <Tabs type="line" defaultActiveKey="actions">
+          <Tabs.TabPane tab="动作与候选" itemKey="actions">
+            <div className="decision-columns">
+              <Card title="执行计划">
+                <Descriptions>
+                  <Descriptions.Item itemKey="动作">
+                    {textValue(execution.action_type)}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="规范动作">
+                    {textValue(
+                      execution.canonical_action ?? execution.action_type,
+                    )}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="规范对象">
+                    {decision.canonical_objects
+                      .map((item) => textValue(item.object_id, ""))
+                      .filter(Boolean)
+                      .join("、") || "-"}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="入场区间">
+                    {jsonText(execution.entry_band ?? null)}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="禁追">
+                    {execution.no_chase === true ? "是" : "否"}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="压力位">
+                    {textValue(execution.pressure)}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="失效位">
+                    {textValue(execution.invalidation)}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="计划数量">
+                    {textValue(execution.size, "0")} 股
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="可执行">
+                    <Tag
+                      color={execution.executable === true ? "green" : "grey"}
+                    >
+                      {execution.executable === true ? "可执行" : "不可执行"}
+                    </Tag>
+                  </Descriptions.Item>
+                </Descriptions>
+              </Card>
+              <Card title="T+1 与账户约束">
+                <Descriptions>
+                  <Descriptions.Item itemKey="次日计划">
+                    {textValue(execution.next_day_plan)}
+                  </Descriptions.Item>
+                  {(["high_open", "flat_open", "low_open"] as const).map(
+                    (path) => (
+                      <Descriptions.Item itemKey={path} key={path}>
+                        {textValue(nextDayPaths[path])}
+                      </Descriptions.Item>
+                    ),
+                  )}
+                  <Descriptions.Item itemKey="盘中证据">
+                    <SourceGateBadge
+                      value={textValue(
+                        execution.intraday_evidence_status,
+                        "unknown",
+                      )}
+                    />
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="可卖数量">
+                    {textValue(execution.sellable_quantity, "0")} 股
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="今日锁定">
+                    {textValue(execution.locked_quantity, "0")} 股
+                  </Descriptions.Item>
+                  {Object.entries(t1).map(([key, value]) => (
+                    <Descriptions.Item itemKey={key} key={key}>
+                      {textValue(value)}
+                    </Descriptions.Item>
+                  ))}
+                </Descriptions>
+              </Card>
+            </div>
+            <Card title="策略候选" className="decision-candidate-card">
+              {candidates.length ? (
+                <Table
+                  rowKey={(row) =>
+                    String(row?.candidate_id ?? row?.code ?? row?.symbol)
+                  }
+                  dataSource={candidates}
+                  pagination={false}
+                  columns={[
+                    {
+                      title: "标的",
+                      render: (_value: unknown, row: Record<string, unknown>) =>
+                        textValue(
+                          row?.code ?? row?.symbol ?? row?.candidate_id,
+                        ),
+                    },
+                    {
+                      title: "策略",
+                      render: (_value: unknown, row: Record<string, unknown>) =>
+                        textValue(row?.strategy_id ?? row?.strategy),
+                    },
+                    {
+                      title: "阶段",
+                      render: (_value: unknown, row: Record<string, unknown>) =>
+                        textValue(row?.signal_stage ?? row?.classification),
+                    },
+                    {
+                      title: "风险覆盖",
+                      render: (
+                        _value: unknown,
+                        row: Record<string, unknown>,
+                      ) => {
+                        const overlay = asRecord(row?.risk_overlay);
+                        return textValue(
+                          overlay.status ?? row?.risk_overlay,
+                          "未提供",
+                        );
+                      },
+                    },
+                    {
+                      title: "理由",
+                      render: (_value: unknown, row: Record<string, unknown>) =>
+                        stringList(row?.reason_codes).join(" · ") || "-",
+                    },
+                    {
+                      title: "证据",
+                      render: (
+                        _value: unknown,
+                        row: Record<string, unknown>,
+                      ) => {
+                        const id = textValue(
+                          row?.candidate_id ?? row?.code ?? row?.symbol,
+                          "",
+                        );
+                        return (
+                          <Button
+                            type="tertiary"
+                            size="small"
+                            onClick={() => setSelectedCandidate(id)}
+                          >
+                            查看证据
+                          </Button>
+                        );
+                      },
+                    },
+                  ]}
+                />
+              ) : (
+                <Empty description="没有候选" />
+              )}
+            </Card>
+          </Tabs.TabPane>
+          <Tabs.TabPane tab="最终动作" itemKey="final-actions">
+            <Card title="持仓动作">
+              {actions.length ? (
+                <Table
+                  rowKey={(row) => `${row?.action_type}-${row?.code ?? ""}`}
+                  dataSource={actions}
+                  pagination={false}
+                  columns={[
+                    { title: "动作", dataIndex: "action_type" },
+                    { title: "标的", dataIndex: "code" },
+                    { title: "分类", dataIndex: "classification" },
+                    {
+                      title: "可执行",
+                      render: (
+                        _value: unknown,
+                        row: Record<string, unknown>,
+                      ) => (
+                        <Tag
+                          color={row?.executable === true ? "green" : "grey"}
+                        >
+                          {row?.executable === true ? "可执行" : "不可执行"}
+                        </Tag>
+                      ),
+                    },
+                    {
+                      title: "理由",
+                      render: (_value: unknown, row: Record<string, unknown>) =>
+                        stringList(row?.reason_codes).join(" · ") || "-",
+                    },
+                  ]}
+                />
+              ) : (
+                <Empty description="没有持仓动作" />
+              )}
+            </Card>
+          </Tabs.TabPane>
+          <Tabs.TabPane tab="证据与复盘" itemKey="evidence">
+            <Card title="数据完整性">
+              <Descriptions>
+                <Descriptions.Item itemKey="状态">
+                  {statusLabel(textValue(integrity.status, "unknown"))}
+                </Descriptions.Item>
+                <Descriptions.Item itemKey="证据引用">
+                  {decision.evidence_refs.join("\n") || "-"}
+                </Descriptions.Item>
+              </Descriptions>
+              <div className="decision-gate-list">
+                {Object.entries(gates).map(([key, rawGate]) => {
+                  const gate = asRecord(rawGate);
+                  return (
+                    <div className="decision-gate-row" key={key}>
+                      <code>{key}</code>
+                      <SourceGateBadge
+                        value={textValue(gate.status, "unknown")}
+                      />
+                      <span>{gate.allowed === true ? "允许" : "阻断"}</span>
+                      <span>{textValue(gate.reason)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+            <Card title="复盘钩子与迁移">
+              <pre className="decision-json">
+                {jsonText(decision.review_hooks)}
+              </pre>
+              <pre className="decision-json">
+                {jsonText(decision.transition_history)}
+              </pre>
+            </Card>
+          </Tabs.TabPane>
+          <Tabs.TabPane tab="原始 DTO" itemKey="raw">
+            <Card title="冻结 v2 DTO">
+              <pre className="decision-json">{jsonText(decision)}</pre>
+            </Card>
+          </Tabs.TabPane>
+        </Tabs>
+      </div>
+      <SideSheet
+        title="候选证据"
+        visible={Boolean(selectedCandidate)}
+        onCancel={() => setSelectedCandidate(null)}
+        placement="right"
+        width={520}
+      >
+        {candidateQuery.isLoading ? (
+          <LoadingState label="正在读取候选证据" />
+        ) : null}
+        {candidateQuery.isError ? (
+          <ErrorState error={candidateQuery.error} />
+        ) : null}
+        {candidateQuery.data ? (
+          <div className="candidate-side-sheet-content">
+            <Typography.Title heading={5}>
+              {candidateQuery.data.candidate_id}
+            </Typography.Title>
+            <pre className="decision-json">
+              {jsonText(candidateQuery.data.candidate)}
+            </pre>
+            <Typography.Text type="tertiary">
+              {(candidateQuery.data.evidence_refs ?? []).join("\n") ||
+                "没有额外证据引用"}
+            </Typography.Text>
+            <Link to={`/reports/${encodeURIComponent(reportId)}`}>
+              查看对应日报索引
+            </Link>
+          </div>
+        ) : null}
+      </SideSheet>
+    </PageFrame>
+  );
+}

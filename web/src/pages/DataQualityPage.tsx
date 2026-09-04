@@ -175,17 +175,24 @@ export function DataQualityPage() {
           </>
         }
       >
-        {([
-          ["gate", "Gate Key"],
-          ["symbol", "标的代码"],
-          ["kind", "数据类型"],
-          ["source", "来源"],
-        ] as const).map(([key, label]) => (
-          <label className="query-field" key={key}>
+        {(
+          [
+            ["gate", "Gate Key"],
+            ["symbol", "标的代码"],
+            ["kind", "数据类型"],
+            ["source", "来源"],
+          ] as const
+        ).map(([key, label]) => (
+          <label
+            className="query-field"
+            htmlFor={`quality-filter-${key}`}
+            key={key}
+          >
             <span className="query-field-label">{label}</span>
             <Input
               aria-label={label}
               className="query-control"
+              id={`quality-filter-${key}`}
               style={{ width: "100%" }}
               value={draft[key]}
               onChange={(value) =>
@@ -194,11 +201,14 @@ export function DataQualityPage() {
             />
           </label>
         ))}
-        <label className="query-field">
-          <span className="query-field-label">状态</span>
+        <label className="query-field" htmlFor="quality-filter-status">
+          <span className="query-field-label" id="quality-filter-status-label">
+            状态
+          </span>
           <Select
-            aria-label="状态"
+            aria-labelledby="quality-filter-status-label"
             className="query-control"
+            id="quality-filter-status"
             style={{ width: "100%" }}
             value={draft.status || undefined}
             placeholder="全部状态"

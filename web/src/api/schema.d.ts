@@ -2,6 +2,14 @@
 
 export interface components {
   schemas: {
+    CandidateDetail: {
+      candidate: { [key: string]: unknown };
+      candidate_id: string;
+      evidence_refs?: Array<string>;
+      index: number;
+      report_id: string;
+      [key: string]: unknown;
+    };
     DataIntegrity: {
       blocked_sections?: Array<string>;
       failed_ingestions?: Array<{ [key: string]: unknown }>;
@@ -23,7 +31,62 @@ export interface components {
       status: components["schemas"]["SourceGateStatus"];
       [key: string]: unknown;
     };
+    DecisionAccountSnapshot: {
+      account_constraints: { [key: string]: unknown };
+      position_actions: Array<{ [key: string]: unknown }>;
+      report_id: string;
+      t1_plan: { [key: string]: unknown };
+      [key: string]: unknown;
+    };
+    DecisionDetail: {
+      account_constraints: { [key: string]: unknown };
+      canonical_objects: Array<{ [key: string]: unknown }>;
+      data_integrity: { [key: string]: unknown };
+      evidence_refs: Array<string>;
+      execution_plan: { [key: string]: unknown };
+      input_manifest_hash: string;
+      market_state: { [key: string]: unknown };
+      offline: boolean;
+      position_actions: Array<{ [key: string]: unknown }>;
+      report_id: string;
+      research_only: boolean;
+      review_hooks: { [key: string]: unknown } | Array<unknown>;
+      schema_version: number;
+      sector_state: { [key: string]: unknown };
+      source_dates: { [key: string]: unknown };
+      status: components["schemas"]["DecisionStatus"];
+      strategy_candidates: Array<{ [key: string]: unknown }>;
+      t1_plan: { [key: string]: unknown };
+      transition_history: Array<{ [key: string]: unknown }>;
+      [key: string]: unknown;
+    };
+    DecisionEvidence: {
+      data_integrity: { [key: string]: unknown };
+      evidence_refs: Array<string>;
+      report_id: string;
+      source_dates: { [key: string]: unknown };
+      [key: string]: unknown;
+    };
+    DecisionListResponse: {
+      items?: Array<components["schemas"]["DecisionSummary"]>;
+      [key: string]: unknown;
+    };
+    DecisionReviewHooks: {
+      report_id: string;
+      review_hooks: { [key: string]: unknown } | Array<unknown>;
+      transition_history: Array<{ [key: string]: unknown }>;
+      [key: string]: unknown;
+    };
     DecisionStatus: "ready" | "partial" | "blocked";
+    DecisionSummary: {
+      input_manifest_hash: string;
+      offline: boolean;
+      report_id: string;
+      research_only: boolean;
+      schema_version: number;
+      status: components["schemas"]["DecisionStatus"];
+      [key: string]: unknown;
+    };
     FinalAction: {
       action_type: string;
       classification?: string | null;
@@ -200,6 +263,13 @@ export interface components {
 }
 
 export interface paths {
+  "/api/v1/decisions": { get: unknown };
+  "/api/v1/decisions/latest": { get: unknown };
+  "/api/v1/decisions/{report_id}": { get: unknown };
+  "/api/v1/decisions/{report_id}/account": { get: unknown };
+  "/api/v1/decisions/{report_id}/candidates/{candidate_id}": { get: unknown };
+  "/api/v1/decisions/{report_id}/evidence": { get: unknown };
+  "/api/v1/decisions/{report_id}/review": { get: unknown };
   "/api/v1/health": { get: unknown };
   "/api/v1/meta": { get: unknown };
   "/api/v1/reports": { get: unknown };

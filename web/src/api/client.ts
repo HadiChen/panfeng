@@ -1,5 +1,11 @@
 import type {
+  CandidateDetail,
   DataQualityResponse,
+  DecisionAccountSnapshot,
+  DecisionDetail,
+  DecisionEvidence,
+  DecisionListResponse,
+  DecisionReviewHooks,
   HealthResponse,
   MetaResponse,
   ReportDetail,
@@ -93,6 +99,38 @@ function isReviewDetail(value: unknown): boolean {
     isString(value.window_start) &&
     isString(value.window_end) &&
     isRecord(value.summary)
+  );
+}
+
+function isDecisionSummary(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.report_id) &&
+    isNumber(value.schema_version) &&
+    isString(value.input_manifest_hash) &&
+    isString(value.status) &&
+    isBoolean(value.research_only) &&
+    isBoolean(value.offline)
+  );
+}
+
+function isDecisionDetail(value: unknown): boolean {
+  return (
+    isDecisionSummary(value) &&
+    isRecord(value) &&
+    isRecord(value.data_integrity) &&
+    isRecord(value.market_state) &&
+    isRecord(value.sector_state) &&
+    Array.isArray(value.strategy_candidates) &&
+    Array.isArray(value.position_actions) &&
+    isRecord(value.execution_plan) &&
+    isRecord(value.t1_plan) &&
+    (isRecord(value.review_hooks) || Array.isArray(value.review_hooks)) &&
+    Array.isArray(value.canonical_objects) &&
+    isRecord(value.source_dates) &&
+    isArrayOf(value.evidence_refs, isString) &&
+    Array.isArray(value.transition_history) &&
+    isRecord(value.account_constraints)
   );
 }
 
@@ -210,5 +248,73 @@ export const dashboardApi = {
       `/api/v1/reviews/${encodeURIComponent(reviewId)}`,
       signal,
       isReviewDetail,
+    ),
+  decisions: (signal?: AbortSignal) =>
+    getJson<DecisionListResponse>(
+      "/api/v1/decisions",
+      signal,
+      (body) =>
+        isRecord(body) &&
+        hasArrayField(body, "items") &&
+        isArrayOf(body.items, isDecisionSummary),
+    ),
+  latestDecision: (signal?: AbortSignal) =>
+    getJson<DecisionDetail>(
+      "/api/v1/decisions/latest",
+      signal,
+      isDecisionDetail,
+    ),
+  decision: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionDetail>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}`,
+      signal,
+      isDecisionDetail,
+    ),
+  decisionCandidate: (
+    reportId: string,
+    candidateId: string,
+    signal?: AbortSignal,
+  ) =>
+    getJson<CandidateDetail>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/candidates/${encodeURIComponent(candidateId)}`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        isString(body.candidate_id) &&
+        isNumber(body.index) &&
+        isRecord(body.candidate),
+    ),
+  decisionEvidence: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionEvidence>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/evidence`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        isRecord(body.data_integrity) &&
+        isRecord(body.source_dates) &&
+        isArrayOf(body.evidence_refs, isString),
+    ),
+  decisionAccount: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionAccountSnapshot>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/account`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        isRecord(body.account_constraints) &&
+        Array.isArray(body.position_actions) &&
+        isRecord(body.t1_plan),
+    ),
+  decisionReview: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionReviewHooks>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/review`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        (isRecord(body.review_hooks) || Array.isArray(body.review_hooks)) &&
+        Array.isArray(body.transition_history),
     ),
 };

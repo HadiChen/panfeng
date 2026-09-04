@@ -48,4 +48,46 @@ export const dashboardQueries = {
       enabled: Boolean(reportId),
       ...manualRefreshOptions,
     }),
+  latestDecision: () =>
+    queryOptions({
+      queryKey: ["dashboard", "decisions", "latest"],
+      queryFn: ({ signal }) => dashboardApi.latestDecision(signal),
+      ...manualRefreshOptions,
+    }),
+  decision: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision", reportId],
+      queryFn: ({ signal }) => dashboardApi.decision(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionCandidate: (reportId: string, candidateId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-candidate", reportId, candidateId],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionCandidate(reportId, candidateId, signal),
+      enabled: Boolean(reportId && candidateId),
+      ...manualRefreshOptions,
+    }),
+  decisionEvidence: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-evidence", reportId],
+      queryFn: ({ signal }) => dashboardApi.decisionEvidence(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionAccount: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-account", reportId],
+      queryFn: ({ signal }) => dashboardApi.decisionAccount(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionReview: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-review", reportId],
+      queryFn: ({ signal }) => dashboardApi.decisionReview(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
 };
