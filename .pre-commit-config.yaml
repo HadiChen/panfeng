@@ -3,18 +3,18 @@ repos:
     hooks:
       - id: ruff-check
         name: ruff check --fix
-        entry: conda run -n panfeng ruff check --fix
+        entry: scripts/panfeng-precommit-tool.sh ruff check --fix
         language: system
         types_or: [python, pyi]
 
       - id: ruff-format
         name: ruff format
-        entry: conda run -n panfeng ruff format
+        entry: scripts/panfeng-precommit-tool.sh ruff format
         language: system
         types_or: [python, pyi]
 
       - id: mypy
         name: mypy type check
-        entry: conda run -n panfeng mypy
+        entry: scripts/panfeng-precommit-tool.sh mypy
         language: system
         types_or: [python, pyi]
