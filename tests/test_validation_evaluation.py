@@ -1,3 +1,5 @@
+import hashlib
+import json
 from datetime import date
 
 import pytest
@@ -74,3 +76,112 @@ def test_evaluation_reports_costs_benchmark_limit_rejects_and_trade_quality():
 def test_evaluation_rejects_non_finite_returns():
     with pytest.raises(ValueError):
         evaluate_returns((float("nan"),))
+
+
+def test_oos_validate_cli_is_immutable_and_rejects_content_mismatch(tmp_path, capsys):
+    module = __import__("tools.oos_validate", fromlist=["main"])
+    input_path = tmp_path / "oos-input.json"
+    output_dir = tmp_path / "oos-output"
+    input_payload = {
+        "report_id": "oos-2026-09-04-1",
+        "config": {
+            "mode": "split",
+            "as_of": "2026-09-04",
+            "start": "2026-09-01",
+            "end": "2026-09-04",
+            "train_days": 2,
+            "test_days": 1,
+            "allowed_asset_types": ["stock"],
+        },
+        "universe": [
+            {
+                "symbol": "000426.SZ",
+                "asset_type": "stock",
+                "valid_from": "2020-01-01",
+                "listed": True,
+            },
+            {
+                "symbol": "159652.SZ",
+                "asset_type": "etf",
+                "valid_from": "2020-01-01",
+                "listed": True,
+            },
+        ],
+        "returns": [0.01, -0.02, 0.03],
+        "benchmark_returns": [0.0, -0.01, 0.01],
+        "trade_outcomes": [
+            {"net_return": 0.01, "mfe": 0.03, "mae": -0.01},
+            {"net_return": -0.02, "mfe": 0.02, "mae": -0.03},
+        ],
+        "outcomes": ["missed", "ambiguous", "data_blocked"],
+        "turnover": 1.2,
+        "commission": 5.0,
+        "stamp_tax": 1.0,
+        "slippage": 0.5,
+        "limit_rejects": 2,
+        "missing_bars": 1,
+    }
+    input_path.write_text(
+        json.dumps(input_payload, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    expected_hash = hashlib.sha256(input_path.read_bytes()).hexdigest()
+
+    exit_code = module.main(
+        [
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_dir),
+            "--refresh",
+            "none",
+        ]
+    )
+    stdio = capsys.readouterr()
+    assert exit_code == 0
+    assert stdio.out == ""
+    report_path = output_dir / "report.json"
+    markdown_path = output_dir / "report.md"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["report_id"] == "oos-2026-09-04-1"
+    assert report["input_manifest_hash"] == f"sha256:{expected_hash}"
+    assert report["mode"] == "oos"
+    assert report["evaluation"]["limit_rejects"] == 2
+    assert report["missed"] == 1
+    assert markdown_path.exists()
+
+    second_exit = module.main(
+        [
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_dir),
+            "--refresh",
+            "none",
+        ]
+    )
+    capsys.readouterr()
+    assert second_exit == 0
+
+    input_payload["returns"] = [0.02, -0.02, 0.03]
+    input_path.write_text(
+        json.dumps(input_payload, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    mismatch_exit = module.main(
+        [
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_dir),
+            "--refresh",
+            "none",
+        ]
+    )
+    mismatch_stderr = capsys.readouterr().err
+    assert mismatch_exit != 0
+    assert "immutable bundle conflict" in mismatch_stderr
+    assert (
+        json.loads(report_path.read_text(encoding="utf-8"))["input_manifest_hash"]
+        == f"sha256:{expected_hash}"
+    )

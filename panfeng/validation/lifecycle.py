@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 
 @dataclass(frozen=True)
@@ -45,10 +46,21 @@ def score_lifecycle(
     policy: LifecyclePolicy | None = None,
 ) -> LifecycleDecision:
     policy = policy or LifecyclePolicy()
-    if trades < 0 or oos_trades < 0 or paper_trades < 0 or profitable_samples < 0:
+    counts = (trades, oos_trades, paper_trades, profitable_samples)
+    if any(
+        isinstance(value, bool) or not isinstance(value, int) or value < 0
+        for value in counts
+    ):
         raise ValueError("trade counts must be non-negative")
-    if false_positive_rate < 0 or false_positive_rate > 1:
+    if not math.isfinite(max_drawdown) or max_drawdown > 0:
+        raise ValueError("max_drawdown must be finite and non-positive")
+    if (
+        not math.isfinite(false_positive_rate)
+        or false_positive_rate < 0
+        or false_positive_rate > 1
+    ):
         raise ValueError("false_positive_rate must be between 0 and 1")
+    _validate_policy(policy)
 
     insufficient: list[str] = []
     if trades < policy.min_backtest_trades:
@@ -128,6 +140,35 @@ def score_lifecycle(
         setup,
         position,
     )
+
+
+def _validate_policy(policy: LifecyclePolicy) -> None:
+    count_thresholds = (
+        policy.min_backtest_trades,
+        policy.min_oos_trades,
+        policy.min_paper_trades,
+        policy.min_profitable_samples,
+    )
+    if any(
+        isinstance(value, bool) or not isinstance(value, int) or value < 0
+        for value in count_thresholds
+    ):
+        raise ValueError("policy trade thresholds must be non-negative integers")
+    drawdown_thresholds = (
+        policy.retire_drawdown_limit,
+        policy.pause_drawdown_limit,
+        policy.downgrade_drawdown_limit,
+        policy.active_drawdown_limit,
+    )
+    if any(not math.isfinite(value) or value > 0 for value in drawdown_thresholds):
+        raise ValueError("policy drawdown limits must be finite and non-positive")
+    if drawdown_thresholds != tuple(sorted(drawdown_thresholds)):
+        raise ValueError("policy drawdown limits must be ordered")
+    if (
+        not math.isfinite(policy.retire_false_positive_rate)
+        or not 0 <= policy.retire_false_positive_rate <= 1
+    ):
+        raise ValueError("policy false-positive threshold must be between 0 and 1")
 
 
 def _decision(

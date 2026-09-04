@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from collections import Counter
 from datetime import date
@@ -20,6 +21,7 @@ from panfeng.validation import (
     build_validation_universe,
     evaluate_returns,
 )
+from panfeng.reports.artifacts import atomic_write_immutable
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -31,17 +33,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
-    if args.refresh != "none":
-        print("error: only --refresh none is supported", file=sys.stderr)
-        return 2
     try:
-        manifest = json.loads(args.input.read_text(encoding="utf-8"))
-        report = build_oos_report(manifest)
-        args.output.mkdir(parents=True, exist_ok=False)
-        (args.output / "report.json").write_text(
-            json.dumps(report, sort_keys=True, indent=2, default=str) + "\n",
-            encoding="utf-8",
+        args = parse_args(argv)
+        if args.refresh != "none":
+            raise ValueError("only --refresh none is supported")
+        raw = args.input.read_bytes()
+        manifest_hash = f"sha256:{hashlib.sha256(raw).hexdigest()}"
+        manifest = json.loads(raw.decode("utf-8"))
+        report = build_oos_report(manifest, input_manifest_hash=manifest_hash)
+        rendered = render_oos_markdown(report)
+        _write_bundle(
+            args.output,
+            args.output / "report.json",
+            args.output / "report.md",
+            report,
+            rendered,
         )
     except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
         print(f"oos validation blocked: {exc}", file=sys.stderr)
@@ -49,9 +55,10 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def build_oos_report(manifest: dict[str, object]) -> dict[str, object]:
+def build_oos_report(
+    manifest: dict[str, object], *, input_manifest_hash: str
+) -> dict[str, object]:
     report_id = str(manifest.get("report_id", "")).strip()
-    input_manifest_hash = str(manifest.get("input_manifest_hash", "")).strip()
     config = _mapping(manifest.get("config", {}))
     universe = build_validation_universe(
         tuple(
@@ -86,9 +93,33 @@ def build_oos_report(manifest: dict[str, object]) -> dict[str, object]:
         "universe": {
             "as_of": universe.as_of.isoformat(),
             "symbols": list(universe.symbols),
-            "excluded": [exclusion.__dict__ for exclusion in universe.excluded],
+            "excluded": [
+                {
+                    "symbol": exclusion.symbol,
+                    "reason": exclusion.reason,
+                    "asset_type": exclusion.asset_type,
+                    "valid_from": exclusion.valid_from.isoformat(),
+                    "valid_to": exclusion.valid_to.isoformat()
+                    if exclusion.valid_to is not None
+                    else None,
+                    "listed": exclusion.listed,
+                }
+                for exclusion in universe.excluded
+            ],
         },
-        "windows": [window.__dict__ for window in windows],
+        "windows": [
+            {
+                "label": window.label,
+                "kind": window.kind,
+                "start": window.start.isoformat(),
+                "end": window.end.isoformat(),
+                "train_start": window.train_start.isoformat(),
+                "train_end": window.train_end.isoformat(),
+                "test_start": window.test_start.isoformat(),
+                "test_end": window.test_end.isoformat(),
+            }
+            for window in windows
+        ],
         "evaluation": evaluation.__dict__,
         "outcome_counts": dict(sorted(outcome_counts.items())),
         "missed": outcome_counts.get("missed", 0),
@@ -96,6 +127,95 @@ def build_oos_report(manifest: dict[str, object]) -> dict[str, object]:
         "ambiguous": outcome_counts.get("ambiguous", 0),
         "data_blocked": outcome_counts.get("data_blocked", 0),
     }
+
+
+def render_oos_markdown(report: Mapping[str, object]) -> str:
+    evaluation = _mapping(report.get("evaluation"))
+    universe = _mapping(report.get("universe"))
+    params = _mapping(report.get("preregistered_params"))
+    lines = [
+        "# OOS Validation Report",
+        "",
+        f"- Report ID: {report.get('report_id')}",
+        f"- Mode: {report.get('mode')}",
+        f"- Input manifest hash: {report.get('input_manifest_hash')}",
+        f"- Universe size: {len(_sequence(universe.get('symbols', ())))}",
+        "",
+        "## Evaluation",
+        "",
+        f"- Trades: {evaluation.get('trades')}",
+        f"- Total return: {evaluation.get('total_return')}",
+        f"- Benchmark return: {evaluation.get('benchmark_return')}",
+        f"- Max drawdown: {evaluation.get('max_drawdown')}",
+        f"- Turnover: {evaluation.get('turnover')}",
+        f"- Commission: {evaluation.get('commission')}",
+        f"- Stamp tax: {evaluation.get('stamp_tax')}",
+        f"- Slippage: {evaluation.get('slippage')}",
+        f"- Limit rejects: {evaluation.get('limit_rejects')}",
+        f"- Missing bars: {evaluation.get('missing_bars')}",
+        "",
+        "## Pre-registered Params",
+        "",
+    ]
+    lines.extend(f"- {key}: {value}" for key, value in sorted(params.items()))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _write_bundle(
+    output_dir: Path,
+    report_path: Path,
+    markdown_path: Path,
+    report: dict[str, object],
+    rendered: str,
+) -> None:
+    if output_dir.exists() and not output_dir.is_dir():
+        raise ValueError("output path must be a directory")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    report_bytes = _dump_json(report)
+    normalized_payload = json.loads(report_bytes.decode("utf-8"))
+    markdown_bytes = rendered.encode("utf-8")
+    if report_path.exists() or markdown_path.exists():
+        _verify_existing_bundle(
+            report_path, markdown_path, normalized_payload, rendered
+        )
+        return
+    written: list[Path] = []
+    try:
+        atomic_write_immutable(report_path, report_bytes)
+        written.append(report_path)
+        atomic_write_immutable(markdown_path, markdown_bytes)
+        written.append(markdown_path)
+    except Exception:
+        for path in written:
+            path.unlink(missing_ok=True)
+        raise
+
+
+def _verify_existing_bundle(
+    report_path: Path,
+    markdown_path: Path,
+    payload: object,
+    rendered: str,
+) -> None:
+    if not report_path.exists() or not markdown_path.exists():
+        raise ValueError("immutable bundle conflict")
+    try:
+        existing = json.loads(report_path.read_text(encoding="utf-8"))
+        existing_markdown = markdown_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("immutable bundle conflict") from exc
+    if existing != payload or existing_markdown != rendered:
+        raise ValueError("immutable bundle conflict")
+
+
+def _dump_json(payload: dict[str, object]) -> bytes:
+    return (
+        json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False
+        )
+        + "\n"
+    ).encode("utf-8")
 
 
 def _build_windows(config: dict[str, object]):

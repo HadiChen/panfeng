@@ -52,14 +52,25 @@ def record_paper_order(
         raise ValueError("symbol must be a non-empty string")
     if side not in {"buy", "sell"}:
         raise ValueError("side must be buy or sell")
-    if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
-        raise ValueError("quantity must be a positive integer")
+    if (
+        not isinstance(quantity, int)
+        or isinstance(quantity, bool)
+        or quantity < 100
+        or quantity % 100 != 0
+    ):
+        raise ValueError("quantity must be a positive 100-share lot")
     if live_order_calls != 0:
         raise ValueError("paper tracking must not call live orders")
-    if t1_locked_quantity < 0:
+    if (
+        isinstance(t1_locked_quantity, bool)
+        or not isinstance(t1_locked_quantity, int)
+        or t1_locked_quantity < 0
+        or t1_locked_quantity > quantity
+        or t1_locked_quantity % 100 != 0
+    ):
         raise ValueError("t1_locked_quantity must be non-negative")
-    if fill is not None and not math.isfinite(float(fill)):
-        raise ValueError("fill must be finite")
+    if fill is not None and (not math.isfinite(float(fill)) or float(fill) <= 0):
+        raise ValueError("fill must be finite and positive")
 
     status = "pending" if fill is None else "filled"
     reason = None
@@ -69,6 +80,8 @@ def record_paper_order(
         else None
     )
     normalized_data_status = data_status.strip().lower()
+    if normalized_data_status not in {"available", "blocked", "data_blocked"}:
+        raise ValueError("data_status must be available or blocked")
     if normalized_path == "ambiguous":
         status = "ambiguous"
         reason = "ambiguous_next_day_path"
@@ -158,7 +171,7 @@ def build_paper_report_from_manifest(
         "report_id": report.report_id,
         "input_manifest_hash": report.input_manifest_hash,
         "research_only": report.research_only,
-        "orders": [order.__dict__ for order in report.orders],
+        "orders": [_order_to_dict(order) for order in report.orders],
         "status_counts": dict(report.status_counts),
         "missed": report.missed,
         "false_positive": report.false_positive,
@@ -205,6 +218,21 @@ def _optional_text(value: object) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _order_to_dict(order: PaperOrder) -> dict[str, object]:
+    return {
+        "signal_at": order.signal_at.isoformat(),
+        "symbol": order.symbol,
+        "side": order.side,
+        "quantity": order.quantity,
+        "hypothetical_fill": order.hypothetical_fill,
+        "status": order.status,
+        "reason": order.reason,
+        "t1_locked_quantity": order.t1_locked_quantity,
+        "next_day_path": order.next_day_path,
+        "live_order_calls": order.live_order_calls,
+    }
 
 
 def _sequence(value: object) -> Sequence[Mapping[str, object]]:

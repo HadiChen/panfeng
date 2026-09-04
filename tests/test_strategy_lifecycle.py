@@ -1,4 +1,5 @@
 from panfeng.validation.lifecycle import LifecyclePolicy, score_lifecycle
+import pytest
 
 
 def test_lifecycle_requires_oos_evidence_before_active():
@@ -140,3 +141,30 @@ def test_lifecycle_uses_configured_evidence_and_can_retire():
         ).status
         == "retired"
     )
+
+
+@pytest.mark.parametrize("max_drawdown", [float("nan"), float("inf"), 0.01])
+def test_lifecycle_rejects_invalid_drawdown_instead_of_promoting(max_drawdown):
+    with pytest.raises(ValueError, match="max_drawdown"):
+        score_lifecycle(
+            trades=100,
+            oos_trades=50,
+            paper_trades=20,
+            profitable_samples=3,
+            max_drawdown=max_drawdown,
+        )
+
+
+def test_lifecycle_rejects_misordered_policy_thresholds():
+    with pytest.raises(ValueError, match="ordered"):
+        score_lifecycle(
+            trades=100,
+            oos_trades=50,
+            paper_trades=20,
+            profitable_samples=3,
+            max_drawdown=-0.05,
+            policy=LifecyclePolicy(
+                active_drawdown_limit=-0.30,
+                downgrade_drawdown_limit=-0.20,
+            ),
+        )

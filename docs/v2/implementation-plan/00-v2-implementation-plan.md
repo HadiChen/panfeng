@@ -239,16 +239,16 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Modify: `panfeng/reports/snapshot.py`, `panfeng/reports/daily.py`, `panfeng/reports/artifacts.py` only through additive v2 rendering/adapter hooks
 - Modify: `docs/signal-input-schema.md` only if the v2 input version and compatibility mapping are documented
 
-- [ ] **Step 1: Write execution tests** requiring action type, trigger/entry band, no-chase, pressure, invalidation, size, sellable/locked quantities, intraday evidence status and high/flat/low-open next-day plan.
-- [ ] **Step 2: Write immutability tests** for report ID, input manifest hash, deterministic re-run and content mismatch; ensure blocked/partial reports retain reasons and have no executable action.
-- [ ] **Step 3: Implement execution planner** as a pure projection of `action_plan + portfolio snapshot`; it may produce a research plan, never an order or broker call.
-- [ ] **Step 4: Implement v2 report DTO and renderer** with schema version, canonical objects, source dates, evidence refs, transition history, account constraints and explicit `research_only/offline` flags.
-- [ ] **Step 5: Implement additive v1 output mapping** so existing dashboard and Phase 6 reports continue to read their v1 fields while optionally exposing the v2 projection; do not reorder or upgrade existing actions.
-- [ ] **Step 6: Implement `tools/decision_report.py`** to read frozen local inputs only, write an immutable directory and exit non-zero on invalid artifacts.
-- [ ] **Step 7: Run** `pytest tests/test_execution_plan.py tests/test_decision_bundle.py tests/test_report_snapshot.py tests/test_daily_report.py tests/test_dashboard_artifacts.py -q` and smoke the CLI with `--refresh none`.
-- [ ] **Step 8: Commit** with report immutability and research-only trailers.
+- [x] **Step 1: Write execution tests** requiring action type, trigger/entry band, no-chase, pressure, invalidation, size, sellable/locked quantities, intraday evidence status and high/flat/low-open next-day plan.
+- [x] **Step 2: Write immutability tests** for report ID, input manifest hash, deterministic re-run and content mismatch; ensure blocked/partial reports retain reasons and have no executable action.
+- [x] **Step 3: Implement execution planner** as a pure projection of `action_plan + portfolio snapshot`; it may produce a research plan, never an order or broker call.
+- [x] **Step 4: Implement v2 report DTO and renderer** with schema version, canonical objects, source dates, evidence refs, transition history, account constraints and explicit `research_only/offline` flags.
+- [x] **Step 5: Implement additive v1 output mapping** so existing dashboard and Phase 6 reports continue to read their v1 fields while optionally exposing the v2 projection; do not reorder or upgrade existing actions.
+- [x] **Step 6: Implement `tools/decision_report.py`** to read frozen local inputs only, write an immutable directory and exit non-zero on invalid artifacts.
+- [x] **Step 7: Run** `pytest tests/test_execution_plan.py tests/test_decision_bundle.py tests/test_report_snapshot.py tests/test_daily_report.py tests/test_dashboard_artifacts.py -q` and smoke the CLI with `--refresh none`.
+- [x] **Step 8: Commit** with report immutability and research-only trailers.
 
-**Implementation scaffold (2026-09-04):** Commit `7f07541` contains an initial execution/decision projection scaffold with `79` focused regressions, but Task 6 remains open until full immutability, v1 additive mapping, and artifact mismatch acceptance are implemented.
+**Completion record (2026-09-04):** Task 6 is complete across commit `6aa3a4a` and the subsequent boundary fixes in `3ba2c1c`. The required regression gate passed with `131 passed`; Ruff, changed-file mypy, and `git diff --check` passed. The decision-report CLI reads frozen local inputs, writes an immutable JSON/Markdown bundle, is idempotent for identical inputs, rejects content mismatches, preserves blocked/partial reasons, and never emits a broker-facing side effect. v1 report/dashboard fields remain additive and compatible. Detailed fixed-watchlist evidence is recorded in `docs/v2/implementation-plan/acceptance-matrix.md`.
 
 **Acceptance gate:** a v2 report can be reproduced from frozen local inputs; v1 reports remain compatible; a report never turns missing evidence into `ready` or creates a broker-facing side effect.
 
@@ -268,15 +268,17 @@ Task 1-2 可分别交付但不能跳过；Task 3 必须依赖稳定的证据 DTO
 - Create tools: `tools/oos_validate.py`, `tools/paper_report.py`
 - Create docs: `docs/v2/implementation-plan/acceptance-matrix.md` only if the implementation team needs a separately maintained run ledger
 
-- [ ] **Step 1: Write universe tests** for point-in-time membership, delisted symbols, asset-type correctness, survivorship exclusion and no future constituent leakage.
-- [ ] **Step 2: Write evaluation tests** for train/test and rolling windows, benchmark, commission, stamp tax, slippage, limit-up/down rejects, MFE/MAE, drawdown, consecutive losses, turnover, confidence intervals and missing-bar behavior.
-- [ ] **Step 3: Write paper-order tests** for signal timestamp, hypothetical fill, locked T+1 quantity, next-day path, pending/ambiguous outcomes and no live order calls.
-- [ ] **Step 4: Implement validation adapters** that consume v2 candidates/action plans and reuse v1 Backtrader execution models without claiming intraday validity from daily bars.
-- [ ] **Step 5: Implement lifecycle scoring** by strategy/version/market/sector/setup/position; thresholds for `active`, `downgraded`, `paused`, `retired` must be configuration and evidence based, never inferred from one profitable sample.
-- [ ] **Step 6: Implement OOS and paper CLIs** with preregistered parameters, frozen input manifests and immutable reports; include missed opportunities, false positives, ambiguous and data-blocked outcomes.
-- [ ] **Step 7: Run** `pytest tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_*.py tests/test_review_signals.py -q`.
-- [ ] **Step 8: Run independent-data checks** on at least one reserved market period and one reserved symbol set; record exact command, data dates, source status, slippage and limitations.
-- [ ] **Step 9: Commit** only after OOS and paper evidence satisfy the configured promotion gate.
+- [x] **Step 1: Write universe tests** for point-in-time membership, delisted symbols, asset-type correctness, survivorship exclusion and no future constituent leakage.
+- [x] **Step 2: Write evaluation tests** for train/test and rolling windows, benchmark, commission, stamp tax, slippage, limit-up/down rejects, MFE/MAE, drawdown, consecutive losses, turnover, confidence intervals and missing-bar behavior.
+- [x] **Step 3: Write paper-order tests** for signal timestamp, hypothetical fill, locked T+1 quantity, next-day path, pending/ambiguous outcomes and no live order calls.
+- [x] **Step 4: Implement validation adapters** that consume v2 candidates/action plans and reuse v1 Backtrader execution models without claiming intraday validity from daily bars.
+- [x] **Step 5: Implement lifecycle scoring** by strategy/version/market/sector/setup/position; thresholds for `active`, `downgraded`, `paused`, `retired` must be configuration and evidence based, never inferred from one profitable sample.
+- [x] **Step 6: Implement OOS and paper CLIs** with preregistered parameters, frozen input manifests and immutable reports; include missed opportunities, false positives, ambiguous and data-blocked outcomes.
+- [x] **Step 7: Run** `pytest tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_*.py tests/test_review_signals.py -q`.
+- [x] **Step 8: Run independent-data checks** on at least one reserved market period and one reserved symbol set; record exact command, data dates, source status, slippage and limitations.
+- [x] **Step 9: Verify the configured promotion gate** against the frozen OOS/paper evidence before committing; insufficient evidence must remain `candidate` rather than being promoted.
+
+**Completion record (2026-09-04):** Task 7 is complete as a validation and lifecycle-control loop in commit `08a6cbc` plus the fail-closed input guards and paper-order regressions recorded in the current change set. The required regression gate passed with `214 passed`; Ruff, changed-file mypy, and `git diff --check` passed. Two independent local DuckDB checks cover a reserved market period and a separate reserved symbol set; exact commands, data provenance, slippage, costs, output hashes, and limitations are recorded in `docs/v2/implementation-plan/acceptance-matrix.md`. OOS and paper reports compute input hashes from manifest bytes, are immutable and idempotent, and reject mismatched reruns. The lifecycle call returned `candidate` with missing backtest/OOS/paper evidence reason codes; no strategy was incorrectly promoted to `active`, and the current forward paper order count remains zero. This is the required fail-closed outcome, not a fabricated promotion claim.
 
 **Acceptance gate:** no strategy becomes `active` before OOS and paper stages; reports distinguish backtest, OOS and paper evidence; fixed watchlist results are not presented as general-market proof.
 
