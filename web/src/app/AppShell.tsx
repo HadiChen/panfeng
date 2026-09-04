@@ -16,32 +16,57 @@ const navigation = [
   { itemKey: "/data-quality", text: "数据质量", icon: <IconHistogram /> },
 ];
 
+export function getSelectedNavigationKey(pathname: string) {
+  if (pathname === "/") return "/";
+  if (pathname === "/reviews" || pathname.startsWith("/reviews/")) {
+    return "/reviews";
+  }
+  if (pathname.endsWith("/reviews")) {
+    return "/reviews";
+  }
+  if (pathname === "/data-quality" || pathname.startsWith("/data-quality/")) {
+    return "/data-quality";
+  }
+  if (pathname.endsWith("/data-quality")) {
+    return "/data-quality";
+  }
+  if (pathname === "/reports" || pathname.startsWith("/reports/")) {
+    return "/reports";
+  }
+  return "/";
+}
+
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { Header, Sider, Content } = Layout;
 
   return (
     <Layout className="panfeng-shell">
-      <Sider className={mobileOpen ? "panfeng-sider is-open" : "panfeng-sider"}>
+      <Sider
+        className={
+          mobileOpen
+            ? "panfeng-sider is-open"
+            : isCollapsed
+              ? "panfeng-sider is-collapsed"
+              : "panfeng-sider"
+        }
+      >
         <div className="panfeng-mark">
           <span>PF</span>
           <strong>Panfeng</strong>
         </div>
         <Nav
-          selectedKeys={[
-            location.pathname === "/"
-              ? "/"
-              : (navigation.find((item) =>
-                  location.pathname.startsWith(String(item.itemKey)),
-                )?.itemKey ?? "/"),
-          ]}
+          isCollapsed={isCollapsed}
+          selectedKeys={[getSelectedNavigationKey(location.pathname)]}
           items={navigation}
           onSelect={({ itemKey }) => {
             navigate(String(itemKey));
             setMobileOpen(false);
           }}
+          onCollapseChange={(next) => setIsCollapsed(next)}
           footer={{ collapseButton: true }}
         />
       </Sider>
@@ -51,7 +76,10 @@ export function AppShell() {
             type="tertiary"
             icon={<IconMenu />}
             aria-label="打开导航"
-            onClick={() => setMobileOpen((open) => !open)}
+            onClick={() => {
+              setIsCollapsed(false);
+              setMobileOpen((open) => !open);
+            }}
             className="mobile-nav-button"
           />
           <div>

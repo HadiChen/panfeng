@@ -2,7 +2,6 @@ import {
   Button,
   Card,
   Empty,
-  Form,
   Input,
   Select,
   Space,
@@ -21,6 +20,7 @@ import {
   isNotFound,
   LoadingState,
   PageFrame,
+  QueryPanel,
   textValue,
 } from "./shared";
 
@@ -148,31 +148,58 @@ export function DataQualityPage() {
         </Space>
         <p>仅筛选当前报告的冻结行，不查询可变状态。</p>
       </Card>
-      <Form layout="horizontal" aria-label="冻结数据质量筛选">
-        {(
-          [
-            ["gate", "Gate Key"],
-            ["symbol", "标的代码"],
-            ["kind", "数据类型"],
-            ["source", "来源"],
-          ] as const
-        ).map(([key, label]) => (
-          <Form.Slot label={label} key={key}>
+      <QueryPanel
+        ariaLabel="冻结数据质量筛选"
+        actions={
+          <>
+            <Button type="primary" theme="solid" onClick={applyFilters}>
+              应用筛选
+            </Button>
+            <Button
+              type="tertiary"
+              onClick={() => {
+                setDraft({
+                  gate: "",
+                  symbol: "",
+                  kind: "",
+                  source: "",
+                  status: "",
+                });
+                const next = new URLSearchParams();
+                next.set("report_id", reportId);
+                setParams(next);
+              }}
+            >
+              清除筛选
+            </Button>
+          </>
+        }
+      >
+        {([
+          ["gate", "Gate Key"],
+          ["symbol", "标的代码"],
+          ["kind", "数据类型"],
+          ["source", "来源"],
+        ] as const).map(([key, label]) => (
+          <label className="query-field" key={key}>
+            <span className="query-field-label">{label}</span>
             <Input
               aria-label={label}
+              className="query-control"
+              style={{ width: "100%" }}
               value={draft[key]}
               onChange={(value) =>
                 setDraft((current) => ({ ...current, [key]: value }))
               }
             />
-          </Form.Slot>
+          </label>
         ))}
-        <Form.Slot label="状态">
-          <span id="data-quality-status-filter-label" hidden>
-            状态筛选
-          </span>
+        <label className="query-field">
+          <span className="query-field-label">状态</span>
           <Select
-            aria-labelledby="data-quality-status-filter-label"
+            aria-label="状态"
+            className="query-control"
+            style={{ width: "100%" }}
             value={draft.status || undefined}
             placeholder="全部状态"
             showClear
@@ -190,30 +217,8 @@ export function DataQualityPage() {
               }))
             }
           />
-        </Form.Slot>
-        <Space>
-          <Button type="primary" theme="solid" onClick={applyFilters}>
-            应用筛选
-          </Button>
-          <Button
-            type="tertiary"
-            onClick={() => {
-              setDraft({
-                gate: "",
-                symbol: "",
-                kind: "",
-                source: "",
-                status: "",
-              });
-              const next = new URLSearchParams();
-              next.set("report_id", reportId);
-              setParams(next);
-            }}
-          >
-            清除筛选
-          </Button>
-        </Space>
-      </Form>
+        </label>
+      </QueryPanel>
       {visibleRows.length ? (
         <Table
           rowKey="gate_key"

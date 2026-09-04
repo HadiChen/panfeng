@@ -24,6 +24,23 @@ export function PageFrame({
   );
 }
 
+export function QueryPanel({
+  children,
+  actions,
+  ariaLabel,
+}: {
+  children: ReactNode;
+  actions?: ReactNode;
+  ariaLabel?: string;
+}) {
+  return (
+    <section className="query-panel" aria-label={ariaLabel}>
+      <div className="query-panel-grid">{children}</div>
+      {actions ? <div className="query-panel-actions">{actions}</div> : null}
+    </section>
+  );
+}
+
 export function LoadingState({ label = "正在读取" }: { label?: string }) {
   return (
     <div className="page-state" role="status" aria-label={label}>

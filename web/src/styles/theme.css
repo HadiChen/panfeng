@@ -742,3 +742,116 @@ pre {
     transition-duration: 0.01ms;
   }
 }
+
+.panfeng-shell .panfeng-sider {
+  transition:
+    width 0.2s ease,
+    flex-basis 0.2s ease,
+    max-width 0.2s ease,
+    transform 0.2s ease;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed {
+  flex: 0 0 76px;
+  width: 76px;
+  max-width: 76px;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark strong {
+  display: none;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .semi-navigation {
+  padding-top: 8px;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .semi-navigation-item {
+  margin-inline: 10px;
+}
+
+.query-panel {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 18px;
+  padding: 18px 20px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgb(23 37 42 / 5%);
+}
+
+.query-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 16px;
+  align-items: end;
+}
+
+.query-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.query-field-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.query-control {
+  width: 100%;
+}
+
+.query-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.query-panel-actions .semi-button {
+  min-width: 96px;
+}
+
+@media (max-width: 720px) {
+  .query-panel {
+    padding: 16px;
+  }
+
+  .query-panel-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .query-panel-actions {
+    justify-content: stretch;
+  }
+
+  .query-panel-actions .semi-button {
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .panfeng-shell .panfeng-sider.is-collapsed {
+    flex: 0 0 248px;
+    width: 248px;
+    max-width: 248px;
+  }
+
+  .panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark {
+    justify-content: flex-start;
+    padding-inline: 24px;
+  }
+
+  .panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark strong {
+    display: block;
+  }
+}

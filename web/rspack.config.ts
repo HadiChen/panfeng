@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { Configuration } from "@rspack/core";
 import { rspack } from "@rspack/core";
+import SemiPlugin from "@douyinfe/semi-webpack-plugin";
 
 const config: Configuration = {
   context: __dirname,
@@ -29,7 +30,15 @@ const config: Configuration = {
       { test: /\.css$/, type: "css" },
     ],
   },
-  plugins: [new rspack.HtmlRspackPlugin({ template: "./index.html" })],
+  plugins:
+    process.env.NODE_ENV === "test"
+      ? [new rspack.HtmlRspackPlugin({ template: "./index.html" })]
+      : [
+          new rspack.HtmlRspackPlugin({ template: "./index.html" }),
+          new SemiPlugin({
+            cssLayer: true,
+          }),
+        ],
   devServer: {
     host: "127.0.0.1",
     port: 5173,

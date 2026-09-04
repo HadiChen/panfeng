@@ -1,14 +1,18 @@
 import { describe, expect, it } from "@rstest/core";
-import { render } from "@testing-library/react";
-import { BrowserRouter } from "react-router-dom";
-import { AppShell } from "./AppShell";
+import { fireEvent, render } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AppShell, getSelectedNavigationKey } from "./AppShell";
 
 describe("AppShell", () => {
   it("shows the four read-only dashboard modules and mobile navigation control", () => {
     const view = render(
-      <BrowserRouter>
-        <AppShell />
-      </BrowserRouter>,
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<div>home</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
     );
     expect(view.getByText("概览")).toBeInTheDocument();
     expect(view.getByText("历史日报")).toBeInTheDocument();
@@ -16,5 +20,48 @@ describe("AppShell", () => {
     expect(view.getByText("数据质量")).toBeInTheDocument();
     expect(view.getByText("只读 · 本机模式")).toBeInTheDocument();
     expect(view.getByRole("button", { name: "打开导航" })).toBeInTheDocument();
+  });
+
+  it("maps nested routes to the expected navigation item", () => {
+    expect(getSelectedNavigationKey("/reports/abc")).toBe("/reports");
+    expect(getSelectedNavigationKey("/reports/abc/reviews")).toBe("/reviews");
+    expect(getSelectedNavigationKey("/reviews/abc")).toBe("/reviews");
+    expect(getSelectedNavigationKey("/reports/abc/data-quality")).toBe(
+      "/data-quality",
+    );
+  });
+
+  it("highlights the reviews item on nested review routes", () => {
+    const view = render(
+      <MemoryRouter initialEntries={["/reports/2026-08-31/reviews"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/reports/:reportId/reviews" element={<div>reviews</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      view.getByText("复盘").closest(".semi-navigation-item-selected"),
+    ).not.toBeNull();
+  });
+
+  it("toggles the desktop sidebar collapsed state", () => {
+    const view = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<div>home</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const shell = view.container.querySelector(".panfeng-sider");
+    expect(shell).not.toHaveClass("is-collapsed");
+
+    fireEvent.click(view.getByRole("button", { name: /收起侧边栏/ }));
+    expect(shell).toHaveClass("is-collapsed");
   });
 });
