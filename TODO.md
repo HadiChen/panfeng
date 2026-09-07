@@ -71,6 +71,12 @@
   levels, and 120/20 rolling OOS windows. Results are recorded in
   `docs/real-data-backtest-independent-validation-2026-09-02.md`; no parameter
   changes were made.
-- [ ] Run a true forward holdout after this specification freeze using newly
-  available trading-day data; do not reuse the current historical results as
-  an independent future validation set.
+- [x] Run the first true forward holdout after the specification freeze using
+  the complete 2026-09-03 to 2026-09-04 trading-day data. All three strategies
+  remained sparse with 0 closed OOS trades and 0 promotion-eligible paper
+  trades; evidence is frozen under `docs/v2/implementation-plan/evidence/task7-forward/`
+  and must not be presented as strategy validation (2026-09-07).
+- [ ] Continue appending newly available trading days until each strategy and
+  lifecycle scope has enough independent OOS and paper evidence for its
+  configured promotion gate; never backfill this requirement with historical
+  or system-level no-action inventory.

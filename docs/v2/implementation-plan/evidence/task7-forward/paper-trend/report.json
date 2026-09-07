@@ -1,0 +1,40 @@
+{
+  "artifact_digest": "sha256:d02373d7b87bd040a5e3c38adaee73bb3969b65c5d17966f6c0621d13f7116d9",
+  "classification_counts": {},
+  "false_positive": 0,
+  "input_manifest_hash": "sha256:ce5d11f3bd47c2d1862d5d8104ca94a9a5571c35d54f2e783cadbe02cf8d9233",
+  "lifecycle_scope": null,
+  "mode": "paper",
+  "observations": [],
+  "offline": true,
+  "paper_evidence_scope": {
+    "kind": "system_daily_report_inventory",
+    "strategy_attribution": "unavailable"
+  },
+  "producer": "tools.paper_report",
+  "promotion_paper_trade_count": 0,
+  "report_id": "paper-empty:ce5d11f3bd47c2d1",
+  "research_only": true,
+  "schema_version": 2,
+  "settlement_artifacts": [],
+  "settlement_evidence_artifacts": [],
+  "source_decision_artifacts": [],
+  "source_decisions": [],
+  "source_inventory": [
+    {
+      "artifact_digest": "sha256:e4055a58a2723e6e014be9636756f2a61406541b0d5bc752bd639c4d18d21edb",
+      "classification": "monitored_no_signal",
+      "report_id": "2026-09-03-intraday-20260903T063354104521Z",
+      "source_path": "data/reports/daily/2026-09-03/2026-09-03-intraday-20260903T063354104521Z/report.json",
+      "trade_date": "2026-09-03"
+    },
+    {
+      "artifact_digest": "sha256:8844c631f046981b87099b42a8c61ede38ae6eff3bc764958f9afcd742c570d2",
+      "classification": "monitored_no_signal",
+      "report_id": "2026-09-04-intraday-20260904T063346046634Z",
+      "source_path": "data/reports/daily/2026-09-04/2026-09-04-intraday-20260904T063346046634Z/report.json",
+      "trade_date": "2026-09-04"
+    }
+  ],
+  "strategy_identity": null
+}

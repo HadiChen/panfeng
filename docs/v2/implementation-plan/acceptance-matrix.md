@@ -21,11 +21,15 @@
 
 ## Task 7
 
-- 验收日期：2026-09-04，时区 `Asia/Shanghai`。
-- 实现提交：`08a6cbc`；本次补齐 OOS/paper 不可变工件和 promotion fail-closed 边界。
-- 规定回归：`python -m pytest -q tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_*.py tests/test_review_signals.py`，结果 `214 passed`。
-- 静态检查：Task 7 的 11 个生产/测试文件通过 Ruff 与 mypy；`git diff --check` 通过。
-- OOS 和 paper CLI 从输入原始字节计算 `input_manifest_hash`，相同输入可幂等重跑，不同内容不能覆盖既有输出，同时生成 JSON 和 Markdown。
+- 验收日期：2026-09-07，时区 `Asia/Shanghai`。
+- 基础实现提交：`08a6cbc`、`86178a3`、`4b67d50`；本记录随 Task 7 真实证据闭环修复提交。
+- 全量回归：`/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng python -m pytest -q`，结果 `1011 passed`，另有 1 条 FastAPI/Starlette 测试客户端弃用警告。
+- 规定回归：`.venv/bin/python -m pytest -q tests/test_lifecycle_evidence_bridge.py tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_analyzers.py tests/test_backtest_brokers.py tests/test_backtest_cli.py tests/test_backtest_feeds.py tests/test_backtest_strategies.py tests/test_review_signals.py`，结果 `304 passed`。
+- 静态检查：本次 8 个 Python 生产/测试文件通过 Ruff、changed-file mypy 和 `py_compile`；`git diff --check` 通过。整树 mypy 仍有 `193 errors in 19 files` 的历史基线，本次 8 个文件为零错误，未通过放宽配置规避。
+- 双审：最终规格复审和代码质量复审均为 `APPROVE`，没有 Critical 或 Important 问题；三个 CLI 的路径、JSON 和不可变写入辅助逻辑存在可后续整理的重复，但不改变本次信任边界或验收结论。
+- 生命周期 CLI 不再接收手填交易计数，只消费 root-confined 的持久化 `report.json` 和冻结输入清单；backtest/OOS、paper input manifest 和实际 paper report 必须逐文件绑定路径与 SHA，paper manifest 内容必须精确对应报告内的 decision/settlement 引用，paper/settlement 的 input hash 和 report ID 必须可重新派生，重复 settlement report ID 被拒绝。策略版本、数据源、复权口径、标的集和 forward 日期也必须一致。split 来源只能读取对应分段，不能用顶层指标覆盖真实 OOS；公开内存 artifact evaluator 始终保持 `candidate`。
+- Paper 交易必须嵌入并重验完整 decision/settlement 工件；decision、settlement 和 empty-paper manifest 均在读取前约束到项目根目录。每个 settlement 都强制绑定持久化 review，paper 和 lifecycle CLI 均从项目 daily report 树重新读取 review，校验 root confinement、文件 SHA-256、review ID、父报告 ID、信号/复盘日期、horizon、窗口及行动标的，并从持久化 decision 唯一重建 action type、从 review result 重新派生 settlement outcome。`open`/`add` 的盈利、亏损或假阳性结果必须存在 `review_touched_entry`；`review_gap_above_entry` 或 `review_never_reached_entry` 只能归类为 `missed`。空订单 inventory 同样必须回读项目内真实日报，校验报告 ID、交易日、状态和无可执行动作。
+- OOS、paper、settlement 和 lifecycle 输出保持离线、不可变、幂等；不同内容不能覆盖同一输出目录。
 
 ### 独立数据检查 A：预留市场期间与标的集
 
@@ -66,21 +70,20 @@ python tools/backtest.py \
 
 ### 数据来源和 provenance
 
-- 验收时数据库 SHA-256：`f715cde0d82ebf16da320f34b85e1f20f640df488da6dc2c51660c43306ae182`；数据范围 `2022-01-04` 至 `2026-09-04`。
-- 最新 Hithink raw SHA-256：`000426.SZ` 为 `4d1754238f8a94354d7c85c9bd277cb799df75ce08517dd8867264b43f8b05c9`；`600584.SH` 为 `621d7e9f6ff168a6e1223f319096575fc2e9f7d8893a0059a882379ce0f06d77`；`600183.SH` 为 `fa9c7b5f9a83e324d8c839a4578578ba9286f6744bf8d5fe5c78be4686474d00`；`601899.SH` 为 `c47cb911f4f4b48486ca884d217d7f73da190d6c3bd5df5e8165e757b5d8af74`；`000001.SH` 为 `e97e64ccd8d3b4aa9333ba2fb5918ac42816c6400d97207b454fcbd3de5ce9d3`。
-- 资产类型：四个交易标的是 `stock`；`000001.SH` 是不可交易的 `index`；ETF 和板块指数未混入交易集合。
+- 冻结输入清单：`docs/v2/implementation-plan/evidence/task7-forward/input-slice-manifest.json`，文件 SHA-256 为 `6c2a5fcd8b7e6fb29ec33248415b8aa542de88f08f0b0ff727e0f1d76a74ef04`。
+- 清单冻结了 8 只股票的 3246 行 Hithink 前复权日线切片、407 行上证指数只读基准切片、watchlist SHA、各标的 raw source SHA，以及三策略历史/OOS 报告和 paper manifest 的路径与 SHA。股票切片 SHA-256 为 `d39d03c391d3a1649f9316f3981180a023cfdd9158a776410c275ce5b8dd193e`，指数切片 SHA-256 为 `79133f4dc14b980003a8118fd65b01ddf021980f15e2068581c904ae75e8e047`，两类 canonical JSON 数组的组合 SHA-256 为 `ff5483338215e2849af192844eaf05c184e2e3ce1d62b25a33522da93b732481`。
+- 六份回测 JSON/Markdown 已用当前 DuckDB 和冻结参数重新生成到临时目录并逐字比较，全部一致。交易集合只含 8 只 `stock`；`000001.SH` 只作为不可交易的 `index` 基准，ETF 和板块指数未混入交易集合。
 
-### Paper 和生命周期结论
+### 真实 forward、Paper 和生命周期结论
 
-- 冻结输入：`docs/v2/implementation-plan/evidence/task7-paper-manifest.json`。
-- manifest SHA-256：`08e9b00fef41ff34e351bfe160dcfca28ca43aadb2c377cf039043c7d3c4fe93`。
-- 使用 `python tools/paper_track.py --input docs/v2/implementation-plan/evidence/task7-paper-manifest.json --output <temp>/paper --refresh none` 连续运行两次；两次均成功且输出保持不变。冻结输出 SHA-256：`report.json`=`7bff1963d62e6d51868653233897c2cd65ff6fc8b769750d22d4c879da805ea0`，`report.md`=`7539afa8543c6ef74818af18958fe259d55e53328c2db7b17a7309670d156636`。
-- 截至验收时真实 forward paper orders 为 0；该事实必须保留，不能用历史回测交易冒充 paper 样本。
-- 生命周期门槛要求至少 50 笔 backtest、20 笔 OOS、10 笔 paper 和 2 个盈利样本。当前证据不足，策略状态正确保持 `candidate`，reason codes 包含 backtest/OOS/paper evidence 缺口。
-- 实际调用：`score_lifecycle(trades=7, oos_trades=3, paper_trades=0, profitable_samples=1, max_drawdown=-0.058795)` 返回 `candidate`，reason codes 为 `backtest_evidence,oos_evidence,paper_evidence,profitable_samples`；没有策略被错误提升为 `active`。
+- 冻结日为 `2026-09-02`；真实 forward 区间为随后完整收盘的 `2026-09-03` 至 `2026-09-04`。三策略 forward OOS 都来自 `--split-date 2026-09-02` 的 `out_of_sample` 分段，而不是重新切割已审阅历史结果。
+- MA5 forward 段有 0 笔已平仓、1 个未平仓持仓，期末组合权益 `-0.4591%`；趋势突破和板块预启动均为 0 笔已平仓、0 个未平仓、权益 0%。这些记录是有效的零/稀疏 forward 观察，不是策略有效性证明。
+- 三份 paper manifest 只引用 `2026-09-03`、`2026-09-04` 两份项目内持久化日报。CLI 回读并验证路径约束、文件 SHA、报告 ID、日期、状态和无可执行最终动作；这些 system-level inventory 在 lifecycle 中记录为 `paper_inventory=2`，但没有策略归属，因此 `paper_trades=0`。
+- 生命周期门槛要求至少 50 笔 backtest、20 笔 OOS、10 笔 paper 和 2 个盈利样本。三策略都由 artifact-only CLI 返回 `candidate`；aggregate 历史/OOS 缺少完整 `market_regime/sector_stage/setup/position` scope，明确不可用于晋级。
+- 具体重跑命令、报告哈希和三策略结果位于 `docs/v2/implementation-plan/evidence/task7-forward/README.md`。Paper 和 lifecycle CLI 均连续运行两次，第二次只验证既有不可变内容，没有覆盖工件。
 - 日线撮合不能证明盘中顺序、排队成交和真实冲击成本；ST、停牌及逐日真实涨跌停元数据仍不完整。
 
-结论：Task 7 的验证、OOS、paper 和 lifecycle 闭环已完成并正确 fail-closed；当前没有策略获得 `active` 晋级。后续新增真实 paper 样本只更新证据和生命周期状态，不回写本次冻结验收工件。
+结论：Task 7 的真实验证工具链缺口已关闭并正确 fail-closed；真实 forward holdout 已执行，但样本量仍不足，当前没有策略获得 `active` 晋级。后续新增交易日只追加新的 OOS、decision、settlement、paper 和 lifecycle 工件，不回写本次冻结验收工件。
 
 ## Task 8
 

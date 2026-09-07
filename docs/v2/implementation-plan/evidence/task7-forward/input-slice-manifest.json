@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "purpose": "task7_forward_validation_input",
+  "research_only": true,
+  "offline": true,
+  "freeze_date": "2026-09-02",
+  "evaluation_end": "2026-09-04",
+  "database_path": "data/panfeng.duckdb",
+  "digest_contract": {
+    "algorithm": "sha256",
+    "encoding": "canonical-json-array",
+    "columns": [
+      "thscode",
+      "trade_date",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume",
+      "source",
+      "adjust"
+    ],
+    "ordering": [
+      "thscode",
+      "trade_date"
+    ],
+    "date_encoding": "ISO-8601"
+  },
+  "stock_slice": {
+    "table": "daily_bars",
+    "start": "2025-01-02",
+    "end": "2026-09-04",
+    "source": "hithink",
+    "adjust": "forward",
+    "row_count": 3246,
+    "sha256": "d39d03c391d3a1649f9316f3981180a023cfdd9158a776410c275ce5b8dd193e",
+    "symbols": [
+      "000426.SZ",
+      "000603.SZ",
+      "002156.SZ",
+      "002185.SZ",
+      "002837.SZ",
+      "600183.SH",
+      "600584.SH",
+      "601899.SH"
+    ]
+  },
+  "benchmark_slice": {
+    "table": "index_daily_bars",
+    "start": "2025-01-02",
+    "end": "2026-09-04",
+    "source": "hithink",
+    "adjust": "none",
+    "row_count": 407,
+    "sha256": "79133f4dc14b980003a8118fd65b01ddf021980f15e2068581c904ae75e8e047",
+    "symbols": [
+      "000001.SH"
+    ]
+  },
+  "combined_slice_sha256": "ff5483338215e2849af192844eaf05c184e2e3ce1d62b25a33522da93b732481",
+  "watchlist": {
+    "path": "configs/watchlist.yaml",
+    "sha256": "d70e8bceafa67e467238e3d9e06714787f89f668b4ef9c768a6cf798b85ea8dd",
+    "groups": [
+      "metals",
+      "technology_holdings",
+      "communication_liquid_cooling"
+    ]
+  },
+  "raw_source_hashes_at_evaluation_end": {
+    "000001.SH": "sha256:e97e64ccd8d3b4aa9333ba2fb5918ac42816c6400d97207b454fcbd3de5ce9d3",
+    "000426.SZ": "sha256:4d1754238f8a94354d7c85c9bd277cb799df75ce08517dd8867264b43f8b05c9",
+    "000603.SZ": "sha256:41d9b73958a9a991b7f4930e590c487ca9907946efc55c352e3e72cb0499b8d9",
+    "002156.SZ": "sha256:431a03cc426374754867c69a1e57b8eb8ed0f8441633aa4946092ca47d2db80d",
+    "002185.SZ": "sha256:95512596bcf444ad9a75ce2c9e09b51bfdc1967d052cd86ba3a322b7f8e3ffa6",
+    "002837.SZ": "sha256:0f1ad5d4f8dfc1b8d65826d07c9e7fcb7971e85639a4b14b201120c737098ea3",
+    "600183.SH": "sha256:fa9c7b5f9a83e324d8c839a4578578ba9286f6744bf8d5fe5c78be4686474d00",
+    "600584.SH": "sha256:621d7e9f6ff168a6e1223f319096575fc2e9f7d8893a0059a882379ce0f06d77",
+    "601899.SH": "sha256:c47cb911f4f4b48486ca884d217d7f73da190d6c3bd5df5e8165e757b5d8af74"
+  },
+  "daily_monitoring_reports": [
+    {
+      "path": "data/reports/daily/2026-09-03/2026-09-03-intraday-20260903T063354104521Z/report.json",
+      "report_id": "2026-09-03-intraday-20260903T063354104521Z",
+      "trade_date": "2026-09-03",
+      "sha256": "e4055a58a2723e6e014be9636756f2a61406541b0d5bc752bd639c4d18d21edb",
+      "decision_status": "ready",
+      "executable_action_count": 0
+    },
+    {
+      "path": "data/reports/daily/2026-09-04/2026-09-04-intraday-20260904T063346046634Z/report.json",
+      "report_id": "2026-09-04-intraday-20260904T063346046634Z",
+      "trade_date": "2026-09-04",
+      "sha256": "8844c631f046981b87099b42a8c61ede38ae6eff3bc764958f9afcd742c570d2",
+      "decision_status": "ready",
+      "executable_action_count": 0
+    }
+  ],
+  "strategy_reports": {
+    "ma5_pullback_right_side": {
+      "strategy_version": "1.0.0",
+      "scope": {
+        "kind": "aggregate",
+        "promotion_eligible": false
+      },
+      "backtest": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/backtest-ma5/report.json",
+        "sha256": "7b2d7a190f27d147b7425708c2b962e72123d78427f20e39baa4d37720493072"
+      },
+      "oos": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/forward-oos-ma5/report.json",
+        "sha256": "3c128b9e5ebef00b5256aefb6c77a494ab9994d58b4256d2facc312e1c6f6ebf"
+      },
+      "paper_input_manifest": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/paper-ma5-manifest.json",
+        "sha256": "45cbc3695eb83864a350bad39efeffa0e0761f9e3eb327719579f014b59d3b40"
+      },
+      "paper_report": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/paper-ma5/report.json",
+        "sha256": "70296798d389ff371ea3aeb66cb822a3cc32ba240c860b5e209bd2d94a49db9e"
+      }
+    },
+    "trend_breakout_pullback": {
+      "strategy_version": "1.0.0",
+      "scope": {
+        "kind": "aggregate",
+        "promotion_eligible": false
+      },
+      "backtest": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/backtest-trend/report.json",
+        "sha256": "1fb8e282afa6036815de0ec5cea3bf0309358b1ac35f72f26b88dab8bc9c3908"
+      },
+      "oos": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/forward-oos-trend/report.json",
+        "sha256": "5ed1c74e4889ab19d8c82e7b8f2e207d9c6854496c79f8fceda0e330bf2ee57a"
+      },
+      "paper_input_manifest": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/paper-trend-manifest.json",
+        "sha256": "ce5d11f3bd47c2d1862d5d8104ca94a9a5571c35d54f2e783cadbe02cf8d9233"
+      },
+      "paper_report": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/paper-trend/report.json",
+        "sha256": "e24b41065170703cfd8dee587b2ec68b985c4690a022bc27efb535df54720ab8"
+      }
+    },
+    "sector_prelaunch_starter": {
+      "strategy_version": "1.0.0",
+      "scope": {
+        "kind": "aggregate",
+        "promotion_eligible": false
+      },
+      "backtest": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/backtest-sector/report.json",
+        "sha256": "b81e10735a2ff8d737b89ff91edf752acaf3f651b1edf1462a59a9d12344e388"
+      },
+      "oos": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/forward-oos-sector/report.json",
+        "sha256": "53a84f911abdabdf374fe3a2a78dc66725ca49aa380c82da67a633d0cdc263cf"
+      },
+      "paper_input_manifest": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/paper-sector-manifest.json",
+        "sha256": "ca42841774c96568e2922f74dcce25c580e70cff339f6d5b630432028855de82"
+      },
+      "paper_report": {
+        "path": "docs/v2/implementation-plan/evidence/task7-forward/paper-sector/report.json",
+        "sha256": "dc54f79a9dfe5a8dbdd3b172cfcc2000c81972879bbeb030b86c5883b48a3fe0"
+      }
+    }
+  }
+}
