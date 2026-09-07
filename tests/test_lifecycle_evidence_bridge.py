@@ -373,6 +373,20 @@ def _legacy_split_report(
         "segments": [
             {
                 "label": "in_sample",
+                "research_only": True,
+                "strategy": "ma5_pullback_right_side",
+                "segment": {
+                    "trading_start": "2025-01-02",
+                    "data_start": "2025-01-02",
+                    "data_end": "2026-09-02",
+                },
+                "data": {
+                    "source": "hithink",
+                    "adjust": "forward",
+                    "start": "2025-01-02",
+                    "end": "2026-09-02",
+                },
+                "tradable_symbols": ["600000.SH"],
                 "performance": {"trade_count": 4, "max_drawdown_pct": 5.0},
             },
             {
@@ -2744,7 +2758,72 @@ def test_lifecycle_report_rejects_untraceable_split_oos_source(tmp_path, capsys)
     )
 
     assert exit_code != 0
-    assert "OOS input does not match validation manifest" in capsys.readouterr().err
+    assert "OOS split source is invalid" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("attack", "expected_error"),
+    [
+        ("missing_in_sample", "OOS split source is invalid"),
+        (
+            "in_sample_segment_end_drift",
+            "OOS input does not match validation manifest",
+        ),
+        ("in_sample_data_end_drift", "OOS input does not match validation manifest"),
+        ("in_sample_strategy_drift", "OOS input does not match validation manifest"),
+        ("duplicate_in_sample", "OOS split source is invalid"),
+    ],
+)
+def test_lifecycle_report_binds_oos_split_to_frozen_training_boundary(
+    attack, expected_error, tmp_path, capsys
+):
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    paths = _lifecycle_cli_sources(tmp_path)
+    oos = json.loads(paths["oos"].read_text(encoding="utf-8"))
+    segments = cast(list[dict[str, object]], oos["segments"])
+    in_sample = next(item for item in segments if item["label"] == "in_sample")
+
+    if attack == "missing_in_sample":
+        oos["segments"] = [item for item in segments if item["label"] != "in_sample"]
+    elif attack == "in_sample_segment_end_drift":
+        segment = cast(dict[str, object], in_sample["segment"])
+        segment["data_end"] = "2026-09-01"
+    elif attack == "in_sample_data_end_drift":
+        data = cast(dict[str, object], in_sample["data"])
+        data["end"] = "2026-09-01"
+    elif attack == "in_sample_strategy_drift":
+        in_sample["strategy"] = "trend_breakout_pullback"
+    else:
+        segments.append(dict(in_sample))
+    _dump(paths["oos"], oos)
+
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
+    strategy_reports = cast(dict[str, object], manifest["strategy_reports"])
+    strategy_entry = cast(
+        dict[str, object], strategy_reports["ma5_pullback_right_side"]
+    )
+    oos_entry = cast(dict[str, object], strategy_entry["oos"])
+    oos_entry["sha256"] = hashlib.sha256(paths["oos"].read_bytes()).hexdigest()
+    _dump(paths["manifest"], manifest)
+
+    exit_code = module.main(
+        [
+            "--input-manifest",
+            str(paths["manifest"]),
+            "--backtest-report",
+            str(paths["backtest"]),
+            "--oos-report",
+            str(paths["oos"]),
+            "--paper-report",
+            str(paths["paper"]),
+            "--output",
+            str(tmp_path / "lifecycle-rejected"),
+        ],
+        project_root=tmp_path,
+    )
+
+    assert exit_code == 1
+    assert expected_error in capsys.readouterr().err
 
 
 def test_lifecycle_cli_requires_and_binds_frozen_strategy_manifest(tmp_path, capsys):

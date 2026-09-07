@@ -22,12 +22,12 @@
 ## Task 7
 
 - 验收日期：2026-09-07，时区 `Asia/Shanghai`。
-- 基础实现提交：`08a6cbc`、`86178a3`、`4b67d50`；本记录随 Task 7 真实证据闭环修复提交。
-- 全量回归：`/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng python -m pytest -q`，结果 `1011 passed`，另有 1 条 FastAPI/Starlette 测试客户端弃用警告。
-- 规定回归：`.venv/bin/python -m pytest -q tests/test_lifecycle_evidence_bridge.py tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_analyzers.py tests/test_backtest_brokers.py tests/test_backtest_cli.py tests/test_backtest_feeds.py tests/test_backtest_strategies.py tests/test_review_signals.py`，结果 `304 passed`。
-- 静态检查：本次 8 个 Python 生产/测试文件通过 Ruff、changed-file mypy 和 `py_compile`；`git diff --check` 通过。整树 mypy 仍有 `193 errors in 19 files` 的历史基线，本次 8 个文件为零错误，未通过放宽配置规避。
-- 双审：最终规格复审和代码质量复审均为 `APPROVE`，没有 Critical 或 Important 问题；三个 CLI 的路径、JSON 和不可变写入辅助逻辑存在可后续整理的重复，但不改变本次信任边界或验收结论。
-- 生命周期 CLI 不再接收手填交易计数，只消费 root-confined 的持久化 `report.json` 和冻结输入清单；backtest/OOS、paper input manifest 和实际 paper report 必须逐文件绑定路径与 SHA，paper manifest 内容必须精确对应报告内的 decision/settlement 引用，paper/settlement 的 input hash 和 report ID 必须可重新派生，重复 settlement report ID 被拒绝。策略版本、数据源、复权口径、标的集和 forward 日期也必须一致。split 来源只能读取对应分段，不能用顶层指标覆盖真实 OOS；公开内存 artifact evaluator 始终保持 `candidate`。
+- 基础实现提交：`08a6cbc`、`86178a3`、`4b67d50`，真实证据闭环提交 `c6b40c8`；本记录包含其后的独立复审修复。
+- 全量回归：`/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng python -m pytest -q`，结果 `1016 passed`，另有 1 条 FastAPI/Starlette 测试客户端弃用警告。
+- 规定回归：`.venv/bin/python -m pytest -q tests/test_lifecycle_evidence_bridge.py tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_analyzers.py tests/test_backtest_brokers.py tests/test_backtest_cli.py tests/test_backtest_feeds.py tests/test_backtest_strategies.py tests/test_review_signals.py`，结果 `309 passed`。
+- 静态检查：真实证据闭环的 8 个 Python 生产/测试文件和本次复审修改的 2 个 Python 文件均通过 Ruff、changed-file mypy、`py_compile` 和 pre-commit；`git diff --check` 通过。整树 mypy 仍有 `193 errors in 19 files` 的历史基线，本次文件为零错误，未通过放宽配置规避。
+- 复审结论：原规格复审和代码质量复审均为 `APPROVE`；提交后独立复审发现 1 个 High 问题：OOS 校验只绑定 `out_of_sample` 自述日期，未验证同一 split 报告的训练段是否唯一、策略一致且结束于规格冻结日。缺失训练段、重复训练段、训练段策略漂移和两个结束日期字段漂移共五种攻击均已有回归并 fail-closed。三个 CLI 的路径、JSON 和不可变写入辅助逻辑仍存在可后续整理的重复，但不改变本次信任边界或验收结论。
+- 生命周期 CLI 不再接收手填交易计数，只消费 root-confined 的持久化 `report.json` 和冻结输入清单；backtest/OOS、paper input manifest 和实际 paper report 必须逐文件绑定路径与 SHA，paper manifest 内容必须精确对应报告内的 decision/settlement 引用，paper/settlement 的 input hash 和 report ID 必须可重新派生，重复 settlement report ID 被拒绝。策略版本、数据源、复权口径、标的集和 forward 日期也必须一致。split OOS 必须同时包含唯一 `in_sample` 和唯一 `out_of_sample`；训练段必须为同一 research-only 策略，其数据源、复权、标的集和起点必须与冻结清单一致，`segment.data_end` 与 `data.end` 必须等于冻结日。split 来源只能读取对应分段，不能用顶层指标覆盖真实 OOS；公开内存 artifact evaluator 始终保持 `candidate`。`tools/oos_validate.py` 的平铺收益统计没有逐笔日期归属，只作为诊断报告，不作为 lifecycle 晋级证据。
 - Paper 交易必须嵌入并重验完整 decision/settlement 工件；decision、settlement 和 empty-paper manifest 均在读取前约束到项目根目录。每个 settlement 都强制绑定持久化 review，paper 和 lifecycle CLI 均从项目 daily report 树重新读取 review，校验 root confinement、文件 SHA-256、review ID、父报告 ID、信号/复盘日期、horizon、窗口及行动标的，并从持久化 decision 唯一重建 action type、从 review result 重新派生 settlement outcome。`open`/`add` 的盈利、亏损或假阳性结果必须存在 `review_touched_entry`；`review_gap_above_entry` 或 `review_never_reached_entry` 只能归类为 `missed`。空订单 inventory 同样必须回读项目内真实日报，校验报告 ID、交易日、状态和无可执行动作。
 - OOS、paper、settlement 和 lifecycle 输出保持离线、不可变、幂等；不同内容不能覆盖同一输出目录。
 

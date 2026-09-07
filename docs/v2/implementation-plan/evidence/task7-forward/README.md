@@ -114,10 +114,10 @@ Paper 和 lifecycle 工件分别使用 `paper-{ma5,trend,sector}-manifest.json`�
 
 ## 最终验收
 
-- 全量回归：`/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng python -m pytest -q`，结果 `1011 passed`，另有 1 条 FastAPI/Starlette 测试客户端弃用警告。
-- Task 7 规定回归：`.venv/bin/python -m pytest -q tests/test_lifecycle_evidence_bridge.py tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_analyzers.py tests/test_backtest_brokers.py tests/test_backtest_cli.py tests/test_backtest_feeds.py tests/test_backtest_strategies.py tests/test_review_signals.py`，结果 `304 passed`。
-- 本次 8 个 Python 生产/测试文件通过 Ruff、changed-file mypy 和 `py_compile`；`git diff --check` 通过。整树 mypy 仍复现 `193 errors in 19 files` 的历史基线，本次文件没有新增类型错误。
-- 最终规格复审和代码质量复审均为 `APPROVE`，没有 Critical 或 Important 问题。
+- 全量回归：`/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng python -m pytest -q`，结果 `1016 passed`，另有 1 条 FastAPI/Starlette 测试客户端弃用警告。
+- Task 7 规定回归：`.venv/bin/python -m pytest -q tests/test_lifecycle_evidence_bridge.py tests/test_validation_universe.py tests/test_validation_evaluation.py tests/test_paper_tracking.py tests/test_strategy_lifecycle.py tests/test_backtest_analyzers.py tests/test_backtest_brokers.py tests/test_backtest_cli.py tests/test_backtest_feeds.py tests/test_backtest_strategies.py tests/test_review_signals.py`，结果 `309 passed`。
+- 真实证据闭环的 8 个 Python 生产/测试文件和提交后复审修改的 2 个 Python 文件通过 Ruff、changed-file mypy、`py_compile` 和 pre-commit；`git diff --check` 通过。整树 mypy 仍复现 `193 errors in 19 files` 的历史基线，本次文件没有新增类型错误。
+- 原最终规格复审和代码质量复审均为 `APPROVE`；提交后独立复审发现并修复 1 个 High 问题：生命周期 OOS 校验此前未把同一 split 报告的训练段身份和结束日绑定到规格冻结契约。缺失训练段、重复训练段、训练段策略漂移、`segment.data_end` 漂移和 `data.end` 漂移五种攻击均已有 CLI 级回归并 fail-closed。
 - 三组 paper/lifecycle CLI 在最终代码上再次各连续执行两次，命令全部退出 0，下面记录的文件 SHA-256 均保持不变。
 
 ## 结果
@@ -139,7 +139,7 @@ Paper 和 lifecycle 工件分别使用 `paper-{ma5,trend,sector}-manifest.json`�
 
 ## 结论和限制
 
-Task 7 的验证工具链缺口已经封闭：公开的内存 artifact evaluator 只能返回 `candidate`，只有 lifecycle CLI 完成持久化路径和冻结输入清单验证后才可进入晋级评分；所有 CLI 输入路径都在读取前约束到项目根目录，清单同时绑定 backtest/OOS、paper input manifest 和实际 paper report 的路径与 SHA，以及策略版本、数据源、复权口径、标的集和 forward 日期。paper manifest 内容必须精确对应报告内嵌的 decision/settlement 引用，paper 和 settlement 的 input hash/report ID 均重新派生，重复 settlement report ID 被拒绝。backtest/OOS 不能复用同一来源或用 split 顶层指标覆盖真实分段；每个 settlement 都必须携带 review 工件，paper/lifecycle CLI 会从项目 daily report 树重新读取并校验 review 的路径、哈希、ID、父报告、日期、horizon、窗口和标的，并从持久化 decision 唯一重建 action type、从 review result 重新派生 settlement outcome。`open`/`add` 的 promotion outcome 必须有 `review_touched_entry`，跳空高于入场区间或从未触及入场区间只能结算为 `missed`；零订单 inventory 也必须回读项目内真实日报并校验路径、哈希、ID、日期、状态和无可执行动作。
+Task 7 的验证工具链缺口已经封闭：公开的内存 artifact evaluator 只能返回 `candidate`，只有 lifecycle CLI 完成持久化路径和冻结输入清单验证后才可进入晋级评分；晋级链路的 CLI 输入路径都在读取前约束到项目根目录，清单同时绑定 backtest/OOS、paper input manifest 和实际 paper report 的路径与 SHA，以及策略版本、数据源、复权口径、标的集和 forward 日期。split OOS 必须同时包含唯一训练段和唯一样本外段；训练段必须属于同一 research-only 策略，其数据源、复权、标的集和起点必须与冻结清单一致，两个结束日期字段必须等于冻结日。`tools/oos_validate.py` 的平铺收益统计没有逐笔日期归属，只作为诊断报告，不作为 lifecycle 晋级证据。paper manifest 内容必须精确对应报告内嵌的 decision/settlement 引用，paper 和 settlement 的 input hash/report ID 均重新派生，重复 settlement report ID 被拒绝。backtest/OOS 不能复用同一来源或用 split 顶层指标覆盖真实分段；每个 settlement 都必须携带 review 工件，paper/lifecycle CLI 会从项目 daily report 树重新读取并校验 review 的路径、哈希、ID、父报告、日期、horizon、窗口和标的，并从持久化 decision 唯一重建 action type、从 review result 重新派生 settlement outcome。`open`/`add` 的 promotion outcome 必须有 `review_touched_entry`，跳空高于入场区间或从未触及入场区间只能结算为 `missed`；零订单 inventory 也必须回读项目内真实日报并校验路径、哈希、ID、日期、状态和无可执行动作。
 
 这批真实证据没有证明任何策略有效或可晋级：
 

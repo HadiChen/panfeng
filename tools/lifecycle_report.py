@@ -190,6 +190,7 @@ def _bind_validation_manifest(
         source=stock_source,
         adjust=stock_adjust,
         symbols=stock_symbols,
+        start=stock_start,
         freeze_date=freeze_date,
         evaluation_end=evaluation_end,
     )
@@ -660,25 +661,54 @@ def _validate_oos_input(
     source: str,
     adjust: str,
     symbols: set[str],
+    start: date,
     freeze_date: date,
     evaluation_end: date,
 ) -> None:
     segments = report.get("segments")
     if not isinstance(segments, list):
         raise ValueError("OOS split source is invalid")
-    candidates = [
+    in_sample_candidates = [
+        item
+        for item in segments
+        if isinstance(item, Mapping) and item.get("label") == "in_sample"
+    ]
+    out_of_sample_candidates = [
         item
         for item in segments
         if isinstance(item, Mapping) and item.get("label") == "out_of_sample"
     ]
-    if len(candidates) != 1:
+    if len(in_sample_candidates) != 1 or len(out_of_sample_candidates) != 1:
         raise ValueError("OOS split source is invalid")
-    segment = _mapping(candidates[0].get("segment"))
-    data = _mapping(candidates[0].get("data"))
+    in_sample = in_sample_candidates[0]
+    in_sample_segment = _mapping(in_sample.get("segment"))
+    in_sample_data = _mapping(in_sample.get("data"))
+    out_of_sample = out_of_sample_candidates[0]
+    segment = _mapping(out_of_sample.get("segment"))
+    data = _mapping(out_of_sample.get("data"))
+    strategy = _required_text(report.get("strategy"), "OOS strategy")
     if (
-        data.get("source") != source
+        in_sample.get("research_only") is not True
+        or in_sample.get("strategy") != strategy
+        or in_sample_data.get("source") != source
+        or in_sample_data.get("adjust") != adjust
+        or _string_set(in_sample.get("tradable_symbols"), "in-sample symbols")
+        != symbols
+        or _required_date(
+            in_sample_segment.get("trading_start"),
+            "in-sample trading_start",
+        )
+        != start
+        or _required_date(in_sample_segment.get("data_start"), "in-sample start")
+        != start
+        or _required_date(in_sample_data.get("start"), "in-sample data start") != start
+        or _required_date(in_sample_segment.get("data_end"), "in-sample end")
+        != freeze_date
+        or _required_date(in_sample_data.get("end"), "in-sample data end")
+        != freeze_date
+        or data.get("source") != source
         or data.get("adjust") != adjust
-        or _string_set(candidates[0].get("tradable_symbols"), "OOS symbols") != symbols
+        or _string_set(out_of_sample.get("tradable_symbols"), "OOS symbols") != symbols
         or _required_date(segment.get("trading_start"), "OOS trading_start")
         <= freeze_date
         or _required_date(data.get("end"), "OOS data end") != evaluation_end
