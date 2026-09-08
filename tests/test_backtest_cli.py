@@ -47,6 +47,7 @@ def assert_root_contract(
     assert report["research_only"] is True
     assert report["mode"] == mode
     assert report["strategy"] == strategy
+    assert report["strategy_version"] == "1.0.0"
     assert report["selection"] == {
         "symbols": selection_symbols,
         "watchlist_groups": watchlist_groups,
@@ -1145,6 +1146,7 @@ def test_cli_main_writes_same_report_to_json_and_markdown(
     report = json.loads(output_json.read_text(encoding="utf-8"))
     markdown = output_md.read_text(encoding="utf-8")
     assert report["strategy"] == "ma5_pullback_right_side"
+    assert report["strategy_version"] == "1.0.0"
     assert report["strategy_params"]["allowed_market_regimes"] == ["trend"]
     assert report["assumptions"]["allowed_market_regimes"] == ["trend"]
     assert "Backtest Research Report" in markdown

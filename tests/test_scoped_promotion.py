@@ -3,12 +3,16 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 import duckdb
 import pytest
 
-from panfeng.validation.artifacts import finalize_artifact
+from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.validation.paper_evidence import build_paper_report_from_decision_reports
 from tools import scoped_promotion
 
 
@@ -27,6 +31,34 @@ def _dump(path: Path, payload: object) -> bytes:
     raw = _json_bytes(payload)
     path.write_bytes(raw)
     return raw
+
+
+def _commit_preregistration(path: Path) -> str:
+    root = path.parents[1]
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "tests@example.com"], cwd=root, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Tests"], cwd=root, check=True)
+    subprocess.run(["git", "add", path.relative_to(root)], cwd=root, check=True)
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": "2026-09-08T15:09:11+08:00",
+        "GIT_COMMITTER_DATE": "2026-09-08T15:09:11+08:00",
+    }
+    subprocess.run(
+        ["git", "commit", "-qm", "anchor preregistration"],
+        cwd=root,
+        env=env,
+        check=True,
+    )
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout.strip()
 
 
 def _preregistration_payload() -> dict[str, object]:
@@ -62,6 +94,7 @@ def _setup_project(tmp_path: Path) -> dict[str, Path]:
     )
     preregistration = tmp_path / "docs" / "preregistration.json"
     _dump(preregistration, _preregistration_payload())
+    _commit_preregistration(preregistration)
     backtest = tmp_path / "evidence" / "backtest" / "report.json"
     _dump(
         backtest,
@@ -69,6 +102,7 @@ def _setup_project(tmp_path: Path) -> dict[str, Path]:
             "schema_version": 2,
             "research_only": True,
             "strategy": "ma5_pullback_right_side",
+            "strategy_version": "1.0.0",
             "strategy_params": {"allowed_market_regimes": ["trend", "range"]},
             "assumptions": {"allowed_market_regimes": ["trend", "range"]},
             "performance": {"trade_count": 0},
@@ -298,6 +332,10 @@ def test_freeze_writes_complete_immutable_manifest(tmp_path: Path) -> None:
         "600000.SH",
     }
     assert manifest["backtest"]["allowed_market_regimes"] == ["trend", "range"]
+    assert manifest["preregistration_artifact"]["git_commit_sha"]
+    assert manifest["preregistration_artifact"]["git_commit_time"] == (
+        "2026-09-08T15:09:11+08:00"
+    )
     assert (
         scoped_promotion.main(
             _freeze_args(paths), project_root=tmp_path, now=POST_CLOSE
@@ -445,6 +483,42 @@ def test_freeze_rejects_persisted_regime_counts_outside_scope(tmp_path: Path) ->
     assert not paths["freeze"].exists()
 
 
+def test_freeze_rejects_backtest_without_persisted_strategy_version(
+    tmp_path: Path,
+) -> None:
+    paths = _setup_project(tmp_path)
+    report = json.loads(paths["backtest"].read_text())
+    report.pop("strategy_version")
+    _dump(paths["backtest"], report)
+
+    assert (
+        scoped_promotion.main(
+            _freeze_args(paths), project_root=tmp_path, now=POST_CLOSE
+        )
+        == 1
+    )
+    assert not paths["freeze"].exists()
+
+
+def test_conflicting_concurrent_immutable_writers_never_overwrite(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "evidence" / "artifact.json"
+
+    def write(raw: bytes) -> str:
+        try:
+            scoped_promotion._write_immutable(output, raw)
+        except ValueError:
+            return "conflict"
+        return "written"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(write, (b"first\n", b"second\n")))
+
+    assert sorted(results) == ["conflict", "written"]
+    assert output.read_bytes() in {b"first\n", b"second\n"}
+
+
 def _forward_sources(tmp_path: Path) -> dict[str, Path]:
     oos = tmp_path / "evidence" / "forward" / "oos" / "report.json"
     paper_input = tmp_path / "evidence" / "forward" / "paper-input.json"
@@ -462,9 +536,16 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
         "schema_version": 2,
         "research_only": True,
         "strategy": "ma5_pullback_right_side",
+        "strategy_version": "1.0.0",
         "strategy_params": {"allowed_market_regimes": ["trend", "range"]},
-        "assumptions": {"allowed_market_regimes": ["trend", "range"]},
-        "performance": {"trade_count": 0},
+        "assumptions": {
+            "allowed_market_regimes": ["trend", "range"],
+            "t_plus_one": True,
+            "next_bar_open_execution": True,
+            "sealed_limit_rejection": True,
+            "zero_volume_rejection": True,
+        },
+        "performance": {"trade_count": 0, "max_drawdown_pct": 0.0},
         "by_regime": {
             "trend": {"trade_count": 0},
             "range": {"trade_count": 0},
@@ -478,6 +559,7 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
             "schema_version": 2,
             "research_only": True,
             "strategy": "ma5_pullback_right_side",
+            "strategy_version": "1.0.0",
             "mode": "split",
             "segments": [
                 {
@@ -499,6 +581,10 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
                 {
                     **common,
                     "label": "out_of_sample",
+                    "strategy_params": {
+                        "allowed_market_regimes": ["trend", "range"],
+                        "trading_start": EVALUATION_END,
+                    },
                     "data": {
                         "start": "2025-01-02",
                         "end": EVALUATION_END,
@@ -515,27 +601,78 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
             ],
         },
     )
-    paper_input_raw = _dump(
-        paper_input, {"source_decisions": [], "settlement_artifacts": []}
-    )
-    _dump(
-        paper,
-        finalize_artifact(
-            {
-                "schema_version": 2,
-                "research_only": True,
-                "offline": True,
-                "strategy_identity": {
+    action = {
+        "object_type": "action_plan",
+        "object_id": "action:600000.SH:1",
+        "symbol": "600000.SH",
+        "version": 2,
+    }
+    decision = build_decision_bundle(
+        report_id="decision-scoped-forward",
+        input_manifest_hash="sha256:" + "1" * 64,
+        status="ready",
+        payload={
+            "data_integrity": {"status": "ready", "reason_codes": []},
+            "market_state": {"trade_date": EVALUATION_END, "status": "trend"},
+            "sector_state": {"trade_date": EVALUATION_END, "status": "not_applicable"},
+            "strategy_candidates": [
+                {
+                    "object_type": "strategy_candidate",
+                    "candidate_id": "candidate:600000.SH:1",
                     "strategy_id": "ma5_pullback_right_side",
                     "strategy_version": "1.0.0",
-                },
-                "input_manifest_hash": "sha256:"
-                + hashlib.sha256(paper_input_raw).hexdigest(),
-                "source_decisions": [],
-                "settlement_artifacts": [],
-            }
-        ),
+                    "market_regime": "trend_or_range",
+                    "sector_stage": "not_applicable",
+                    "setup": "ma5_pullback_right_side",
+                    "position": "starter_only",
+                    "version": 2,
+                }
+            ],
+            "position_actions": [action],
+            "execution_plan": {
+                "action_type": "no_action",
+                "entry_band": [10.0, 10.5],
+                "trigger_price": 10.0,
+                "size": 100,
+                "executable": False,
+                "reason_codes": [],
+            },
+            "t1_plan": {"high_open": "hold"},
+            "review_hooks": [
+                {
+                    "hook_id": "paper:forward",
+                    "signal_at": f"{EVALUATION_END}T09:35:00+08:00",
+                    "forward_window": {
+                        "start": EVALUATION_END,
+                        "end": EVALUATION_END,
+                        "status": "pending",
+                    },
+                }
+            ],
+            "canonical_objects": [action],
+            "source_dates": {"signal": EVALUATION_END},
+            "evidence_refs": ["#/strategy_candidates/0", "evidence:entry"],
+            "transition_history": [],
+            "account_constraints": {},
+        },
+    ).to_dict()
+    paper_payload = build_paper_report_from_decision_reports((decision,))
+    paper_input_payload = {
+        "source_decisions": paper_payload["source_decisions"],
+        "settlement_artifacts": paper_payload["settlement_artifacts"],
+    }
+    paper_input.parent.mkdir(parents=True, exist_ok=True)
+    paper_input_raw = json.dumps(
+        paper_input_payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    paper_input.write_bytes(paper_input_raw)
+    assert paper_payload["input_manifest_hash"] == (
+        "sha256:" + hashlib.sha256(paper_input_raw).hexdigest()
     )
+    _dump(paper, paper_payload)
     _dump(
         daily,
         {
@@ -613,6 +750,125 @@ def test_validation_manifest_extends_freeze_without_mutating_it(tmp_path: Path) 
     assert entry["paper_report"]["path"] == "evidence/forward/paper/report.json"
     assert manifest["daily_monitoring_reports"][0]["report_id"] == (
         sources["daily"].parent.name
+    )
+
+
+def test_validation_manifest_requires_daily_monitoring_evidence(tmp_path: Path) -> None:
+    paths = _setup_project(tmp_path)
+    assert (
+        scoped_promotion.main(
+            _freeze_args(paths), project_root=tmp_path, now=POST_CLOSE
+        )
+        == 0
+    )
+    _add_forward_provenance(paths)
+    sources = _forward_sources(tmp_path)
+    output = tmp_path / "evidence" / "forward" / "input-slice-manifest.json"
+    args = _validation_args(paths, sources, output)
+    daily_index = args.index("--daily-report")
+    del args[daily_index : daily_index + 2]
+
+    assert scoped_promotion.main(args, project_root=tmp_path) == 1
+    assert not output.exists()
+
+
+def test_backtest_descriptor_uses_the_same_bytes_that_were_validated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _setup_project(tmp_path)
+    original = Path.read_bytes
+    reads = 0
+
+    def read_bytes(path: Path) -> bytes:
+        nonlocal reads
+        raw = original(path)
+        if path.resolve() == paths["backtest"].resolve():
+            reads += 1
+            if reads > 1:
+                return raw + b" "
+        return raw
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+    assert (
+        scoped_promotion.main(
+            _freeze_args(paths), project_root=tmp_path, now=POST_CLOSE
+        )
+        == 0
+    )
+    manifest = json.loads(original(paths["freeze"]))
+    assert reads == 1
+    assert (
+        manifest["backtest"]["sha256"]
+        == hashlib.sha256(original(paths["backtest"])).hexdigest()
+    )
+
+
+def test_scoped_validation_manifest_flows_into_lifecycle_with_its_own_boundary(
+    tmp_path: Path,
+) -> None:
+    from tools import lifecycle_report
+
+    paths = _setup_project(tmp_path)
+    assert (
+        scoped_promotion.main(
+            _freeze_args(paths), project_root=tmp_path, now=POST_CLOSE
+        )
+        == 0
+    )
+    _add_forward_provenance(paths)
+    sources = _forward_sources(tmp_path)
+    manifest = tmp_path / "evidence" / "forward" / "input-slice-manifest.json"
+    assert (
+        scoped_promotion.main(
+            _validation_args(paths, sources, manifest), project_root=tmp_path
+        )
+        == 0
+    )
+
+    assert (
+        lifecycle_report.main(
+            [
+                "--input-manifest",
+                str(manifest),
+                "--backtest-report",
+                str(paths["backtest"]),
+                "--oos-report",
+                str(sources["oos"]),
+                "--paper-report",
+                str(sources["paper"]),
+                "--output",
+                str(tmp_path / "lifecycle-missing-binding"),
+            ],
+            project_root=tmp_path,
+        )
+        == 1
+    )
+
+    assert (
+        lifecycle_report.main(
+            [
+                "--input-manifest",
+                str(manifest),
+                "--preregistration-artifact",
+                str(paths["preregistration"]),
+                "--backtest-report",
+                str(paths["backtest"]),
+                "--oos-report",
+                str(sources["oos"]),
+                "--paper-report",
+                str(sources["paper"]),
+                "--output",
+                str(tmp_path / "lifecycle"),
+            ],
+            project_root=tmp_path,
+        )
+        == 0
+    )
+    report = json.loads((tmp_path / "lifecycle" / "report.json").read_text())
+    assert report["validation_manifest"]["freeze_date"] == FREEZE_DATE
+    assert report["validation_manifest"]["preregistration_artifact"]["sha256"] == (
+        hashlib.sha256(paths["preregistration"].read_bytes()).hexdigest()
     )
 
 
@@ -730,6 +986,32 @@ def test_validation_manifest_rejects_oos_regime_counts_outside_scope(
     oos["segments"][1]["performance"]["trade_count"] = 1
     oos["segments"][1]["by_regime"]["weak"]["trade_count"] = 1
     _dump(sources["oos"], oos)
+    output = tmp_path / "evidence" / "forward" / "input-slice-manifest.json"
+
+    assert (
+        scoped_promotion.main(
+            _validation_args(paths, sources, output), project_root=tmp_path
+        )
+        == 1
+    )
+    assert not output.exists()
+
+
+def test_validation_manifest_rejects_oos_without_persisted_strategy_version(
+    tmp_path: Path,
+) -> None:
+    paths = _setup_project(tmp_path)
+    assert (
+        scoped_promotion.main(
+            _freeze_args(paths), project_root=tmp_path, now=POST_CLOSE
+        )
+        == 0
+    )
+    _add_forward_provenance(paths)
+    sources = _forward_sources(tmp_path)
+    report = json.loads(sources["oos"].read_text())
+    report.pop("strategy_version")
+    _dump(sources["oos"], report)
     output = tmp_path / "evidence" / "forward" / "input-slice-manifest.json"
 
     assert (

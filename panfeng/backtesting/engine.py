@@ -41,6 +41,7 @@ from panfeng.backtesting.strategies import (
 )
 from panfeng.config import load_watchlist
 from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.strategies.definitions import default_registry
 from panfeng.symbols import classify_watchlist_group, normalize_thscode
 
 
@@ -484,6 +485,7 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
     )
     base_metadata = {
         "strategy": config.strategy,
+        "strategy_version": _strategy_version(config.strategy),
         "benchmark_symbol": BENCHMARK_SYMBOL,
         "tradable_symbols": list(resolved.symbols),
         "groups_by_symbol": dict(sorted(resolved.groups_by_symbol.items())),
@@ -808,6 +810,7 @@ def _run_single_backtest(
         equity_curve=analysis["equity_curve"],
         rejected_orders=analysis["rejected_orders"],
     )
+    report["strategy_version"] = _strategy_version(config.strategy)
     _ensure_complete_breakdowns(report, resolved=resolved)
     report["benchmark_symbol"] = BENCHMARK_SYMBOL
     report["tradable_symbols"] = list(resolved.symbols)
@@ -822,6 +825,7 @@ def _with_run_invariants(
     report["schema_version"] = BACKTEST_REPORT_SCHEMA_VERSION
     report["research_only"] = True
     report["strategy"] = config.strategy
+    report["strategy_version"] = _strategy_version(config.strategy)
     report["selection"] = {
         "symbols": list(config.symbols),
         "watchlist_groups": list(config.watchlist_groups),
@@ -830,6 +834,15 @@ def _with_run_invariants(
     report["tradable_symbols"] = list(resolved.symbols)
     report["groups_by_symbol"] = dict(sorted(resolved.groups_by_symbol.items()))
     return report
+
+
+def _strategy_version(strategy_id: str) -> str:
+    matches = [
+        item for item in default_registry().all() if item.strategy_id == strategy_id
+    ]
+    if len(matches) != 1:
+        raise BacktestError("strategy must have one registered version")
+    return matches[0].strategy_version
 
 
 def _segment_dict(

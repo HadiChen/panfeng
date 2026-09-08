@@ -22,6 +22,7 @@ from panfeng.reports.artifacts import atomic_write_immutable
 from panfeng.validation.artifacts import finalize_artifact
 from panfeng.validation.lifecycle import _evaluate_verified_lifecycle_artifacts
 from panfeng.validation.paper_evidence import validate_persisted_paper_review_chain
+from panfeng.validation.preregistration import load_preregistration_binding
 from panfeng.strategies.definitions import default_registry
 
 
@@ -50,9 +51,10 @@ class ValidationManifestBinding:
     strategy_id: str
     strategy_version: str
     scope: Mapping[str, object]
+    preregistration_artifact: Mapping[str, object] | None = None
 
-    def reference(self) -> dict[str, str]:
-        return {
+    def reference(self) -> dict[str, object]:
+        reference: dict[str, object] = {
             "path": self.path,
             "artifact_digest": self.artifact_digest,
             "freeze_date": self.freeze_date,
@@ -60,6 +62,9 @@ class ValidationManifestBinding:
             "strategy_id": self.strategy_id,
             "strategy_version": self.strategy_version,
         }
+        if self.preregistration_artifact is not None:
+            reference["preregistration_artifact"] = dict(self.preregistration_artifact)
+        return reference
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -68,6 +73,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--oos-report", type=Path, required=True)
     parser.add_argument("--paper-report", type=Path, required=True)
     parser.add_argument("--input-manifest", type=Path, required=True)
+    parser.add_argument("--preregistration-artifact", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--refresh", default="none")
     return parser.parse_args(argv)
@@ -85,6 +91,7 @@ def _bind_validation_manifest(
     paper_path: Path,
     paper_raw: Mapping[str, object],
     project_root: Path,
+    preregistration_path: Path | None = None,
 ) -> ValidationManifestBinding:
     if (
         manifest.get("schema_version") != 1
@@ -95,7 +102,32 @@ def _bind_validation_manifest(
         raise ValueError("validation manifest schema is invalid")
     freeze_date = _required_date(manifest.get("freeze_date"), "freeze_date")
     evaluation_end = _required_date(manifest.get("evaluation_end"), "evaluation_end")
-    if freeze_date != FORWARD_FREEZE_DATE or evaluation_end <= freeze_date:
+    preregistration = None
+    preregistration_reference = manifest.get("preregistration_artifact")
+    if preregistration_reference is None:
+        if preregistration_path is not None:
+            raise ValueError("legacy validation manifest cannot bind preregistration")
+        if freeze_date != FORWARD_FREEZE_DATE:
+            raise ValueError("validation manifest date boundary is invalid")
+    else:
+        if preregistration_path is None:
+            raise ValueError(
+                "scoped validation manifest requires --preregistration-artifact"
+            )
+        reference = _mapping(preregistration_reference)
+        preregistration = load_preregistration_binding(
+            preregistration_path,
+            project_root=project_root,
+            expected_sha256=_required_sha256(
+                reference.get("sha256"), "preregistration sha256"
+            ),
+        )
+        if (
+            reference != preregistration.reference()
+            or freeze_date != preregistration.freeze_date
+        ):
+            raise ValueError("validation manifest preregistration binding mismatch")
+    if evaluation_end <= freeze_date:
         raise ValueError("validation manifest date boundary is invalid")
     stock_slice, _benchmark_slice = _verify_manifest_provenance(
         manifest,
@@ -120,6 +152,28 @@ def _bind_validation_manifest(
     if strategy_version != _registered_strategy_version(strategy_id):
         raise ValueError("validation manifest strategy version mismatch")
     scope = _validation_scope(strategy_entry.get("scope"))
+    if scope.get("promotion_eligible") is True:
+        daily_reports = manifest.get("daily_monitoring_reports")
+        if not isinstance(daily_reports, list) or not daily_reports:
+            raise ValueError(
+                "daily monitoring reports are required for promotable scope"
+            )
+    if preregistration is not None and (
+        strategy_id != preregistration.strategy_id
+        or strategy_version != preregistration.strategy_version
+        or scope
+        != {
+            "kind": "strategy_lifecycle_scope",
+            "promotion_eligible": True,
+            **dict(preregistration.lifecycle_scope),
+        }
+    ):
+        raise ValueError("validation manifest preregistration scope mismatch")
+    if preregistration is not None:
+        if backtest_raw.get("strategy_version") != strategy_version:
+            raise ValueError("backtest strategy version is missing or mismatched")
+        if oos_raw.get("strategy_version") != strategy_version:
+            raise ValueError("OOS strategy version is missing or mismatched")
     stock_source = _required_text(stock_slice.get("source"), "stock_slice.source")
     stock_adjust = _required_text(stock_slice.get("adjust"), "stock_slice.adjust")
     stock_start = _required_date(stock_slice.get("start"), "stock_slice.start")
@@ -202,6 +256,9 @@ def _bind_validation_manifest(
         strategy_id=strategy_id,
         strategy_version=strategy_version,
         scope=scope,
+        preregistration_artifact=(
+            preregistration.reference() if preregistration is not None else None
+        ),
     )
 
 
@@ -942,6 +999,15 @@ def main(
             root,
             label="input manifest",
         )
+        preregistration_path = (
+            _require_inside(
+                args.preregistration_artifact,
+                root,
+                label="preregistration artifact",
+            )
+            if args.preregistration_artifact is not None
+            else None
+        )
         backtest_path = _require_inside(
             args.backtest_report,
             root,
@@ -973,6 +1039,7 @@ def main(
             paper_path=paper_path,
             paper_raw=paper_raw,
             project_root=root,
+            preregistration_path=preregistration_path,
         )
         backtest_report = _read_report(
             backtest_path,
@@ -1036,7 +1103,12 @@ def _read_report(
         raise ValueError(f"pre-digested {expected_mode} evidence is not accepted")
     # Legacy backtest/OOS writers predate self-digest metadata. Pin their exact
     # immutable input bytes at the production boundary instead of accepting counts.
-    value = _adapt_legacy_report(value, expected_mode)
+    freeze_date = (
+        _required_date(validation_binding.freeze_date, "validation freeze_date")
+        if validation_binding is not None
+        else FORWARD_FREEZE_DATE
+    )
+    value = _adapt_legacy_report(value, expected_mode, freeze_date=freeze_date)
     raw_digest = f"sha256:{hashlib.sha256(raw).hexdigest()}"
     value["source_mode"] = value.get("mode")
     value["mode"] = expected_mode
@@ -1060,7 +1132,7 @@ def _read_report(
 
 
 def _adapt_legacy_report(
-    value: dict[str, object], expected_mode: str
+    value: dict[str, object], expected_mode: str, *, freeze_date: date
 ) -> dict[str, object]:
     if value.get("research_only") is not True:
         raise ValueError(f"legacy {expected_mode} source must be research_only")
@@ -1078,10 +1150,12 @@ def _adapt_legacy_report(
             raise ValueError("legacy OOS source mode is invalid")
         if source_mode == "oos":
             strategy_id, strategy_version = _oos_manifest_strategy(adapted)
-            if not _has_forward_oos_window(adapted.get("windows")):
+            if not _has_forward_oos_window(
+                adapted.get("windows"), freeze_date=freeze_date
+            ):
                 raise ValueError("legacy OOS source is not a post-freeze holdout")
         else:
-            if not _has_forward_oos_segment(adapted):
+            if not _has_forward_oos_segment(adapted, freeze_date=freeze_date):
                 raise ValueError("legacy OOS source schema is invalid")
             strategy_id = _required_text(adapted.get("strategy"), "strategy")
             strategy_version = _registered_strategy_version(strategy_id)
@@ -1121,7 +1195,9 @@ def _has_backtest_shape(value: Mapping[str, object]) -> bool:
     )
 
 
-def _has_forward_oos_segment(value: Mapping[str, object]) -> bool:
+def _has_forward_oos_segment(
+    value: Mapping[str, object], *, freeze_date: date = FORWARD_FREEZE_DATE
+) -> bool:
     if value.get("schema_version") != 2:
         return False
     strategy = value.get("strategy")
@@ -1171,7 +1247,7 @@ def _has_forward_oos_segment(value: Mapping[str, object]) -> bool:
         or data_end is None
         or source_start != data_start
         or source_end != data_end
-        or trading_start <= FORWARD_FREEZE_DATE
+        or trading_start <= freeze_date
         or not data_start <= trading_start <= data_end
     ):
         return False
@@ -1203,14 +1279,16 @@ def _has_forward_oos_segment(value: Mapping[str, object]) -> bool:
     return True
 
 
-def _has_forward_oos_window(value: object) -> bool:
+def _has_forward_oos_window(
+    value: object, *, freeze_date: date = FORWARD_FREEZE_DATE
+) -> bool:
     if not isinstance(value, list):
         return False
     for item in value:
         if not isinstance(item, dict):
             continue
         start = _iso_date(item.get("test_start", item.get("start")))
-        if start is not None and start > FORWARD_FREEZE_DATE:
+        if start is not None and start > freeze_date:
             return True
     return False
 

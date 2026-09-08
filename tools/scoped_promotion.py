@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 import hashlib
 import json
@@ -18,11 +19,12 @@ import duckdb
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_watchlist
-from panfeng.reports.artifacts import atomic_write_immutable
+from panfeng.reports.artifacts import _bundle_lock, atomic_write_immutable
 from panfeng.symbols import classify_watchlist_group, normalize_thscode
 from panfeng.validation.artifacts import artifact_digest_matches
 from panfeng.validation.preregistration import (
     PreregistrationBinding,
+    allowed_market_regimes,
     forward_boundary,
     load_preregistration_binding,
 )
@@ -49,6 +51,17 @@ _DIGEST_CONTRACT = {
     "ordering": ["thscode", "trade_date"],
     "date_encoding": "ISO-8601",
 }
+
+
+@dataclass(frozen=True)
+class SourceJson:
+    path: Path
+    raw: bytes
+    sha256: str
+    payload: dict[str, object]
+
+    def descriptor(self, root: Path) -> dict[str, str]:
+        return {"path": _project_path(self.path, root), "sha256": self.sha256}
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -277,7 +290,7 @@ def _run_validation_manifest(args: argparse.Namespace, *, root: Path) -> None:
 
     oos = _source_json(args.oos_report, root=root, label="OOS report")
     _validate_oos_report(
-        oos[1],
+        oos.payload,
         binding=binding,
         symbols=stock_symbols,
         evaluation_end=evaluation_end,
@@ -287,9 +300,9 @@ def _run_validation_manifest(args: argparse.Namespace, *, root: Path) -> None:
     )
     paper = _source_json(args.paper_report, root=root, label="paper report")
     _validate_paper_sources(
-        paper_input_path=paper_input[0],
-        paper_input=paper_input[1],
-        paper=paper[1],
+        paper_input_source=paper_input,
+        paper_input=paper_input.payload,
+        paper=paper.payload,
         binding=binding,
     )
     daily_reports = [
@@ -301,6 +314,8 @@ def _run_validation_manifest(args: argparse.Namespace, *, root: Path) -> None:
         )
         for path in args.daily_report
     ]
+    if not daily_reports:
+        raise ValueError("daily monitoring reports are required")
     freeze_backtest = _mapping(freeze.get("backtest"), "freeze backtest")
     lifecycle_scope = dict(binding.lifecycle_scope)
     payload = {
@@ -339,9 +354,9 @@ def _run_validation_manifest(args: argparse.Namespace, *, root: Path) -> None:
                     "path": freeze_backtest["path"],
                     "sha256": freeze_backtest["sha256"],
                 },
-                "oos": _descriptor(oos[0], root),
-                "paper_input_manifest": _descriptor(paper_input[0], root),
-                "paper_report": _descriptor(paper[0], root),
+                "oos": oos.descriptor(root),
+                "paper_input_manifest": paper_input.descriptor(root),
+                "paper_report": paper.descriptor(root),
             }
         },
     }
@@ -461,13 +476,13 @@ def _backtest_binding(
     symbols: list[str],
     root: Path,
 ) -> dict[str, object]:
-    source_path, report = _source_json(path, root=root, label="backtest report")
-    _validate_backtest_report(report, binding=binding, symbols=symbols)
+    source = _source_json(path, root=root, label="backtest report")
+    _validate_backtest_report(source.payload, binding=binding, symbols=symbols)
     return {
-        **_descriptor(source_path, root),
+        **source.descriptor(root),
         "strategy_id": binding.strategy_id,
         "strategy_version": binding.strategy_version,
-        "allowed_market_regimes": ["trend", "range"],
+        "allowed_market_regimes": list(allowed_market_regimes(binding)),
     }
 
 
@@ -479,16 +494,17 @@ def _verify_frozen_backtest(
     root: Path,
 ) -> None:
     entry = _mapping(raw, "freeze backtest")
-    path = _existing_file(_text(entry.get("path"), "backtest path"), root, "backtest")
-    if _file_sha256(path) != _text(entry.get("sha256"), "backtest sha256"):
+    source = _source_json(
+        Path(_text(entry.get("path"), "backtest path")), root=root, label="backtest"
+    )
+    if source.sha256 != _text(entry.get("sha256"), "backtest sha256"):
         raise ValueError("freeze backtest hash mismatch")
-    _, report = _source_json(path, root=root, label="backtest report")
-    _validate_backtest_report(report, binding=binding, symbols=symbols)
+    _validate_backtest_report(source.payload, binding=binding, symbols=symbols)
     expected = {
-        **_descriptor(path, root),
+        **source.descriptor(root),
         "strategy_id": binding.strategy_id,
         "strategy_version": binding.strategy_version,
-        "allowed_market_regimes": ["trend", "range"],
+        "allowed_market_regimes": list(allowed_market_regimes(binding)),
     }
     if entry != expected:
         raise ValueError("freeze backtest binding mismatch")
@@ -503,11 +519,12 @@ def _validate_backtest_report(
     data = _mapping(report.get("data"), "backtest data")
     params = _mapping(report.get("strategy_params"), "backtest strategy_params")
     assumptions = _mapping(report.get("assumptions"), "backtest assumptions")
-    allowed = ["trend", "range"]
+    allowed = list(allowed_market_regimes(binding))
     if (
         report.get("schema_version") != 2
         or report.get("research_only") is not True
         or report.get("strategy") != binding.strategy_id
+        or report.get("strategy_version") != binding.strategy_version
         or params.get("allowed_market_regimes") != allowed
         or assumptions.get("allowed_market_regimes") != allowed
         or data.get("start") != SLICE_START.isoformat()
@@ -518,7 +535,7 @@ def _validate_backtest_report(
         != symbols
     ):
         raise ValueError("backtest does not match preregistered freeze scope")
-    _verify_entry_regimes(report, allowed={"trend", "range"})
+    _verify_entry_regimes(report, allowed=set(allowed))
 
 
 def _validate_oos_report(
@@ -532,6 +549,7 @@ def _validate_oos_report(
         report.get("schema_version") != 2
         or report.get("research_only") is not True
         or report.get("strategy") != binding.strategy_id
+        or report.get("strategy_version") != binding.strategy_version
         or report.get("mode") != "split"
     ):
         raise ValueError("OOS report does not match preregistered scope")
@@ -567,7 +585,7 @@ def _validate_oos_report(
         <= forward_boundary(binding)
     ):
         raise ValueError("OOS report date boundary does not match preregistration")
-    _verify_entry_regimes(report, allowed={"trend", "range"})
+    _verify_entry_regimes(report, allowed=set(allowed_market_regimes(binding)))
 
 
 def _validate_oos_segment_common(
@@ -579,12 +597,14 @@ def _validate_oos_segment_common(
     params = _mapping(segment.get("strategy_params"), "OOS strategy_params")
     assumptions = _mapping(segment.get("assumptions"), "OOS assumptions")
     data = _mapping(segment.get("data"), "OOS data")
+    allowed = list(allowed_market_regimes(binding))
     if (
         segment.get("schema_version") != 2
         or segment.get("research_only") is not True
         or segment.get("strategy") != binding.strategy_id
-        or params.get("allowed_market_regimes") != ["trend", "range"]
-        or assumptions.get("allowed_market_regimes") != ["trend", "range"]
+        or segment.get("strategy_version") != binding.strategy_version
+        or params.get("allowed_market_regimes") != allowed
+        or assumptions.get("allowed_market_regimes") != allowed
         or sorted(_strings(segment.get("tradable_symbols"), "OOS symbols")) != symbols
         or data.get("source") != "hithink"
         or data.get("adjust") != "forward"
@@ -644,7 +664,7 @@ def _verify_entry_regimes(report: Mapping[str, object], *, allowed: set[str]) ->
 
 def _validate_paper_sources(
     *,
-    paper_input_path: Path,
+    paper_input_source: SourceJson,
     paper_input: Mapping[str, object],
     paper: Mapping[str, object],
     binding: PreregistrationBinding,
@@ -664,8 +684,7 @@ def _validate_paper_sources(
             "strategy_id": binding.strategy_id,
             "strategy_version": binding.strategy_version,
         }
-        or paper.get("input_manifest_hash")
-        != f"sha256:{_file_sha256(paper_input_path)}"
+        or paper.get("input_manifest_hash") != f"sha256:{paper_input_source.sha256}"
         or dict(paper_input) != expected_input
     ):
         raise ValueError("paper artifacts do not match preregistered scope")
@@ -678,7 +697,9 @@ def _daily_report_descriptor(
     boundary: date,
     evaluation_end: date,
 ) -> dict[str, object]:
-    source_path, report = _source_json(path, root=root, label="daily report")
+    source = _source_json(path, root=root, label="daily report")
+    source_path = source.path
+    report = source.payload
     report_id = _text(report.get("report_id"), "daily report_id")
     trade_date = _iso_date(report.get("trade_date"), "daily trade_date")
     expected = (
@@ -703,7 +724,7 @@ def _daily_report_descriptor(
     ):
         raise ValueError("daily monitoring report is invalid")
     return {
-        **_descriptor(source_path, root),
+        **source.descriptor(root),
         "report_id": report_id,
         "trade_date": trade_date.isoformat(),
         "decision_status": _text(report.get("decision_status"), "decision_status"),
@@ -976,15 +997,15 @@ def _existing_raw_file(value: object, *, root: Path) -> Path:
     return path
 
 
-def _source_json(
-    path: Path, *, root: Path, label: str
-) -> tuple[Path, dict[str, object]]:
+def _source_json(path: Path, *, root: Path, label: str) -> SourceJson:
     source_path = _existing_file(path, root, label)
-    return source_path, _json_object(source_path.read_bytes(), label)
-
-
-def _descriptor(path: Path, root: Path) -> dict[str, str]:
-    return {"path": _project_path(path, root), "sha256": _file_sha256(path)}
+    raw = source_path.read_bytes()
+    return SourceJson(
+        path=source_path,
+        raw=raw,
+        sha256=hashlib.sha256(raw).hexdigest(),
+        payload=_json_object(raw, label),
+    )
 
 
 def _existing_file(path: str | Path, root: Path, label: str) -> Path:
@@ -1019,11 +1040,12 @@ def _project_path(path: Path, root: Path) -> str:
 
 
 def _write_immutable(path: Path, raw: bytes) -> None:
-    if path.exists():
-        if path.read_bytes() != raw:
-            raise ValueError("immutable artifact conflict")
-        return
-    atomic_write_immutable(path, raw)
+    with _bundle_lock(path.parent / f".{path.name}.lock"):
+        if path.exists():
+            if path.read_bytes() != raw:
+                raise ValueError("immutable artifact conflict")
+            return
+        atomic_write_immutable(path, raw)
 
 
 def _json_bytes(value: Mapping[str, object]) -> bytes:

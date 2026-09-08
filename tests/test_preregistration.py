@@ -5,6 +5,8 @@ from datetime import date
 import hashlib
 import json
 from pathlib import Path
+import os
+import subprocess
 
 import pytest
 
@@ -46,9 +48,38 @@ def _write(path: Path, payload: object) -> bytes:
     return raw
 
 
+def _commit(path: Path, *, committed_at: str = "2026-09-08T15:09:11+08:00") -> str:
+    root = path.parents[1]
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "tests@example.com"], cwd=root, check=True
+    )
+    subprocess.run(["git", "config", "user.name", "Tests"], cwd=root, check=True)
+    subprocess.run(["git", "add", path.relative_to(root)], cwd=root, check=True)
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": committed_at,
+        "GIT_COMMITTER_DATE": committed_at,
+    }
+    subprocess.run(
+        ["git", "commit", "-qm", "anchor preregistration"],
+        cwd=root,
+        env=env,
+        check=True,
+    )
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout.strip()
+
+
 def test_load_returns_canonical_binding_from_original_bytes(tmp_path: Path) -> None:
     path = tmp_path / "docs" / "preregistration.json"
     raw = _write(path, _payload())
+    commit_sha = _commit(path)
 
     binding = load_preregistration_binding(path, project_root=tmp_path)
 
@@ -60,6 +91,8 @@ def test_load_returns_canonical_binding_from_original_bytes(tmp_path: Path) -> N
         "registration_date": "2026-09-08",
         "freeze_date": "2026-09-08",
         "forward_start_after": "2026-09-08",
+        "git_commit_sha": commit_sha,
+        "git_commit_time": "2026-09-08T15:09:11+08:00",
         "lifecycle_scope": {
             "market_regime": "trend_or_range",
             "sector_stage": "not_applicable",
@@ -73,6 +106,8 @@ def test_load_returns_canonical_binding_from_original_bytes(tmp_path: Path) -> N
             _payload(),
             path="docs/preregistration.json",
             sha256=hashlib.sha256(raw).hexdigest(),
+            git_commit_sha=commit_sha,
+            git_commit_time="2026-09-08T15:09:11+08:00",
         ).reference()
         == binding.reference()
     )
@@ -107,6 +142,83 @@ def test_binding_rejects_invalid_contract(mutation, message: str) -> None:
 
     with pytest.raises(ValueError, match=message):
         binding_from_payload(payload, path="artifact.json", sha256="a" * 64)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("market_regime", "trend"),
+        ("sector_stage", "right_side_confirmed"),
+        ("setup", "trend_pullback"),
+        ("position", "flat"),
+    ],
+)
+def test_binding_rejects_scope_outside_closed_ma5_contract(
+    field: str, value: str
+) -> None:
+    payload = deepcopy(_payload())
+    scope = payload["scope"]
+    assert isinstance(scope, dict)
+    scope[field] = value
+
+    with pytest.raises(ValueError, match="scope does not match registered contract"):
+        binding_from_payload(payload, path="artifact.json", sha256="a" * 64)
+
+
+def test_load_requires_exact_committed_blob_and_predates_freeze_deadline(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "docs" / "preregistration.json"
+    _write(path, _payload())
+
+    with pytest.raises(ValueError, match="must be committed"):
+        load_preregistration_binding(path, project_root=tmp_path)
+
+    _commit(path, committed_at="2026-09-08T15:31:00+08:00")
+    with pytest.raises(ValueError, match="before freeze deadline"):
+        load_preregistration_binding(path, project_root=tmp_path)
+
+    subprocess.run(
+        ["git", "commit", "--amend", "--no-edit", "-q"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GIT_AUTHOR_DATE": "2026-09-08T15:09:11+08:00",
+            "GIT_COMMITTER_DATE": "2026-09-08T15:09:11+08:00",
+        },
+        check=True,
+    )
+    payload = _payload()
+    payload["registration_date"] = "2026-09-07"
+    _write(path, payload)
+    with pytest.raises(ValueError, match="committed blob does not match"):
+        load_preregistration_binding(path, project_root=tmp_path)
+
+
+def test_load_retains_valid_historical_anchor_after_later_file_commit(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "docs" / "preregistration.json"
+    original = _write(path, _payload())
+    original_sha = _commit(path)
+    path.write_bytes(original + b"\n")
+    subprocess.run(["git", "add", path.relative_to(tmp_path)], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "commit", "-qm", "later touch"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GIT_AUTHOR_DATE": "2026-09-08T15:31:00+08:00",
+            "GIT_COMMITTER_DATE": "2026-09-08T15:31:00+08:00",
+        },
+        check=True,
+    )
+    path.write_bytes(original)
+
+    binding = load_preregistration_binding(path, project_root=tmp_path)
+
+    assert binding.git_commit_sha == original_sha
+    assert binding.git_commit_time == "2026-09-08T15:09:11+08:00"
 
 
 def test_load_rejects_missing_path_traversal_and_symlink_escape(tmp_path: Path) -> None:

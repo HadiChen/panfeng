@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 from types import MappingProxyType
+from zoneinfo import ZoneInfo
 
 from panfeng.strategies.definitions import default_registry
 
@@ -34,6 +36,22 @@ _SCOPE_FIELDS = {
 }
 _LIFECYCLE_FIELDS = ("market_regime", "sector_stage", "setup", "position")
 _BOUNDARY_FIELDS = {"freeze_date", "forward_start_after"}
+_SHANGHAI = ZoneInfo("Asia/Shanghai")
+_SCOPE_CONTRACTS: Mapping[tuple[str, str], Mapping[str, str]] = MappingProxyType(
+    {
+        ("ma5_pullback_right_side", "1.0.0"): MappingProxyType(
+            {
+                "market_regime": "trend_or_range",
+                "sector_stage": "not_applicable",
+                "setup": "ma5_pullback_right_side",
+                "position": "starter_only",
+            }
+        )
+    }
+)
+_MARKET_REGIME_EXPANSIONS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"trend_or_range": ("trend", "range")}
+)
 
 
 @dataclass(frozen=True)
@@ -46,9 +64,11 @@ class PreregistrationBinding:
     freeze_date: date
     forward_start_after: date
     lifecycle_scope: Mapping[str, str]
+    git_commit_sha: str | None = None
+    git_commit_time: str | None = None
 
     def reference(self) -> dict[str, object]:
-        return {
+        reference: dict[str, object] = {
             "path": self.path,
             "sha256": self.sha256,
             "strategy_id": self.strategy_id,
@@ -58,6 +78,10 @@ class PreregistrationBinding:
             "forward_start_after": self.forward_start_after.isoformat(),
             "lifecycle_scope": dict(self.lifecycle_scope),
         }
+        if self.git_commit_sha is not None and self.git_commit_time is not None:
+            reference["git_commit_sha"] = self.git_commit_sha
+            reference["git_commit_time"] = self.git_commit_time
+        return reference
 
 
 def load_preregistration_binding(
@@ -82,7 +106,20 @@ def load_preregistration_binding(
         relative = resolved.relative_to(root).as_posix()
     except ValueError as exc:  # pragma: no cover - guaranteed by _inside_root
         raise ValueError("preregistration path escapes project root") from exc
-    return binding_from_payload(payload, path=relative, sha256=digest)
+    binding = binding_from_payload(payload, path=relative, sha256=digest)
+    commit_sha, commit_time = _committed_anchor(
+        root=root,
+        relative_path=relative,
+        raw=raw,
+        freeze_date=binding.freeze_date,
+    )
+    return binding_from_payload(
+        payload,
+        path=relative,
+        sha256=digest,
+        git_commit_sha=commit_sha,
+        git_commit_time=commit_time,
+    )
 
 
 def binding_from_payload(
@@ -90,6 +127,8 @@ def binding_from_payload(
     *,
     path: str,
     sha256: str,
+    git_commit_sha: str | None = None,
+    git_commit_time: str | None = None,
 ) -> PreregistrationBinding:
     if not isinstance(payload, Mapping) or set(payload) != _TOP_LEVEL_FIELDS:
         raise ValueError("preregistration fields are invalid")
@@ -126,6 +165,9 @@ def binding_from_payload(
             for field in _LIFECYCLE_FIELDS
         }
     )
+    expected_scope = _SCOPE_CONTRACTS.get((strategy_id, strategy_version))
+    if expected_scope is None or lifecycle_scope != expected_scope:
+        raise ValueError("preregistration scope does not match registered contract")
 
     registration_date = _iso_date(payload.get("registration_date"), "registration_date")
     boundary = payload.get("evidence_boundary")
@@ -149,6 +191,8 @@ def binding_from_payload(
         freeze_date=freeze_date,
         forward_start_after=forward_start_after,
         lifecycle_scope=lifecycle_scope,
+        git_commit_sha=git_commit_sha,
+        git_commit_time=git_commit_time,
     )
 
 
@@ -156,6 +200,61 @@ def forward_boundary(binding: PreregistrationBinding) -> date:
     if not isinstance(binding, PreregistrationBinding):
         raise ValueError("binding must be a PreregistrationBinding")
     return binding.forward_start_after
+
+
+def allowed_market_regimes(binding: PreregistrationBinding) -> tuple[str, ...]:
+    if not isinstance(binding, PreregistrationBinding):
+        raise ValueError("binding must be a PreregistrationBinding")
+    market_regime = binding.lifecycle_scope.get("market_regime")
+    if market_regime is None:
+        raise ValueError("preregistration market regime has no executable mapping")
+    regimes = _MARKET_REGIME_EXPANSIONS.get(market_regime)
+    if regimes is None:
+        raise ValueError("preregistration market regime has no executable mapping")
+    return regimes
+
+
+def _committed_anchor(
+    *, root: Path, relative_path: str, raw: bytes, freeze_date: date
+) -> tuple[str, str]:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "log", "--format=%H%x00%cI", "--", relative_path],
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("preregistration artifact must be committed") from exc
+    lines = [line for line in result.stdout.splitlines() if line]
+    if not lines:
+        raise ValueError("preregistration artifact must be committed")
+    freeze_deadline = datetime.combine(freeze_date, time(15, 30), _SHANGHAI)
+    matching_commit_found = False
+    for line in lines:
+        if b"\x00" not in line:
+            continue
+        raw_sha, raw_time = line.split(b"\x00", 1)
+        try:
+            commit_sha = raw_sha.decode("ascii")
+            commit_time = raw_time.decode("ascii")
+            committed_blob = subprocess.run(
+                ["git", "-C", str(root), "show", f"{commit_sha}:{relative_path}"],
+                check=True,
+                capture_output=True,
+            ).stdout
+            committed_at = datetime.fromisoformat(commit_time)
+        except (OSError, UnicodeDecodeError, ValueError, subprocess.CalledProcessError):
+            continue
+        if committed_blob != raw:
+            continue
+        matching_commit_found = True
+        if committed_at.tzinfo is None or committed_at.utcoffset() is None:
+            continue
+        if committed_at.astimezone(_SHANGHAI) < freeze_deadline:
+            return commit_sha, commit_time
+    if matching_commit_found:
+        raise ValueError("preregistration commit must be before freeze deadline")
+    raise ValueError("preregistration committed blob does not match current bytes")
 
 
 def _inside_root(path: str | Path, root: Path) -> Path:

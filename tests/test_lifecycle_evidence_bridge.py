@@ -618,6 +618,36 @@ def _write_validation_manifest(
     benchmark_slice_digest = _canonical_rows_digest(benchmark_rows)
     combined_slice_digest = _canonical_rows_digest([stock_rows, benchmark_rows])
 
+    effective_scope = dict(scope or {"kind": "aggregate", "promotion_eligible": False})
+    daily_reports: list[dict[str, object]] = []
+    if effective_scope.get("promotion_eligible") is True:
+        report_id = "2026-09-04-close-20260904T080000000000Z"
+        daily_path = (
+            tmp_path
+            / "data"
+            / "reports"
+            / "daily"
+            / "2026-09-04"
+            / report_id
+            / "report.json"
+        )
+        _dump(
+            daily_path,
+            _daily_inventory_report(
+                report_id=report_id,
+                trade_date="2026-09-04",
+            ),
+        )
+        daily_reports.append(
+            {
+                "path": str(daily_path.relative_to(tmp_path)),
+                "sha256": hashlib.sha256(daily_path.read_bytes()).hexdigest(),
+                "report_id": report_id,
+                "trade_date": "2026-09-04",
+                "decision_status": "ready",
+                "executable_action_count": 0,
+            }
+        )
     manifest_path = tmp_path / "input-slice-manifest.json"
     _dump(
         manifest_path,
@@ -676,17 +706,11 @@ def _write_validation_manifest(
                 "000001.SH": benchmark_raw_digest,
                 "600000.SH": stock_raw_digest,
             },
-            "daily_monitoring_reports": [],
+            "daily_monitoring_reports": daily_reports,
             "strategy_reports": {
                 "ma5_pullback_right_side": {
                     "strategy_version": "1.0.0",
-                    "scope": dict(
-                        scope
-                        or {
-                            "kind": "aggregate",
-                            "promotion_eligible": False,
-                        }
-                    ),
+                    "scope": effective_scope,
                     "backtest": {
                         "path": str(backtest_path),
                         "sha256": hashlib.sha256(
@@ -2924,6 +2948,33 @@ def test_lifecycle_cli_rejects_manifest_strategy_version_drift(tmp_path, capsys)
 
     assert exit_code == 1
     assert "validation manifest strategy version mismatch" in capsys.readouterr().err
+
+
+def test_lifecycle_rejects_empty_daily_inventory_for_promotable_scope(tmp_path, capsys):
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    paths = _promotable_lifecycle_cli_sources(tmp_path)
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
+    manifest["daily_monitoring_reports"] = []
+    _dump(paths["manifest"], manifest)
+
+    exit_code = module.main(
+        [
+            "--input-manifest",
+            str(paths["manifest"]),
+            "--backtest-report",
+            str(paths["backtest"]),
+            "--oos-report",
+            str(paths["oos"]),
+            "--paper-report",
+            str(paths["paper"]),
+            "--output",
+            str(tmp_path / "lifecycle"),
+        ],
+        project_root=tmp_path,
+    )
+
+    assert exit_code == 1
+    assert "daily monitoring reports are required" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
