@@ -8,7 +8,9 @@
 - `2026-09-08` 不计入 OOS、decision、settlement、paper 或 lifecycle 晋级证据；可晋级 forward 证据最早从 `2026-09-09` 开始。
 - 范围仍是本机、单人、离线、research-only，不连接券商或创建真实订单。
 
-## 生成命令
+## 首次生成命令
+
+下面命令是 `2026-09-08` 首次创建 canonical backtest 的审计记录。`tools/backtest.py` 的输出不是 compare-or-create；冻结完成后不得再次把它的输出指向本目录，否则代码或数据漂移会覆盖已被 manifest 绑定的报告。
 
 ```bash
 /Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng \
@@ -24,6 +26,37 @@
   --output-json docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.json \
   --output-markdown docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.md
 
+```
+
+## 安全重放与验证
+
+回测重放必须写到临时目录，再与 canonical 工件逐字比较；不能直接覆盖冻结目录：
+
+```bash
+replay_dir=$(mktemp -d "${TMPDIR:-/tmp}/panfeng-ma5-freeze-replay.XXXXXX")
+
+/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng \
+  python tools/backtest.py \
+  --db data/panfeng.duckdb \
+  --strategy ma5_pullback_right_side \
+  --start 2025-01-02 \
+  --end 2026-09-08 \
+  --watchlist-groups metals,technology_holdings,communication_liquid_cooling \
+  --watchlist configs/watchlist.yaml \
+  --slippage-perc 0.001 \
+  --allowed-market-regimes trend,range \
+  --output-json "$replay_dir/report.json" \
+  --output-markdown "$replay_dir/report.md"
+
+cmp -s "$replay_dir/report.json" \
+  docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.json
+cmp -s "$replay_dir/report.md" \
+  docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.md
+```
+
+Freeze manifest 使用 compare-or-create，可以对 canonical 输入安全地再次执行以验证不可变内容：
+
+```bash
 /Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng \
   python tools/scoped_promotion.py freeze \
   --db data/panfeng.duckdb \
@@ -46,6 +79,8 @@ Freeze 命令在同一内容上连续执行两次，均退出 `0`，第二次只
 - Watchlist SHA-256 为 `d70e8bceafa67e467238e3d9e06714787f89f668b4ef9c768a6cf798b85ea8dd`。
 
 标的集合：`000426.SZ`、`000603.SZ`、`002156.SZ`、`002185.SZ`、`002837.SZ`、`600183.SH`、`600584.SH`、`601899.SH`；`000001.SH` 只作为不可交易基准。
+
+DuckDB 和下面九份 raw 文件受 `.gitignore` 管理，不包含在提交 `1a5fb41` 中；因此该冻结证据依赖当前本机离线数据环境，不能只从 Git checkout 复原。必须保留或从本地备份恢复 `data/panfeng.duckdb` 与列出的精确 raw 字节，并在使用前重新校验 manifest 中的哈希。若这些字节丢失或上游重拉结果不同，不得改写本冻结批次或声称恢复了同一证据，只能在新的目录和新 manifest 中建立后续批次。
 
 ## Raw Provenance
 

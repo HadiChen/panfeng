@@ -102,6 +102,7 @@ python tools/backtest.py \
 - Scoped in-sample backtest 使用 `allowed_market_regimes=trend,range`，覆盖 `2025-01-02` 至 `2026-09-08`：55 笔已平仓、胜率 `40.00%`、总收益率 `62.3606%`、最大回撤 `15.9501%`、期末无持仓；`range=29`、`trend=26`、`weak=0`。Backtest JSON SHA-256 为 `4088afde7f1664c83c5f5b1ea7a8013f7493761bbc76cc6539cccf8e4d3004d4`。
 - Freeze manifest SHA-256 为 `94da476cd601dc248fc344e79f742e9b7e5f33e170e245c547ef53e266eee27d`。它冻结 8 只股票 Hithink 前复权 `3262` 行、上证指数 Hithink 不复权 `409` 行，组合切片 SHA-256 为 `04d1a0f05a4b24b4e077a0fe15b093e0e7c186e6bf1e945a27228782f9833485`；9 个标的的 09-08 raw 文件均存在、哈希匹配、盘后检查且 reason codes 为空。
 - Freeze 命令连续执行两次均成功并保持不可变幂等。本批目录没有 OOS、decision、settlement、paper 或 lifecycle 工件；09-08 只作为 in-sample/freeze baseline，不计为 forward 证据。
+- Canonical backtest 输出本身不是 compare-or-create，冻结后禁止直接向其路径重跑；复验必须输出到 `mktemp` 临时目录并与 canonical JSON/Markdown 逐字比较。DuckDB 和九份 raw 文件未纳入 Git，必须保留本机数据或精确备份；若丢失或字节变化，只能创建新的证据批次，不能改写本冻结目录。
 - 完整命令、标的、raw path/hash、切片和工件哈希记录在 `docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/README.md`。可晋级 forward 证据必须使用同一 binding，并严格从 `2026-09-09` 或更晚的完整收盘交易日开始。
 
 ## Task 8
