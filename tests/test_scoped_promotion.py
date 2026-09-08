@@ -71,6 +71,12 @@ def _setup_project(tmp_path: Path) -> dict[str, Path]:
             "strategy": "ma5_pullback_right_side",
             "strategy_params": {"allowed_market_regimes": ["trend", "range"]},
             "assumptions": {"allowed_market_regimes": ["trend", "range"]},
+            "performance": {"trade_count": 0},
+            "by_regime": {
+                "trend": {"trade_count": 0},
+                "range": {"trade_count": 0},
+                "weak": {"trade_count": 0},
+            },
             "data": {
                 "start": "2025-01-02",
                 "end": FREEZE_DATE,
@@ -423,10 +429,11 @@ def test_freeze_rejects_backtest_artifact_drift_and_incomplete_bars(
     assert not paths["freeze"].exists()
 
 
-def test_freeze_rejects_closed_trade_outside_allowed_regimes(tmp_path: Path) -> None:
+def test_freeze_rejects_persisted_regime_counts_outside_scope(tmp_path: Path) -> None:
     paths = _setup_project(tmp_path)
     report = json.loads(paths["backtest"].read_text())
-    report["closed_trades"] = [{"entry_regime": "weak"}]
+    report["performance"]["trade_count"] = 1
+    report["by_regime"]["weak"]["trade_count"] = 1
     _dump(paths["backtest"], report)
 
     assert (
@@ -457,6 +464,12 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
         "strategy": "ma5_pullback_right_side",
         "strategy_params": {"allowed_market_regimes": ["trend", "range"]},
         "assumptions": {"allowed_market_regimes": ["trend", "range"]},
+        "performance": {"trade_count": 0},
+        "by_regime": {
+            "trend": {"trade_count": 0},
+            "range": {"trade_count": 0},
+            "weak": {"trade_count": 0},
+        },
         "tradable_symbols": ["000001.SZ", "600000.SH"],
     }
     _dump(
@@ -701,7 +714,9 @@ def test_validation_manifest_rejects_equal_boundary_and_freeze_drift(
     assert not output.exists()
 
 
-def test_validation_manifest_rejects_oos_trade_outside_scope(tmp_path: Path) -> None:
+def test_validation_manifest_rejects_oos_regime_counts_outside_scope(
+    tmp_path: Path,
+) -> None:
     paths = _setup_project(tmp_path)
     assert (
         scoped_promotion.main(
@@ -712,7 +727,8 @@ def test_validation_manifest_rejects_oos_trade_outside_scope(tmp_path: Path) -> 
     _add_forward_provenance(paths)
     sources = _forward_sources(tmp_path)
     oos = json.loads(sources["oos"].read_text())
-    oos["segments"][1]["closed_trades"] = [{"entry_regime": "weak"}]
+    oos["segments"][1]["performance"]["trade_count"] = 1
+    oos["segments"][1]["by_regime"]["weak"]["trade_count"] = 1
     _dump(sources["oos"], oos)
     output = tmp_path / "evidence" / "forward" / "input-slice-manifest.json"
 

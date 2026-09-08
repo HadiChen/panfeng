@@ -593,16 +593,40 @@ def _validate_oos_segment_common(
 
 
 def _verify_entry_regimes(report: Mapping[str, object], *, allowed: set[str]) -> None:
-    containers: list[Mapping[str, object]] = [report]
     segments = report.get("segments")
-    if segments is not None:
+    if segments is None:
+        containers: list[Mapping[str, object]] = [report]
+    else:
         if not isinstance(segments, list):
             raise ValueError("report segments must be a list")
+        containers = []
         for segment in segments:
             if not isinstance(segment, Mapping):
                 raise ValueError("report segment must be an object")
             containers.append(segment)
     for container in containers:
+        performance = _mapping(container.get("performance"), "report performance")
+        total_trades = _non_negative_int(
+            performance.get("trade_count"), "performance.trade_count"
+        )
+        by_regime = _mapping(container.get("by_regime"), "report by_regime")
+        if set(by_regime) != {"trend", "range", "weak"}:
+            raise ValueError("report by_regime keys are invalid")
+        regime_counts = {
+            regime: _non_negative_int(
+                _mapping(metrics, f"by_regime.{regime}").get("trade_count"),
+                f"by_regime.{regime}.trade_count",
+            )
+            for regime, metrics in by_regime.items()
+        }
+        if sum(regime_counts.values()) != total_trades:
+            raise ValueError("report by_regime trade counts do not reconcile")
+        if any(
+            trade_count != 0
+            for regime, trade_count in regime_counts.items()
+            if regime not in allowed
+        ):
+            raise ValueError("persisted regime counts are outside preregistered scope")
         if "closed_trades" not in container:
             continue
         trades = container.get("closed_trades")
@@ -1062,6 +1086,12 @@ def _date_value(value: object) -> date:
     if isinstance(value, date):
         return value
     return _iso_date(value, "stored data date")
+
+
+def _non_negative_int(value: object, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{field} must be a non-negative integer")
+    return value
 
 
 def _sha256_descriptor(value: object, field: str) -> str:
