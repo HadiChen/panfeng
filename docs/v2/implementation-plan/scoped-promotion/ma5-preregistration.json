@@ -1,0 +1,21 @@
+{
+  "evidence_boundary": {
+    "forward_start_after": "2026-09-08",
+    "freeze_date": "2026-09-08"
+  },
+  "offline": true,
+  "purpose": "task7_lifecycle_scope_preregistration",
+  "registration_date": "2026-09-08",
+  "research_only": true,
+  "schema_version": 1,
+  "scope": {
+    "kind": "strategy_lifecycle_scope",
+    "market_regime": "trend_or_range",
+    "position": "starter_only",
+    "promotion_eligible": true,
+    "sector_stage": "not_applicable",
+    "setup": "ma5_pullback_right_side"
+  },
+  "strategy_id": "ma5_pullback_right_side",
+  "strategy_version": "1.0.0"
+}
