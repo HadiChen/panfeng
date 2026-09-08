@@ -16,6 +16,7 @@ from panfeng.reports.artifacts import atomic_write_immutable
 from panfeng.validation.paper_evidence import (
     build_empty_paper_report_from_manifest,
     build_paper_report_from_decision_reports,
+    revalidate_decision_preregistration_bindings,
     validate_persisted_settlement_review,
 )
 
@@ -29,6 +30,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     sources.add_argument("--decision-report", type=Path, action="append")
     sources.add_argument("--empty-manifest", type=Path)
     parser.add_argument("--settlement-report", type=Path, action="append", default=[])
+    parser.add_argument("--preregistration-artifact", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--refresh", default="none")
     return parser.parse_args(argv)
@@ -64,6 +66,20 @@ def main(
             reports = tuple(
                 _read_decision_report(path, project_root=root)
                 for path in args.decision_report or []
+            )
+            preregistration_path = (
+                _resolve_report_source(
+                    args.preregistration_artifact,
+                    project_root=root,
+                    label="preregistration artifact",
+                )
+                if args.preregistration_artifact is not None
+                else None
+            )
+            revalidate_decision_preregistration_bindings(
+                reports,
+                preregistration_path=preregistration_path,
+                project_root=root,
             )
             settlements = tuple(
                 _read_settlement_report(

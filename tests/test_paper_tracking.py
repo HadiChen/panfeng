@@ -1,11 +1,14 @@
 import hashlib
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import cast
 
 import pytest
 
+from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.validation.paper import record_paper_order
+from panfeng.validation.preregistration import load_preregistration_binding
 
 
 def test_paper_order_tracks_signal_fill_and_pending_ambiguous_states():
@@ -89,6 +92,82 @@ def test_paper_order_fails_closed_for_invalid_execution_evidence(kwargs, message
     }
     with pytest.raises(ValueError, match=message):
         record_paper_order(**values)
+
+
+def _registered_decision_payload(signal_date: str) -> dict[str, object]:
+    return {
+        "data_integrity": {"status": "ready", "reason_codes": ()},
+        "market_state": {"trade_date": signal_date, "status": "range"},
+        "sector_state": {"trade_date": signal_date, "status": "rotation"},
+        "strategy_candidates": (
+            {
+                "object_type": "strategy_candidate",
+                "candidate_id": "candidate:paper-tracking",
+                "strategy_id": "ma5_pullback_right_side",
+                "strategy_version": "1.0.0",
+                "market_regime": "range",
+                "sector_stage": "rotation",
+                "setup": "ma5_pullback_right_side",
+                "position": "starter_only",
+            },
+        ),
+        "position_actions": (),
+        "execution_plan": {"action_type": "no_action", "executable": False},
+        "t1_plan": {},
+        "review_hooks": (),
+        "canonical_objects": (),
+        "source_dates": {"signal": signal_date},
+        "evidence_refs": ("#/strategy_candidates/0",),
+        "transition_history": (),
+        "account_constraints": {},
+    }
+
+
+def test_paper_tracking_registered_binding_enforces_boundary_and_reference():
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    identity = {
+        "strategy_id": binding.strategy_id,
+        "strategy_version": binding.strategy_version,
+    }
+    scope = dict(binding.lifecycle_scope)
+    reference = binding.reference()
+    with pytest.raises(ValueError, match="forward evidence must start after"):
+        build_decision_bundle(
+            report_id="paper-tracking-boundary",
+            input_manifest_hash="sha256:" + "a" * 64,
+            status="ready",
+            payload=_registered_decision_payload("2026-09-08"),
+            strategy_identity=identity,
+            lifecycle_scope=scope,
+            preregistration_artifact=reference,
+        )
+    report = build_decision_bundle(
+        report_id="paper-tracking-forward",
+        input_manifest_hash="sha256:" + "b" * 64,
+        status="ready",
+        payload=_registered_decision_payload("2026-09-09"),
+        strategy_identity=identity,
+        lifecycle_scope=scope,
+        preregistration_artifact=reference,
+    ).to_dict()
+    assert report["strategy_candidates"][0]["market_regime"] == "range"
+    assert report["preregistration_artifact"] == binding.reference()
+
+    invalid_reference = {**binding.reference(), "path": "../outside.json"}
+    with pytest.raises(ValueError):
+        build_decision_bundle(
+            report_id="paper-tracking-bad-reference",
+            input_manifest_hash="sha256:" + "c" * 64,
+            status="ready",
+            payload=_registered_decision_payload("2026-09-09"),
+            strategy_identity=identity,
+            lifecycle_scope=scope,
+            preregistration_artifact=invalid_reference,
+        )
 
 
 def test_paper_track_cli_is_immutable_and_rejects_content_mismatch(tmp_path, capsys):

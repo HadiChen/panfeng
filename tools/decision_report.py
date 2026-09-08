@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from collections.abc import Mapping
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -16,17 +17,29 @@ from panfeng.reports.decision_bundle import (
     build_decision_bundle,
     render_decision_markdown,
 )
+from panfeng.validation.preregistration import load_preregistration_binding
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_PREREGISTRATION_PATH = (
+    "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json"
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--preregistration-artifact", type=Path)
     parser.add_argument("--refresh", default="none")
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    project_root: Path = PROJECT_ROOT,
+) -> int:
     try:
         args = parse_args(argv)
         if args.refresh != "none":
@@ -34,11 +47,25 @@ def main(argv: list[str] | None = None) -> int:
         raw = args.input.read_bytes()
         manifest_hash = f"sha256:{hashlib.sha256(raw).hexdigest()}"
         manifest = json.loads(raw.decode("utf-8"))
+        if not isinstance(manifest, Mapping):
+            raise ValueError("decision input must be a JSON object")
+        payload = dict(manifest["payload"])
+        strategy_identity, lifecycle_scope, preregistration_artifact = (
+            _registered_binding_fields(
+                manifest,
+                payload=payload,
+                project_root=Path(project_root).resolve(),
+                preregistration_path=args.preregistration_artifact,
+            )
+        )
         bundle = build_decision_bundle(
             report_id=str(manifest["report_id"]),
             input_manifest_hash=manifest_hash,
             status=str(manifest.get("status", "blocked")),
-            payload=dict(manifest["payload"]),
+            payload=payload,
+            strategy_identity=strategy_identity,
+            lifecycle_scope=lifecycle_scope,
+            preregistration_artifact=preregistration_artifact,
         )
         rendered = render_decision_markdown(bundle)
         report_path = args.output / "report.json"
@@ -48,6 +75,105 @@ def main(argv: list[str] | None = None) -> int:
         print(f"decision report blocked: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def _registered_binding_fields(
+    manifest: Mapping[str, object],
+    *,
+    payload: Mapping[str, object],
+    project_root: Path,
+    preregistration_path: Path | None,
+) -> tuple[
+    Mapping[str, object] | None,
+    Mapping[str, object] | None,
+    Mapping[str, object] | None,
+]:
+    candidate_identity = _candidate_strategy_identity(payload)
+    explicit_identity = manifest.get("strategy_identity")
+    explicit_artifact = manifest.get("preregistration_artifact")
+    explicit_scope = manifest.get("lifecycle_scope")
+    if (
+        preregistration_path is None
+        and explicit_identity is None
+        and explicit_artifact is None
+        and explicit_scope is None
+    ):
+        return None, None, None
+    candidate = project_root / _PREREGISTRATION_PATH
+    if preregistration_path is not None:
+        candidate = (
+            preregistration_path
+            if preregistration_path.is_absolute()
+            else project_root / preregistration_path
+        )
+    resolved = candidate.resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError as exc:
+        raise ValueError(
+            "preregistration artifact must be inside project root"
+        ) from exc
+    binding = load_preregistration_binding(
+        resolved,
+        project_root=project_root,
+    )
+    reference = binding.reference()
+    identity = {
+        "strategy_id": binding.strategy_id,
+        "strategy_version": binding.strategy_version,
+    }
+    if candidate_identity is not None and candidate_identity != identity:
+        raise ValueError("decision strategy is not registered for preregistration")
+    if (
+        explicit_identity is not None
+        and _mapping_text_pair(explicit_identity, "strategy_identity") != identity
+    ):
+        raise ValueError("preregistration binding mismatch")
+    if explicit_scope not in (None, dict(binding.lifecycle_scope)):
+        raise ValueError("preregistration binding mismatch")
+    if explicit_artifact is not None and explicit_artifact != reference:
+        raise ValueError("preregistration binding mismatch")
+    return (
+        identity,
+        dict(binding.lifecycle_scope),
+        reference,
+    )
+
+
+def _candidate_strategy_identity(
+    payload: Mapping[str, object],
+) -> dict[str, str] | None:
+    candidates = payload.get("strategy_candidates")
+    if not isinstance(candidates, (list, tuple)) or len(candidates) != 1:
+        return None
+    candidate = candidates[0]
+    if not isinstance(candidate, Mapping):
+        return None
+    strategy_id = candidate.get("strategy_id")
+    strategy_version = candidate.get("strategy_version")
+    if not isinstance(strategy_id, str) or not strategy_id.strip():
+        return None
+    if not isinstance(strategy_version, str) or not strategy_version.strip():
+        return None
+    return {
+        "strategy_id": strategy_id.strip(),
+        "strategy_version": strategy_version.strip(),
+    }
+
+
+def _mapping_text_pair(value: object, field: str) -> dict[str, str]:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{field} must be an object")
+    strategy_id = value.get("strategy_id")
+    strategy_version = value.get("strategy_version")
+    if not isinstance(strategy_id, str) or not strategy_id.strip():
+        raise ValueError(f"{field}.strategy_id must be a non-empty string")
+    if not isinstance(strategy_version, str) or not strategy_version.strip():
+        raise ValueError(f"{field}.strategy_version must be a non-empty string")
+    return {
+        "strategy_id": strategy_id.strip(),
+        "strategy_version": strategy_version.strip(),
+    }
 
 
 def _write_bundle(

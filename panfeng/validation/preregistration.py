@@ -197,6 +197,69 @@ def binding_from_payload(
     )
 
 
+def binding_from_reference(value: object) -> PreregistrationBinding:
+    """Validate serialized binding metadata without re-reading its artifact bytes."""
+
+    if not isinstance(value, Mapping):
+        raise ValueError("preregistration binding must be an object")
+    required = {
+        "path",
+        "sha256",
+        "strategy_id",
+        "strategy_version",
+        "registration_date",
+        "freeze_date",
+        "forward_start_after",
+        "lifecycle_scope",
+    }
+    optional = {"git_commit_sha", "git_commit_time"}
+    if set(value) - required - optional or not required.issubset(value):
+        raise ValueError("preregistration binding fields are invalid")
+    lifecycle_scope = value.get("lifecycle_scope")
+    if not isinstance(lifecycle_scope, Mapping):
+        raise ValueError("preregistration binding lifecycle scope is invalid")
+    strategy_id = _text(value.get("strategy_id"), "strategy_id")
+    strategy_version = _text(value.get("strategy_version"), "strategy_version")
+    normalized_scope = MappingProxyType(
+        {
+            field: _text(lifecycle_scope.get(field), f"lifecycle_scope.{field}")
+            for field in _LIFECYCLE_FIELDS
+        }
+    )
+    expected_scope = _SCOPE_CONTRACTS.get((strategy_id, strategy_version))
+    if expected_scope is None or normalized_scope != expected_scope:
+        raise ValueError(
+            "preregistration binding scope does not match registered contract"
+        )
+    registration_date = _iso_date(value.get("registration_date"), "registration_date")
+    freeze_date = _iso_date(value.get("freeze_date"), "freeze_date")
+    forward_start_after = _iso_date(
+        value.get("forward_start_after"), "forward_start_after"
+    )
+    if registration_date > freeze_date or forward_start_after != freeze_date:
+        raise ValueError("preregistration binding boundary is invalid")
+    git_sha = value.get("git_commit_sha")
+    git_time = value.get("git_commit_time")
+    if (git_sha is None) != (git_time is None):
+        raise ValueError("preregistration binding Git audit metadata is incomplete")
+    return PreregistrationBinding(
+        path=_relative_path(_text(value.get("path"), "path")),
+        sha256=_sha256(value.get("sha256")),
+        strategy_id=strategy_id,
+        strategy_version=strategy_version,
+        registration_date=registration_date,
+        freeze_date=freeze_date,
+        forward_start_after=forward_start_after,
+        lifecycle_scope=normalized_scope,
+        git_commit_sha=_text(git_sha, "git_commit_sha")
+        if git_sha is not None
+        else None,
+        git_commit_time=_text(git_time, "git_commit_time")
+        if git_time is not None
+        else None,
+    )
+
+
 def forward_boundary(binding: PreregistrationBinding) -> date:
     if not isinstance(binding, PreregistrationBinding):
         raise ValueError("binding must be a PreregistrationBinding")

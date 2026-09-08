@@ -171,12 +171,42 @@ def _settlement_report(
         input_manifest_hash=str(decision["input_manifest_hash"]),
         status=str(decision["status"]),
         payload=decision_payload,
+        strategy_identity=(
+            cast(Mapping[str, object], decision["strategy_identity"])
+            if isinstance(decision.get("strategy_identity"), Mapping)
+            else None
+        ),
+        lifecycle_scope=(
+            cast(Mapping[str, object], decision["lifecycle_scope"])
+            if isinstance(decision.get("lifecycle_scope"), Mapping)
+            else None
+        ),
+        preregistration_artifact=(
+            cast(Mapping[str, object], decision["preregistration_artifact"])
+            if isinstance(decision.get("preregistration_artifact"), Mapping)
+            else None
+        ),
     )
     source_decision = {
         "report_id": source.report_id,
         "decision_bundle_digest": f"sha256:{source.digest()}",
         "input_manifest_hash": source.input_manifest_hash,
+        "strategy_identity": decision.get("strategy_identity")
+        or {
+            "strategy_id": "ma5_pullback_right_side",
+            "strategy_version": "1.0.0",
+        },
+        "lifecycle_scope": decision.get("lifecycle_scope")
+        or {
+            "market_regime": strategy_candidate["market_regime"],
+            "sector_stage": strategy_candidate["sector_stage"],
+            "setup": strategy_candidate["setup"],
+            "position": strategy_candidate["position"],
+        },
     }
+    preregistration_artifact = decision.get("preregistration_artifact")
+    if isinstance(preregistration_artifact, Mapping):
+        source_decision["preregistration_artifact"] = dict(preregistration_artifact)
     action_plan_identity = {
         "object_id": "action:600000.SH:1",
         "symbol": "600000.SH",
@@ -208,11 +238,13 @@ def _settlement_report(
         "input_manifest_hash": input_manifest_hash,
         "research_only": True,
         "offline": True,
-        "strategy_identity": {
+        "strategy_identity": decision.get("strategy_identity")
+        or {
             "strategy_id": "ma5_pullback_right_side",
             "strategy_version": "1.0.0",
         },
-        "lifecycle_scope": {
+        "lifecycle_scope": decision.get("lifecycle_scope")
+        or {
             "market_regime": strategy_candidate["market_regime"],
             "sector_stage": strategy_candidate["sector_stage"],
             "setup": strategy_candidate["setup"],
@@ -252,6 +284,8 @@ def _settlement_report(
             }
         ],
     }
+    if isinstance(preregistration_artifact, Mapping):
+        payload["preregistration_artifact"] = dict(preregistration_artifact)
     return _with_digest(payload)
 
 
@@ -872,13 +906,29 @@ def _promotable_lifecycle_cli_sources(
     )
     review_digest = f"sha256:{hashlib.sha256(review_path.read_bytes()).hexdigest()}"
     decisions = tuple(
-        _decision_report(
+        build_decision_bundle(
             report_id=f"decision-promotable-{index}",
-            market_regime="trend_or_range",
-            sector_stage="not_applicable",
-            setup="ma5_pullback_right_side",
-            position="starter_only",
-        )
+            input_manifest_hash="sha256:" + "1" * 64,
+            status="ready",
+            payload=cast(
+                dict[str, object],
+                _decision_report(
+                    report_id=f"decision-promotable-{index}",
+                    market_regime="trend_or_range",
+                    sector_stage="not_applicable",
+                    setup="ma5_pullback_right_side",
+                    position="starter_only",
+                )["payload"],
+            ),
+            strategy_identity={
+                "strategy_id": preregistration["strategy_id"],
+                "strategy_version": preregistration["strategy_version"],
+            },
+            lifecycle_scope=cast(
+                Mapping[str, object], preregistration["lifecycle_scope"]
+            ),
+            preregistration_artifact=preregistration,
+        ).to_dict()
         for index in range(10)
     )
     settlements = tuple(
@@ -1028,6 +1078,193 @@ def test_paper_report_rejects_settlement_without_persisted_review_binding():
             (decision,),
             settlement_reports=(_with_digest(body),),
         )
+
+
+def test_bound_paper_chain_preserves_registered_scope_and_rejects_tampered_binding():
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    decision = _decision_report(
+        report_id="decision-bound-chain",
+        market_regime="range",
+        sector_stage="rotation",
+        setup="ma5_pullback_right_side",
+        position="starter_only",
+        signal_at="2026-09-09T09:35:00+08:00",
+    )
+    decision_payload = cast(dict[str, object], decision["payload"])
+    bound = build_decision_bundle(
+        report_id=str(decision["report_id"]),
+        input_manifest_hash=str(decision["input_manifest_hash"]),
+        status=str(decision["status"]),
+        payload=decision_payload,
+        strategy_identity={
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+        },
+        lifecycle_scope=dict(binding.lifecycle_scope),
+        preregistration_artifact=binding.reference(),
+    ).to_dict()
+
+    paper = build_paper_report_from_decision_reports((bound,))
+    paper_sources = cast(list[dict[str, object]], paper["source_decisions"])
+    observations = cast(list[dict[str, object]], paper["observations"])
+    source_artifacts = cast(list[dict[str, object]], paper["source_decision_artifacts"])
+
+    assert paper["preregistration_artifact"] == binding.reference()
+    assert paper_sources[0]["preregistration_artifact"] == binding.reference()
+    assert observations[0]["preregistration_artifact"] == binding.reference()
+    assert observations[0]["lifecycle_scope"] == dict(binding.lifecycle_scope)
+    assert (
+        cast(
+            tuple[Mapping[str, object], ...],
+            source_artifacts[0]["strategy_candidates"],
+        )[0]["market_regime"]
+        == "range"
+    )
+
+    tampered = dict(bound)
+    tampered["preregistration_artifact"] = {
+        **binding.reference(),
+        "strategy_id": "different_strategy",
+    }
+    with pytest.raises(ValueError, match="preregistration binding mismatch"):
+        build_paper_report_from_decision_reports((tampered,))
+
+
+def test_paper_and_settlement_clis_revalidate_every_bound_decision_binding(
+    tmp_path, capsys
+):
+    paths = _promotable_lifecycle_cli_sources(tmp_path)
+    binding = load_preregistration_binding(
+        paths["preregistration"], project_root=tmp_path
+    )
+    source = _decision_report(
+        report_id="decision-cli-bound",
+        market_regime="range",
+        sector_stage="rotation",
+        setup="ma5_pullback_right_side",
+        position="starter_only",
+    )
+    decision = build_decision_bundle(
+        report_id=str(source["report_id"]),
+        input_manifest_hash=str(source["input_manifest_hash"]),
+        status=str(source["status"]),
+        payload=cast(dict[str, object], source["payload"]),
+        strategy_identity={
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+        },
+        lifecycle_scope=dict(binding.lifecycle_scope),
+        preregistration_artifact=binding.reference(),
+    ).to_dict()
+    decision_path = tmp_path / "decision-cli-bound" / "report.json"
+    _dump(decision_path, decision)
+
+    paper_module = __import__("tools.paper_report", fromlist=["main"])
+    paper_output = tmp_path / "paper-cli-bound"
+    assert (
+        paper_module.main(
+            [
+                "--decision-report",
+                str(decision_path),
+                "--output",
+                str(paper_output),
+                "--refresh",
+                "none",
+            ],
+            project_root=tmp_path,
+        )
+        == 1
+    )
+    assert "requires --preregistration-artifact" in capsys.readouterr().err
+
+    settlement_module = __import__("tools.paper_settlement", fromlist=["main"])
+    settlement_output = tmp_path / "settlement-cli-bound"
+    assert (
+        settlement_module.main(
+            [
+                "--decision-report",
+                str(decision_path),
+                "--review-report",
+                str(paths["review"]),
+                "--output",
+                str(settlement_output),
+                "--refresh",
+                "none",
+            ],
+            project_root=tmp_path,
+        )
+        == 1
+    )
+    assert "requires --preregistration-artifact" in capsys.readouterr().err
+
+    assert (
+        paper_module.main(
+            [
+                "--decision-report",
+                str(decision_path),
+                "--preregistration-artifact",
+                str(paths["preregistration"]),
+                "--output",
+                str(paper_output),
+                "--refresh",
+                "none",
+            ],
+            project_root=tmp_path,
+        )
+        == 0
+    )
+    assert capsys.readouterr().err == ""
+
+    tampered = json.loads(decision_path.read_text(encoding="utf-8"))
+    tampered["preregistration_artifact"]["sha256"] = "0" * 64
+    _dump(decision_path, tampered)
+    assert (
+        paper_module.main(
+            [
+                "--decision-report",
+                str(decision_path),
+                "--preregistration-artifact",
+                str(paths["preregistration"]),
+                "--output",
+                str(tmp_path / "paper-cli-tampered"),
+                "--refresh",
+                "none",
+            ],
+            project_root=tmp_path,
+        )
+        == 1
+    )
+    assert "preregistration artifact hash mismatch" in capsys.readouterr().err
+
+    _dump(decision_path, decision)
+    preregistration = paths["preregistration"]
+    preregistration.write_text(
+        preregistration.read_text(encoding="utf-8") + "\n",
+        encoding="utf-8",
+    )
+    assert (
+        settlement_module.main(
+            [
+                "--decision-report",
+                str(decision_path),
+                "--review-report",
+                str(paths["review"]),
+                "--preregistration-artifact",
+                str(preregistration),
+                "--output",
+                str(tmp_path / "settlement-cli-tampered"),
+                "--refresh",
+                "none",
+            ],
+            project_root=tmp_path,
+        )
+        == 1
+    )
+    assert "preregistration artifact hash mismatch" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

@@ -22,6 +22,7 @@ from .artifacts import (
     finalize_artifact,
     json_payload,
 )
+from .preregistration import load_preregistration_binding
 
 
 FORWARD_FREEZE_DATE = date(2026, 9, 2)
@@ -87,16 +88,8 @@ def build_paper_report_from_decision_reports(
         if lifecycle_scopes
         else None
     )
-    source_refs = [
-        {
-            "report_id": bundle.report_id,
-            "decision_bundle_digest": f"sha256:{bundle.digest()}",
-            "input_manifest_hash": bundle.input_manifest_hash,
-            "strategy_identity": _decision_strategy_identity(bundle.to_dict()),
-            "lifecycle_scope": _decision_lifecycle_scope(bundle.to_dict()),
-        }
-        for bundle in ordered
-    ]
+    preregistration_artifact = _common_preregistration_binding(ordered)
+    source_refs = [_source_decision_reference(bundle) for bundle in ordered]
     settlement_refs = sorted(
         (
             artifact_reference(report)
@@ -154,7 +147,44 @@ def build_paper_report_from_decision_reports(
             if observation["promotion_eligible"] is True
         ),
     }
+    if preregistration_artifact is not None:
+        payload["preregistration_artifact"] = preregistration_artifact
     return finalize_artifact(payload)
+
+
+def revalidate_decision_preregistration_bindings(
+    reports: Sequence[Mapping[str, object]],
+    *,
+    preregistration_path: str | Path | None,
+    project_root: str | Path,
+) -> dict[str, object] | None:
+    """Bind all registered decisions to one freshly read preregistration artifact."""
+
+    bindings = [
+        _decision_preregistration_binding(_validated_bundle(report).to_dict())
+        for report in reports
+    ]
+    present = [binding for binding in bindings if binding is not None]
+    if not present:
+        if preregistration_path is not None:
+            raise ValueError("legacy decisions cannot bind preregistration")
+        return None
+    if len(present) != len(bindings) or any(
+        binding != present[0] for binding in present
+    ):
+        raise ValueError("preregistration binding mismatch")
+    if preregistration_path is None:
+        raise ValueError("bound decision evidence requires --preregistration-artifact")
+    actual = load_preregistration_binding(
+        preregistration_path,
+        project_root=project_root,
+        expected_sha256=_text(
+            present[0].get("sha256"), "preregistration_artifact.sha256"
+        ),
+    ).reference()
+    if actual != present[0]:
+        raise ValueError("preregistration binding mismatch")
+    return actual
 
 
 def paper_report_source_chain_valid(report: Mapping[str, object]) -> bool:
@@ -176,22 +206,18 @@ def paper_report_source_chain_valid(report: Mapping[str, object]) -> bool:
         bundles = tuple(_validated_bundle(item) for item in decision_artifacts)
         if len({bundle.report_id for bundle in bundles}) != len(bundles):
             return False
-        source_refs = [
-            {
-                "report_id": bundle.report_id,
-                "decision_bundle_digest": f"sha256:{bundle.digest()}",
-                "input_manifest_hash": bundle.input_manifest_hash,
-                "strategy_identity": _decision_strategy_identity(bundle.to_dict()),
-                "lifecycle_scope": _decision_lifecycle_scope(bundle.to_dict()),
-            }
-            for bundle in bundles
-        ]
+        preregistration_artifact = _common_preregistration_binding(bundles)
+        source_refs = [_source_decision_reference(bundle) for bundle in bundles]
         declared_source_refs = list(
             _strict_mapping_sequence(
                 payload.get("source_decisions"), "source_decisions"
             )
         )
         if declared_source_refs != source_refs:
+            return False
+        if _optional_mapping(payload.get("preregistration_artifact")) != (
+            preregistration_artifact
+        ):
             return False
         scopes = {
             _lifecycle_scope_key(scope)
@@ -287,6 +313,8 @@ def paper_report_source_chain_valid(report: Mapping[str, object]) -> bool:
                 != _mapping(settlement.get("strategy_identity"))
                 or _mapping(observation.get("lifecycle_scope"))
                 != _mapping(settlement.get("lifecycle_scope"))
+                or _optional_mapping(observation.get("preregistration_artifact"))
+                != _optional_mapping(settlement.get("preregistration_artifact"))
             ):
                 return False
             used_settlements.add(settlement_key)
@@ -301,6 +329,7 @@ def validate_persisted_paper_review_chain(
     report: Mapping[str, object],
     *,
     project_root: str | Path,
+    expected_preregistration_artifact: Mapping[str, object] | None = None,
 ) -> None:
     """Re-read every review behind a persisted paper report."""
 
@@ -309,6 +338,10 @@ def validate_persisted_paper_review_chain(
         payload
     ):
         raise ValueError("paper source chain is invalid")
+    if expected_preregistration_artifact is not None and _optional_mapping(
+        payload.get("preregistration_artifact")
+    ) != _mapping(expected_preregistration_artifact):
+        raise ValueError("paper preregistration binding mismatch")
     settlements = _strict_mapping_sequence(
         payload.get("settlement_evidence_artifacts"),
         "settlement_evidence_artifacts",
@@ -627,8 +660,10 @@ def build_paper_settlement_from_review(
     action_identity = _action_plan_identity(payload.get("canonical_objects"))
     strategy_identity = _decision_strategy_identity(payload)
     lifecycle_scope = _decision_lifecycle_scope(payload)
+    preregistration_artifact = _decision_preregistration_binding(payload)
     signal_at, forward_window, temporal_error = _forward_evidence(
-        payload.get("review_hooks")
+        payload.get("review_hooks"),
+        preregistration_artifact=preregistration_artifact,
     )
     if (
         bundle.status != "ready"
@@ -704,11 +739,7 @@ def build_paper_settlement_from_review(
         "artifact_digest": source_digest,
         "review_id": review_id,
     }
-    source_decision = {
-        "report_id": bundle.report_id,
-        "decision_bundle_digest": f"sha256:{bundle.digest()}",
-        "input_manifest_hash": bundle.input_manifest_hash,
-    }
+    source_decision = _source_decision_reference(bundle)
     market_data_evidence = {
         "report_id": review_id,
         "data_date": observed_through.isoformat(),
@@ -722,38 +753,39 @@ def build_paper_settlement_from_review(
             "review_artifact": review_artifact,
         }
     )
-    return finalize_artifact(
-        {
-            "schema_version": 2,
-            "producer": "tools.paper_settlement",
-            "mode": "paper_settlement",
-            "report_id": f"paper-settlement:{input_manifest_hash[7:23]}",
-            "input_manifest_hash": input_manifest_hash,
-            "research_only": True,
-            "offline": True,
-            "strategy_identity": strategy_identity,
-            "lifecycle_scope": lifecycle_scope,
-            "settled_at": generated_at.isoformat(),
-            "market_data_evidence": market_data_evidence,
-            "review_artifact": review_artifact,
-            "settlements": [
-                {
-                    "source_decision": source_decision,
-                    "action_plan_identity": action_identity,
-                    "signal_at": signal_at,
-                    "forward_window": {
-                        "start": forward_window["start"],
-                        "end": forward_window["end"],
-                        "status": "settled",
-                        "outcome": outcome,
-                    },
-                    "review_result": review_result,
-                    "review_reason_codes": review_reason_codes,
-                    "review_evidence_refs": _string_list(row.get("evidence_refs")),
-                }
-            ],
-        }
-    )
+    settlement_payload: dict[str, object] = {
+        "schema_version": 2,
+        "producer": "tools.paper_settlement",
+        "mode": "paper_settlement",
+        "report_id": f"paper-settlement:{input_manifest_hash[7:23]}",
+        "input_manifest_hash": input_manifest_hash,
+        "research_only": True,
+        "offline": True,
+        "strategy_identity": strategy_identity,
+        "lifecycle_scope": lifecycle_scope,
+        "settled_at": generated_at.isoformat(),
+        "market_data_evidence": market_data_evidence,
+        "review_artifact": review_artifact,
+        "settlements": [
+            {
+                "source_decision": source_decision,
+                "action_plan_identity": action_identity,
+                "signal_at": signal_at,
+                "forward_window": {
+                    "start": forward_window["start"],
+                    "end": forward_window["end"],
+                    "status": "settled",
+                    "outcome": outcome,
+                },
+                "review_result": review_result,
+                "review_reason_codes": review_reason_codes,
+                "review_evidence_refs": _string_list(row.get("evidence_refs")),
+            }
+        ],
+    }
+    if preregistration_artifact is not None:
+        settlement_payload["preregistration_artifact"] = preregistration_artifact
+    return finalize_artifact(settlement_payload)
 
 
 def build_empty_paper_report_from_manifest(
@@ -815,6 +847,9 @@ def _validated_bundle(report: Mapping[str, object]) -> DecisionBundle:
         ),
         status=_text(raw.get("status"), "status"),
         payload=payload,
+        strategy_identity=_optional_mapping(raw.get("strategy_identity")),
+        lifecycle_scope=_optional_mapping(raw.get("lifecycle_scope")),
+        preregistration_artifact=_optional_mapping(raw.get("preregistration_artifact")),
         schema_version=_positive_int(raw.get("schema_version"), "schema_version"),
         research_only=_bool(raw.get("research_only"), "research_only"),
         offline=_bool(raw.get("offline"), "offline"),
@@ -822,6 +857,120 @@ def _validated_bundle(report: Mapping[str, object]) -> DecisionBundle:
     if raw != bundle.to_dict():
         raise ValueError("decision artifact content mismatch")
     return bundle
+
+
+def _source_decision_reference(bundle: DecisionBundle) -> dict[str, object]:
+    payload = bundle.to_dict()
+    reference: dict[str, object] = {
+        "report_id": bundle.report_id,
+        "decision_bundle_digest": f"sha256:{bundle.digest()}",
+        "input_manifest_hash": bundle.input_manifest_hash,
+        "strategy_identity": _decision_strategy_identity(payload),
+        "lifecycle_scope": _decision_lifecycle_scope(payload),
+    }
+    preregistration_artifact = _decision_preregistration_binding(payload)
+    if preregistration_artifact is not None:
+        reference["preregistration_artifact"] = preregistration_artifact
+    return reference
+
+
+def _common_preregistration_binding(
+    bundles: Sequence[DecisionBundle],
+) -> dict[str, object] | None:
+    bindings = [
+        _decision_preregistration_binding(bundle.to_dict()) for bundle in bundles
+    ]
+    present = [binding for binding in bindings if binding is not None]
+    if not present:
+        return None
+    if len(present) != len(bindings) or any(
+        binding != present[0] for binding in present
+    ):
+        raise ValueError("preregistration binding mismatch")
+    return present[0]
+
+
+def _decision_preregistration_binding(
+    payload: Mapping[str, object],
+) -> dict[str, object] | None:
+    raw = payload.get("preregistration_artifact")
+    if raw is None:
+        return None
+    artifact = _mapping(raw)
+    if not artifact:
+        raise ValueError("preregistration binding mismatch")
+    strategy_identity = _strategy_identity_from_mapping(
+        payload.get("strategy_identity")
+    )
+    lifecycle_scope = _strategy_scope_from_mapping(payload.get("lifecycle_scope"))
+    reference_identity = _strategy_identity_from_mapping(artifact)
+    reference_scope = _strategy_scope_from_mapping(artifact.get("lifecycle_scope"))
+    if (
+        strategy_identity is None
+        or lifecycle_scope is None
+        or reference_identity is None
+        or reference_scope is None
+        or reference_identity != strategy_identity
+        or reference_scope != lifecycle_scope
+    ):
+        raise ValueError("preregistration binding mismatch")
+    required = (
+        "path",
+        "sha256",
+        "strategy_id",
+        "strategy_version",
+        "registration_date",
+        "freeze_date",
+        "forward_start_after",
+        "lifecycle_scope",
+    )
+    if any(key not in artifact for key in required):
+        raise ValueError("preregistration binding mismatch")
+    path = _text(artifact.get("path"), "preregistration_artifact.path")
+    relative = PurePosixPath(path)
+    sha256 = _text(artifact.get("sha256"), "preregistration_artifact.sha256")
+    if (
+        relative.is_absolute()
+        or path != relative.as_posix()
+        or any(part in {"", ".", ".."} for part in relative.parts)
+        or len(sha256) != 64
+        or any(char not in "0123456789abcdef" for char in sha256)
+    ):
+        raise ValueError("preregistration binding mismatch")
+    registration_date = _date_text(
+        artifact.get("registration_date"),
+        "preregistration_artifact.registration_date",
+    )
+    freeze_date = _date_text(
+        artifact.get("freeze_date"), "preregistration_artifact.freeze_date"
+    )
+    forward_start_after = _date_text(
+        artifact.get("forward_start_after"),
+        "preregistration_artifact.forward_start_after",
+    )
+    if registration_date > freeze_date or forward_start_after != freeze_date:
+        raise ValueError("preregistration binding mismatch")
+    git_sha = artifact.get("git_commit_sha")
+    git_time = artifact.get("git_commit_time")
+    if (git_sha is None) != (git_time is None):
+        raise ValueError("preregistration binding mismatch")
+    normalized: dict[str, object] = {
+        "path": path,
+        "sha256": sha256,
+        "strategy_id": strategy_identity["strategy_id"],
+        "strategy_version": strategy_identity["strategy_version"],
+        "registration_date": registration_date.isoformat(),
+        "freeze_date": freeze_date.isoformat(),
+        "forward_start_after": forward_start_after.isoformat(),
+        "lifecycle_scope": lifecycle_scope,
+    }
+    if git_sha is not None:
+        normalized["git_commit_sha"] = _text(
+            git_sha, "preregistration_artifact.git_commit_sha"
+        )
+        git_timestamp = _timestamp(git_time)
+        normalized["git_commit_time"] = git_timestamp.isoformat()
+    return normalized
 
 
 def _observation(
@@ -835,11 +984,13 @@ def _observation(
     action_identity = _action_plan_identity(payload.get("canonical_objects"))
     strategy_identity = _decision_strategy_identity(payload)
     lifecycle_scope = _decision_lifecycle_scope(payload)
+    preregistration_artifact = _decision_preregistration_binding(payload)
     evidence_refs = _string_list(payload.get("evidence_refs"))
     integrity = _mapping(payload.get("data_integrity"))
     integrity_status = _optional_text(integrity.get("status")) or "unknown"
     signal_at, forward_window, temporal_error = _forward_evidence(
-        payload.get("review_hooks")
+        payload.get("review_hooks"),
+        preregistration_artifact=preregistration_artifact,
     )
     reasons: list[str] = []
     classification = "paper_trade"
@@ -881,6 +1032,10 @@ def _observation(
             raise ValueError("settlement strategy identity mismatch")
         if _mapping(settlement.get("lifecycle_scope")) != _mapping(lifecycle_scope):
             raise ValueError("settlement lifecycle scope mismatch")
+        if _optional_mapping(settlement.get("preregistration_artifact")) != (
+            preregistration_artifact
+        ):
+            raise ValueError("settlement preregistration binding mismatch")
         settled_window = settlement.get("forward_window")
         if isinstance(settled_window, Mapping):
             forward_window = _mapping(settled_window)
@@ -925,15 +1080,12 @@ def _observation(
         "promotion_eligible": promotion_eligible,
         "settlement_status": settlement_status,
         "reason_codes": reasons,
-        "source_decision": {
-            "report_id": bundle.report_id,
-            "decision_bundle_digest": f"sha256:{bundle.digest()}",
-            "input_manifest_hash": bundle.input_manifest_hash,
-        },
+        "source_decision": _source_decision_reference(bundle),
         "settlement_artifact_digest": settlement_artifact_digest,
         "market_data_evidence": market_data_evidence,
         "strategy_identity": strategy_identity,
         "lifecycle_scope": lifecycle_scope,
+        "preregistration_artifact": preregistration_artifact,
         "canonical_action": canonical_action,
         "action_plan_identity": action_identity,
         "evidence_refs": evidence_refs,
@@ -947,7 +1099,17 @@ def _observation(
 
 def _forward_evidence(
     value: object,
+    *,
+    preregistration_artifact: Mapping[str, object] | None = None,
 ) -> tuple[str | None, dict[str, object], str | None]:
+    boundary = (
+        _date_text(
+            preregistration_artifact.get("forward_start_after"),
+            "preregistration_artifact.forward_start_after",
+        )
+        if preregistration_artifact is not None
+        else FORWARD_FREEZE_DATE
+    )
     for hook in _mapping_sequence(value):
         if "signal_at" not in hook or "forward_window" not in hook:
             continue
@@ -959,7 +1121,7 @@ def _forward_evidence(
             status = _text(window.get("status"), "forward_window.status")
         except ValueError:
             return None, {}, "forward_window_invalid"
-        if signal_at.date() <= FORWARD_FREEZE_DATE or start <= FORWARD_FREEZE_DATE:
+        if signal_at.date() <= boundary or start <= boundary:
             return (
                 signal_at.isoformat(),
                 {
@@ -1007,6 +1169,7 @@ def _settlement_index(
             payload.get("strategy_identity")
         )
         lifecycle_scope = _strategy_scope_from_mapping(payload.get("lifecycle_scope"))
+        preregistration_artifact = _decision_preregistration_binding(payload)
         if (
             payload.get("schema_version") != 2
             or payload.get("producer") != "tools.paper_settlement"
@@ -1048,6 +1211,8 @@ def _settlement_index(
         first = _mapping(first_record)
         source = _mapping(first.get("source_decision"))
         identity = _mapping(first.get("action_plan_identity"))
+        if _decision_preregistration_binding(source) != preregistration_artifact:
+            raise ValueError("settlement preregistration binding mismatch")
         expected_input_manifest_hash = _canonical_manifest_hash(
             {
                 "source_decision": source,
@@ -1075,9 +1240,17 @@ def _settlement_index(
             end = _date_text(window.get("end"), "forward_window.end")
             status = _text(window.get("status"), "forward_window.status")
             outcome = window.get("outcome")
+            boundary = (
+                _date_text(
+                    preregistration_artifact.get("forward_start_after"),
+                    "preregistration_artifact.forward_start_after",
+                )
+                if preregistration_artifact is not None
+                else FORWARD_FREEZE_DATE
+            )
             if (
-                signal_at.date() <= FORWARD_FREEZE_DATE
-                or start <= FORWARD_FREEZE_DATE
+                signal_at.date() <= boundary
+                or start <= boundary
                 or start < signal_at.date()
                 or end < start
                 or settled_at.date() < end
@@ -1091,6 +1264,7 @@ def _settlement_index(
             index[key] = {
                 "strategy_identity": strategy_identity,
                 "lifecycle_scope": lifecycle_scope,
+                "preregistration_artifact": preregistration_artifact,
                 "signal_at": signal_at.isoformat(),
                 "settlement_artifact_digest": settlement_artifact_digest,
                 "settled_at": settled_at.isoformat(),
@@ -1165,6 +1339,9 @@ def _action_plan_identity(value: object) -> dict[str, object] | None:
 
 
 def _decision_strategy_identity(payload: Mapping[str, object]) -> dict[str, str] | None:
+    registered = _strategy_identity_from_mapping(payload.get("strategy_identity"))
+    if registered is not None:
+        return registered
     candidate = _decision_candidate(payload)
     if candidate is None:
         return None
@@ -1179,6 +1356,9 @@ def _decision_strategy_identity(payload: Mapping[str, object]) -> dict[str, str]
 
 
 def _decision_lifecycle_scope(payload: Mapping[str, object]) -> dict[str, str] | None:
+    registered = _strategy_scope_from_mapping(payload.get("lifecycle_scope"))
+    if registered is not None:
+        return registered
     candidate = _decision_candidate(payload)
     return _strategy_scope_from_mapping(candidate)
 
@@ -1359,6 +1539,13 @@ def _mapping(value: object) -> dict[str, object]:
     return {str(key): item for key, item in value.items()}
 
 
+def _optional_mapping(value: object) -> dict[str, object] | None:
+    if value is None:
+        return None
+    mapped = _mapping(value)
+    return mapped if mapped else None
+
+
 def _mapping_sequence(value: object) -> tuple[dict[str, object], ...]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         return ()
@@ -1442,6 +1629,7 @@ __all__ = [
     "build_paper_report_from_decision_reports",
     "build_paper_settlement_from_review",
     "build_empty_paper_report_from_manifest",
+    "revalidate_decision_preregistration_bindings",
     "paper_report_source_chain_valid",
     "validate_persisted_paper_review_chain",
     "validate_persisted_settlement_review",

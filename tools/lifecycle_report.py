@@ -1110,6 +1110,9 @@ def main(
             backtest_report=backtest_report,
             oos_report=oos_report,
             paper_report=paper_report,
+            require_paper_preregistration_binding=(
+                binding.preregistration_artifact is not None
+            ),
         )
         report = _build_report(decision, binding)
         rendered = render_lifecycle_markdown(report)

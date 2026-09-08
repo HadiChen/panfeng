@@ -4,6 +4,7 @@ import hashlib
 import json
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo
 from typing import cast
 
@@ -16,6 +17,7 @@ from panfeng.reports.decision_bundle import (
 )
 from panfeng.reports.execution_plan import project_execution_plan
 from panfeng.risk.action_plan import build_action_plan
+from panfeng.validation.preregistration import load_preregistration_binding
 
 
 TZ = ZoneInfo("Asia/Shanghai")
@@ -202,6 +204,227 @@ def test_decision_bundle_rejects_executable_actions_when_report_is_partial_or_bl
             status="partial",
             payload=payload,
         )
+
+
+def test_decision_bundle_preserves_candidate_observations_but_binds_registered_scope():
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    payload = bundle_payload()
+    payload["strategy_candidates"] = (
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:600000.SH:registered",
+            "strategy_id": "ma5_pullback_right_side",
+            "strategy_version": "1.0.0",
+            "market_regime": "range",
+            "sector_stage": "rotation",
+            "setup": "ma5_pullback_right_side",
+            "position": "starter_only",
+            "version": 2,
+            "source_date": "2026-09-09",
+        },
+    )
+    payload["review_hooks"] = (
+        {
+            "hook_id": "paper:forward",
+            "signal_at": "2026-09-09T09:35:00+08:00",
+            "forward_window": {
+                "start": "2026-09-09",
+                "end": "2026-09-10",
+                "status": "pending",
+            },
+        },
+    )
+    payload["source_dates"] = {
+        "signal": "2026-09-09",
+        "portfolio": "2026-09-09",
+    }
+
+    bundle = build_decision_bundle(
+        report_id="bundle-2026-09-09-bound",
+        input_manifest_hash="sha256:" + "3" * 64,
+        status="ready",
+        payload=payload,
+        strategy_identity={
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+        },
+        lifecycle_scope=dict(binding.lifecycle_scope),
+        preregistration_artifact=binding.reference(),
+    )
+
+    report = bundle.to_dict()
+    assert report["strategy_candidates"][0]["market_regime"] == "range"
+    assert report["strategy_candidates"][0]["sector_stage"] == "rotation"
+    assert report["strategy_identity"] == {
+        "strategy_id": "ma5_pullback_right_side",
+        "strategy_version": "1.0.0",
+    }
+    assert report["lifecycle_scope"] == {
+        "market_regime": "trend_or_range",
+        "sector_stage": "not_applicable",
+        "setup": "ma5_pullback_right_side",
+        "position": "starter_only",
+    }
+    assert report["preregistration_artifact"] == binding.reference()
+
+
+def test_decision_bundle_rejects_registered_forward_evidence_on_or_before_boundary():
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    payload = bundle_payload()
+    payload["strategy_candidates"] = (
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:600000.SH:boundary",
+            "strategy_id": "ma5_pullback_right_side",
+            "strategy_version": "1.0.0",
+            "market_regime": "trend",
+            "sector_stage": "right_side_confirmed",
+            "setup": "ma5_pullback_right_side",
+            "position": "starter_only",
+            "version": 2,
+            "source_date": "2026-09-08",
+        },
+    )
+    payload["review_hooks"] = ()
+    payload["source_dates"] = {
+        "signal": "2026-09-08",
+        "portfolio": "2026-09-08",
+    }
+
+    with pytest.raises(ValueError, match="forward evidence must start after"):
+        build_decision_bundle(
+            report_id="bundle-2026-09-08-bound",
+            input_manifest_hash="sha256:" + "4" * 64,
+            status="ready",
+            payload=payload,
+            strategy_identity={
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+            },
+            lifecycle_scope=dict(binding.lifecycle_scope),
+            preregistration_artifact=binding.reference(),
+        )
+
+
+def test_decision_report_cli_revalidates_registered_binding_before_write(
+    tmp_path, capsys
+):
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    payload = bundle_payload()
+    payload["strategy_candidates"] = (
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:600000.SH:cli",
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+            "market_regime": "range",
+            "sector_stage": "rotation",
+            "setup": "ma5_pullback_right_side",
+            "position": "starter_only",
+            "version": 2,
+        },
+    )
+    payload["source_dates"] = {"signal": "2026-09-09", "portfolio": "2026-09-09"}
+    payload["review_hooks"] = (
+        {
+            "hook_id": "paper:forward",
+            "signal_at": "2026-09-09T09:35:00+08:00",
+            "forward_window": {
+                "start": "2026-09-09",
+                "end": "2026-09-10",
+                "status": "pending",
+            },
+        },
+    )
+    input_path = tmp_path / "decision-bound.json"
+    output_dir = tmp_path / "decision-bound"
+    manifest = {
+        "report_id": "bundle-2026-09-09-cli",
+        "status": "ready",
+        "payload": payload,
+        "preregistration_artifact": {
+            **binding.reference(),
+            "path": "docs/v2/implementation-plan/scoped-promotion/not-the-anchor.json",
+        },
+    }
+    input_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+    module = __import__("tools.decision_report", fromlist=["main"])
+    assert (
+        module.main(
+            [
+                "--input",
+                str(input_path),
+                "--output",
+                str(output_dir),
+                "--refresh",
+                "none",
+            ],
+            project_root=root,
+        )
+        == 1
+    )
+    assert "preregistration binding mismatch" in capsys.readouterr().err
+
+    manifest.pop("preregistration_artifact")
+    input_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    legacy_output = tmp_path / "decision-legacy-replay"
+    assert (
+        module.main(
+            [
+                "--input",
+                str(input_path),
+                "--output",
+                str(legacy_output),
+                "--refresh",
+                "none",
+            ],
+            project_root=root,
+        )
+        == 0
+    )
+    legacy_report = json.loads(
+        (legacy_output / "report.json").read_text(encoding="utf-8")
+    )
+    assert "preregistration_artifact" not in legacy_report
+
+    assert (
+        module.main(
+            [
+                "--input",
+                str(input_path),
+                "--preregistration-artifact",
+                "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+                "--output",
+                str(output_dir),
+                "--refresh",
+                "none",
+            ],
+            project_root=root,
+        )
+        == 0
+    )
+    report = json.loads((output_dir / "report.json").read_text(encoding="utf-8"))
+    assert report["preregistration_artifact"] == binding.reference()
+    assert report["strategy_candidates"][0]["market_regime"] == "range"
 
 
 def test_decision_report_cli_is_immutable_and_rejects_content_mismatch(

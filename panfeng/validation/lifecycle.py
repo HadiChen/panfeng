@@ -193,13 +193,17 @@ def _evaluate_verified_lifecycle_artifacts(
     oos_report: Mapping[str, object],
     paper_report: Mapping[str, object],
     policy: LifecyclePolicy | None = None,
+    require_paper_preregistration_binding: bool = False,
 ) -> ArtifactLifecycleDecision:
     """Score only after the lifecycle CLI has verified persisted paths."""
 
     policy = policy or LifecyclePolicy()
     backtest = _evaluation_artifact(backtest_report, "backtest")
     oos = _evaluation_artifact(oos_report, "oos")
-    paper = _paper_artifact(paper_report)
+    paper = _paper_artifact(
+        paper_report,
+        require_preregistration_binding=require_paper_preregistration_binding,
+    )
     evidence_reason_codes = [
         *backtest.reason_codes,
         *oos.reason_codes,
@@ -384,7 +388,11 @@ def _evaluation_artifact(
     )
 
 
-def _paper_artifact(report: Mapping[str, object]) -> _ArtifactMetrics:
+def _paper_artifact(
+    report: Mapping[str, object],
+    *,
+    require_preregistration_binding: bool = False,
+) -> _ArtifactMetrics:
     payload, reason, reference = _verified_artifact(report, "paper")
     if payload is None:
         return _ArtifactMetrics(reason_codes=(reason,))
@@ -410,6 +418,10 @@ def _paper_artifact(report: Mapping[str, object]) -> _ArtifactMetrics:
         and strategy_identity is not None
         and source_decisions is not None
         and settlement_digests is not None
+        and (
+            not require_preregistration_binding
+            or _paper_preregistration_binding(payload) is not None
+        )
         and paper_report_source_chain_valid(payload)
     )
     trades = 0
@@ -598,6 +610,27 @@ def _paper_settlement_digests(value: object) -> set[str] | None:
             return None
         result.add(str(digest))
     return result
+
+
+def _paper_preregistration_binding(
+    payload: Mapping[str, object],
+) -> Mapping[str, object] | None:
+    binding = _mapping(payload.get("preregistration_artifact"))
+    if not binding:
+        return None
+    source_decisions = payload.get("source_decisions")
+    if not isinstance(source_decisions, Sequence) or isinstance(
+        source_decisions, (str, bytes)
+    ):
+        return None
+    if not source_decisions:
+        return None
+    for source in source_decisions:
+        if not isinstance(source, Mapping):
+            return None
+        if _mapping(source.get("preregistration_artifact")) != binding:
+            return None
+    return binding
 
 
 def _paper_observation_provenance_valid(

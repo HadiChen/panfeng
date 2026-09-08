@@ -18,7 +18,10 @@ from panfeng.reports.artifacts import (
     validate_report_id,
     validate_review_id,
 )
-from panfeng.validation.paper_evidence import build_paper_settlement_from_review
+from panfeng.validation.paper_evidence import (
+    build_paper_settlement_from_review,
+    revalidate_decision_preregistration_bindings,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--decision-report", type=Path, required=True)
     parser.add_argument("--review-report", type=Path, required=True)
+    parser.add_argument("--preregistration-artifact", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--refresh", default="none")
     return parser.parse_args(argv)
@@ -49,6 +53,20 @@ def main(
             required_name="report.json",
             project_root=project_root,
         )
+        root = Path(project_root).resolve()
+        preregistration_path = (
+            _read_preregistration_path(
+                args.preregistration_artifact,
+                project_root=root,
+            )
+            if args.preregistration_artifact is not None
+            else None
+        )
+        revalidate_decision_preregistration_bindings(
+            (decision,),
+            preregistration_path=preregistration_path,
+            project_root=root,
+        )
         review, review_raw, review_path = _read_persisted_review(
             args.review_report,
             project_root=project_root,
@@ -65,6 +83,18 @@ def main(
         print(f"paper settlement blocked: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def _read_preregistration_path(path: Path, *, project_root: Path) -> Path:
+    candidate = path if path.is_absolute() else project_root / path
+    resolved = candidate.resolve()
+    try:
+        resolved.relative_to(project_root)
+    except ValueError as exc:
+        raise ValueError(
+            "preregistration artifact must be inside project root"
+        ) from exc
+    return resolved
 
 
 def render_settlement_markdown(report: Mapping[str, object]) -> str:
