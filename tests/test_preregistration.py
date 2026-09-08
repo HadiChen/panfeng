@@ -48,8 +48,13 @@ def _write(path: Path, payload: object) -> bytes:
     return raw
 
 
-def _commit(path: Path, *, committed_at: str = "2026-09-08T15:09:11+08:00") -> str:
-    root = path.parents[1]
+def _commit(
+    path: Path,
+    *,
+    committed_at: str = "2026-09-08T15:09:11+08:00",
+    repository_root: Path | None = None,
+) -> str:
+    root = repository_root or path.parents[1]
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(
         ["git", "config", "user.email", "tests@example.com"], cwd=root, check=True
@@ -219,6 +224,47 @@ def test_load_retains_valid_historical_anchor_after_later_file_commit(
 
     assert binding.git_commit_sha == original_sha
     assert binding.git_commit_time == "2026-09-08T15:09:11+08:00"
+
+
+def test_load_ignores_git_repository_selection_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target_root = tmp_path / "target"
+    target_path = target_root / "docs" / "preregistration.json"
+    _write(target_path, _payload())
+    attacker_path = tmp_path / "attacker" / "docs" / "preregistration.json"
+    _write(attacker_path, _payload())
+    _commit(attacker_path)
+    monkeypatch.setenv("GIT_DIR", str(attacker_path.parents[1] / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(target_root))
+    monkeypatch.setenv("GIT_COMMON_DIR", str(attacker_path.parents[1] / ".git"))
+
+    with pytest.raises(ValueError, match="local Git audit"):
+        load_preregistration_binding(target_path, project_root=target_root)
+
+
+def test_load_requires_project_root_to_match_git_worktree_root(tmp_path: Path) -> None:
+    repository_root = tmp_path / "repository"
+    project_root = repository_root / "nested-project"
+    path = project_root / "docs" / "preregistration.json"
+    _write(path, _payload())
+    _commit(path, repository_root=repository_root)
+
+    with pytest.raises(ValueError, match="local Git audit repository root"):
+        load_preregistration_binding(path, project_root=project_root)
+
+
+def test_load_records_operator_controlled_backdated_local_git_audit_time(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "docs" / "preregistration.json"
+    _write(path, _payload())
+    commit_sha = _commit(path, committed_at="2000-01-01T00:00:00+08:00")
+
+    binding = load_preregistration_binding(path, project_root=tmp_path)
+
+    assert binding.git_commit_sha == commit_sha
+    assert binding.git_commit_time == "2000-01-01T00:00:00+08:00"
 
 
 def test_load_rejects_missing_path_traversal_and_symlink_escape(tmp_path: Path) -> None:

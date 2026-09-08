@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 from types import MappingProxyType
@@ -107,7 +108,7 @@ def load_preregistration_binding(
     except ValueError as exc:  # pragma: no cover - guaranteed by _inside_root
         raise ValueError("preregistration path escapes project root") from exc
     binding = binding_from_payload(payload, path=relative, sha256=digest)
-    commit_sha, commit_time = _committed_anchor(
+    commit_sha, commit_time = _local_git_audit_anchor(
         root=root,
         relative_path=relative,
         raw=raw,
@@ -214,20 +215,25 @@ def allowed_market_regimes(binding: PreregistrationBinding) -> tuple[str, ...]:
     return regimes
 
 
-def _committed_anchor(
+def _local_git_audit_anchor(
     *, root: Path, relative_path: str, raw: bytes, freeze_date: date
 ) -> tuple[str, str]:
+    git_env = _local_git_audit_environment()
+    _validate_local_git_repository(root, env=git_env)
     try:
         result = subprocess.run(
             ["git", "-C", str(root), "log", "--format=%H%x00%cI", "--", relative_path],
             check=True,
             capture_output=True,
+            env=git_env,
         )
     except (OSError, subprocess.CalledProcessError) as exc:
-        raise ValueError("preregistration artifact must be committed") from exc
+        raise ValueError(
+            "preregistration local Git audit anchor must be committed"
+        ) from exc
     lines = [line for line in result.stdout.splitlines() if line]
     if not lines:
-        raise ValueError("preregistration artifact must be committed")
+        raise ValueError("preregistration local Git audit anchor must be committed")
     freeze_deadline = datetime.combine(freeze_date, time(15, 30), _SHANGHAI)
     matching_commit_found = False
     for line in lines:
@@ -241,6 +247,7 @@ def _committed_anchor(
                 ["git", "-C", str(root), "show", f"{commit_sha}:{relative_path}"],
                 check=True,
                 capture_output=True,
+                env=git_env,
             ).stdout
             committed_at = datetime.fromisoformat(commit_time)
         except (OSError, UnicodeDecodeError, ValueError, subprocess.CalledProcessError):
@@ -250,11 +257,103 @@ def _committed_anchor(
         matching_commit_found = True
         if committed_at.tzinfo is None or committed_at.utcoffset() is None:
             continue
+        # This is operator-controlled local Git audit metadata, not trusted time
+        # attestation. The comparison still enforces the registered policy cutoff.
         if committed_at.astimezone(_SHANGHAI) < freeze_deadline:
             return commit_sha, commit_time
     if matching_commit_found:
-        raise ValueError("preregistration commit must be before freeze deadline")
-    raise ValueError("preregistration committed blob does not match current bytes")
+        raise ValueError(
+            "preregistration local Git audit anchor must be before freeze deadline"
+        )
+    raise ValueError(
+        "preregistration local Git audit anchor committed blob does not match current bytes"
+    )
+
+
+def _local_git_audit_environment() -> dict[str, str]:
+    environment = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    environment["GIT_TERMINAL_PROMPT"] = "0"
+    return environment
+
+
+def _validate_local_git_repository(root: Path, *, env: Mapping[str, str]) -> None:
+    try:
+        top_level = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            check=True,
+            capture_output=True,
+            env=env,
+            text=True,
+        ).stdout.strip()
+        git_dir = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--absolute-git-dir"],
+            check=True,
+            capture_output=True,
+            env=env,
+            text=True,
+        ).stdout.strip()
+        common_dir = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-common-dir"],
+            check=True,
+            capture_output=True,
+            env=env,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(
+            "preregistration local Git audit anchor must be committed in project root"
+        ) from exc
+    if not top_level or Path(top_level).resolve() != root:
+        raise ValueError("project root must match local Git audit repository root")
+
+    marker = root / ".git"
+    expected_git_dir = _git_dir_from_marker(marker)
+    actual_git_dir = Path(git_dir).resolve()
+    if actual_git_dir != expected_git_dir:
+        raise ValueError(
+            "local Git audit repository metadata does not match project root"
+        )
+
+    common_path = Path(common_dir)
+    actual_common_dir = (
+        common_path.resolve()
+        if common_path.is_absolute()
+        else (root / common_path).resolve()
+    )
+    commondir_marker = actual_git_dir / "commondir"
+    expected_common_dir = actual_git_dir
+    if commondir_marker.is_file():
+        try:
+            commondir_value = commondir_marker.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ValueError(
+                "local Git audit common directory marker is unreadable"
+            ) from exc
+        if not commondir_value:
+            raise ValueError("local Git audit common directory marker is invalid")
+        expected_common_dir = (actual_git_dir / commondir_value).resolve()
+    if actual_common_dir != expected_common_dir:
+        raise ValueError(
+            "local Git audit common directory is not associated with project root"
+        )
+
+
+def _git_dir_from_marker(marker: Path) -> Path:
+    if marker.is_dir():
+        return marker.resolve()
+    if not marker.is_file():
+        raise ValueError("project root has no local Git audit repository marker")
+    try:
+        marker_text = marker.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ValueError("local Git audit repository marker is unreadable") from exc
+    prefix = "gitdir: "
+    if not marker_text.startswith(prefix):
+        raise ValueError("local Git audit repository marker is invalid")
+    git_dir = Path(marker_text[len(prefix) :])
+    return (git_dir if git_dir.is_absolute() else marker.parent / git_dir).resolve()
 
 
 def _inside_root(path: str | Path, root: Path) -> Path:
