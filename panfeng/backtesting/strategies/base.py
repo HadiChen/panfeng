@@ -16,6 +16,7 @@ from panfeng.backtesting.brokers import ROUND_LOT_SIZE
 from panfeng.backtesting.feeds import BENCHMARK_SYMBOL, DEFAULT_WARMUP_BARS
 
 _EPSILON = 1e-9
+_KNOWN_MARKET_REGIMES = frozenset({"trend", "range", "weak"})
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class AShareStrategyBase(bt.Strategy):
         ("max_positions", 3),
         ("trading_start_date", None),
         ("allowed_groups", None),
+        ("allowed_market_regimes", ("trend", "range")),
         ("warmup_bars", DEFAULT_WARMUP_BARS),
     )
 
@@ -40,10 +42,15 @@ class AShareStrategyBase(bt.Strategy):
         self.order_events: list[dict[str, Any]] = []
         self.latest_regime_by_symbol: dict[str, str] = {}
         self._tradable_datas = [data for data in self.datas if self._is_tradable(data)]
-        self._benchmark_data = next((data for data in self.datas if self._is_benchmark(data)), None)
+        self._benchmark_data = next(
+            (data for data in self.datas if self._is_benchmark(data)), None
+        )
         self._pending_orders: dict[str, bt.Order] = {}
         self._order_meta: dict[int, dict[str, Any]] = {}
         self._allowed_groups = self._normalize_allowed_groups(self.p.allowed_groups)
+        self._allowed_market_regimes = self._normalize_allowed_market_regimes(
+            self.p.allowed_market_regimes
+        )
         self._benchmark_dates: list[date] = []
         self._benchmark_regimes: list[str] = []
         self._bootstrap_benchmark_history()
@@ -51,7 +58,9 @@ class AShareStrategyBase(bt.Strategy):
     def next(self) -> None:
         for data in self._tradable_datas:
             symbol = self._symbol(data)
-            self.latest_regime_by_symbol[symbol] = self._benchmark_context_for(data).regime
+            self.latest_regime_by_symbol[symbol] = self._benchmark_context_for(
+                data
+            ).regime
 
         for data in self._tradable_datas:
             if self._observation_checks_pass(data):
@@ -95,7 +104,11 @@ class AShareStrategyBase(bt.Strategy):
                 "group": self._group(order.data),
             },
         )
-        executed_date = bt.num2date(order.executed.dt).date() if order.executed.dt else self.datetime.date(0)
+        executed_date = (
+            bt.num2date(order.executed.dt).date()
+            if order.executed.dt
+            else self.datetime.date(0)
+        )
         self.order_events.append(
             {
                 "symbol": symbol,
@@ -126,30 +139,43 @@ class AShareStrategyBase(bt.Strategy):
     def _observation_checks_pass(self, data: bt.LineSeries) -> bool:
         if len(data) < self.p.warmup_bars:
             return False
-        if self._allowed_groups is not None and self._group(data) not in self._allowed_groups:
+        if (
+            self._allowed_groups is not None
+            and self._group(data) not in self._allowed_groups
+        ):
             return False
-        return self._benchmark_context_for(data).regime in {"trend", "range"}
+        return self._benchmark_context_for(data).regime in self._allowed_market_regimes
 
     def _order_submission_allowed(self, data: bt.LineSeries) -> bool:
         current_date = self._current_date(data)
-        return self.p.trading_start_date is None or current_date >= self.p.trading_start_date
+        return (
+            self.p.trading_start_date is None
+            or current_date >= self.p.trading_start_date
+        )
 
     def _entry_checks_pass(self, data: bt.LineSeries) -> bool:
         if len(data) < self.p.warmup_bars:
             return False
         if self.getposition(data).size > 0:
             return False
-        if self._allowed_groups is not None and self._group(data) not in self._allowed_groups:
+        if (
+            self._allowed_groups is not None
+            and self._group(data) not in self._allowed_groups
+        ):
             return False
 
         benchmark = self._benchmark_context_for(data)
-        if benchmark.regime not in {"trend", "range"}:
+        if benchmark.regime not in self._allowed_market_regimes:
             return False
         return self._entry_slots_used() < self.p.max_positions
 
     def _entry_slots_used(self) -> int:
-        live_positions = sum(1 for data in self._tradable_datas if self.getposition(data).size > 0)
-        pending_entries = sum(1 for order in self._pending_orders.values() if order.isbuy())
+        live_positions = sum(
+            1 for data in self._tradable_datas if self.getposition(data).size > 0
+        )
+        pending_entries = sum(
+            1 for order in self._pending_orders.values() if order.isbuy()
+        )
         return live_positions + pending_entries
 
     def _submit_entry(self, data: bt.LineSeries) -> bt.Order | None:
@@ -200,14 +226,21 @@ class AShareStrategyBase(bt.Strategy):
             index = bisect_right(self._benchmark_dates, current_date) - 1
             if index < 0 or index + 1 < self.p.warmup_bars:
                 return BenchmarkContext("unavailable", None)
-            return BenchmarkContext(self._benchmark_regimes[index], self._benchmark_dates[index])
+            return BenchmarkContext(
+                self._benchmark_regimes[index], self._benchmark_dates[index]
+            )
 
-        if self._benchmark_data is None or len(self._benchmark_data) < self.p.warmup_bars:
+        if (
+            self._benchmark_data is None
+            or len(self._benchmark_data) < self.p.warmup_bars
+        ):
             return BenchmarkContext("unavailable", None)
         benchmark_date = self._current_date(self._benchmark_data)
         if benchmark_date > current_date:
             return BenchmarkContext("unavailable", None)
-        return BenchmarkContext(self._classify_market_regime(self._benchmark_data), benchmark_date)
+        return BenchmarkContext(
+            self._classify_market_regime(self._benchmark_data), benchmark_date
+        )
 
     def _bootstrap_benchmark_history(self) -> None:
         if self._benchmark_data is None:
@@ -240,7 +273,10 @@ class AShareStrategyBase(bt.Strategy):
 
     @staticmethod
     def _is_benchmark(data: bt.LineSeries) -> bool:
-        return not getattr(data, "panfeng_tradable", True) or getattr(data, "panfeng_symbol", data._name) == BENCHMARK_SYMBOL
+        return (
+            not getattr(data, "panfeng_tradable", True)
+            or getattr(data, "panfeng_symbol", data._name) == BENCHMARK_SYMBOL
+        )
 
     @classmethod
     def _is_tradable(cls, data: bt.LineSeries) -> bool:
@@ -291,15 +327,31 @@ class AShareStrategyBase(bt.Strategy):
         return max(highs)
 
     def _validate_params(self) -> None:
-        if not isinstance(self.p.max_positions, int) or isinstance(self.p.max_positions, bool) or self.p.max_positions < 1:
+        if (
+            not isinstance(self.p.max_positions, int)
+            or isinstance(self.p.max_positions, bool)
+            or self.p.max_positions < 1
+        ):
             raise ValueError("max_positions must be a positive integer")
-        if not math.isfinite(self.p.position_cash_pct) or self.p.position_cash_pct <= 0 or self.p.position_cash_pct > 1:
+        if (
+            not math.isfinite(self.p.position_cash_pct)
+            or self.p.position_cash_pct <= 0
+            or self.p.position_cash_pct > 1
+        ):
             raise ValueError("position_cash_pct must be within (0, 1]")
         if (self.p.position_cash_pct * self.p.max_positions) - 1.0 > _EPSILON:
-            raise ValueError("position_cash_pct * max_positions must be <= 1 without leverage")
-        if not isinstance(self.p.warmup_bars, int) or isinstance(self.p.warmup_bars, bool) or self.p.warmup_bars < 1:
+            raise ValueError(
+                "position_cash_pct * max_positions must be <= 1 without leverage"
+            )
+        if (
+            not isinstance(self.p.warmup_bars, int)
+            or isinstance(self.p.warmup_bars, bool)
+            or self.p.warmup_bars < 1
+        ):
             raise ValueError("warmup_bars must be a positive integer")
-        if self.p.trading_start_date is not None and not isinstance(self.p.trading_start_date, date):
+        if self.p.trading_start_date is not None and not isinstance(
+            self.p.trading_start_date, date
+        ):
             raise ValueError("trading_start_date must be a date")
 
     @staticmethod
@@ -307,7 +359,9 @@ class AShareStrategyBase(bt.Strategy):
         if allowed_groups is None:
             return None
         if isinstance(allowed_groups, str) or not isinstance(allowed_groups, Iterable):
-            raise ValueError("allowed_groups must be a non-string iterable of unique non-empty strings")
+            raise ValueError(
+                "allowed_groups must be a non-string iterable of unique non-empty strings"
+            )
 
         normalized: list[str] = []
         seen: set[str] = set()
@@ -318,10 +372,31 @@ class AShareStrategyBase(bt.Strategy):
             if not cleaned:
                 raise ValueError("allowed_groups must contain non-empty strings")
             if cleaned in seen:
-                raise ValueError("allowed_groups must not contain duplicate or ambiguous values")
+                raise ValueError(
+                    "allowed_groups must not contain duplicate or ambiguous values"
+                )
             seen.add(cleaned)
             normalized.append(cleaned)
         return frozenset(normalized)
+
+    @staticmethod
+    def _normalize_allowed_market_regimes(
+        allowed_market_regimes: Any,
+    ) -> frozenset[str]:
+        if isinstance(allowed_market_regimes, str) or not isinstance(
+            allowed_market_regimes, Iterable
+        ):
+            raise ValueError("allowed_market_regimes must be a non-string iterable")
+        normalized = frozenset(allowed_market_regimes)
+        if not normalized:
+            raise ValueError("allowed_market_regimes must not be empty")
+        if not all(isinstance(regime, str) for regime in normalized):
+            raise ValueError("allowed_market_regimes must contain only strings")
+        unknown = normalized.difference(_KNOWN_MARKET_REGIMES)
+        if unknown:
+            expected = ", ".join(sorted(_KNOWN_MARKET_REGIMES))
+            raise ValueError(f"allowed_market_regimes must contain only {expected}")
+        return normalized
 
 
 def _extract_numeric(row: Any, key: str) -> float | None:

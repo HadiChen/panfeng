@@ -36,6 +36,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--watchlist-groups", default="", help="comma-separated watchlist stock groups"
     )
+    parser.add_argument(
+        "--allowed-market-regimes",
+        default="trend,range",
+        help="comma-separated market regimes allowed for observations and entries",
+    )
     parser.add_argument("--watchlist", default=None, help="watchlist YAML path")
     parser.add_argument("--cash", type=float, default=100_000.0)
     parser.add_argument("--commission-rate", type=float, default=None)
@@ -72,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             adjust=args.adjust,
             symbols=_csv(args.symbols),
             watchlist_groups=_csv(args.watchlist_groups),
+            allowed_market_regimes=_csv(args.allowed_market_regimes),
             watchlist_path=Path(args.watchlist) if args.watchlist else None,
             commission_rate=args.commission_rate
             if args.commission_rate is not None

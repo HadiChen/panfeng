@@ -456,6 +456,37 @@ def test_backtest_config_validation_rejects_invalid_values(kwargs, message):
         BacktestConfig(**{**base, **kwargs})
 
 
+def test_backtest_config_normalizes_and_deduplicates_allowed_market_regimes():
+    config = BacktestConfig(
+        strategy="ma5_pullback_right_side",
+        start=date(2026, 1, 1),
+        end=date(2026, 3, 31),
+        cash=100_000.0,
+        symbols=("600000.SH",),
+        allowed_market_regimes=(" range ", "trend", "range"),
+    )
+
+    assert config.allowed_market_regimes == ("range", "trend")
+
+
+@pytest.mark.parametrize(
+    "allowed_market_regimes",
+    [(), ("trend", "unknown"), ("",), "trend,range"],
+)
+def test_backtest_config_rejects_invalid_allowed_market_regimes(
+    allowed_market_regimes,
+):
+    with pytest.raises(ValueError, match="allowed_market_regimes"):
+        BacktestConfig(
+            strategy="ma5_pullback_right_side",
+            start=date(2026, 1, 1),
+            end=date(2026, 3, 31),
+            cash=100_000.0,
+            symbols=("600000.SH",),
+            allowed_market_regimes=allowed_market_regimes,
+        )
+
+
 def test_strategy_registry_exposes_expected_phase5_rules():
     assert set(BACKTEST_STRATEGIES) == {
         "ma5_pullback_right_side",
@@ -713,6 +744,15 @@ def test_run_backtest_returns_serializable_report_with_json_markdown_parity(
     assert report["assumptions"]["default_limit_pct"] == pytest.approx(
         DEFAULT_LIMIT_PCT
     )
+    assert config.allowed_market_regimes == ("trend", "range")
+    assert report["strategy_params"]["allowed_market_regimes"] == [
+        "trend",
+        "range",
+    ]
+    assert report["assumptions"]["allowed_market_regimes"] == [
+        "trend",
+        "range",
+    ]
     assert r"Strategy: ma5\_pullback\_right\_side" in markdown
     assert "Source / adjust: hithink / forward" in markdown
     json.dumps(report, allow_nan=False)
@@ -871,6 +911,7 @@ def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_bound
         source="hithink",
         adjust="forward",
         symbols=("600010.SH",),
+        allowed_market_regimes=("trend",),
         walk_forward_train_days=65,
         walk_forward_test_days=5,
     )
@@ -883,6 +924,7 @@ def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_bound
     assert first_segment["segment"]["trading_start"] == trading_dates[65].isoformat()
     assert captured_closed_trades[0][0]["entry_date"] == trading_dates[66].isoformat()
     assert captured_closed_trades[0][0]["exit_date"] == trading_dates[69].isoformat()
+    assert captured_closed_trades[0][0]["entry_regime"] in config.allowed_market_regimes
     assert (
         captured_closed_trades[0][0]["entry_date"]
         > first_segment["segment"]["trading_start"]
@@ -975,6 +1017,8 @@ def test_run_backtest_walk_forward_returns_complete_segment_shape(end_to_end_db:
         "worst_period" in segment["performance"] for segment in report["segments"]
     )
     assert set(report["aggregate"]) == {"trade_count", "rejected_count", "segments"}
+    assert "lifecycle_scope" not in report
+    assert "lifecycle_scope" not in report["aggregate"]
 
 
 def test_run_backtest_sensitivity_returns_fixed_labels_and_wrapper_markdown(
@@ -1088,6 +1132,8 @@ def test_cli_main_writes_same_report_to_json_and_markdown(
             "2026-03-31",
             "--symbols",
             "600000.SH",
+            "--allowed-market-regimes",
+            "trend",
             "--output-json",
             str(output_json),
             "--output-markdown",
@@ -1099,6 +1145,8 @@ def test_cli_main_writes_same_report_to_json_and_markdown(
     report = json.loads(output_json.read_text(encoding="utf-8"))
     markdown = output_md.read_text(encoding="utf-8")
     assert report["strategy"] == "ma5_pullback_right_side"
+    assert report["strategy_params"]["allowed_market_regimes"] == ["trend"]
+    assert report["assumptions"]["allowed_market_regimes"] == ["trend"]
     assert "Backtest Research Report" in markdown
     assert "Strategy: ma5\\_pullback\\_right\\_side" in markdown
 
