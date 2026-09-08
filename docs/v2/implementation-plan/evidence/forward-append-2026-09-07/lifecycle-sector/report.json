@@ -1,0 +1,73 @@
+{
+  "artifact_digest": "sha256:2d84c436194566086f477732318d30939c3fc6bd990d11498a9d47e727fe8323",
+  "decision": {
+    "reason_codes": [
+      "aggregate_lifecycle_scope_not_promotable",
+      "backtest_lifecycle_scope_missing",
+      "oos_lifecycle_scope_missing",
+      "paper_system_inventory_not_strategy_attributed",
+      "strategy_identity_mismatch",
+      "lifecycle_scope_mismatch",
+      "backtest_evidence",
+      "oos_evidence",
+      "paper_evidence",
+      "profitable_samples"
+    ],
+    "status": "candidate"
+  },
+  "input_manifest_hash": "sha256:4e18ea47baef678c0cdfba6a7f5b2fd8837e03820fc5d433909453e382693422",
+  "lifecycle_scope": null,
+  "metrics": {
+    "false_positive_rate": 0.0,
+    "max_drawdown": -0.0792860764011015,
+    "oos_trades": 0,
+    "paper_ambiguous": 0,
+    "paper_blocked": 0,
+    "paper_invalid": 0,
+    "paper_inventory": 3,
+    "paper_missed": 0,
+    "paper_pending": 0,
+    "paper_trades": 0,
+    "profitable_samples": 0,
+    "trades": 15
+  },
+  "mode": "lifecycle",
+  "offline": true,
+  "report_id": "lifecycle:a07cb8033eb62700",
+  "research_only": true,
+  "source_artifacts": [
+    {
+      "artifact_digest": "sha256:6861356d74f6439763d42d886eda5faf6d3d3dfb3dcce2418da2bed9e49dd188",
+      "input_manifest_hash": "sha256:4e18ea47baef678c0cdfba6a7f5b2fd8837e03820fc5d433909453e382693422",
+      "mode": "backtest",
+      "report_id": "backtest:b81e10735a2ff8d7",
+      "source_content_digest": "sha256:b81e10735a2ff8d737b89ff91edf752acaf3f651b1edf1462a59a9d12344e388",
+      "source_mode": "single",
+      "source_path": "docs/v2/implementation-plan/evidence/task7-forward/backtest-sector/report.json"
+    },
+    {
+      "artifact_digest": "sha256:69cc33a93c7fe372b9991fbd624bb690b01491a6b829630e47db8072203e07fb",
+      "input_manifest_hash": "sha256:4e18ea47baef678c0cdfba6a7f5b2fd8837e03820fc5d433909453e382693422",
+      "mode": "oos",
+      "report_id": "oos:954e21e71d355f36",
+      "source_content_digest": "sha256:954e21e71d355f365809c433107bc875ac902ccd921f5f6484ea26849b88558e",
+      "source_mode": "split",
+      "source_path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-07/forward-oos-sector/report.json"
+    },
+    {
+      "artifact_digest": "sha256:d5cf8e2c5be91015b02648b13d3b0b091b4dd10df38a80a7203c6f2277d239a2",
+      "input_manifest_hash": "sha256:f6f3af126c310d75d098993e3b1d158200633d676d17bc0b1a9ea61499784d6d",
+      "mode": "paper",
+      "report_id": "paper-empty:f6f3af126c310d75"
+    }
+  ],
+  "strategy_identity": null,
+  "validation_manifest": {
+    "artifact_digest": "sha256:4e18ea47baef678c0cdfba6a7f5b2fd8837e03820fc5d433909453e382693422",
+    "evaluation_end": "2026-09-07",
+    "freeze_date": "2026-09-02",
+    "path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-07/input-slice-manifest.json",
+    "strategy_id": "sector_prelaunch_starter",
+    "strategy_version": "1.0.0"
+  }
+}

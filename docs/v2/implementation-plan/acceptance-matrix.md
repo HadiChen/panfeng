@@ -85,6 +85,15 @@ python tools/backtest.py \
 
 结论：Task 7 的真实验证工具链缺口已关闭并正确 fail-closed；真实 forward holdout 已执行，但样本量仍不足，当前没有策略获得 `active` 晋级。后续新增交易日只追加新的 OOS、decision、settlement、paper 和 lifecycle 工件，不回写本次冻结验收工件。
 
+### 2026-09-07 追加证据
+
+- 独立批次：`docs/v2/implementation-plan/evidence/forward-append-2026-09-07/`；输入清单 SHA-256 为 `4e18ea47baef678c0cdfba6a7f5b2fd8837e03820fc5d433909453e382693422`。
+- 09-07 最终日线在 09-08 同步后重新绑定到 3254 行股票切片和 408 行基准切片；组合切片 SHA-256 为 `2eba08fe27d8ca9315aceb40745c6f1a28824cbeffc418f022595a03ad5a8805`。
+- 09-07 的 `ready/no_action` 日报只追加为 system-level inventory，`paper_inventory` 从 2 增至 3；回溯 `close` 报告为 `partial`，未纳入。没有合法可结算 decision，因此没有生成 settlement，三策略 `paper_trades` 均仍为 0。
+- MA5 OOS 仍为 0 笔已平仓、1 个未平仓，权益收益率由 `-0.4591%` 变为 `-0.8591%`；趋势突破和板块预启动仍无 OOS 交易。
+- 三份 lifecycle CLI 均通过清单、切片、raw provenance 和逐文件哈希校验，状态保持 `candidate`。完整命令、结果和 SHA 位于该批次的 `README.md`。
+- 当前仍不满足至少 20 笔 OOS、10 笔策略归属 paper、2 个盈利样本；aggregate scope 也仍为 `promotion_eligible=false`，不能仅靠继续累计 inventory 晋级。
+
 ## Task 8
 
 - 实现状态：代码和测试已完成，待本次提交后关闭 Step 7。
