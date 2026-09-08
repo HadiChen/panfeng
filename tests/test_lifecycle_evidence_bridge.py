@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
+import subprocess
 from typing import Mapping, cast
 
 import duckdb
@@ -14,6 +16,7 @@ from panfeng.validation.paper_evidence import (
     build_empty_paper_report_from_manifest,
     build_paper_report_from_decision_reports,
 )
+from panfeng.validation.preregistration import load_preregistration_binding
 
 
 DAILY_REPORT_ID = "2026-09-04-close-20260904T070000000000Z"
@@ -159,6 +162,10 @@ def _settlement_report(
     review_reason_codes: tuple[str, ...] = ("review_touched_entry",),
 ) -> dict[str, object]:
     decision_payload = cast(Mapping[str, object], decision["payload"])
+    strategy_candidates = cast(
+        tuple[Mapping[str, object], ...], decision_payload["strategy_candidates"]
+    )
+    strategy_candidate = strategy_candidates[0]
     source = build_decision_bundle(
         report_id=str(decision["report_id"]),
         input_manifest_hash=str(decision["input_manifest_hash"]),
@@ -206,10 +213,10 @@ def _settlement_report(
             "strategy_version": "1.0.0",
         },
         "lifecycle_scope": {
-            "market_regime": "trend",
-            "sector_stage": "right_side_confirmed",
-            "setup": "trend_pullback",
-            "position": "flat",
+            "market_regime": strategy_candidate["market_regime"],
+            "sector_stage": strategy_candidate["sector_stage"],
+            "setup": strategy_candidate["setup"],
+            "position": strategy_candidate["position"],
         },
         "settled_at": settled_at,
         "review_artifact": review_artifact,
@@ -363,6 +370,7 @@ def _legacy_split_report(
         "research_only": True,
         "report_tag": report_tag,
         "strategy": "ma5_pullback_right_side",
+        "strategy_version": "1.0.0",
         "tradable_symbols": ["600000.SH"],
         "data": {
             "source": "hithink",
@@ -375,6 +383,7 @@ def _legacy_split_report(
                 "label": "in_sample",
                 "research_only": True,
                 "strategy": "ma5_pullback_right_side",
+                "strategy_version": "1.0.0",
                 "segment": {
                     "trading_start": "2025-01-02",
                     "data_start": "2025-01-02",
@@ -393,6 +402,7 @@ def _legacy_split_report(
                 "label": "out_of_sample",
                 "research_only": True,
                 "strategy": "ma5_pullback_right_side",
+                "strategy_version": "1.0.0",
                 "segment": {
                     "trading_start": "2026-09-03",
                     "data_start": "2026-06-10",
@@ -437,6 +447,7 @@ def _legacy_backtest_report(*, trades: int = 100) -> dict[str, object]:
         "mode": "single",
         "research_only": True,
         "strategy": "ma5_pullback_right_side",
+        "strategy_version": "1.0.0",
         "tradable_symbols": ["600000.SH"],
         "data": {
             "source": "hithink",
@@ -455,6 +466,7 @@ def _write_validation_manifest(
     oos_path: Path,
     paper_path: Path,
     scope: Mapping[str, object] | None = None,
+    preregistration: Mapping[str, object] | None = None,
 ) -> Path:
     paper = json.loads(paper_path.read_text(encoding="utf-8"))
     paper_manifest = json.dumps(
@@ -649,90 +661,93 @@ def _write_validation_manifest(
             }
         )
     manifest_path = tmp_path / "input-slice-manifest.json"
-    _dump(
-        manifest_path,
-        {
-            "schema_version": 1,
-            "purpose": "task7_forward_validation_input",
-            "research_only": True,
-            "offline": True,
-            "freeze_date": "2026-09-02",
-            "evaluation_end": "2026-09-04",
-            "database_path": "data/panfeng.duckdb",
-            "digest_contract": {
-                "algorithm": "sha256",
-                "encoding": "canonical-json-array",
-                "columns": [
-                    "thscode",
-                    "trade_date",
-                    "open",
-                    "high",
-                    "low",
-                    "close",
-                    "volume",
-                    "source",
-                    "adjust",
-                ],
-                "ordering": ["thscode", "trade_date"],
-                "date_encoding": "ISO-8601",
-            },
-            "stock_slice": {
-                "table": "daily_bars",
-                "start": "2025-01-02",
-                "source": "hithink",
-                "adjust": "forward",
-                "end": "2026-09-04",
-                "row_count": len(stock_rows),
-                "sha256": stock_slice_digest,
-                "symbols": ["600000.SH"],
-            },
-            "benchmark_slice": {
-                "table": "index_daily_bars",
-                "start": "2025-01-02",
-                "end": "2026-09-04",
-                "source": "hithink",
-                "adjust": "none",
-                "row_count": len(benchmark_rows),
-                "sha256": benchmark_slice_digest,
-                "symbols": ["000001.SH"],
-            },
-            "combined_slice_sha256": combined_slice_digest,
-            "watchlist": {
-                "path": "configs/watchlist.yaml",
-                "sha256": hashlib.sha256(watchlist_path.read_bytes()).hexdigest(),
-                "groups": ["validation_group"],
-            },
-            "raw_source_hashes_at_evaluation_end": {
-                "000001.SH": benchmark_raw_digest,
-                "600000.SH": stock_raw_digest,
-            },
-            "daily_monitoring_reports": daily_reports,
-            "strategy_reports": {
-                "ma5_pullback_right_side": {
-                    "strategy_version": "1.0.0",
-                    "scope": effective_scope,
-                    "backtest": {
-                        "path": str(backtest_path),
-                        "sha256": hashlib.sha256(
-                            backtest_path.read_bytes()
-                        ).hexdigest(),
-                    },
-                    "oos": {
-                        "path": str(oos_path),
-                        "sha256": hashlib.sha256(oos_path.read_bytes()).hexdigest(),
-                    },
-                    "paper_input_manifest": {
-                        "path": str(paper_manifest_path),
-                        "sha256": paper_manifest_digest,
-                    },
-                    "paper_report": {
-                        "path": str(paper_path),
-                        "sha256": hashlib.sha256(paper_path.read_bytes()).hexdigest(),
-                    },
-                }
-            },
+    manifest: dict[str, object] = {
+        "schema_version": 1,
+        "purpose": "task7_forward_validation_input",
+        "research_only": True,
+        "offline": True,
+        "freeze_date": "2026-09-02",
+        "evaluation_end": "2026-09-04",
+        "database_path": "data/panfeng.duckdb",
+        "digest_contract": {
+            "algorithm": "sha256",
+            "encoding": "canonical-json-array",
+            "columns": [
+                "thscode",
+                "trade_date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "source",
+                "adjust",
+            ],
+            "ordering": ["thscode", "trade_date"],
+            "date_encoding": "ISO-8601",
         },
-    )
+        "stock_slice": {
+            "table": "daily_bars",
+            "start": "2025-01-02",
+            "source": "hithink",
+            "adjust": "forward",
+            "end": "2026-09-04",
+            "row_count": len(stock_rows),
+            "sha256": stock_slice_digest,
+            "symbols": ["600000.SH"],
+        },
+        "benchmark_slice": {
+            "table": "index_daily_bars",
+            "start": "2025-01-02",
+            "end": "2026-09-04",
+            "source": "hithink",
+            "adjust": "none",
+            "row_count": len(benchmark_rows),
+            "sha256": benchmark_slice_digest,
+            "symbols": ["000001.SH"],
+        },
+        "combined_slice_sha256": combined_slice_digest,
+        "watchlist": {
+            "path": "configs/watchlist.yaml",
+            "sha256": hashlib.sha256(watchlist_path.read_bytes()).hexdigest(),
+            "groups": ["validation_group"],
+        },
+        "raw_source_hashes_at_evaluation_end": {
+            "000001.SH": benchmark_raw_digest,
+            "600000.SH": stock_raw_digest,
+        },
+        "daily_monitoring_reports": daily_reports,
+        "strategy_reports": {
+            "ma5_pullback_right_side": {
+                "strategy_version": "1.0.0",
+                "scope": effective_scope,
+                **(
+                    {"preregistration_artifact": dict(preregistration)}
+                    if preregistration is not None
+                    else {}
+                ),
+                "backtest": {
+                    "path": str(backtest_path),
+                    "sha256": hashlib.sha256(backtest_path.read_bytes()).hexdigest(),
+                },
+                "oos": {
+                    "path": str(oos_path),
+                    "sha256": hashlib.sha256(oos_path.read_bytes()).hexdigest(),
+                },
+                "paper_input_manifest": {
+                    "path": str(paper_manifest_path),
+                    "sha256": paper_manifest_digest,
+                },
+                "paper_report": {
+                    "path": str(paper_path),
+                    "sha256": hashlib.sha256(paper_path.read_bytes()).hexdigest(),
+                },
+            }
+        },
+    }
+    if preregistration is not None:
+        manifest["preregistration_artifact"] = dict(preregistration)
+    _dump(manifest_path, manifest)
     return manifest_path
 
 
@@ -794,6 +809,57 @@ def _promotable_lifecycle_cli_sources(
     review_result: str = "confirmed",
     review_reason_codes: tuple[str, ...] = ("review_touched_entry",),
 ) -> dict[str, Path]:
+    preregistration_path = tmp_path / "docs" / "preregistration.json"
+    _dump(
+        preregistration_path,
+        {
+            "schema_version": 1,
+            "purpose": "task7_lifecycle_scope_preregistration",
+            "research_only": True,
+            "offline": True,
+            "strategy_id": "ma5_pullback_right_side",
+            "strategy_version": "1.0.0",
+            "scope": {
+                "kind": "strategy_lifecycle_scope",
+                "promotion_eligible": True,
+                "market_regime": "trend_or_range",
+                "sector_stage": "not_applicable",
+                "setup": "ma5_pullback_right_side",
+                "position": "starter_only",
+            },
+            "registration_date": "2026-09-02",
+            "evidence_boundary": {
+                "freeze_date": "2026-09-02",
+                "forward_start_after": "2026-09-02",
+            },
+        },
+    )
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "tests@example.com"],
+        cwd=tmp_path,
+        check=True,
+    )
+    subprocess.run(["git", "config", "user.name", "Tests"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "add", preregistration_path.relative_to(tmp_path)],
+        cwd=tmp_path,
+        check=True,
+    )
+    commit_time = "2026-09-02T15:00:00+08:00"
+    subprocess.run(
+        ["git", "commit", "-qm", "anchor preregistration"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "GIT_AUTHOR_DATE": commit_time,
+            "GIT_COMMITTER_DATE": commit_time,
+        },
+        check=True,
+    )
+    preregistration = load_preregistration_binding(
+        preregistration_path, project_root=tmp_path
+    ).reference()
     backtest_path = tmp_path / "backtest" / "report.json"
     oos_path = tmp_path / "oos" / "report.json"
     paper_path = tmp_path / "paper" / "report.json"
@@ -806,7 +872,13 @@ def _promotable_lifecycle_cli_sources(
     )
     review_digest = f"sha256:{hashlib.sha256(review_path.read_bytes()).hexdigest()}"
     decisions = tuple(
-        _decision_report(report_id=f"decision-promotable-{index}")
+        _decision_report(
+            report_id=f"decision-promotable-{index}",
+            market_regime="trend_or_range",
+            sector_stage="not_applicable",
+            setup="ma5_pullback_right_side",
+            position="starter_only",
+        )
         for index in range(10)
     )
     settlements = tuple(
@@ -839,11 +911,12 @@ def _promotable_lifecycle_cli_sources(
         scope={
             "kind": "strategy_lifecycle_scope",
             "promotion_eligible": True,
-            "market_regime": "trend",
-            "sector_stage": "right_side_confirmed",
-            "setup": "trend_pullback",
-            "position": "flat",
+            "market_regime": "trend_or_range",
+            "sector_stage": "not_applicable",
+            "setup": "ma5_pullback_right_side",
+            "position": "starter_only",
         },
+        preregistration=preregistration,
     )
     return {
         "backtest": backtest_path,
@@ -851,7 +924,13 @@ def _promotable_lifecycle_cli_sources(
         "paper": paper_path,
         "manifest": manifest_path,
         "review": review_path,
+        "preregistration": preregistration_path,
     }
+
+
+def _preregistration_cli_args(paths: Mapping[str, Path]) -> list[str]:
+    path = paths.get("preregistration")
+    return ["--preregistration-artifact", str(path)] if path is not None else []
 
 
 def test_paper_report_only_counts_linked_settled_executable_decisions(tmp_path, capsys):
@@ -1844,6 +1923,7 @@ def test_lifecycle_cli_promotes_only_manifest_bound_persisted_evidence(
             [
                 "--input-manifest",
                 str(paths["manifest"]),
+                *_preregistration_cli_args(paths),
                 "--backtest-report",
                 str(paths["backtest"]),
                 "--oos-report",
@@ -1876,6 +1956,7 @@ def test_lifecycle_cli_revalidates_embedded_review_file_bytes(tmp_path, capsys):
         [
             "--input-manifest",
             str(paths["manifest"]),
+            *_preregistration_cli_args(paths),
             "--backtest-report",
             str(paths["backtest"]),
             "--oos-report",
@@ -1914,6 +1995,7 @@ def test_lifecycle_cli_replays_open_fill_rules(
         [
             "--input-manifest",
             str(paths["manifest"]),
+            *_preregistration_cli_args(paths),
             "--backtest-report",
             str(paths["backtest"]),
             "--oos-report",
@@ -1944,6 +2026,7 @@ def test_lifecycle_cli_rejects_settlement_outcome_that_disagrees_with_review(
         [
             "--input-manifest",
             str(paths["manifest"]),
+            *_preregistration_cli_args(paths),
             "--backtest-report",
             str(paths["backtest"]),
             "--oos-report",
@@ -2018,6 +2101,7 @@ def test_lifecycle_cli_rejects_unrelated_paper_input_manifest_content(tmp_path, 
         [
             "--input-manifest",
             str(paths["manifest"]),
+            *_preregistration_cli_args(paths),
             "--backtest-report",
             str(paths["backtest"]),
             "--oos-report",
@@ -2961,6 +3045,7 @@ def test_lifecycle_rejects_empty_daily_inventory_for_promotable_scope(tmp_path, 
         [
             "--input-manifest",
             str(paths["manifest"]),
+            *_preregistration_cli_args(paths),
             "--backtest-report",
             str(paths["backtest"]),
             "--oos-report",
@@ -2975,6 +3060,132 @@ def test_lifecycle_rejects_empty_daily_inventory_for_promotable_scope(tmp_path, 
 
     assert exit_code == 1
     assert "daily monitoring reports are required" in capsys.readouterr().err
+
+
+def test_lifecycle_rejects_legacy_promotable_scope_without_preregistration(
+    tmp_path, capsys
+):
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    paths = _promotable_lifecycle_cli_sources(tmp_path)
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
+    manifest.pop("preregistration_artifact")
+    manifest["strategy_reports"]["ma5_pullback_right_side"].pop(
+        "preregistration_artifact"
+    )
+    _dump(paths["manifest"], manifest)
+
+    exit_code = module.main(
+        [
+            "--input-manifest",
+            str(paths["manifest"]),
+            "--backtest-report",
+            str(paths["backtest"]),
+            "--oos-report",
+            str(paths["oos"]),
+            "--paper-report",
+            str(paths["paper"]),
+            "--output",
+            str(tmp_path / "lifecycle"),
+        ],
+        project_root=tmp_path,
+    )
+
+    assert exit_code == 1
+    assert "legacy validation manifest must be aggregate" in capsys.readouterr().err
+
+
+def test_lifecycle_reads_each_primary_source_once(
+    tmp_path, capsys, monkeypatch: pytest.MonkeyPatch
+):
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    paths = _lifecycle_cli_sources(tmp_path)
+    tracked = {
+        paths["backtest"].resolve(): 0,
+        paths["oos"].resolve(): 0,
+        paths["paper"].resolve(): 0,
+    }
+    original = Path.read_bytes
+
+    def read_bytes(path: Path) -> bytes:
+        resolved = path.resolve()
+        if resolved in tracked:
+            tracked[resolved] += 1
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+
+    exit_code = module.main(
+        [
+            "--input-manifest",
+            str(paths["manifest"]),
+            "--backtest-report",
+            str(paths["backtest"]),
+            "--oos-report",
+            str(paths["oos"]),
+            "--paper-report",
+            str(paths["paper"]),
+            "--output",
+            str(tmp_path / "lifecycle"),
+        ],
+        project_root=tmp_path,
+    )
+
+    assert exit_code == 0
+    assert capsys.readouterr().err == ""
+    assert tracked == {path: 1 for path in tracked}
+
+
+@pytest.mark.parametrize(
+    ("trade_date", "expected_error"),
+    [
+        ("2026-09-02", "after freeze_date"),
+        ("2026-09-05", "on or before evaluation_end"),
+    ],
+)
+def test_lifecycle_rejects_daily_report_outside_validation_window(
+    trade_date, expected_error, tmp_path, capsys
+):
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    paths = _lifecycle_cli_sources(tmp_path)
+    report_id = f"{trade_date}-close-20260905T080000000000Z"
+    daily_path = (
+        tmp_path / "data" / "reports" / "daily" / trade_date / report_id / "report.json"
+    )
+    _dump(
+        daily_path,
+        _daily_inventory_report(report_id=report_id, trade_date=trade_date),
+    )
+    manifest = json.loads(paths["manifest"].read_text(encoding="utf-8"))
+    manifest["daily_monitoring_reports"] = [
+        {
+            "path": str(daily_path.relative_to(tmp_path)),
+            "sha256": hashlib.sha256(daily_path.read_bytes()).hexdigest(),
+            "report_id": report_id,
+            "trade_date": trade_date,
+            "decision_status": "ready",
+            "executable_action_count": 0,
+        }
+    ]
+    _dump(paths["manifest"], manifest)
+
+    exit_code = module.main(
+        [
+            "--input-manifest",
+            str(paths["manifest"]),
+            "--backtest-report",
+            str(paths["backtest"]),
+            "--oos-report",
+            str(paths["oos"]),
+            "--paper-report",
+            str(paths["paper"]),
+            "--output",
+            str(tmp_path / "lifecycle"),
+        ],
+        project_root=tmp_path,
+    )
+
+    assert exit_code == 1
+    assert expected_error in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

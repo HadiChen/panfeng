@@ -67,6 +67,14 @@ class ValidationManifestBinding:
         return reference
 
 
+@dataclass(frozen=True)
+class SourceJson:
+    path: Path
+    raw: bytes
+    sha256: str
+    payload: dict[str, object]
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backtest-report", type=Path, required=True)
@@ -84,15 +92,15 @@ def _bind_validation_manifest(
     manifest_path: Path,
     manifest_raw: bytes,
     manifest: Mapping[str, object],
-    backtest_path: Path,
-    backtest_raw: Mapping[str, object],
-    oos_path: Path,
-    oos_raw: Mapping[str, object],
-    paper_path: Path,
-    paper_raw: Mapping[str, object],
+    backtest_source: SourceJson,
+    oos_source: SourceJson,
+    paper_source: SourceJson,
     project_root: Path,
     preregistration_path: Path | None = None,
 ) -> ValidationManifestBinding:
+    backtest_raw = backtest_source.payload
+    oos_raw = oos_source.payload
+    paper_raw = paper_source.payload
     if (
         manifest.get("schema_version") != 1
         or manifest.get("purpose") != "task7_forward_validation_input"
@@ -131,6 +139,7 @@ def _bind_validation_manifest(
         raise ValueError("validation manifest date boundary is invalid")
     stock_slice, _benchmark_slice = _verify_manifest_provenance(
         manifest,
+        freeze_date=freeze_date,
         evaluation_end=evaluation_end,
         project_root=project_root,
     )
@@ -138,20 +147,40 @@ def _bind_validation_manifest(
     if _required_text(oos_raw.get("strategy"), "OOS strategy") != strategy_id:
         raise ValueError("backtest and OOS strategy mismatch")
     strategy_reports = _mapping(manifest.get("strategy_reports"))
+    strategy_entry = _mapping(strategy_reports.get(strategy_id))
+    if not strategy_entry:
+        raise ValueError("validation manifest strategy entry is missing")
+    paper_entry = _mapping(strategy_entry.get("paper_input_manifest"))
+    paper_manifest_path = _resolve_manifest_path(
+        manifest_path,
+        _required_text(paper_entry.get("path"), "paper_input_manifest.path"),
+        project_root=project_root,
+    )
+    paper_input_source = _read_source_json(paper_manifest_path, "paper input manifest")
     _verify_strategy_manifest_sources(
         manifest_path,
         strategy_reports,
         project_root=project_root,
+        source_overrides=(
+            backtest_source,
+            oos_source,
+            paper_source,
+            paper_input_source,
+        ),
     )
-    strategy_entry = _mapping(strategy_reports.get(strategy_id))
-    if not strategy_entry:
-        raise ValueError("validation manifest strategy entry is missing")
     strategy_version = _required_text(
         strategy_entry.get("strategy_version"), "strategy_version"
     )
     if strategy_version != _registered_strategy_version(strategy_id):
         raise ValueError("validation manifest strategy version mismatch")
     scope = _validation_scope(strategy_entry.get("scope"))
+    if preregistration is None and scope != {
+        "kind": "aggregate",
+        "promotion_eligible": False,
+    }:
+        raise ValueError(
+            "legacy validation manifest must be aggregate and non-promotable"
+        )
     if scope.get("promotion_eligible") is True:
         daily_reports = manifest.get("daily_monitoring_reports")
         if not isinstance(daily_reports, list) or not daily_reports:
@@ -161,6 +190,8 @@ def _bind_validation_manifest(
     if preregistration is not None and (
         strategy_id != preregistration.strategy_id
         or strategy_version != preregistration.strategy_version
+        or _mapping(strategy_entry.get("preregistration_artifact"))
+        != preregistration.reference()
         or scope
         != {
             "kind": "strategy_lifecycle_scope",
@@ -184,41 +215,26 @@ def _bind_validation_manifest(
     _verify_manifest_source(
         manifest_path,
         _mapping(strategy_entry.get("backtest")),
-        backtest_path,
+        backtest_source,
         "backtest",
         project_root=project_root,
     )
     _verify_manifest_source(
         manifest_path,
         _mapping(strategy_entry.get("oos")),
-        oos_path,
+        oos_source,
         "OOS",
-        project_root=project_root,
-    )
-    paper_entry = _mapping(strategy_entry.get("paper_input_manifest"))
-    paper_manifest_path = _resolve_manifest_path(
-        manifest_path,
-        _required_text(paper_entry.get("path"), "paper_input_manifest.path"),
         project_root=project_root,
     )
     paper_manifest_digest = _required_sha256(
         paper_entry.get("sha256"), "paper_input_manifest.sha256"
     )
-    if not paper_manifest_path.is_file():
-        raise ValueError("paper manifest source is missing")
-    if (
-        hashlib.sha256(paper_manifest_path.read_bytes()).hexdigest()
-        != paper_manifest_digest
-    ):
+    if paper_input_source.sha256 != paper_manifest_digest:
         raise ValueError("paper manifest hash mismatch")
     if paper_raw.get("input_manifest_hash") != f"sha256:{paper_manifest_digest}":
         raise ValueError("paper report input manifest hash mismatch")
-    paper_manifest = _json_object(
-        paper_manifest_path.read_bytes(),
-        "paper input manifest",
-    )
     _validate_paper_input_manifest(
-        paper_manifest,
+        paper_input_source.payload,
         paper_raw,
         strategy_id=strategy_id,
         strategy_version=strategy_version,
@@ -227,7 +243,7 @@ def _bind_validation_manifest(
     _verify_manifest_source(
         manifest_path,
         _mapping(strategy_entry.get("paper_report")),
-        paper_path,
+        paper_source,
         "paper_report",
         project_root=project_root,
     )
@@ -265,6 +281,7 @@ def _bind_validation_manifest(
 def _verify_manifest_provenance(
     manifest: Mapping[str, object],
     *,
+    freeze_date: date,
     evaluation_end: date,
     project_root: Path,
 ) -> tuple[dict[str, object], dict[str, object]]:
@@ -330,6 +347,8 @@ def _verify_manifest_provenance(
         connection.close()
     _verify_daily_monitoring_reports(
         manifest.get("daily_monitoring_reports"),
+        freeze_date=freeze_date,
+        evaluation_end=evaluation_end,
         project_root=root,
     )
     return stock_slice, benchmark_slice
@@ -571,7 +590,13 @@ def _raw_file_matches(
         return False
 
 
-def _verify_daily_monitoring_reports(raw: object, *, project_root: Path) -> None:
+def _verify_daily_monitoring_reports(
+    raw: object,
+    *,
+    freeze_date: date,
+    evaluation_end: date,
+    project_root: Path,
+) -> None:
     if not isinstance(raw, list):
         raise ValueError("daily monitoring reports must be a list")
     report_ids: set[str] = set()
@@ -580,6 +605,12 @@ def _verify_daily_monitoring_reports(raw: object, *, project_root: Path) -> None
         entry = _mapping(value)
         report_id = _required_text(entry.get("report_id"), "daily report_id")
         trade_date = _required_date(entry.get("trade_date"), "daily trade_date")
+        if trade_date <= freeze_date:
+            raise ValueError("daily monitoring report must be after freeze_date")
+        if trade_date > evaluation_end:
+            raise ValueError(
+                "daily monitoring report must be on or before evaluation_end"
+            )
         if report_id in report_ids:
             raise ValueError("daily monitoring report IDs must be unique")
         report_ids.add(report_id)
@@ -632,6 +663,7 @@ def _verify_strategy_manifest_sources(
     strategy_reports: Mapping[str, object],
     *,
     project_root: Path,
+    source_overrides: tuple[SourceJson, ...] = (),
 ) -> None:
     if not strategy_reports:
         raise ValueError("validation manifest strategy reports are missing")
@@ -648,10 +680,18 @@ def _verify_strategy_manifest_sources(
                 _required_text(source.get("path"), f"{label}.path"),
                 project_root=project_root,
             )
-            if not path.is_file():
+            override = next(
+                (source for source in source_overrides if source.path == path), None
+            )
+            if override is None and not path.is_file():
                 raise ValueError(f"{label} source is missing")
             expected = _required_sha256(source.get("sha256"), f"{label}.sha256")
-            if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            actual = (
+                override.sha256
+                if override is not None
+                else hashlib.sha256(path.read_bytes()).hexdigest()
+            )
+            if actual != expected:
                 raise ValueError(f"{label} source hash mismatch")
 
 
@@ -675,7 +715,7 @@ def _validation_scope(value: object) -> dict[str, object]:
 def _verify_manifest_source(
     manifest_path: Path,
     entry: Mapping[str, object],
-    source_path: Path,
+    source: SourceJson,
     label: str,
     *,
     project_root: Path,
@@ -685,10 +725,10 @@ def _verify_manifest_source(
         _required_text(entry.get("path"), f"{label}.path"),
         project_root=project_root,
     )
-    if source_path.resolve() != expected_path:
+    if source.path != expected_path:
         raise ValueError(f"{label} source path mismatch")
     expected_digest = _required_sha256(entry.get("sha256"), f"{label}.sha256")
-    if hashlib.sha256(source_path.read_bytes()).hexdigest() != expected_digest:
+    if source.sha256 != expected_digest:
         raise ValueError(f"{label} source hash mismatch")
 
 
@@ -774,10 +814,16 @@ def _validate_oos_input(
         raise ValueError("OOS input does not match validation manifest")
 
 
-def _read_source_object(path: Path) -> dict[str, object]:
-    if path.name != "report.json":
-        raise ValueError("lifecycle sources must be persistent report.json artifacts")
-    return _json_object(path.read_bytes(), "lifecycle source")
+def _read_source_json(path: Path, label: str) -> SourceJson:
+    if not path.is_file():
+        raise ValueError(f"{label} is missing")
+    raw = path.read_bytes()
+    return SourceJson(
+        path=path.resolve(),
+        raw=raw,
+        sha256=hashlib.sha256(raw).hexdigest(),
+        payload=_json_object(raw, label),
+    )
 
 
 def _json_object(raw: bytes, artifact: str) -> dict[str, object]:
@@ -1025,37 +1071,34 @@ def main(
         )
         manifest_raw = manifest_path.read_bytes()
         manifest = _json_object(manifest_raw, "input manifest")
-        backtest_raw = _read_source_object(backtest_path)
-        oos_raw = _read_source_object(oos_path)
-        paper_raw = _read_source_object(paper_path)
+        backtest_source = _read_source_json(backtest_path, "backtest source")
+        oos_source = _read_source_json(oos_path, "OOS source")
+        paper_source = _read_source_json(paper_path, "paper source")
         binding = _bind_validation_manifest(
             manifest_path=manifest_path,
             manifest_raw=manifest_raw,
             manifest=manifest,
-            backtest_path=backtest_path,
-            backtest_raw=backtest_raw,
-            oos_path=oos_path,
-            oos_raw=oos_raw,
-            paper_path=paper_path,
-            paper_raw=paper_raw,
+            backtest_source=backtest_source,
+            oos_source=oos_source,
+            paper_source=paper_source,
             project_root=root,
             preregistration_path=preregistration_path,
         )
         backtest_report = _read_report(
-            backtest_path,
+            backtest_source,
             "backtest",
             validation_binding=binding,
             project_root=root,
         )
         oos_report = _read_report(
-            oos_path,
+            oos_source,
             "oos",
             validation_binding=binding,
             project_root=root,
         )
         _require_distinct_sources(backtest_report, oos_report)
         paper_report = _read_report(
-            paper_path,
+            paper_source,
             "paper",
             project_root=root,
         )
@@ -1084,17 +1127,16 @@ def main(
 
 
 def _read_report(
-    path: Path,
+    source: SourceJson,
     expected_mode: str,
     *,
     validation_binding: "ValidationManifestBinding | None" = None,
     project_root: Path = PROJECT_ROOT,
 ) -> Mapping[str, object]:
-    if path.name != "report.json":
+    if source.path.name != "report.json":
         raise ValueError("lifecycle sources must be persistent report.json artifacts")
-    path = _require_inside(path, project_root, label=f"{expected_mode} source")
-    raw = path.read_bytes()
-    value = _json_object(raw, "lifecycle source")
+    path = _require_inside(source.path, project_root, label=f"{expected_mode} source")
+    value = dict(source.payload)
     if expected_mode == "paper":
         if "artifact_digest" not in value:
             raise ValueError("paper source must be an immutable paper artifact")
@@ -1109,7 +1151,7 @@ def _read_report(
         else FORWARD_FREEZE_DATE
     )
     value = _adapt_legacy_report(value, expected_mode, freeze_date=freeze_date)
-    raw_digest = f"sha256:{hashlib.sha256(raw).hexdigest()}"
+    raw_digest = f"sha256:{source.sha256}"
     value["source_mode"] = value.get("mode")
     value["mode"] = expected_mode
     value["schema_version"] = 2
