@@ -21,9 +21,6 @@ from panfeng.validation.preregistration import load_preregistration_binding
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-_PREREGISTRATION_PATH = (
-    "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json"
-)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -53,7 +50,6 @@ def main(
         strategy_identity, lifecycle_scope, preregistration_artifact = (
             _registered_binding_fields(
                 manifest,
-                payload=payload,
                 project_root=Path(project_root).resolve(),
                 preregistration_path=args.preregistration_artifact,
             )
@@ -80,7 +76,6 @@ def main(
 def _registered_binding_fields(
     manifest: Mapping[str, object],
     *,
-    payload: Mapping[str, object],
     project_root: Path,
     preregistration_path: Path | None,
 ) -> tuple[
@@ -88,24 +83,23 @@ def _registered_binding_fields(
     Mapping[str, object] | None,
     Mapping[str, object] | None,
 ]:
-    candidate_identity = _candidate_strategy_identity(payload)
     explicit_identity = manifest.get("strategy_identity")
     explicit_artifact = manifest.get("preregistration_artifact")
     explicit_scope = manifest.get("lifecycle_scope")
-    if (
-        preregistration_path is None
-        and explicit_identity is None
-        and explicit_artifact is None
-        and explicit_scope is None
-    ):
+    values = (explicit_identity, explicit_scope, explicit_artifact)
+    if preregistration_path is None and all(value is None for value in values):
         return None, None, None
-    candidate = project_root / _PREREGISTRATION_PATH
-    if preregistration_path is not None:
-        candidate = (
-            preregistration_path
-            if preregistration_path.is_absolute()
-            else project_root / preregistration_path
+    if any(value is None for value in values):
+        raise ValueError("registered decision binding requires all three fields")
+    if preregistration_path is None:
+        raise ValueError(
+            "registered decision binding requires --preregistration-artifact"
         )
+    candidate = (
+        preregistration_path
+        if preregistration_path.is_absolute()
+        else project_root / preregistration_path
+    )
     resolved = candidate.resolve()
     try:
         resolved.relative_to(project_root)
@@ -122,43 +116,19 @@ def _registered_binding_fields(
         "strategy_id": binding.strategy_id,
         "strategy_version": binding.strategy_version,
     }
-    if candidate_identity is not None and candidate_identity != identity:
-        raise ValueError("decision strategy is not registered for preregistration")
-    if (
-        explicit_identity is not None
-        and _mapping_text_pair(explicit_identity, "strategy_identity") != identity
+    if _mapping_text_pair(explicit_identity, "strategy_identity") != identity:
+        raise ValueError("preregistration binding mismatch")
+    if _mapping_text(explicit_scope, "lifecycle_scope") != dict(
+        binding.lifecycle_scope
     ):
         raise ValueError("preregistration binding mismatch")
-    if explicit_scope not in (None, dict(binding.lifecycle_scope)):
-        raise ValueError("preregistration binding mismatch")
-    if explicit_artifact is not None and explicit_artifact != reference:
+    if _mapping_text(explicit_artifact, "preregistration_artifact") != reference:
         raise ValueError("preregistration binding mismatch")
     return (
         identity,
         dict(binding.lifecycle_scope),
         reference,
     )
-
-
-def _candidate_strategy_identity(
-    payload: Mapping[str, object],
-) -> dict[str, str] | None:
-    candidates = payload.get("strategy_candidates")
-    if not isinstance(candidates, (list, tuple)) or len(candidates) != 1:
-        return None
-    candidate = candidates[0]
-    if not isinstance(candidate, Mapping):
-        return None
-    strategy_id = candidate.get("strategy_id")
-    strategy_version = candidate.get("strategy_version")
-    if not isinstance(strategy_id, str) or not strategy_id.strip():
-        return None
-    if not isinstance(strategy_version, str) or not strategy_version.strip():
-        return None
-    return {
-        "strategy_id": strategy_id.strip(),
-        "strategy_version": strategy_version.strip(),
-    }
 
 
 def _mapping_text_pair(value: object, field: str) -> dict[str, str]:
@@ -174,6 +144,12 @@ def _mapping_text_pair(value: object, field: str) -> dict[str, str]:
         "strategy_id": strategy_id.strip(),
         "strategy_version": strategy_version.strip(),
     }
+
+
+def _mapping_text(value: object, field: str) -> dict[str, object]:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{field} must be an object")
+    return {str(key): item for key, item in value.items()}
 
 
 def _write_bundle(

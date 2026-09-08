@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 import hashlib
@@ -69,6 +69,7 @@ class DecisionBundle:
             self.strategy_identity,
             self.lifecycle_scope,
             self.preregistration_artifact,
+            payload=frozen_payload,
         )
         object.__setattr__(self, "strategy_identity", registered[0])
         object.__setattr__(self, "lifecycle_scope", registered[1])
@@ -252,6 +253,8 @@ def _registered_metadata(
     identity_value: Mapping[str, Any] | None,
     scope_value: Mapping[str, Any] | None,
     artifact_value: Mapping[str, Any] | None,
+    *,
+    payload: Mapping[str, Any],
 ) -> tuple[
     Mapping[str, Any] | None,
     Mapping[str, Any] | None,
@@ -283,7 +286,52 @@ def _registered_metadata(
         or artifact["lifecycle_scope"] != scope
     ):
         raise ValueError("preregistration binding mismatch")
+    _validate_registered_candidate(
+        identity=identity,
+        lifecycle_scope=scope,
+        payload=payload,
+    )
     return _freeze_value(identity), _freeze_value(scope), _freeze_value(artifact)
+
+
+def _validate_registered_candidate(
+    *,
+    identity: Mapping[str, str],
+    lifecycle_scope: Mapping[str, str],
+    payload: Mapping[str, Any],
+) -> None:
+    candidates = payload.get("strategy_candidates")
+    references = payload.get("evidence_refs")
+    if (
+        not isinstance(candidates, Sequence)
+        or isinstance(candidates, (str, bytes))
+        or not isinstance(references, Sequence)
+        or isinstance(references, (str, bytes))
+    ):
+        raise ValueError("registered candidate evidence is invalid")
+    prefix = "#/strategy_candidates/"
+    indexes = {
+        int(reference[len(prefix) :])
+        for reference in references
+        if isinstance(reference, str)
+        and reference.startswith(prefix)
+        and reference[len(prefix) :].isdigit()
+    }
+    if len(indexes) != 1:
+        raise ValueError("registered candidate evidence must select one candidate")
+    index = next(iter(indexes))
+    if index >= len(candidates) or not isinstance(candidates[index], Mapping):
+        raise ValueError("registered candidate evidence is invalid")
+    candidate = candidates[index]
+    fields = {
+        "strategy_id": identity["strategy_id"],
+        "strategy_version": identity["strategy_version"],
+        "setup": lifecycle_scope["setup"],
+        "position": lifecycle_scope["position"],
+    }
+    for field, expected in fields.items():
+        if _text(candidate.get(field), f"strategy_candidate.{field}") != expected:
+            raise ValueError("registered candidate does not match preregistration")
 
 
 def _preregistration_reference(value: Mapping[str, Any]) -> dict[str, Any]:

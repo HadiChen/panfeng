@@ -314,6 +314,146 @@ def test_decision_bundle_rejects_registered_forward_evidence_on_or_before_bounda
         )
 
 
+def test_decision_bundle_rejects_registered_candidate_outside_bound_contract():
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    payload = bundle_payload()
+    payload["source_dates"] = {"signal": "2026-09-09", "portfolio": "2026-09-09"}
+    payload["review_hooks"] = ()
+    payload["strategy_candidates"] = (
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:registered",
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+            "market_regime": "range",
+            "sector_stage": "rotation",
+            "setup": binding.lifecycle_scope["setup"],
+            "position": binding.lifecycle_scope["position"],
+        },
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:other",
+            "strategy_id": "other_strategy",
+            "strategy_version": "1.0.0",
+            "market_regime": "trend",
+            "sector_stage": "right_side_confirmed",
+            "setup": "other_setup",
+            "position": "full",
+        },
+    )
+    payload["evidence_refs"] = ("#/strategy_candidates/1",)
+
+    with pytest.raises(ValueError, match="registered candidate"):
+        build_decision_bundle(
+            report_id="bundle-candidate-other-strategy",
+            input_manifest_hash="sha256:" + "5" * 64,
+            status="ready",
+            payload=payload,
+            strategy_identity={
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+            },
+            lifecycle_scope=dict(binding.lifecycle_scope),
+            preregistration_artifact=binding.reference(),
+        )
+
+    payload["strategy_candidates"] = (
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:setup-drift",
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+            "market_regime": "range",
+            "sector_stage": "rotation",
+            "setup": "other_setup",
+            "position": "full",
+        },
+    )
+    payload["evidence_refs"] = ("#/strategy_candidates/0",)
+    with pytest.raises(ValueError, match="registered candidate"):
+        build_decision_bundle(
+            report_id="bundle-candidate-scope-drift",
+            input_manifest_hash="sha256:" + "6" * 64,
+            status="ready",
+            payload=payload,
+            strategy_identity={
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+            },
+            lifecycle_scope=dict(binding.lifecycle_scope),
+            preregistration_artifact=binding.reference(),
+        )
+
+
+@pytest.mark.parametrize(
+    "binding_field",
+    ["strategy_identity", "lifecycle_scope", "preregistration_artifact"],
+)
+def test_decision_report_cli_rejects_partial_registered_binding(
+    tmp_path, capsys, binding_field
+):
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    payload = bundle_payload()
+    payload["source_dates"] = {"signal": "2026-09-09", "portfolio": "2026-09-09"}
+    payload["strategy_candidates"] = (
+        {
+            "object_type": "strategy_candidate",
+            "candidate_id": "candidate:partial-binding",
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+            "market_regime": "range",
+            "sector_stage": "rotation",
+            "setup": binding.lifecycle_scope["setup"],
+            "position": binding.lifecycle_scope["position"],
+        },
+    )
+    manifest: dict[str, object] = {
+        "report_id": f"bundle-partial-{binding_field}",
+        "status": "ready",
+        "payload": payload,
+        binding_field: (
+            {
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+            }
+            if binding_field == "strategy_identity"
+            else dict(binding.lifecycle_scope)
+            if binding_field == "lifecycle_scope"
+            else binding.reference()
+        ),
+    }
+    input_path = tmp_path / f"{binding_field}.json"
+    input_path.write_text(json.dumps(manifest) + "\n", encoding="utf-8")
+
+    module = __import__("tools.decision_report", fromlist=["main"])
+    assert (
+        module.main(
+            [
+                "--input",
+                str(input_path),
+                "--output",
+                str(tmp_path / "out"),
+                "--refresh",
+                "none",
+            ],
+            project_root=root,
+        )
+        == 1
+    )
+    assert (
+        "registered decision binding requires all three fields"
+        in capsys.readouterr().err
+    )
+
+
 def test_decision_report_cli_revalidates_registered_binding_before_write(
     tmp_path, capsys
 ):
@@ -379,7 +519,10 @@ def test_decision_report_cli_revalidates_registered_binding_before_write(
         )
         == 1
     )
-    assert "preregistration binding mismatch" in capsys.readouterr().err
+    assert (
+        "registered decision binding requires all three fields"
+        in capsys.readouterr().err
+    )
 
     manifest.pop("preregistration_artifact")
     input_path.write_text(
@@ -406,6 +549,42 @@ def test_decision_report_cli_revalidates_registered_binding_before_write(
     )
     assert "preregistration_artifact" not in legacy_report
 
+    manifest["strategy_identity"] = {
+        "strategy_id": binding.strategy_id,
+        "strategy_version": binding.strategy_version,
+    }
+    manifest["lifecycle_scope"] = dict(binding.lifecycle_scope)
+    manifest["preregistration_artifact"] = {
+        **binding.reference(),
+        "path": "docs/v2/implementation-plan/scoped-promotion/not-the-anchor.json",
+    }
+    input_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    assert (
+        module.main(
+            [
+                "--input",
+                str(input_path),
+                "--preregistration-artifact",
+                "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+                "--output",
+                str(tmp_path / "decision-mismatched-binding"),
+                "--refresh",
+                "none",
+            ],
+            project_root=root,
+        )
+        == 1
+    )
+    assert "preregistration binding mismatch" in capsys.readouterr().err
+
+    manifest["preregistration_artifact"] = binding.reference()
+    input_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     assert (
         module.main(
             [
