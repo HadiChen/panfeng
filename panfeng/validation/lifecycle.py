@@ -194,6 +194,7 @@ def _evaluate_verified_lifecycle_artifacts(
     paper_report: Mapping[str, object],
     policy: LifecyclePolicy | None = None,
     require_paper_preregistration_binding: bool = False,
+    expected_paper_preregistration_artifact: Mapping[str, object] | None = None,
 ) -> ArtifactLifecycleDecision:
     """Score only after the lifecycle CLI has verified persisted paths."""
 
@@ -203,6 +204,7 @@ def _evaluate_verified_lifecycle_artifacts(
     paper = _paper_artifact(
         paper_report,
         require_preregistration_binding=require_paper_preregistration_binding,
+        expected_preregistration_artifact=expected_paper_preregistration_artifact,
     )
     evidence_reason_codes = [
         *backtest.reason_codes,
@@ -392,6 +394,7 @@ def _paper_artifact(
     report: Mapping[str, object],
     *,
     require_preregistration_binding: bool = False,
+    expected_preregistration_artifact: Mapping[str, object] | None = None,
 ) -> _ArtifactMetrics:
     payload, reason, reference = _verified_artifact(report, "paper")
     if payload is None:
@@ -420,7 +423,8 @@ def _paper_artifact(
         and settlement_digests is not None
         and (
             not require_preregistration_binding
-            or _paper_preregistration_binding(payload) is not None
+            or _paper_preregistration_binding(payload)
+            == _mapping(expected_preregistration_artifact)
         )
         and paper_report_source_chain_valid(payload)
     )

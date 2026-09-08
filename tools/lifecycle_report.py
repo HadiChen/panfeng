@@ -1113,6 +1113,7 @@ def main(
             require_paper_preregistration_binding=(
                 binding.preregistration_artifact is not None
             ),
+            expected_paper_preregistration_artifact=binding.preregistration_artifact,
         )
         report = _build_report(decision, binding)
         rendered = render_lifecycle_markdown(report)

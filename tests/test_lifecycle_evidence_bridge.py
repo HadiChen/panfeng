@@ -11,7 +11,11 @@ import duckdb
 import pytest
 
 from panfeng.reports.decision_bundle import build_decision_bundle
-from panfeng.validation.lifecycle import LifecyclePolicy, evaluate_lifecycle_artifacts
+from panfeng.validation.lifecycle import (
+    LifecyclePolicy,
+    _evaluate_verified_lifecycle_artifacts,
+    evaluate_lifecycle_artifacts,
+)
 from panfeng.validation.paper_evidence import (
     build_empty_paper_report_from_manifest,
     build_paper_report_from_decision_reports,
@@ -1265,6 +1269,29 @@ def test_paper_and_settlement_clis_revalidate_every_bound_decision_binding(
         == 1
     )
     assert "preregistration artifact hash mismatch" in capsys.readouterr().err
+
+
+def test_scoped_lifecycle_rejects_paper_with_different_preregistration_reference(
+    tmp_path,
+):
+    paths = _promotable_lifecycle_cli_sources(tmp_path)
+    binding = load_preregistration_binding(
+        paths["preregistration"], project_root=tmp_path
+    ).reference()
+    result = _evaluate_verified_lifecycle_artifacts(
+        backtest_report=json.loads(paths["backtest"].read_text(encoding="utf-8")),
+        oos_report=json.loads(paths["oos"].read_text(encoding="utf-8")),
+        paper_report=json.loads(paths["paper"].read_text(encoding="utf-8")),
+        require_paper_preregistration_binding=True,
+        expected_paper_preregistration_artifact={
+            **binding,
+            "path": "docs/alternate-preregistration.json",
+        },
+    )
+
+    assert result.status == "candidate"
+    assert result.metrics["paper_trades"] == 0
+    assert "paper_provenance_invalid" in result.reason_codes
 
 
 @pytest.mark.parametrize(
