@@ -1,0 +1,238 @@
+{
+  "schema_version": 2,
+  "research_only": true,
+  "strategy": "ma5_pullback_right_side",
+  "strategy_params": {
+    "position_cash_pct": 0.2,
+    "max_positions": 3,
+    "warmup_bars": 60,
+    "trading_start": "2025-01-02",
+    "allowed_market_regimes": [
+      "trend",
+      "range"
+    ],
+    "limit_pct": 0.1,
+    "symbol_limit_pcts": {},
+    "commission_rate": 0.0003,
+    "minimum_commission": 5.0,
+    "stamp_tax_rate": 0.001,
+    "slippage_perc": 0.001
+  },
+  "data": {
+    "start": "2025-01-02",
+    "end": "2026-09-08",
+    "source": "hithink",
+    "adjust": "forward"
+  },
+  "summary": {
+    "start_cash": 100000.0,
+    "end_cash": 162360.59200259706,
+    "end_value": 162360.59200259706,
+    "total_return_pct": 62.360592002597045,
+    "open_position_count": 0
+  },
+  "performance": {
+    "trade_count": 55,
+    "win_rate_pct": 40.0,
+    "net_pnl": 62360.59200259708,
+    "average_net_pnl": 1133.828945501765,
+    "max_consecutive_losses": 9,
+    "average_holding_days": 17.98181818181818,
+    "max_drawdown_pct": 15.950148316245647,
+    "worst_period": {
+      "peak_date": "2026-01-29",
+      "trough_date": "2026-04-29",
+      "recovery_date": "2026-05-25"
+    }
+  },
+  "annual": {
+    "2025": {
+      "trade_count": 26,
+      "win_rate_pct": 42.30769230769231,
+      "net_pnl": 44591.81201964619,
+      "average_net_pnl": 1715.069693063315,
+      "return_pct": 49.650850001846216
+    },
+    "2026": {
+      "trade_count": 29,
+      "win_rate_pct": 37.93103448275862,
+      "net_pnl": 17768.77998295086,
+      "average_net_pnl": 612.7165511362365,
+      "return_pct": 8.492930043894864
+    }
+  },
+  "by_symbol": {
+    "000426.SZ": {
+      "trade_count": 9,
+      "win_rate_pct": 55.55555555555556,
+      "net_pnl": 21611.656188100016,
+      "average_net_pnl": 2401.295132011113
+    },
+    "000603.SZ": {
+      "trade_count": 4,
+      "win_rate_pct": 0.0,
+      "net_pnl": -3576.7122911999845,
+      "average_net_pnl": -894.1780727999961
+    },
+    "002156.SZ": {
+      "trade_count": 5,
+      "win_rate_pct": 60.0,
+      "net_pnl": 9194.35412492001,
+      "average_net_pnl": 1838.870824984002
+    },
+    "002185.SZ": {
+      "trade_count": 5,
+      "win_rate_pct": 60.0,
+      "net_pnl": 5027.513189600018,
+      "average_net_pnl": 1005.5026379200037
+    },
+    "002837.SZ": {
+      "trade_count": 9,
+      "win_rate_pct": 22.22222222222222,
+      "net_pnl": 10566.431036576947,
+      "average_net_pnl": 1174.047892952994
+    },
+    "600183.SH": {
+      "trade_count": 8,
+      "win_rate_pct": 75.0,
+      "net_pnl": 14118.87378610001,
+      "average_net_pnl": 1764.8592232625012
+    },
+    "600584.SH": {
+      "trade_count": 5,
+      "win_rate_pct": 20.0,
+      "net_pnl": 7099.176982000024,
+      "average_net_pnl": 1419.8353964000048
+    },
+    "601899.SH": {
+      "trade_count": 10,
+      "win_rate_pct": 20.0,
+      "net_pnl": -1680.7010134999769,
+      "average_net_pnl": -168.07010134999769
+    }
+  },
+  "by_group": {
+    "communication_liquid_cooling": {
+      "trade_count": 9,
+      "win_rate_pct": 22.22222222222222,
+      "net_pnl": 10566.431036576947,
+      "average_net_pnl": 1174.047892952994
+    },
+    "metals": {
+      "trade_count": 23,
+      "win_rate_pct": 30.434782608695656,
+      "net_pnl": 16354.24288340005,
+      "average_net_pnl": 711.0540384086978
+    },
+    "technology_holdings": {
+      "trade_count": 23,
+      "win_rate_pct": 56.52173913043478,
+      "net_pnl": 35439.91808262006,
+      "average_net_pnl": 1540.8660035921766
+    }
+  },
+  "by_regime": {
+    "range": {
+      "trade_count": 29,
+      "win_rate_pct": 34.48275862068966,
+      "net_pnl": 22738.56503663546,
+      "average_net_pnl": 784.0884495391538
+    },
+    "trend": {
+      "trade_count": 26,
+      "win_rate_pct": 46.15384615384615,
+      "net_pnl": 39622.02696596159,
+      "average_net_pnl": 1523.9241140754457
+    },
+    "weak": {
+      "trade_count": 0,
+      "win_rate_pct": 0.0,
+      "net_pnl": 0.0,
+      "average_net_pnl": 0.0
+    }
+  },
+  "orders": {
+    "rejected_count": 0,
+    "rejected_reasons": {}
+  },
+  "assumptions": {
+    "t_plus_one": true,
+    "round_lot_shares": 100,
+    "next_bar_open_execution": true,
+    "minimum_commission": true,
+    "sell_only_stamp_tax": true,
+    "slippage": true,
+    "zero_volume_rejection": true,
+    "sealed_limit_rejection": true,
+    "default_limit_pct": 0.1,
+    "symbol_limit_pcts": {},
+    "slippage_perc": 0.001,
+    "benchmark_symbol": "000001.SH",
+    "tradable_symbols": [
+      "000426.SZ",
+      "000603.SZ",
+      "002156.SZ",
+      "002185.SZ",
+      "002837.SZ",
+      "600183.SH",
+      "600584.SH",
+      "601899.SH"
+    ],
+    "trading_start": "2025-01-02",
+    "allowed_market_regimes": [
+      "trend",
+      "range"
+    ]
+  },
+  "data_limitations": [
+    "ST metadata is unavailable, so ST-specific filtering and limits are not claimed.",
+    "The default 10% price-limit rule is a conservative proxy unless a symbol override is supplied.",
+    "Daily bar execution is a proxy and cannot prove intraday signal or fill quality.",
+    "This is research-only output and has no live broker or order-submission path.",
+    "Only stock symbols loaded from daily_bars with source=hithink and adjust=forward are tradable.",
+    "The Shanghai Composite benchmark (000001.SH) is read-only market context from index_daily_bars.",
+    "Warmup and training bars are included for indicators, but orders before trading_start are blocked."
+  ],
+  "strategy_version": "1.0.0",
+  "benchmark_symbol": "000001.SH",
+  "tradable_symbols": [
+    "000426.SZ",
+    "000603.SZ",
+    "002156.SZ",
+    "002185.SZ",
+    "002837.SZ",
+    "600183.SH",
+    "600584.SH",
+    "601899.SH"
+  ],
+  "groups_by_symbol": {
+    "000426.SZ": "metals",
+    "000603.SZ": "metals",
+    "002156.SZ": "technology_holdings",
+    "002185.SZ": "technology_holdings",
+    "002837.SZ": "communication_liquid_cooling",
+    "600183.SH": "technology_holdings",
+    "600584.SH": "technology_holdings",
+    "601899.SH": "metals"
+  },
+  "segment": {
+    "label": "single",
+    "data_start": "2025-01-02",
+    "data_end": "2026-09-08",
+    "trading_start": "2025-01-02",
+    "train_start": null,
+    "train_end": null,
+    "test_start": null,
+    "test_end": null
+  },
+  "label": "single",
+  "mode": "single",
+  "selection": {
+    "symbols": [],
+    "watchlist_groups": [
+      "metals",
+      "technology_holdings",
+      "communication_liquid_cooling"
+    ]
+  }
+}

@@ -94,6 +94,16 @@ python tools/backtest.py \
 - 三份 lifecycle CLI 均通过清单、切片、raw provenance 和逐文件哈希校验，状态保持 `candidate`。完整命令、结果和 SHA 位于该批次的 `README.md`。
 - 当前仍不满足至少 20 笔 OOS、10 笔策略归属 paper、2 个盈利样本；aggregate scope 也仍为 `promotion_eligible=false`，不能仅靠继续累计 inventory 晋级。
 
+### 2026-09-08 MA5 Scoped Freeze Baseline
+
+- 独立预注册文件为 `docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json`，SHA-256 `51d3be9781de092bc2fcef6d6a06d214f5981b8ad57ff13b1df845e5b06277b3`，由提交 `bd6faee559530d62a91eab5193df813db8e679bb` 在 `2026-09-08T15:09:11+08:00` 锚定。批准的本机单人离线威胁模型接受本地 Git `%cI` 作为审计元数据，但不把它表述为第三方可信时间戳。
+- Task 4 已把同一 binding 贯穿 decision、settlement、paper 和 lifecycle。半绑定自动补齐、错误 candidate identity、`setup/position` 漂移、09-08 边界、path/SHA/字节漂移和 lifecycle 不同引用攻击均 fail closed；candidate 的 observed `market_regime/sector_stage` 仍与注册 scope 分离。规格复审和代码质量复审均为 `APPROVE`。
+- 隔离工作树中因 DuckDB 符号链接被排除的真实 lifecycle 用例，在主工作区运行结果为 `1 passed`。
+- Scoped in-sample backtest 使用 `allowed_market_regimes=trend,range`，覆盖 `2025-01-02` 至 `2026-09-08`：55 笔已平仓、胜率 `40.00%`、总收益率 `62.3606%`、最大回撤 `15.9501%`、期末无持仓；`range=29`、`trend=26`、`weak=0`。Backtest JSON SHA-256 为 `4088afde7f1664c83c5f5b1ea7a8013f7493761bbc76cc6539cccf8e4d3004d4`。
+- Freeze manifest SHA-256 为 `94da476cd601dc248fc344e79f742e9b7e5f33e170e245c547ef53e266eee27d`。它冻结 8 只股票 Hithink 前复权 `3262` 行、上证指数 Hithink 不复权 `409` 行，组合切片 SHA-256 为 `04d1a0f05a4b24b4e077a0fe15b093e0e7c186e6bf1e945a27228782f9833485`；9 个标的的 09-08 raw 文件均存在、哈希匹配、盘后检查且 reason codes 为空。
+- Freeze 命令连续执行两次均成功并保持不可变幂等。本批目录没有 OOS、decision、settlement、paper 或 lifecycle 工件；09-08 只作为 in-sample/freeze baseline，不计为 forward 证据。
+- 完整命令、标的、raw path/hash、切片和工件哈希记录在 `docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/README.md`。可晋级 forward 证据必须使用同一 binding，并严格从 `2026-09-09` 或更晚的完整收盘交易日开始。
+
 ## Task 8
 
 - 实现状态：代码和测试已完成，待本次提交后关闭 Step 7。
