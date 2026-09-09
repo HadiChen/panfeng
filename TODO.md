@@ -1,128 +1,681 @@
-# Panfeng TODO
+# Panfeng v2 端到端业务实现待办清单
 
-## Market-dependent checks
+## 一、总目标与完成判定
 
-- [x] On the next trading day after 09:30 Asia/Shanghai, run the intraday heartbeat and require valid Tencent + Eastmoney evidence for any candidate.
-- [x] After that session closes, run `scripts/panfeng-heartbeat.sh --session close --refresh all --format text` and verify the target trade date, source gates, `final_actions[*].executable`, and T+1 fields. The 2026-08-31 close run was completed; it remained `degraded` / `blocked` because the intraday probe had no usable source.
-- [x] After the one-trading-day evaluation window ends, rerun `tools/review_signals.py` with the actual review date and settle the current `pending` review. The latest 2026-08-28 close report was reviewed on 2026-08-31 with 5 `not_missed` and 0 `pending` results.
-- [ ] Keep the fail-closed gate if either source is missing, timestamps are outside a trading session, dates disagree, or an ETF falls behind the target date. On 2026-08-31, Tencent's 16:00:54 quote timestamp did not match its last 15:30 minute bar, while Eastmoney returned curl exit 52; do not loosen this gate.
+本待办清单的唯一目标是：按照 `docs/v2` 业务文档和产品技术文档，完成真实、可追溯、可重放的端到端业务实现。
 
-## Next product target
+优先级只表示实施顺序，不表示 P1、P2、P3 可以省略。只有 P0、P1、P2、P3 全部完成并通过本文件定义的验收，才能宣称“Panfeng v2 已按照业务文档完成端到端实现”。
 
-- [x] Prepare and approve the Phase 8 local read-only dashboard specification.
-- [x] Write the Phase 8 implementation plan for FastAPI + React + TypeScript 7 + Rspack + Rstest + Biome + Semi Design.
-- [x] Execute `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md` task by task, starting with the read-only repository and artifact-security boundaries. Completed with backend, frontend, and desktop/mobile E2E verification on 2026-09-01.
-- [x] Reuse `report.json` as the only action fact source; expose provenance, gate status, blocked reasons, and review state without any order or broker path.
+以下内容都不能单独作为完成证据：
 
-## Chip distribution feature
+- 模块文件已经存在。
+- DTO、枚举或 JSON 字段已经存在。
+- 测试夹具可以构造。
+- 单元测试或全量测试通过。
+- 实施计划已经勾选完成。
+- CLI 可以运行。
+- 样本外验证、模拟交易或生命周期工具可以单独运行。
+- 数据来源追溯信息可以生成。
+- UI 可以展示字段。
 
-Current status: documentation and generic field contract only. The production
-feature is not implemented. Do not treat the presence of `SignalEvidence.kind`
-or the `chip_context` example in the v2 documents as evidence that the runtime
-chain exists.
+最终完成必须同时满足：
 
-- [ ] Add a traceable chip-distribution source adapter, initially evaluating
-  AKShare `stock_cyq_em`, without using a returned chip peak as actual holder or
-  main-force cost.
-- [ ] Persist the immutable raw response and provenance before normalization or
-  interpretation, including source, endpoint/algorithm, algorithm version,
-  adjustment mode, data date, calculated time, content hash and failure reason.
-- [ ] Define a chip-specific evidence contract. Require
-  `algorithm_or_endpoint`, `algorithm_version`, `adjustment_mode`,
-  `calculated_at` and `confidence`; force `is_hard_constraint=false` and allow
-  only `confirming` or `explanatory` roles.
-- [ ] Produce `chip_context` for every evaluated symbol. Missing, stale or
-  unusable data must be represented explicitly as `unknown` and must not block
-  a core price-structure setup.
-- [ ] Permit continuous-change comparisons only when source, endpoint or
-  algorithm, algorithm version and adjustment mode are identical; reset the
-  comparison baseline when any identity changes or observations are not
-  continuous.
-- [ ] Treat estimated dense zones only as potential support or pressure. Require
-  confirming price structure, volume behavior and VWAP evidence before adding
-  a support/pressure explanation.
-- [ ] Keep chip evidence out of setup `required`, setup `veto`, hard scores,
-  trigger prices, invalidation levels, stop-loss lines, portfolio budgets and
-  account actions. A chip-only change must not change the canonical hard action.
-- [ ] Add `chip_context` and its provenance to persisted signal artifacts,
-  decision reports and the read-only dashboard without recomputing or upgrading
-  actions in the reporting/UI layer.
-- [ ] Add adversarial contract and pipeline tests for forged main-force cost,
-  missing provenance, cross-source/version/adjustment comparisons, missing data,
-  and attempts to inject chip evidence into hard actions.
-- [ ] Run at least one frozen, real and replayable sample through raw response,
-  calculation/adaptation, `signal_evidence`, `chip_context` and final decision.
-  Record source time, hashes, calculation output and an action-invariance
-  comparison; fixture-only evidence cannot complete this item.
+- [ ] 真实生产入口 `scripts/panfeng-heartbeat.sh -> tools/heartbeat.py -> panfeng/automation/heartbeat.py` 已经调用统一的 v2 生产链，不再以 v1 的 `panfeng.strategies.rules.scan_records` 作为最终决策实现。
+- [ ] 真实行情、原始响应、标准化数据、指标、结构、交易设定、风险、冲突、账户、批次、预算、T+1、执行计划、`DecisionBundle`、日报、复盘、模拟交易、结算、样本外验证和生命周期可以沿同一运行标识完整追溯。
+- [ ] 最新真实生产日报使用 v2 的 `schema_version=2`，并在 `data/reports/v2` 或等价的唯一规范 v2 路径持久化。
+- [ ] 至少一个有候选或动作的真实交易日、一个明确无动作的真实交易日、一个数据阻断的真实交易日完成全链路验收。
+- [ ] 全部交易语义对抗测试通过，且真实工件证明测试不是只复述当前实现。
+- [ ] 所有报告保持本地、离线、`research_only=true`，不连接券商、不创建真实订单、不自动下单。
 
-Completion gate: all steps above pass focused tests and the full project gates;
-the real sample is reproducible from persisted raw bytes; no report emits an
-unqualified precise "main-force cost"; and changing only chip data cannot alter
-`required`, `veto`, risk levels or account actions.
+## 二、当前已确认必须关闭的二十项缺口
 
-## Current evidence
+下面二十项不得遗漏，每项都必须有生产代码修复、回归测试和真实工件验收：
 
-- The `2026-08-31-intraday-20260831T032617378977Z` heartbeat completed through
-  the updated `primary` path: Hithink refreshed 23 symbols and AKShare refreshed
-  only the two ETFs. The candidate probe had matching Tencent + Eastmoney dates
-  and prices, but Tencent quote-only extrema timestamps kept it
-  `diagnostic_only`, so every indexed action remained non-executable.
-- The Conda-backed wrapper is operational again. A same-window rerun kept the
-  Hithink `index.history` raw count at `195 -> 195`, proving the successful cache
-  was reused; the lunch-break probe failed closed without changing the report
-  conclusion.
-- Local data validation reports `issues=[]`; the full Conda Python suite passes
-  with 623 tests.
-- The `2026-08-31-close-20260831T075303996202Z` refresh reached 2026-08-31
-  across Hithink daily bars, index bars, fund bars, sectors, and the limit-up
-  pool; AKShare's ETF `qfq` fallback also reached 2026-08-31. The heartbeat
-  correctly remained `degraded` / `blocked`, with no executable final action.
-- The one-trading-day review for the latest 2026-08-28 close report is complete:
-  all 5 non-executable classifications settled as `not_missed`, with 0 pending,
-  false-positive, blocked, or execution-error results. This is a review of the
-  classifications, not evidence that five trade signals succeeded.
-- Data coverage still has 10 fail-closed `daily_history` provenance conflicts,
-  including both ETFs. No ingestion failure was added on 2026-08-31, but the
-  historical provenance conflicts remain an explicit residual risk.
-- Phase 8 verification on 2026-09-01: backend full suite `703 passed`; frontend
-  frozen-lockfile install, generated API type check, TypeScript, Biome, Rstest
-  (`45 passed`), Rspack build, and Playwright desktop/mobile E2E (`10 passed`)
-  all succeeded. The build retains non-failing bundle-size warnings.
-- Phase 8 remains read-only and loopback-only. Follow-up product work is limited
-  to the explicitly deferred heartbeat monitoring, ECharts time-series contract,
-  and bundle-size optimization; none changes the current market-dependent gate.
-- The 2026-09-02 backtest follow-up covered all 8 stock symbols in the three
-  watchlist stock groups, with full-sample, 0/0.1%/0.2%/0.5% slippage scans,
-  fixed `2026-03-31` in/out-of-sample splits, and 120/20 trading-day rolling
-  out-of-sample windows for all three strategies. Results and reproducible
-  commands are recorded in
-  `docs/real-data-backtest-followup-2026-09-02.md`; sparse and mixed OOS
-  windows do not support parameter changes.
+- [ ] 心跳任务不再使用 v1 的 `strategies.rules.scan_records` 作为最终扫描和动作来源。
+- [ ] 最新真实日报不再停留在 `schema_version=1`。
+- [ ] `data/reports/v2` 存在由真实行情和真实生产入口生成的决策报告。
+- [ ] `evaluate_setup` 判断具体交易条件，而不是只检查字段存在。
+- [ ] 下行均线、分时继续创新低、板块退潮时，`reversal_starter` 不得返回可执行信号。
+- [ ] `ActionPlan`、`ActionDirective`、`BudgetRequest` 等对象可以直接组合，并最终收敛为唯一规范契约。
+- [ ] `hold_manage`、`starter_only`、`watch_only` 等规范枚举被冲突裁决、预算、执行和报告正确识别。
+- [ ] 风险覆盖输出符合规范 `RiskOverlay`。
+- [ ] 卖出 `trading` 仓不会实际消费 `core` 仓批次。
+- [ ] 卖出指定 `strategy_id` 时只消费对应策略批次。
+- [ ] `reduce`、`exit`、`positive_t`、`inverse_t` 不会被预算模块一律当作买入扣现金和增加暴露。
+- [ ] `exit`、`reduce` 没有 `entry_band` 时不会被错误判定为不可执行。
+- [ ] `no_chase=true` 且价格位于禁追区时不会产生 `executable=true`。
+- [ ] 买入计划校验 `invalidation < entry_band.low <= entry_band.high < pressure`。
+- [ ] 次日计划同时包含高开、平开、低开三套处理方案。
+- [ ] `structure_stage` 不会被分时 VWAP、15/30 分钟路径或市场顺风改写。
+- [ ] 无可卖数量时卖出动作明确为拒绝，不返回伪成功的 `proposed_quantity=0`。
+- [ ] 重复 `transaction_id` 内容相同才幂等，内容不同必须拒绝并记录冲突。
+- [ ] MACD、背离、筹码、布林、顶部结构有真实数据生产器和生产调用链。
+- [ ] `decision_report.py` 真实计算或严格验证 v2 来源链，不只封装外部预制载荷。
 
-## Research validation follow-up
+---
 
-- [x] Expand the real backtest universe to all 8 current watchlist stocks and
-  run baseline, slippage sensitivity, fixed split OOS, and rolling OOS checks
-  without changing strategy parameters (2026-09-02).
-- [ ] Accumulate additional market regimes and independent validation data
-  before considering any pre-registered parameter hypothesis; do not select an
-  optimum from the current small or sparse samples.
+## 三、P0：生产主链、统一契约和硬业务不变量
 
-- [x] Freeze a research specification before evaluating the newly fetched
-  historical segment; use the 2022-01-04 to 2025-08-22 period as an unseen
-  historical holdout and keep the previously inspected 2025-08-25 onward
-  period labeled as replication only (2026-09-02).
-- [x] Fetch and validate Hithink history back to 2022-01-04, then run all three
-  strategies across the full 8-stock universe with baseline, four slippage
-  levels, and 120/20 rolling OOS windows. Results are recorded in
-  `docs/real-data-backtest-independent-validation-2026-09-02.md`; no parameter
-  changes were made.
-- [x] Run the first true forward holdout after the specification freeze using
-  the complete 2026-09-03 to 2026-09-04 trading-day data. All three strategies
-  remained sparse with 0 closed OOS trades and 0 promotion-eligible paper
-  trades; evidence is frozen under `docs/v2/implementation-plan/evidence/task7-forward/`
-  and must not be presented as strategy validation (2026-09-07).
-- [ ] Continue appending newly available trading days until each strategy and
-  lifecycle scope has enough independent OOS and paper evidence for its
-  configured promotion gate; never backfill this requirement with historical
-  or system-level no-action inventory.
+### P0-1 打通唯一的 v2 七层生产链
+
+实现内容：
+
+- [ ] 建立唯一 v2 应用编排服务，顺序固定为：事实与来源 -> 指标与状态 -> 策略运行时 -> 风险覆盖 -> 多策略冲突裁决 -> 组合与持仓 -> T+1 与执行计划 -> `DecisionBundle` 与日报 -> 复盘与生命周期。
+- [ ] 心跳任务、CLI、FastAPI 复用同一个 v2 应用服务，不得分别维护决策逻辑。
+- [ ] 每层只处理自己的职责，禁止下游动作反向修改上游事实、市场状态、板块状态或结构阶段。
+- [ ] 策略运行时只生成候选和交易设定，不直接修改账户或发布最终动作。
+- [ ] 组合与持仓层成为账户动作唯一汇总入口。
+- [ ] 报告层只能序列化最终裁决，禁止重新排序、升级、降级或补造事实。
+- [ ] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
+- [ ] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。
+- [ ] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。
+- [ ] 盘前没有当日分时证据时不得输出“今天可试”；盘中只有来源达到约定状态才可升级为 today_actionable；收盘后必须冻结当日快照。
+
+验收标准：
+
+- [ ] 真实心跳任务工件证明每层生产函数均被调用，并能通过同一 `run_id`、`candidate_id`、`action_plan_id`、`report_id` 追踪。
+- [ ] 心跳任务、CLI 和 API 对同一冻结输入产生语义一致、可关联的结果。
+- [ ] 注入任意阶段异常后，状态停留在正确阶段，后续阶段不得被伪造为成功。
+- [ ] 离线模式完成断网验证；报告阶段不得临时联网。
+
+### P0-2 建立唯一规范领域契约
+
+实现内容：
+
+- [ ] 建立唯一、版本化的 v2 契约模块和 JSON Schema，统一定义 `research_thesis`、`sector_view`、`strategy_candidate`、`signal_evidence`、`holding_account`、`position_lot`、`risk_overlay`、`action_plan`、`review_record`、`decision_bundle`。
+- [ ] 本文件中的“交易设定”统一指规范字段 `setup`，不得另建中文字段、近义字段或与价格形态混用。
+- [ ] 删除或显式适配重复 DTO、自由 Mapping、模块内字符串集合和近义枚举；v1 值只能通过单向适配器进入 v2。
+- [ ] 分离候选时效分类和账户动作分类，禁止同一个 classification 混装 today_actionable/tomorrow_confirm 与 starter_only/hold_manage。
+- [ ] 统一 DecisionStatus：ready、partial、blocked。
+- [ ] 统一 StructureStage：downtrend、base_building、compression_turn、prelaunch_turn、trend_reclaim、trend_extension、breakdown、unknown。
+- [ ] 统一 SetupType：reversal_starter、ma_pullback_confirm、ma20_support_reclaim、trend_reclaim_vwap、breakout_follow、temporary_exit_watch、watch_or_reject、unknown。
+- [ ] 统一 ActionType：open、add、hold、reduce、temporary_exit_watch、positive_t、inverse_t、exit、no_action。
+- [ ] 统一账户动作分类：starter_only、confirmed_entry、hold_manage、temporary_exit_watch、reject、watch_only。
+- [ ] 统一候选时效分类：today_actionable、tomorrow_confirm、watch_only、reject。
+- [ ] 统一证据类型：market、sector、structure、momentum、divergence、chip、volatility、intraday。
+- [ ] 统一来源状态：available、stale、single_source、diverged、conflict、unavailable、unknown。
+- [ ] 合并 `ActionDirective` 与重复 `ActionPlan`，最终只保留一个规范 `action_plan`。
+- [ ] `research_thesis` 完整包含 `thesis_id`、`title`、`scope`、`horizon`、`evidence_refs`、`assumptions`、`invalidation_conditions`、`status`、`created_at`、`version`；只决定看什么和看多长，不直接产生买点。
+- [ ] `sector_view` 完整包含 `sector_id`、`trade_date`、`market_regime`、`sector_stage`、`relative_strength`、`breadth_evidence`、`core_symbols`、`source_gate`、`evidence_refs`、`status`，并绑定 `thesis`、版本、`as_of` 和 `generated_at`。
+- [ ] `strategy_candidate` 完整包含 `candidate_id`、`symbol`、`asset_type`、`strategy_id`、`strategy_version`、`signal_stage`、`candidate_classification`、`action_strength`、`structure_snapshot`、`setup`、`risk_snapshot`、`source_gate`、`evidence_refs`、`trade_date`、`generated_at` 和状态迁移历史。
+- [ ] `signal_evidence` 公共字段包含 `evidence_id`、`kind`、`status`、`as_of`、`source`、`data_date`、`confidence`、`is_hard_constraint`、`evidence_refs`、`generated_at`、`research_only`；数据缺失必须是 `unknown`，不得写成 0、偏强或偏弱。
+- [ ] `SourceGate` 完整包含 `gate_id`、`status`、`reason_codes`、`evidence_refs`、`source_identity`、`last_success_at`、`data_date`、`adjustment_mode`、`error_refs`，并保留盘中原始 `ok`、`single_source`、`diverged`、`unavailable` 状态。
+- [ ] `holding_account` 和 `position_lot` 使用统一字段并保存交易与对账来源追溯；`cost_basis` 仅用于盈亏和管理。
+- [ ] `review_record` 完整包含 `review_id`、`candidate_id`、`action_plan_id`、`review_date`、`expected_path`、`actual_path`、`outcome`、`miss_reason`、`data_issue`、`strategy_issue`、`execution_issue`、`lessons`，并绑定原 `DecisionBundle` 摘要、实际行情来源追溯、复盘周期和版本。
+- [ ] 规范 `action_plan` 包含动作标识、候选/账户关联、动作类型、动作分类、决策状态、结构阶段、交易设定、风险覆盖、来源闸门、入场区间、禁追位、压力位、失效位、仓位前提、可卖数量、锁定数量、T+1 计划、原因码、证据引用、日期、时间、置信度、可执行标志和安全标志。
+- [ ] 规范 `RiskOverlay` 包含状态、风险类型、原因码、证据族、证据引用、时间、来源闸门、是否硬否决、覆盖前动作和覆盖后动作。
+- [ ] `BudgetRequest` 直接消费规范 `action_plan`，并显式表达每条执行腿的现金影响和暴露影响。
+- [ ] DecisionBundle 为强类型、不可变、schema_version=2 的顶层契约，至少包含 data_integrity、market_state、sector_state、strategy_candidates、position_actions、execution_plan、t1_plan、review_hooks。
+- [ ] DecisionBundle 同时包含 report_id、input_manifest_hash、status、research_only、offline、canonical_objects、source_dates、evidence_refs、transition_history、account_constraints、strategy_identity、lifecycle_scope 和 preregistration_artifact 的明确类型与必填条件。
+- [ ] 全局不变量固定为：报告日期、行情日期和来源日期可追溯；一个计划不能同时买入和退出；当日买入不得计入当日可卖；阻断来源或硬否决下不得 executable=true；同一报告 ID 不可覆盖；同标的多策略冲突必须显式记录。
+
+验收标准：
+
+- [ ] 所有 v2 生产模块只从一个契约入口导入 DTO 和枚举。
+- [ ] 每个 DTO 完成构造、不可变性、JSON 往返、JSON Schema、时区、ISO 日期、有限数值、稳定 ID、版本和必填证据引用测试。
+- [ ] 非法枚举、分类混用、互斥动作共存、阻断状态可执行等反例全部失败即拒绝。
+- [ ] `DecisionBundle` 每个分区都反序列化为强类型 DTO，不能只检查分区键存在。
+
+### P0-3 完整实现事实、来源、资产类型和来源追溯
+
+实现内容：
+
+- [ ] 所有外部数据先保存不可变原始响应和请求参数，再做标准化、计算和解释。
+- [ ] 每条事实记录标的、显式资产类型、交易日、时区、来源、接口、请求参数、复权口径、最近成功时间、错误、原始响应路径和 SHA-256。
+- [ ] 股票使用股票接口和 daily_bars；ETF/LOF 使用基金接口和 fund_daily_bars；指数、行业和概念使用指数接口、index_daily_bars 或板块快照。
+- [ ] 资产类型来自 symbol catalog 或调用上下文，禁止只凭代码前缀判断。
+- [ ] Hithink、AKShare、腾讯和东方财富保留独立来源身份。
+- [ ] 来源闸门同时检查来源身份、最近成功时间、数据日期、复权口径、错误和原始响应摘要。
+- [ ] available 才可进入对应下游；stale 只能观察或阻断；single_source 只能辅助；diverged/conflict 阻断升级；unavailable 阻断依赖动作。
+- [ ] 建立 point-in-time universe，记录历史成分、退市标的、资产类型和 watchlist 版本。
+- [ ] 同一 DuckDB 写入任务串行；并行研究使用只读连接、快照副本或明确队列。
+
+验收标准：
+
+- [ ] 使用真实股票、ETF、指数/板块和分时样本，证明原始响应、标准化记录、来源状态和最终动作可以双向追溯。
+- [ ] 覆盖资产类型混淆、重复、缺失、停牌、零成交量、未来行、自然日越界、复权漂移、来源冲突和原始响应漂移。
+- [ ] 历史重放不得读取未来 source_status、未来行情、最新账户状态或后来变更的 watchlist。
+- [ ] 后续刷新不得覆盖历史冻结事实或改变旧决策引用。
+
+### P0-4 实现统一策略注册、版本和启停状态
+
+实现内容：
+
+- [ ] 每个策略声明 strategy_id、strategy_version、策略族、适用市场、适用板块、适用结构、输入特征、候选规则、required、supporting、veto、失效条件、动作上限、资金角色和验证状态。
+- [ ] 支持 candidate、active、downgraded、paused、retired 生命周期状态。
+- [ ] 策略禁用后不得进入候选、风险、冲突、预算、报告、模拟交易或样本外验证归属。
+- [ ] 策略版本变化产生新身份，旧决策和旧证据继续绑定旧版本。
+- [ ] 趋势/结构、横截面因子、行业轮动、均值回归/反转、事件/竞价/日内、机器学习通过同一注册契约接入。
+- [ ] 策略允许无信号，禁止为了每天产生动作而放宽规则。
+
+验收标准：
+
+- [ ] CLI/API 可列出实际加载的策略、版本、适用范围、启停状态和验证状态。
+- [ ] 同一策略版本在相同冻结输入上可重放，输入顺序变化不改变结果。
+- [ ] 未实现或未验证的策略默认 disabled/research_only。
+
+### P0-5 实现最小决策内核和确定性结构分类
+
+实现内容：
+
+- [ ] 研究顺序固定为产业周期 -> 市场 -> 板块 -> MA60 -> MA20 -> MA5 -> 分时；执行顺序固定为分时/VWAP -> MA5 -> MA20 -> MA60 -> 长周期 研究论点。
+- [ ] 最小内核包含 `market_regime`、`sector_stage`、MA60/MA20/MA5 斜率与关系、交易设定（`setup`）、价格失效位、持仓和资金状态。
+- [ ] 生产计算并持久化 MA5、MA10、MA20、MA60、最近 5 个交易日百分比斜率、均线价差、均线黏合度、交叉、价格距离、成交状态和新低状态。
+- [ ] 斜率保留原始值，初始状态支持 up >= +0.10%、down <= -0.10%、中间为 flat；不同均线允许独立阈值。
+- [ ] 均线黏合度按最大均线与最小均线相对收盘价的距离计算；样本不足输出 unknown。
+- [ ] 斜率公式固定记录为“最近 5 个交易日均线序列的线性回归斜率 / 最新均线值 * 100”；黏合度公式固定记录为“(MA5、MA20、MA60 最大值 - 最小值) / 收盘价 * 100”。
+- [ ] 结构阶段按明确失效 -> trend_extension -> trend_reclaim -> prelaunch_turn -> compression_turn -> base_building -> downtrend 的价格结构优先级选择。
+- [ ] downtrend 要求 MA60、MA20 下行，MA5 下行或反弹无力，价格位于 MA20/MA60 下方，反弹不过 VWAP 或关键均线；动作不得接刀或补仓摊低。
+- [ ] base_building 要求 MA20/MA5 从下行转平、价格围绕 MA20 或平台震荡且不再持续新低；只能观察，等待 MA5、分时和板块确认。
+- [ ] compression_turn 要求 MA60/20/5 黏合、MA60 下行斜率放缓、MA20 横住或上拐、MA5 上拐并接近或上穿 MA20、价格站回密集区；只能小仓试错并给近失效位。
+- [ ] prelaunch_turn 要求 MA20 横住或上拐、MA5 明显上拐、价格站回 MA20/平台，MACD 或成交改善；板块或核心股进一步验证后才可确认。
+- [ ] trend_reclaim 要求短中期均线转强、价格挑战或站回 MA60/平台、板块或核心股同步修复；执行可使用 MA60、VWAP、平台换手，不能机械等待深回 MA5。
+- [ ] trend_extension 要求 MA5/10/20 同向上行、价格位于主要均线上方、板块延续、动能未明显衰竭且无顶部组合；沿 MA5 管理但不是无条件追高。
+- [ ] breakdown 要求关键 VWAP/突破位、前低/平台、MA20 等结构失效并无法站回，且短均和板块转弱；从机会池删除或降为观察，已有仓按 T+1 退出。
+- [ ] acceleration_risk 独立于结构阶段，识别距离 MA5 约 8%-10%、连续加速、布林上轨外扩张、尾盘抢筹或高位分歧；只降低新增性价比和仓位，不自动看空。
+- [ ] 日内支撑按 VWAP、窗口 VWAP、MA5/MA20、平台/前高、成交密集区分层；状态分为 confirmed、testing、broken，必须由价格停止失速及成交量/VWAP 等不同证据确认。
+- [ ] 每次只输出一个 structure_stage，风险覆盖和动作状态独立输出。
+- [ ] 支持 stage_candidate 和 stage_confirmed；候选阶段当天可产生 starter_only，确认阶段用于升级或加仓。
+- [ ] 分时、市场顺风、背离、加速风险和撤离动作不得参与结构阶段抢占；硬失效必须转为 breakdown。
+
+验收标准：
+
+- [ ] 真实行情覆盖能够取得的结构阶段，并为其余阶段保留可重放边界测试。
+- [ ] 时间截断重放证明不使用未来数据；预热不足不得前向填充。
+- [ ] 修改分时、市场顺风或单一辅助指标时，`structure_stage` 保持不变。
+- [ ] 价格硬失效时，任何长期叙事或辅助指标都不能维持旧阶段。
+
+### P0-6 将交易设定求值器实现为真实的必需、辅助和否决条件求值器
+
+实现内容：
+
+- [ ] 每个交易设定显式声明必需条件（`required`）、辅助条件（`supporting`）和否决条件（`veto`）；未标为必需条件的指标不得自动变成全量“且”条件。
+- [ ] 求值器对每个条件输出通过（`passed`）、失败（`failed`）或未知（`unknown`）、证据引用和原因码。
+- [ ] 辅助条件缺失不阻断交易设定；否决条件同时记录风险证据族和价格结构依据。
+- [ ] `reversal_starter` 必需条件：MA60 下行斜率变缓、MA20 横住或上拐、MA5 上拐并接近或上穿 MA20、价格站回密集均线区、板块不退潮。
+- [ ] `reversal_starter` 辅助条件：MACD 零轴附近改善或底背离、当前窗口不再创新低或站回 VWAP、板块修复或核心股先行转强。
+- [ ] `reversal_starter` 否决条件：跌破结构失效位、板块确认退潮、强风险组合；只能输出 `starter_only`，仓位不超过计划风险仓位三分之一。
+- [ ] `ma_pullback_confirm` 必需条件：MA5 上行或走平、回踩 MA5/MA10/平台/前高不破、缩量回踩或拉回放量、15/30 分钟不创新低、重新站回 VWAP、压力空间和失效风险合理。
+- [ ] `ma_pullback_confirm` 辅助条件：板块同步转强、成交量配合、MACD 动能改善；辅助条件缺失不能替代必需条件，也不能单独否决。
+- [ ] `ma_pullback_confirm` 否决条件：放量跌破 MA20/平台、反抽不过 VWAP、板块确认退潮。
+- [ ] `ma20_support_reclaim` 必需条件：MA20 上行或走平、回踩不破或快速站回、分时不再创新低、站回 VWAP、板块不退潮；放量跌破 MA20 必须拒绝。
+- [ ] `ma20_support_reclaim` 辅助条件：缩量回踩、底背离、筹码估算潜在支撑、板块核心股先行修复；筹码只能解释，不能替代止跌确认。
+- [ ] `trend_reclaim_vwap` 必需条件：MA5/MA10/MA20 上拐、站上或回踩确认 MA60、VWAP 与 MA60/平台/突破位接近、回踩后站回 VWAP、15/30 分钟不创新低、板块指数和至少一只核心股同步修复。
+- [ ] `trend_reclaim_vwap` 辅助条件：成交量健康、MACD 未明显衰竭、锚定 VWAP 提供同向支撑；仓位小于 `ma_pullback_confirm`，失效优先用 VWAP、MA60、当日低点或突破位。
+- [ ] `breakout_follow` 必需条件：市场和板块容错率高、突破后不快速回落、放量但未透支、分时站上 VWAP、板块指数和核心股同步确认。
+- [ ] `breakout_follow` 辅助条件：相对强度提升、突破后浅回踩、量能未明显透支；不机械要求完整 30 分钟回踩。
+- [ ] `breakout_follow` 否决条件：高位假突破、放量滞涨后跌回突破位、强风险覆盖；只能小仓试错。
+- [ ] `temporary_exit_watch` 和重新接回记录撤离原因、长期观察资格、接回条件和硬失效位。
+- [ ] `watch_or_reject` 明确缺失条件和重新观察触发价，不输出自动可执行入场区间。
+- [ ] `starter_only` 与 `confirmed_entry` 使用独立门禁，确认加仓条件不得反向阻断第一笔结构试仓。
+- [ ] 开盘早期窗口不足时，只能在明确触发价以上给出 `starter_only`，仓位上限不超过计划风险仓位三分之一，并写清 T+1 隔夜失效计划。
+- [ ] `confirmed_entry` 按具体交易设定验证：回踩类要求 15/30 分钟停止创新低并站回 VWAP；趋势收复要求 MA60/平台/VWAP 换手和板块同步；突破跟随要求站稳且未快速跌回；反转加仓要求触发位保持、MA5 未重新下拐且板块进一步确认。
+
+验收标准：
+
+- [ ] 每个交易设定有正例、边界值、反例、缺数据和来源冲突测试。
+- [ ] 下行均线、持续创新低、板块退潮时 `reversal_starter` 必须失败或降级。
+- [ ] 完全无有效盘中价格时只能生成条件触发计划，不能写成当前可成交。
+- [ ] `single_source` 只能辅助，`diverged` 不能生成买点。
+
+### P0-7 实现风险覆盖、证据族去重和确定性冲突裁决
+
+实现内容：
+
+- [ ] 证据先归并为 structure、momentum、volume_price、intraday、sector、risk 证据族，每族一次决策最多影响一次。
+- [ ] 跌破 VWAP、反抽不过 VWAP、尾盘仍在 VWAP 下方等同义事实不得重复降级。
+- [ ] 风险优先级固定为数据真实性/来源状态 > 价格结构与硬失效 > 顶部结构/资金逃逸/明显背离 > 市场板块共振 > 软确认 > 宏观叙事。
+- [ ] 风险层不得创造买点，只能增强解释、降级、硬否决或要求补充证据。
+- [ ] 背离分级实现 none、early_warning、tactical_downgrade、risk_veto。
+- [ ] 底背离只能进入筑底或预启动观察，不能单独产生买点。
+- [ ] 资金逃逸分级实现 none、suspected、confirmed_intraday、confirmed_swing。
+- [ ] 单根长上影、单次 VWAP 失守、单个顶背离或单日相对弱势只能为 suspected。
+- [ ] confirmed_intraday 至少需要两个不同证据族转弱且尾盘未修复；confirmed_swing 必须延伸到日线结构破坏。
+- [ ] 硬否决覆盖分时源冲突、放量跌破 MA20 后反抽不过、平台颈线破坏、顶背离+VWAP 失守+板块退潮、高位假突破、confirmed_swing 和硬失效位。
+- [ ] 除事实冲突和价格硬失效外，单一可选指标不能形成硬否决。
+- [ ] 多策略互斥动作输出胜出证据、被压制证据、裁决规则、最终动作和重新确认条件，不得简单投票。
+
+验收标准：
+
+- [ ] 每种典型冲突有正反对抗测试，输入遍历顺序变化不改变裁决结果。
+- [ ] 多个软看多指标不能覆盖价格硬失效；一个软风险指标不能单独否决结构良好的交易设定。
+- [ ] 同一证据族增加同义信号不会重复降级。
+- [ ] 无仓和有仓在相同风险下得到不同且合理的动作。
+
+### P0-8 生成真实、不可变的 v2 DecisionBundle 和生产日报
+
+实现内容：
+
+- [ ] 真实生产链生成 `schema_version=2` 的不可变 `DecisionBundle`，不能由外部预制最终载荷直接冒充。
+- [ ] `DecisionBundle` 使用稳定 ID、版本和摘要引用研究论点、板块、候选、证据、账户、批次、风险、预算、动作和复盘。
+- [ ] 报告依次输出研究周期、市场、板块、结构、交易设定条件、风险、冲突、账户、批次、预算、动作、触发价、入场、禁追、压力、失效、可卖/锁定数量、T+1 和次日计划。
+- [ ] 缺失事实统一输出 `unknown` 或明确缺失，不得使用旧值或猜测值补全。
+- [ ] `ready`、`partial`、`blocked` 只反映证据状态。
+- [ ] 无动作明确输出 `no_action`；阻断来源、硬否决或不完整计划下不得 `executable=true`。
+- [ ] 报告 ID 和内容不可覆盖；相同输入幂等，不同内容写入相同 ID 必须拒绝。
+
+验收标准：
+
+- [ ] `data/reports/v2` 中存在真实心跳任务生成的 v2 报告，并能反向追踪全部原始响应和中间工件。
+- [ ] 同一冻结输入重跑，规范 JSON、Markdown 和摘要逐字一致。
+- [ ] `decision_report.py` 的输入来源链、路径和摘要被重新验证。
+- [ ] 数据不完整报告为 `partial`/`blocked` 且没有可执行动作。
+
+---
+
+## 四、P1：账户、批次账本、组合预算、T+1 和执行语义
+
+### P1-1 实现真实持久化账户和批次账本
+
+实现内容：
+
+- [ ] holding_account 持久化账户 ID、现金可用额、现金保留额、总资产、风险预算、已用风险预算、快照时间、版本和对账状态。
+- [ ] 每个标的记录总数量、平均成本、可卖数量、当日锁定数量、核心仓、机动仓、持仓周期、仓位角色、研究论点、计划失效位、最后动作和日期。
+- [ ] 批次账本将持仓语义拆成三条独立维度：仓位角色 `position_role` 只取 `core_position` 或 `trading_position`；持有周期 `holding_horizon` 只取 `cycle_position`、`swing_position` 或 `tactical_position`；可卖性 `sellability` 只取 `locked_today_buy` 或 `sellable_position`。
+- [ ] `cash_position` 是账户级现金缓冲或资金角色，只进入账户、组合预算和现金保留额，不进入股票 `position_lot`，不作为同一标的批次角色。
+- [ ] 统一处理业务文档中 `swing_position` 的语义：在批次账本中它是持有周期；组合层需要波段资金桶时只能从持有周期派生视图，不得再创建第二个同名仓位角色。
+- [ ] 每次买入创建独立 position_lot，记录批次 ID、账户、标的、transaction_id、买入日期、数量、价格、剩余数量、可卖日期、策略 ID、来源动作、角色、周期和状态。
+- [ ] 总持仓、可卖仓、锁定仓、核心仓和机动仓由批次确定性汇总。
+- [ ] 当日买入批次锁定，下一交易日才转为可卖；周末、节假日和停牌按交易日历处理。
+- [ ] 卖出机动仓只能消费对应可卖机动批次，不得消费核心仓。
+- [ ] 指定 strategy_id、角色或来源动作的卖出只能消费对应批次。
+- [ ] 持久化批次消费顺序、实际消费批次、数量、价格、策略和角色。
+- [ ] 重复 transaction_id 内容一致时幂等，内容不一致时拒绝并保留审计。
+- [ ] 平均成本只用于盈亏和管理，不能单独触发补仓。
+
+验收标准：
+
+- [ ] 真实样本“已有 500 股、今日新买 500 股”得到总持仓 1000、可卖 500、锁定 500，进程重启后不变。
+- [ ] 核心仓和机动仓并存时，卖出机动仓后核心仓不变。
+- [ ] 同一标的同时存在核心仓与机动仓、周期仓与战术仓、可卖老仓与当日锁定仓时，三条维度、数量、策略归属和失效条件可以交叉组合并独立重放。
+- [ ] 账户级 `cash_position`、现金可用额、现金保留额和批次成交现金流保持守恒，且任何股票批次都不能引用 `cash_position` 作为角色。
+- [ ] 同一标的由两个策略持有时，指定策略卖出只消费该策略批次。
+- [ ] 无可卖、可卖不足、只有锁定仓时明确拒绝或部分执行，不得伪成功数量 0。
+- [ ] 每次变更前后数量守恒、现金守恒、剩余数量非负、角色和策略归属不漂移。
+
+### P1-2 实现组合预算和重复暴露控制
+
+实现内容：
+
+- [ ] 预算顺序固定为市场风险预算 -> 行业/主题预算 -> 策略预算 -> 个股预算 -> 核心仓/机动仓分配。
+- [ ] 支持单票最大仓位、单策略最大资金、单板块和高度相关标的暴露上限。
+- [ ] 多个策略看好同一标的或同一产业链时，风险不得简单相加。
+- [ ] 资金优先级固定为硬风险处理 -> 核心仓维护 -> 已确认机会 -> 预启动小仓 -> 可选机会。
+- [ ] 亏损仓不得因成本压力获得额外预算；保留现金缓冲。
+- [ ] 只有买入腿扣现金和增加暴露；reduce、exit、inverse_t 卖出腿释放暴露；hold、no_action、watch、reject 不创建资金请求。
+- [ ] 正 T 买入腿受现金和新增暴露约束，后续卖出腿只消费历史可卖批次。
+- [ ] 预算结果与输入顺序无关，可重放并输出裁减和拒绝原因。
+
+验收标准：
+
+- [ ] 覆盖现金不足、单票超限、行业超限、策略超限、高相关暴露、锁定仓过多、组合回撤超限和亏损补仓压力。
+- [ ] 验证卖出、减仓、退出不会被当作买入扣现金或增加暴露。
+- [ ] 组合超限时优先削减机动仓和高相关仓，不随机卖出核心仓。
+
+### P1-3 实现完整持仓动作和状态机
+
+实现内容：
+
+- [ ] 持仓判断顺序固定为仓位角色 -> 持仓周期 -> 结构阶段 -> 近端风险 -> 板块状态 -> 动作。
+- [ ] hold_manage 只表示已有仓管理，不等于允许新仓追入。
+- [ ] reduce 优先减少可卖机动仓，保留仍符合长期周期的核心仓。
+- [ ] temporary_exit_watch 在短线结构破坏时撤出或降低机动仓，同时保留观察资格和接回条件。
+- [ ] `exit` 在硬失效、MA20/MA60 连续破坏、板块退潮或研究论点被证伪时按可卖批次退出，锁定仓生成次日计划。
+- [ ] 状态机覆盖建立、正常持有、MA5 破坏观察、MA20/平台承接、修复、风险组合、减机动仓、暂时撤离、接回、退出。
+- [ ] 每次状态变化记录前态、后态、触发事实、证据、日期和批次引用。
+
+验收标准：
+
+- [ ] 使用连续真实交易日驱动同一持仓跨状态变化，进程重启后能继续。
+- [ ] 辅助指标单独变化、价格结构不变时，不得单独触发清仓、买入或 T 动作。
+- [ ] 价格结构失效时，长期叙事或底背离不能阻止退出。
+
+### P1-4 完整实现正 T 和反 T
+
+实现内容：
+
+- [ ] 正 T 仅适用于已有底仓、回踩支撑、分时止跌并重回 VWAP/MA5、板块和核心股未同步走弱。
+- [ ] 正 T 表达为先买机动仓 -> 上行确认 -> 卖出等量或部分可卖老仓，两腿不能假设必然同时成交。
+- [ ] 正 T 记录新买批次锁定、计划卖出的老仓、两腿数量、第二腿未完成风险和次日计划。
+- [ ] 反 T 仅适用于高位冲高、顶背离/资金逃逸增强、跌回 VWAP 或关键位，但长期结构尚未破坏。
+- [ ] 反 T 表达为先卖可卖机动仓 -> 回落确认 -> 低位买回，预先记录卖出比例、回补区、失效位和不追价。
+- [ ] 强趋势无转弱证据时不得仅因涨多做反 T；卖出后不回调记录踏空，不得追高追回。
+- [ ] 下跌且无止跌不做正 T；核心结构失效直接退出。
+- [ ] 没有可卖老仓时不得伪造 T 动作；路径不清晰时优先 no_action。
+
+验收标准：
+
+- [ ] 覆盖两腿成交、只成交第一腿、只成交卖出腿、买后下跌、卖后不回落、无可卖仓和核心失效。
+- [ ] 正 T 新买批次当日锁定；反 T 第一腿不超过可卖机动仓；任何 T 动作不得消费核心仓。
+- [ ] 已实现滚动收益、未实现盈亏、手续费、滑点、卖飞成本和踏空结果分开计算。
+
+### P1-5 完整实现 A 股执行计划和 T+1 次日计划
+
+实现内容：
+
+- [ ] 执行顺序固定为结构阶段 -> 交易设定 -> 风险覆盖 -> 持仓和可卖批次 -> 分时路径 -> 订单计划。
+- [ ] 每个计划包含动作、触发条件、入场区间、禁追位、加仓条件、压力位、失效位、仓位比例、订单方向、可卖数量、锁定数量、分时要求、成交限制和次日处理。
+- [ ] 触及 MA5、MA20 或平台只能形成观察区，不能自动生成买单。
+- [ ] open/add 校验完整价格关系；reduce/exit 不强制要求 entry_band。
+- [ ] no_chase=true 且价格超过禁追位时必须降级或拒绝。
+- [ ] 已远离 MA5 的强势票显示“已错过低风险买点”，不得扩大入场区间。
+- [ ] 纳入 T+1、100 股整数手、涨停不可买、跌停不可卖、停牌、流动性、费用、滑点和成交不确定性。
+- [ ] 每个新买入或锁定仓同时输出高开、平开、低开三套次日方案，并写明何时转为可卖。
+- [ ] 高开写清兑现、持有或换手；平开写清 VWAP、MA5 和板块承接；低开写清减仓、失效和锁定仓处理。
+
+验收标准：
+
+- [ ] 覆盖非法价位关系、禁追、无可卖、非整数手、涨跌停、停牌、低流动性和次日计划缺失。
+- [ ] 无 entry_band 的合法减仓和退出仍可执行。
+- [ ] 没有完整次日计划的新买入不得 executable=true。
+- [ ] 每个拒绝动作不得改变现金、持仓、批次和风险暴露。
+
+### P1-6 实现持仓优先的生产日报和监控
+
+实现内容：
+
+- [ ] 日报先处理持仓、后处理新机会；新机会最多 1 至 2 个且不得挤占持仓风险处理。
+- [ ] 持仓输出角色、周期、阶段、价格、成本、浮盈亏、总数量、可卖数量、锁定数量、MA5/20/60、风险、动作、关键位和次日三场景。
+- [ ] 长周期监控 研究论点 和日线结构；核心仓监控 MA20/MA60、板块相对强弱和顶部风险；机动仓监控 VWAP、MA5、成交量和盘中低点；新买仓监控 T+1、跳空和失效位。
+- [ ] 监控输出状态变化，包括继续持有、减机动仓、暂时撤离、等待 MA20 修复、T 条件成立/失效和 研究论点 失效。
+
+验收标准：
+
+- [ ] 真实 心跳任务 证明读取持久化账户和批次，而不是只扫描无账户上下文的信号。
+- [ ] 价格、均线、VWAP、板块或可卖数量缺失时输出 unknown 并降低可执行性，不得复用旧值。
+
+---
+## 五、P2：扩展指标、研究与板块能力、策略验证闭环
+
+### P2-1 实现统一指标计算协议
+
+实现内容：
+
+- [ ] 所有指标按时间顺序确定性计算，不使用未来数据，不将预热不足前向填充为有效值。
+- [ ] 每个指标记录算法、算法版本、参数、窗口、输入切片摘要、复权口径、数据日期、计算时间、状态、置信度和错误。
+- [ ] 结构状态与指标状态分开保存；扩展指标只能增强、解释、降级或按规则形成组合风险，不能反向改写结构阶段。
+- [ ] 可选指标缺失输出 `unknown`，不扣分、不自动降级、不阻断核心价格结构交易设定。
+- [ ] 指标计算结果绑定原始事实、标准化输入和父工件引用，禁止报告层重新计算。
+
+验收标准：
+
+- [ ] 时间截断、预热不足、复权变化、算法版本变化、缺失输入和相同输入幂等测试全部通过。
+- [ ] 每项指标至少有一个真实可追溯样本和最终动作不变量验证。
+
+### P2-2 实现 MACD 和背离真实生产器
+
+实现内容：
+
+- [ ] 计算并持久化 DIF、DEA、柱体、零轴状态、金叉/死叉、柱体放大/缩短和动能极值。
+- [ ] 计算并持久化 RSI 数值、计算周期、平滑算法、算法版本、输入切片摘要、复权口径、数据日期、计算时间、状态和置信度；预热不足或数据缺失时输出 `unknown`。
+- [ ] 计算并持久化个股相对板块强度，明确比较基准、比较窗口、收益或强弱公式、算法版本、输入切片摘要、数据日期、计算时间、状态和置信度；板块基准缺失时输出 `unknown`。
+- [ ] 背离基于同来源、同复权、时间连续的价格和 MACD、RSI、个股相对板块强度计算，三类动能分别保存结果，不得用其中一种缺失值冒充另一种。
+- [ ] 背离保存比较窗口、前后价格极值、前后动能极值、算法版本、数据日期和计算时间。
+- [ ] 顶背离只进入风险覆盖；底背离只进入筑底或预启动观察；两者都不能单独生成买卖动作。
+- [ ] 趋势初期轻微背离软降级；高位加速、价格转弱、板块分歧和资金逃逸组合才接近硬否决。
+
+验收标准：
+
+- [ ] 真实样本证明轻微背离不会单独改变硬动作。
+- [ ] 只有风险组合和价格结构破坏达到规定门槛时才触发确定性降级或否决。
+- [ ] 分别使用只有 RSI 背离、只有个股相对板块强度背离、只有 MACD 背离和三者组合的真实冻结样本，证明单一软背离不会直接生成买卖动作、结构阶段或账户动作。
+- [ ] 覆盖 RSI 预热不足、板块基准缺失、比较窗口不连续、跨来源、跨复权和算法版本变化；无有效输入时必须输出 `unknown`，且核心价格结构交易设定不被阻断。
+- [ ] 至少一个真实样本贯通原始响应 -> 标准化行情 -> RSI/相对强度计算 -> 背离证据 -> 风险覆盖 -> 最终决策，并保存全部路径、摘要、来源时间和计算时间。
+
+### P2-3 完整实现筹码分布和筹码上下文
+
+实现内容：
+
+- [ ] 实现可追溯筹码来源适配器，初始评估 AKShare 的 `stock_cyq_em`，先保存原始响应再适配或计算。
+- [ ] 筹码证据强制包含 `source_status`、`source`、`algorithm_or_endpoint`、`algorithm_version`、`adjustment_mode`、`calculated_at`、`confidence`、压力观察区、支撑观察区、集中度和迁移状态。
+- [ ] 强制 `is_hard_constraint=false`，只允许确认或解释角色。
+- [ ] 筹码峰只表示算法估算密集区，不得称为真实股东成本或精确“主力成本”。
+- [ ] 只比较同来源、同算法、同版本、同复权口径且时间连续的结果；身份变化时重置比较基线。
+- [ ] 潜在支撑和压力必须由价格结构、成交量和 VWAP 确认。
+- [ ] 筹码不得进入必需条件、否决条件、硬评分、买点触发、结构失效位、止损线、预算或账户动作。
+- [ ] 缺失、陈旧或不可用时输出 `unknown`，不阻断核心交易设定。
+- [ ] 信号、`DecisionBundle`、日报和 UI 只展示已经计算并验证的 `chip_context`，不重新计算或升级动作。
+
+验收标准：
+
+- [ ] 覆盖伪造主力成本、缺来源追溯、跨来源/算法/复权比较、缺失数据、注入硬动作和精确小数误导等对抗测试。
+- [ ] 至少一个冻结真实样本贯通原始响应 -> 计算/适配 -> `signal_evidence` -> `chip_context` -> 交易设定/风险 -> 最终决策。
+- [ ] 只改变筹码数据时，必需条件、否决条件、失效位、止损线、预算和账户硬动作保持不变。
+
+### P2-4 实现布林、成交量、VWAP、顶部结构和波动风险
+
+实现内容：
+
+- [ ] 布林生产中轨、上轨、下轨、带宽、收口、扩张、沿上轨和上轨外加速状态。
+- [ ] 沿上轨运行不得自动判空；上轨外加速只有叠加放量滞涨等证据才形成加速风险。
+- [ ] 成交量区分放量突破、缩量回踩、放量滞涨、放量跌破和缩量破 MA5 后 MA20 承接。
+- [ ] 实现可追溯的 `vcp_context`，至少计算并保存均线黏合、布林带收口、N 个交易日振幅递减、成交量递减和突破时温和放量五类线索，以及窗口、阈值、算法版本、输入切片摘要、复权口径、数据日期、计算时间、状态和置信度。
+- [ ] `vcp_context` 只能作为 `compression_turn` 的辅助确认和解释证据，不得单独生成候选、买点、失效位、止损线、结构阶段、预算或账户动作；缺失或预热不足时输出 `unknown`。
+- [ ] VWAP 绑定真实分钟数据、窗口、交易日和来源状态，输出当日 VWAP、窗口 VWAP、是否离开低点和尾盘修复。
+- [ ] 顶部结构由高位放量滞涨、长上影、连续冲高失败、VWAP 失守、MA5/MA20 破坏、顶背离、板块核心股走弱、情绪梯队断层等跨证据族组合确认。
+- [ ] failed_breakout 验证突破后快速跌回突破位或 VWAP；“涨多了”本身不得判定顶部。
+- [ ] 实现锚定 VWAP，支持突破日、涨停启动日、平台放量日、重大缺口日和阶段低点反转日。
+- [ ] 实现 ATR 和 R 倍数，至少输出 atr14、atr_pct、risk_unit_r、每股风险、每股潜在收益、收益风险比和按风险计算的仓位。
+
+验收标准：
+
+- [ ] 每项都有真实样本、边界值、缺失输入和不可单独改变硬动作的验收。
+- [ ] 高波动标的观察区可以更宽，但仓位必须更低；入场更差或失效更远时仓位必须降低。
+- [ ] 使用至少一个真实冻结样本保存 `vcp_context` 的输入切片、五类线索、算法版本、计算结果、来源时间和最终决策，证明 VCP 只提高 `compression_turn` 的可信度，不改写结构阶段或硬动作。
+- [ ] 覆盖均线不黏合、布林不收口、振幅不递减、成交量不递减、突破过度放量、窗口不足和输入缺失；时间截断重算不得读取未来数据，相同冻结输入必须逐字幂等。
+
+### P2-5 实现市场、板块、相对强度和研究边界
+
+实现内容：
+
+- [ ] 研究层只回答看什么和看多长，不能直接生成个股买点、止损、仓位或账户动作。
+- [ ] research_thesis 保存研究范围、周期、证据、假设、证伪条件、状态、创建时间和版本。
+- [ ] sector_view 使用当前市场、板块指数/ETF、核心股、宽度、涨跌停梯队和来源闸门验证方向是否仍在交易窗口。
+- [ ] 计算板块相对大盘强弱、核心股同步、梯队完整度、炸板和跌停扩散；单票上涨不能升格为主线。
+- [ ] 资金、消息和业绩只作方向解释；消息缺原始来源、发布时间或影响路径时标记待核验，不能提升信号阶段。
+- [ ] 科技、医药、消费、周期行业标签只选择研究问题和证伪模板，不作为买入加分。
+- [ ] 宏观资料缺失只降低叙事置信度，不自动看空、不阻断核心交易设定、不允许其他层伪造缺失事实。
+- [ ] 可选政策、订单、技术路线、竞争格局、管理层、护城河和估值若被引用，保存来源和日期。
+- [ ] 增加 recency_bias、availability_bias、fomo_risk、confirmation_bias、loss_aversion 行为风险提醒，触发时强制展示证据、反证、失效位和次日计划。
+
+验收标准：
+
+- [ ] 覆盖行业逻辑强但个股下行、消息强但不可验证、技术结构强但板块退潮、长周期成立但短期过热等真实场景。
+- [ ] 证明研究层不能绕过结构、风险、预算和执行门禁。
+
+### P2-6 建立真实回测、样本外验证、模拟交易、复盘、结算和生命周期闭环
+
+实现内容：
+
+- [ ] 每个策略记录假设、适用市场/板块/结构、训练/测试切分、交易日执行假设、费用、滑点、涨跌停、整数手、T+1 和成交限制。
+- [ ] 回测输出交易笔数、样本量、收益、胜率、盈亏比、最大回撤、连续亏损、换手、成本后收益、MFE、MAE、分阶段/行业/标的结果、敏感性和失败样本。
+- [ ] 明确日线回测不能证明盘中先后、竞价、排队、分时信号和真实冲击成本。
+- [ ] 样本外验证支持固定切分和滚动验证；`split` 报告必须有唯一训练段和唯一样本外段，并严格绑定策略、版本、来源、复权、标的集、起点和冻结日。
+- [ ] 样本外验证只读取真实 `out_of_sample` 分段，不得用汇总结果覆盖或使用无逐笔日期归属的平铺统计晋级。
+- [ ] 每个可晋级策略建立独立、不可变、预先登记的 `market_regime`、`sector_stage`、`setup`、`position` 范围，禁止事后重贴标签。
+- [ ] 为每种可晋级范围建立封闭且版本化的范围到回测过滤条件映射；MA5 的 `trend_or_range` 必须确定性派生为 `allowed_market_regimes=trend,range`，未知范围值必须拒绝，禁止消费者另行硬编码或扩大允许市场集合。
+- [ ] 回测、样本外验证、决策、复盘、结算、模拟交易、验证清单和生命周期报告携带并重验同一预注册绑定。
+- [ ] MA5 预注册绑定逐字段固定为 `path`、`sha256`、`strategy_id`、`strategy_version`、`registration_date`、`freeze_date`、`forward_start_after`、`git_commit_sha`、`git_commit_time` 和四字段 `lifecycle_scope`；`lifecycle_scope` 只包含 `market_regime`、`sector_stage`、`setup`、`position`，任何消费者不得缺项、增项或只校验其中一部分。
+- [ ] 冻结日和前向证据边界分别保存：`registration_date <= freeze_date`，`forward_start_after == freeze_date`；样本外交易起点、决策交易日、结算信号日和模拟交易证据日都必须严格晚于 `forward_start_after`，不得用切分日或运行日代替该边界。
+- [ ] `strategy_candidates[*].market_regime` 和 `strategy_candidates[*].sector_stage` 保持候选当天真实观测值；预注册范围只通过 `DecisionBundle` 顶层独立的 `strategy_identity`、`lifecycle_scope` 和 `preregistration_artifact` 传递，禁止用注册范围改写候选观测。
+- [ ] 结算、模拟交易和生命周期消费者优先且仅使用顶层注册身份、范围和绑定来判定晋级归属，并从绑定路径重新读取预注册字节；旧工件回退到候选字段只能用于重放，缺少独立预注册绑定时不得获得新的可晋级资格。
+- [ ] Git 审计锚点必须来自预注册时绑定的本地仓库与工作树，清理继承的 `GIT_DIR`、`GIT_WORK_TREE`、`GIT_INDEX_FILE` 等 `GIT_*` 环境影响后重新解析；提交时间和预注册审计时间必须早于冻结日 15:30，且工作树关联、提交对象和路径均可验证。
+- [ ] 只要预注册绑定字段、绑定清单或相关命令行参数中的任意一部分存在，就进入严格绑定模式并在缺项、冲突或漂移时失败即拒绝；旧版兼容只允许在全部绑定字段和全部绑定参数都不存在时显式启用，不得自动降级。
+- [ ] 验证清单从冻结清单派生，重验冻结字节、预注册绑定、扩展切片、原始响应来源追溯、样本外验证、模拟交易和日报，禁止回写冻结清单。
+- [ ] 回测和样本外验证报告自身必须持久化并校验 `strategy_id`、`strategy_version` 和代码身份摘要；冻结清单不得在未验证报告内容时从预注册绑定中代填或伪造策略版本。
+- [ ] 每个被验证工件只读取一次：从同一份已读取字节同时计算 SHA-256、解析内容并执行语义校验，再将该不可变字节描述符传递到清单序列化；禁止“先解析、后再次读取计算摘要”的竞态窗口。
+- [ ] 所有不可变工件的“比较或创建”必须在覆盖整个检查与发布过程的锁内完成，或使用排他创建原语；两个并发写入者内容一致时只能得到同一结果，内容冲突时后到者必须拒绝，禁止通过临时文件替换既有目标。
+- [ ] 可晋级验证清单必须包含并校验前向证据期间对应的真实日常监控报告；无日常报告或覆盖日期不完整时只能标记为不可晋级，不能以空数组表示验证完成。
+- [ ] 零动作日报只进入系统/来源清单，不归属策略、不增加 `paper_trades`。
+- [ ] 只有项目内持久化且 `executable=true` 的 v2 决策完成规定周期复盘后才能结算。
+- [ ] 结算结果从真实复盘路径重新派生；`open`/`add` 只有真实触及入场区间才可结算，跳空越过或未触及只能标记为错过。
+- [ ] 模拟交易清单、决策、结算、复盘的路径、ID、SHA-256、策略、版本和范围全部重新验证；重复结算 ID 必须拒绝。
+- [ ] 生命周期按策略、版本、市场、板块、交易设定和仓位范围独立评分，晋级、降权、暂停、恢复和退役由持续证据决定。
+- [ ] MA5 当前晋级最低门槛保持回测不少于 50 笔、样本外验证不少于 20 笔、策略归属模拟交易不少于 10 笔、盈利样本不少于 2 个，并同时满足回撤、假阳性率、证据完整性和范围完整性。
+- [ ] 趋势突破、板块预启动等没有独立预注册范围的策略只能输出汇总诊断，不得晋级。
+- [ ] 修复空模拟交易、生命周期等消费者对旧冻结日 2026-09-02 的硬编码；新证据从预注册绑定动态取得冻结日，旧工件只走明确的旧版兼容路径。
+
+验收标准：
+
+- [ ] 覆盖路径逃逸、符号链接逃逸、哈希漂移、身份漂移、范围漂移、冻结日漂移、未来日期、原始响应缺失和来源追溯不完整，全部失败即拒绝。
+- [ ] 覆盖只提供部分预注册绑定、命令行绑定与工件绑定不一致、伪造 `GIT_*` 环境、仓库重定向、工作树错配、提交不存在、提交时间或审计时间晚于冻结日 15:30；所有情况必须拒绝且不得回退到旧版兼容模式。
+- [ ] 构造候选当天观测市场/板块与预注册 `lifecycle_scope` 不同的样本，证明候选观测保持原值、顶层注册范围保持预注册值，结算、模拟交易和生命周期只按顶层范围归属且不会事后重贴候选标签。
+- [ ] 覆盖缺失 `registration_date`、缺失或篡改 `forward_start_after`、生命周期范围多字段/少字段、候选字段冒充顶层范围和旧工件错误获得可晋级资格，全部失败即拒绝。
+- [ ] 覆盖未知生命周期范围、范围到允许市场映射漂移、回测硬编码扩大市场集合、报告缺失策略版本、报告代码身份与绑定不一致，全部拒绝。
+- [ ] 使用替换文件和并发写入最小复现实验验证单次读取、同字节解析与摘要、排他发布和冲突拒绝；不得出现已校验内容与最终绑定摘要来自不同字节，既有不可变工件不得被覆盖。
+- [ ] 覆盖日常监控报告为空、日期缺口、重复日期、报告日期不晚于前向边界、报告身份或摘要漂移；验证清单和生命周期必须保持不可晋级。
+- [ ] 覆盖未来成分泄漏、训练段缺失/重复、策略/来源/复权/起点漂移和冻结结束日漂移，全部拒绝。
+- [ ] 覆盖伪造模拟交易数量、跨策略/版本/范围聚合、来源模式重贴、伪造来源链、篡改复盘、提前结算、重复结算 ID 和假阳性率稀释，全部拒绝。
+- [ ] 相同输入重复运行样本外验证、决策、模拟交易、结算、验证清单和生命周期必须逐字幂等；相同输出目录不同内容拒绝覆盖。
+- [ ] 未满足全部门槛时策略不能为 `active`；满足后报告解释有效行情、收益来源、失败方式、当前适用性、资金占用和与其他策略的重复度。
+
+### P2-7 建立复盘、异常检测和可量化学习
+
+实现内容：
+
+- [ ] 每次复盘保存原始判断、实际路径、策略族、结构阶段、动作、仓位、成功/失效原因、数据问题、策略问题、执行问题和适用边界建议。
+- [ ] 按结构阶段和交易设定统计次日高开/平开/低开、1/3/5 日 MFE/MAE、胜率、盈亏比、回撤和失败率。
+- [ ] 评估 compression_turn、prelaunch_turn、ma_pullback_confirm、ma20_support_reclaim、trend_reclaim_vwap、temporary_exit_watch 的真实增量。
+- [ ] 评估顶背离、资金逃逸、布林加速、筹码压力、VCP、锚定 VWAP、ATR/R 倍数和单源/双源分时的增量。
+- [ ] 统计核心仓和机动仓收益与回撤、正 T/反 T 成功率、滚动收益、卖飞成本、踏空率和锁定仓次日风险。
+- [ ] 检测同一标的重复开平仓、相邻日期状态抖动、同日互斥动作、当日买入误作可卖、缺失数据被解释为利多/利空、相关指标重复计入、条件过多导致长期无信号、价格失效但叙事维持旧阶段。
+- [ ] 复盘只能基于持续证据调整策略权重、范围和启停状态，禁止为适配单次结果修改规则、阈值或预注册范围。
+
+验收标准：
+
+- [ ] 连续多个真实交易日验证异常监控能发现状态抖动、互斥动作、T+1 错误、误报、漏报、踏空和长期无信号。
+- [ ] 每次规则调整形成新策略版本和新的预注册研究假设，不回写历史工件。
+
+---
+
+## 六、P3：扩展策略族、运维、报告体验和最终收口
+
+### P3-1 完整实现并验证扩展策略族
+
+实现内容：
+
+- [ ] 横截面因子策略支持动量、质量、成长、估值、波动率、流动性和相对强弱排名，输出排名、分层组合或目标权重，不直接生成账户动作。
+- [ ] 横截面因子策略处理因子拥挤、风格切换、行业暴露、换手成本和样本外失效。
+- [ ] 行业轮动与指数增强支持行业/主题强弱排序、ETF/指数轮动、强行业内部选股和指数增强，输出方向权重和候选。
+- [ ] 行业轮动防止单一龙头形成假主线，检查行业相关性和高潮追逐风险，宏观假设必须由当前价格和相对强弱确认。
+- [ ] 均值回归与反转策略只在下跌动能衰减、止跌证据出现且失效位清晰时输出小仓修复候选。
+- [ ] 均值回归不得把触线当支撑，不得在持续创新低和板块弱势时接刀。
+- [ ] 事件、竞价和日内策略只使用决策时点已经可得的信息，输出执行窗口、盘中条件和成交计划。
+- [ ] 事件和日内策略独立验证分钟数据、成交假设、滑点和 T+1，不能沿用日线策略验证结论。
+- [ ] 机器学习只在稳定特征、清晰标签、严格时间切分和足够样本后启用，输出概率、排名和风险估计。
+- [ ] 机器学习检查未来函数、过拟合、特征漂移、风格变化和极端输出，不能绕过结构失效、预算、持仓和执行约束。
+
+验收标准：
+
+- [ ] 每个启用策略族至少有一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件。
+- [ ] 未完成独立验证和生命周期晋级的策略保持 disabled、candidate 或 research_only。
+- [ ] 任何策略都不能越过组合、持仓和执行层直接生成账户动作。
+
+### P3-2 完成运行运维和监控
+
+实现内容：
+
+- [ ] 数据任务先刷新主源再运行补充源；失败时保留错误和原始包。
+- [ ] 日报和扫描读取冻结输入，不在报告阶段临时联网。
+- [ ] 报告使用唯一 ID 和输入摘要，工件不可覆盖。
+- [ ] 持久化数据源成功率和延迟、日期偏差、来源冲突数、候选数、可执行数、策略信号频率、状态抖动、互斥动作冲突、T+1 错误、错过、误报和待复核数量。
+- [ ] 每个完整收盘交易日创建独立向前验证批次；数据不完整时跳过并记录原因，不改写历史批次。
+- [ ] `panfeng-oos` 自动任务固定在 A 股工作日 Asia/Shanghai 16:30 之后运行；只处理日期不早于 2026-09-09、已经完整收盘、来源数据完整且尚未存在独立追加批次的交易日，2026-09-08 只作为冻结基线且禁止计入向前验证证据。
+- [ ] `panfeng-oos` 每次均使用固定 MA5 预注册绑定、固定冻结清单、`allowed_market_regimes=trend,range`、Hithink 股票前复权数据、`000001.SH` 基准、原标的组和原交易成本假设；禁止根据已观察结果修改市场状态、板块阶段、交易设定、仓位范围或参数。
+- [ ] 无合格完整收盘日、周末、节假日、尚未收盘或来源不完整时只记录跳过原因，不创建任何 `forward-append-YYYY-MM-DD` 工件；存在合格日期时每个日期只创建新的独立目录。
+- [ ] 自动任务不得改写受保护的历史证据目录、冻结清单、既有批次结论或预注册文件，不得自动暂存、提交或推送，不得连接券商或创建真实订单。
+- [ ] 写入锁记录持有者、开始时间、数据库和目标任务；失败后必须释放。
+- [ ] 所有工件包含 `schema_version`、`run_id`、上游路径/摘要、算法/策略版本、`created_at`、状态和错误。
+
+验收标准：
+
+- [ ] DuckDB 并发写入被确定性串行或拒绝，失败后锁可恢复。
+- [ ] 相同报告或复盘 ID 重跑内容一致，内容不同不能覆盖。
+- [ ] 连续真实交易日能够发现状态抖动、互斥动作、T+1 错误、误报、漏报、踏空和长期无信号。
+- [ ] 每个向前验证批次运行专项测试、全量 `pytest`、Ruff、变更文件 `mypy`、`py_compile`、`pre-commit`、JSON 解析和 `git diff --check`。
+- [ ] 每个向前验证批次重新验证受保护历史证据目录逐字未变，并重算递归 SHA 清单。
+- [ ] 在无合格交易日场景运行真实自动任务，验收结果必须为明确跳过、零新增向前验证目录、零历史工件变化和零 Git 写操作。
+- [ ] 在合格完整收盘日场景运行真实自动任务，只允许新增对应日期目录和更新约定的验收索引；固定 MA5 绑定逐字段一致，受保护目录递归文件数量与 SHA-256 清单保持不变。
+- [ ] 自动任务重复运行同一日期必须逐字幂等，不得创建第二批、覆盖首批或把零动作日报计入策略模拟交易数量。
+
+### P3-3 完成只读产品输出，但 UI 不得替代业务验收
+
+实现内容：
+
+- [ ] FastAPI 和 React/Semi Design 只读取规范 v2 不可变工件，不在 API 或前端重新计算、排序、升级或修补动作。
+- [ ] 仪表盘服务只绑定本机回环地址，默认不得监听局域网或公网接口；跨源策略保持与现有本机仪表盘一致，不新增远程访问面。
+- [ ] v2 仪表盘只新增 GET 查询路由，覆盖报告、候选详情、证据、账户快照和复盘；对应 POST、PUT、PATCH、DELETE 请求必须明确拒绝，且不得改变账户、批次、工件或运行状态。
+- [ ] API 请求处理器只能读取已经持久化的冻结工件，不得触发行情刷新、数据同步、策略扫描、报告重算、外部网络请求或后台写任务。
+- [ ] 仪表盘仓储层将所有工件路径限制在批准的 v2 报告根目录内，拒绝绝对路径注入、目录穿越、符号链接逃逸、缺失文件、摘要不匹配和内容篡改。
+- [ ] API 只接受 `research_only=true`、`offline=true`、规范版本有效且必需引用完整的 v2 工件；任一安全标志缺失、来源链不完整或工件校验失败时必须失败即拒绝，不得返回经过猜测、修补或部分拼装的动作。
+- [ ] 保留现有 v1 路由和模式兼容性；v2 路由使用独立强类型响应模型，不得用 v1 字段覆盖或降级 v2 语义。
+- [ ] 页面完整展示数据完整性、来源状态、市场/板块、结构、交易设定、风险、冲突、账户、批次、预算、可卖/锁定数量、执行计划、次日三场景、复盘和生命周期。
+- [ ] UI 明确区分 unknown、partial、blocked、watch、reject 和 executable。
+- [ ] UI 不提供券商连接、下单、撤单或账户写入入口。
+
+验收标准：
+
+- [ ] 前后端 schema 由同一 v2 契约生成或校验，字段漂移导致构建或测试失败。
+- [ ] API 自动化测试证明服务只绑定回环地址、全部允许路由均为 GET、POST/PUT/PATCH/DELETE 被拒绝，且请求处理期间网络刷新器、数据同步器、策略扫描器和写入器均未被调用。
+- [ ] API 对目录穿越、符号链接逃逸、报告根目录外路径、缺失工件、摘要篡改、`research_only`/`offline` 标志错误和不完整来源链逐项返回明确拒绝，不泄露根目录外文件内容。
+- [ ] 同一真实 v2 工件经文件、API 和前端读取时动作顺序、原因码、风险覆盖、T+1 数量和摘要完全一致；API 与 React 均不得重新计算或重排动作。
+- [ ] 既有 v1 API 合同测试继续通过，新增 v2 路由不得改变原路由响应模式、状态码或数据来源。
+- [ ] 桌面和移动端真实浏览器验证长文本、原因码、三场景计划和账户批次不重叠、不截断。
+- [ ] UI 通过不能用于关闭任何尚未通过生产链和真实数据验收的业务待办项。
+
+### P3-4 系统级独立复审和最终验收
+
+实现内容：
+
+- [ ] 每个阶段完成后先做独立规格复核，再做独立代码质量复核；问题修复后重新复核。
+- [ ] 建立真实心跳任务系统集成测试，不只依赖独立模块和测试夹具。
+- [ ] 建立临时最小复现实验覆盖本文件第二节二十项缺口和全部 P0/P1 硬业务语义。
+- [ ] 建立真实数据验收记录，保存运行命令、环境、分支、HEAD、数据日期、工件路径、SHA-256、结果和局限。
+- [ ] 文档完成状态只能由生产调用链、真实工件和对抗测试更新，不能由原实现者主观勾选。
+
+最终验收标准：
+
+- [ ] 真实链路完整通过：数据源 -> 原始响应 -> 标准化 -> 来源追溯/来源闸门 -> 市场/板块 -> 指标/结构 -> 策略/交易设定 -> 风险 -> 冲突 -> 账户/批次 -> 预算/T+1 -> 执行 -> `DecisionBundle`/日报 -> 复盘 -> 模拟交易/结算 -> 样本外验证/生命周期。
+- [ ] 至少一个真实可执行候选完整通过，同时存在真实无动作和真实阻断样本。
+- [ ] 每个最终动作可以回答：为什么看这个方向、属于哪个策略和阶段、为什么做这个动作而不是另一个动作、仓位和资金如何决定、什么条件失效、次日如何处理、哪些数据缺失或冲突。
+- [ ] 全量测试、静态检查、构建和真实数据测试通过，且没有已知 P0/P1 交易语义缺陷。
+- [ ] P2/P3 所列扩展指标、策略族、运维、UI 和生命周期全部完成，不得以“后续可选”跳过。
+- [ ] 最终独立审查明确回答“当前 v2 已按照文档实现”和“当前 v2 可用于本机真实盯盘与持仓决策”，并给出生产链和真实工件证据。
+
+---
+
+## 七、持续市场数据和策略晋级待办
+
+- [ ] 只处理 Asia/Shanghai 已完整收盘且数据、原始响应来源追溯、日报日期一致的交易日。
+- [ ] MA5 保持 2026-09-08 预注册和冻结边界，2026-09-08 不计入向前验证证据。
+- [ ] 持续追加独立交易日样本外验证、策略归属模拟交易和盈利样本，禁止用历史回填或系统级 `no_action` 清单代替。
+- [ ] 只有完整、预注册、可重放的 `strategy_lifecycle_scope` 同时满足所有门槛时才晋级。
+- [ ] 趋势突破和板块预启动在建立独立预注册范围前只保留汇总诊断。
+- [ ] 保持失败即拒绝：主源、必要分时、时间戳、交易日、复权或原始响应来源追溯不一致时，不生成可执行动作或晋级证据。
+- [ ] 继续积累不同市场阶段和独立验证数据；任何参数或规则假设必须在观察新结果前预先注册。
+
+## 八、规格依据
+
+本待办清单的业务规格来自：
+
+- docs/v2/README.md
+- docs/v2/00-business-architecture.md
+- docs/v2/business-decision-framework.md
+- docs/v2/slope-regime-classifier.md
+- docs/v2/signal-conflict-and-divergence.md
+- docs/v2/strategy-family-catalog.md
+- docs/v2/portfolio-and-capital-allocation.md
+- docs/v2/position-management-and-monitoring.md
+- docs/v2/execution-and-trading-plan.md
+- docs/v2/validation-and-learning.md
+- docs/v2/macro-research-foundation.md
+- docs/v2/product-technical/00-product-technical-blueprint.md
+- docs/v2/product-technical/01-system-architecture.md
+- docs/v2/product-technical/02-domain-model-and-data-contracts.md
+- docs/v2/product-technical/03-decision-engine-and-strategy-runtime.md
+- docs/v2/product-technical/04-portfolio-execution-and-monitoring.md
+- docs/v2/product-technical/05-validation-operations-and-roadmap.md
+- docs/v2/implementation-plan/00-v2-implementation-plan.md
+- docs/v2/implementation-plan/acceptance-matrix.md
+- docs/v2/implementation-plan/scoped-promotion/ma5-preregistration-design.md
+- docs/v2/implementation-plan/scoped-promotion/ma5-preregistration-implementation-plan.md
