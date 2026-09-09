@@ -70,11 +70,13 @@ source_gate, evidence_refs, generated_at
 - `structure`: MA60/20/5、价格、平台和前高前低。
 - `momentum`: MACD、RSI、成交量和相对强弱。
 - `divergence`: 顶/底背离及观察窗口。
-- `chip`: 筹码集中、套牢区和成本承接代理。
+- `chip`: 基于公开成交数据和特定算法得到的筹码分布估算，只用于标记潜在密集区、集中度和迁移趋势；不是实际账户成本，也不直接代表抛压或承接。
 - `volatility`: 布林带、波动收敛和扩张。
 - `intraday`: VWAP、不创新低、换手和分时来源状态。
 
 每条证据必须带 `as_of`、`source`、`data_date`、`confidence` 和 `is_hard_constraint`。
+
+`chip` 证据还必须带 `algorithm_or_endpoint`、`algorithm_version`、`adjustment_mode` 和 `calculated_at`。其 `is_hard_constraint` 必须为 `false`，只允许进入 `confirming` 或 `explanatory` 证据族；不得直接生成买点、硬否决、结构失效位、止损线或账户动作。只有来源、算法和复权口径一致的连续结果可以比较迁移变化。
 
 ### 2.5 `holding_account` 与 `position_lot`
 
@@ -170,4 +172,3 @@ unavailable     -> 阻断依赖该来源的动作
 4. `executable=true` 不能出现在阻断来源或硬否决风险下。
 5. 同一报告 ID 的事实工件不可被后续运行覆盖。
 6. 同一标的不同策略的冲突必须显式记录。
-

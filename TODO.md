@@ -14,6 +14,52 @@
 - [x] Execute `docs/superpowers/plans/2026-08-29-phase8-local-dashboard.md` task by task, starting with the read-only repository and artifact-security boundaries. Completed with backend, frontend, and desktop/mobile E2E verification on 2026-09-01.
 - [x] Reuse `report.json` as the only action fact source; expose provenance, gate status, blocked reasons, and review state without any order or broker path.
 
+## Chip distribution feature
+
+Current status: documentation and generic field contract only. The production
+feature is not implemented. Do not treat the presence of `SignalEvidence.kind`
+or the `chip_context` example in the v2 documents as evidence that the runtime
+chain exists.
+
+- [ ] Add a traceable chip-distribution source adapter, initially evaluating
+  AKShare `stock_cyq_em`, without using a returned chip peak as actual holder or
+  main-force cost.
+- [ ] Persist the immutable raw response and provenance before normalization or
+  interpretation, including source, endpoint/algorithm, algorithm version,
+  adjustment mode, data date, calculated time, content hash and failure reason.
+- [ ] Define a chip-specific evidence contract. Require
+  `algorithm_or_endpoint`, `algorithm_version`, `adjustment_mode`,
+  `calculated_at` and `confidence`; force `is_hard_constraint=false` and allow
+  only `confirming` or `explanatory` roles.
+- [ ] Produce `chip_context` for every evaluated symbol. Missing, stale or
+  unusable data must be represented explicitly as `unknown` and must not block
+  a core price-structure setup.
+- [ ] Permit continuous-change comparisons only when source, endpoint or
+  algorithm, algorithm version and adjustment mode are identical; reset the
+  comparison baseline when any identity changes or observations are not
+  continuous.
+- [ ] Treat estimated dense zones only as potential support or pressure. Require
+  confirming price structure, volume behavior and VWAP evidence before adding
+  a support/pressure explanation.
+- [ ] Keep chip evidence out of setup `required`, setup `veto`, hard scores,
+  trigger prices, invalidation levels, stop-loss lines, portfolio budgets and
+  account actions. A chip-only change must not change the canonical hard action.
+- [ ] Add `chip_context` and its provenance to persisted signal artifacts,
+  decision reports and the read-only dashboard without recomputing or upgrading
+  actions in the reporting/UI layer.
+- [ ] Add adversarial contract and pipeline tests for forged main-force cost,
+  missing provenance, cross-source/version/adjustment comparisons, missing data,
+  and attempts to inject chip evidence into hard actions.
+- [ ] Run at least one frozen, real and replayable sample through raw response,
+  calculation/adaptation, `signal_evidence`, `chip_context` and final decision.
+  Record source time, hashes, calculation output and an action-invariance
+  comparison; fixture-only evidence cannot complete this item.
+
+Completion gate: all steps above pass focused tests and the full project gates;
+the real sample is reproducible from persisted raw bytes; no report emits an
+unqualified precise "main-force cost"; and changing only chip data cannot alter
+`required`, `veto`, risk levels or account actions.
+
 ## Current evidence
 
 - The `2026-08-31-intraday-20260831T032617378977Z` heartbeat completed through
