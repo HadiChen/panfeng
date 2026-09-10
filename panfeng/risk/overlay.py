@@ -2,16 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Mapping
 
-
-@dataclass(frozen=True)
-class RiskResult:
-    status: str
-    overlay: str
-    reason_codes: tuple[str, ...]
-    evidence_families: tuple[str, ...]
+from panfeng.contracts import RiskAssessment, RiskDecisionStatus, RiskOverlay
 
 
 EVIDENCE_FAMILIES = (
@@ -24,7 +17,7 @@ EVIDENCE_FAMILIES = (
 )
 
 
-def apply_risk_overlay(candidate: Mapping[str, object]) -> RiskResult:
+def apply_risk_overlay(candidate: Mapping[str, object]) -> RiskAssessment:
     reasons: list[str] = []
     families: list[str] = []
     if (
@@ -36,11 +29,14 @@ def apply_risk_overlay(candidate: Mapping[str, object]) -> RiskResult:
             if candidate.get("intraday_diverged") is True
             else "source_conflict"
         )
-        return RiskResult(
-            "veto",
-            "risk_veto",
-            (reason,),
-            ("intraday" if reason == "intraday_diverged" else "risk",),
+        return RiskAssessment(
+            status=RiskDecisionStatus.VETO,
+            overlay=RiskOverlay.RISK_VETO,
+            reason_codes=(reason,),
+            evidence_families=(
+                "intraday" if reason == "intraday_diverged" else "risk",
+            ),
+            hard_veto=True,
         )
     for key, family in (
         ("failed_breakout", "structure"),
@@ -61,5 +57,26 @@ def apply_risk_overlay(candidate: Mapping[str, object]) -> RiskResult:
         ordered_families = tuple(
             family for family in EVIDENCE_FAMILIES if family in families
         )
-        return RiskResult("downgrade", "downgrade", tuple(reasons), ordered_families)
-    return RiskResult("none", "none", (), ())
+        return RiskAssessment(
+            status=RiskDecisionStatus.DOWNGRADE,
+            overlay=_primary_overlay(reasons),
+            reason_codes=tuple(reasons),
+            evidence_families=ordered_families,
+        )
+    return RiskAssessment(
+        status=RiskDecisionStatus.NONE,
+        overlay=RiskOverlay.NONE,
+        reason_codes=(),
+        evidence_families=(),
+    )
+
+
+def _primary_overlay(reasons: list[str]) -> RiskOverlay:
+    if "confirmed_swing_escape" in reasons or "volume_price_failure" in reasons:
+        return RiskOverlay.DISTRIBUTION_WARNING
+    if "momentum_failure" in reasons:
+        return RiskOverlay.DIVERGENCE_WARNING
+    return RiskOverlay.ACCELERATION_RISK
+
+
+__all__ = ["apply_risk_overlay"]

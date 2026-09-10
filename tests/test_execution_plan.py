@@ -20,6 +20,7 @@ def ts(day: int, hour: int, minute: int = 0) -> datetime:
 
 def action_plan(*, executable: bool = True):
     return build_action_plan(
+        action_plan_id="action:600000.SH:execution",
         action="open",
         classification="confirmed_entry",
         entry_band=(10.0, 10.5),
@@ -29,6 +30,11 @@ def action_plan(*, executable: bool = True):
         position_precondition="flat",
         evidence_refs=("evidence:entry",),
         blocking_reasons=() if executable else ("risk_veto",),
+        generated_at=ts(2, 15),
+        as_of=ts(2, 14, 55),
+        source="hithink",
+        data_date="2026-09-02",
+        confidence=0.8,
     )
 
 
@@ -112,18 +118,116 @@ def test_execution_projection_rejects_unknown_next_day_plan():
         )
 
 
-def test_execution_projection_requires_action_levels_for_open_mapping():
-    plan = project_execution_plan(
-        {
-            "action": "open",
-            "entry_band": (10.0, 10.5),
-            "no_chase": False,
-            "executable": True,
-            "reason_codes": (),
-        },
+def test_execution_projection_rejects_untyped_action_mapping():
+    with pytest.raises(ValueError, match="canonical ActionPlan"):
+        project_execution_plan(
+            {  # type: ignore[arg-type]
+                "action": "open",
+                "entry_band": (10.0, 10.5),
+                "no_chase": False,
+                "executable": True,
+                "reason_codes": (),
+            },
+            size=100,
+            intraday_evidence_status="available",
+            next_day_plan="flat_open",
+        )
+
+
+def test_exit_cannot_exceed_t1_sellable_quantity():
+    plan = build_action_plan(
+        action_plan_id="exit:600000.SH",
+        action="exit",
+        classification="temporary_exit_watch",
+        entry_band=None,
+        no_chase=False,
+        pressure=None,
+        invalidation=None,
+        position_precondition="long",
+        sellable_quantity=100,
+        evidence_refs=("evidence:exit",),
+        generated_at=ts(2, 15),
+        as_of=ts(2, 14, 55),
+        source="hithink",
+        data_date="2026-09-02",
+        confidence=0.8,
+    )
+
+    execution = project_execution_plan(
+        plan,
+        size=200,
+        sellable_quantity=100,
+        locked_quantity=400,
+        intraday_evidence_status="available",
+        next_day_plan="low_open",
+    )
+
+    assert execution.executable is False
+    assert "insufficient_sellable_quantity" in execution.reason_codes
+
+
+def test_single_price_entry_band_is_not_marked_invalid():
+    plan = build_action_plan(
+        action_plan_id="open:600000.SH:single-price",
+        action="open",
+        classification="confirmed_entry",
+        entry_band=(10.0, 10.0),
+        no_chase=False,
+        pressure=11.0,
+        invalidation=9.5,
+        position_precondition="flat",
+        evidence_refs=("evidence:entry",),
+        generated_at=ts(2, 15),
+        as_of=ts(2, 14, 55),
+        source="hithink",
+        data_date="2026-09-02",
+        confidence=0.8,
+    )
+
+    execution = project_execution_plan(
+        plan,
         size=100,
+        sellable_quantity=0,
+        locked_quantity=0,
         intraday_evidence_status="available",
         next_day_plan="flat_open",
     )
-    assert plan.executable is False
-    assert "required_action_levels_missing" in plan.reason_codes
+
+    assert execution.executable is True
+    assert "invalid_entry_band" not in execution.reason_codes
+
+
+@pytest.mark.parametrize(
+    ("action", "classification"),
+    (("reduce", "hold_manage"), ("exit", "temporary_exit_watch")),
+)
+def test_sell_actions_do_not_require_entry_band(action, classification):
+    plan = build_action_plan(
+        action_plan_id=f"{action}:600000.SH:no-entry",
+        action=action,
+        classification=classification,
+        entry_band=None,
+        no_chase=False,
+        pressure=None,
+        invalidation=None,
+        position_precondition="long",
+        sellable_quantity=200,
+        evidence_refs=("evidence:sell",),
+        generated_at=ts(2, 15),
+        as_of=ts(2, 14, 55),
+        source="hithink",
+        data_date="2026-09-02",
+        confidence=0.8,
+    )
+
+    execution = project_execution_plan(
+        plan,
+        size=100,
+        sellable_quantity=200,
+        locked_quantity=0,
+        intraday_evidence_status="available",
+        next_day_plan="flat_open",
+    )
+
+    assert execution.executable is True
+    assert "required_action_levels_missing" not in execution.reason_codes

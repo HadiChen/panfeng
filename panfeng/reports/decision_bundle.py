@@ -8,9 +8,11 @@ from datetime import date, datetime
 import hashlib
 import json
 from pathlib import PurePosixPath
+from pathlib import Path
 from typing import Any
 
-from panfeng.contracts import _freeze_value, _jsonable
+from panfeng.contracts import ActionPlan, _freeze_value, _jsonable
+from panfeng.reports.artifacts import _write_bundle_locked
 
 
 _ALLOWED_STATUSES = frozenset({"ready", "partial", "blocked"})
@@ -63,7 +65,11 @@ class DecisionBundle:
             raise ValueError("invalid decision status")
         if not isinstance(self.payload, Mapping):
             raise ValueError("payload must be a mapping")
-        frozen_payload = _freeze_value(dict(self.payload))
+        normalized_payload = dict(self.payload)
+        normalized_payload["position_actions"] = _normalize_position_actions(
+            normalized_payload.get("position_actions")
+        )
+        frozen_payload = _freeze_value(normalized_payload)
         object.__setattr__(self, "payload", frozen_payload)
         registered = _registered_metadata(
             self.strategy_identity,
@@ -85,6 +91,13 @@ class DecisionBundle:
             raise ValueError(
                 "blocked/partial report cannot contain an executable action"
             )
+        if self.status in {"partial", "blocked"} and _position_action_executable(
+            frozen_payload
+        ):
+            raise ValueError(
+                "blocked/partial report cannot contain an executable position action"
+            )
+        _validate_position_action_refs(frozen_payload)
         if self.research_only is not True:
             raise ValueError("research_only must remain true")
         if self.offline is not True:
@@ -222,11 +235,97 @@ def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
     return "\n".join(sections)
 
 
+def write_decision_bundle(
+    output_dir: str | Path, bundle: DecisionBundle
+) -> dict[str, object]:
+    if not isinstance(bundle, DecisionBundle):
+        raise ValueError("bundle must be a DecisionBundle")
+    directory = Path(output_dir)
+    report_path = directory / "report.json"
+    markdown_path = directory / "report.md"
+    report_bytes = (
+        json.dumps(
+            bundle.to_dict(),
+            ensure_ascii=False,
+            indent=2,
+            sort_keys=True,
+            allow_nan=False,
+        )
+        + "\n"
+    ).encode("utf-8")
+    markdown_bytes = render_decision_markdown(bundle).encode("utf-8")
+    try:
+        _write_bundle_locked(
+            {report_path: report_bytes, markdown_path: markdown_bytes},
+            lock_path=directory / ".bundle.lock",
+        )
+    except ValueError as exc:
+        if "immutable bundle conflict" in str(exc):
+            raise ValueError("immutable v2 decision artifact conflict") from exc
+        raise
+    return {
+        "report_path": report_path,
+        "markdown_path": markdown_path,
+        "report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+        "markdown_sha256": hashlib.sha256(markdown_bytes).hexdigest(),
+    }
+
+
 def _execution_plan_executable(payload: Mapping[str, Any]) -> bool:
     execution_plan = payload.get("execution_plan")
     if isinstance(execution_plan, Mapping):
         return bool(execution_plan.get("executable"))
     return False
+
+
+def _position_action_executable(payload: Mapping[str, Any]) -> bool:
+    actions = payload.get("position_actions")
+    if not isinstance(actions, Sequence) or isinstance(actions, (str, bytes)):
+        return False
+    return any(
+        isinstance(action, Mapping) and action.get("executable") is True
+        for action in actions
+    )
+
+
+def _normalize_position_actions(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError("position_actions must be an array of canonical ActionPlan")
+    normalized: list[dict[str, object]] = []
+    for item in value:
+        try:
+            action = (
+                item if isinstance(item, ActionPlan) else ActionPlan.from_dict(item)
+            )  # type: ignore[arg-type]
+        except (TypeError, ValueError) as exc:
+            raise ValueError("position action is not a canonical ActionPlan") from exc
+        if not isinstance(action.action_plan_id, str) or not action.action_plan_id:
+            raise ValueError("position action id is required")
+        normalized.append(action.to_dict())
+    return normalized
+
+
+def _validate_position_action_refs(payload: Mapping[str, Any]) -> None:
+    objects = payload.get("canonical_objects")
+    if not isinstance(objects, Sequence) or isinstance(objects, (str, bytes)):
+        raise ValueError("canonical_objects must be an array")
+    action_ids: set[str] = set()
+    for item in objects:
+        if not isinstance(item, Mapping) or item.get("object_type") != "action_plan":
+            continue
+        object_id = item.get("object_id")
+        if not isinstance(object_id, str) or not object_id.strip():
+            raise ValueError("canonical action object id is required")
+        action_ids.add(object_id)
+    actions = payload.get("position_actions")
+    if not isinstance(actions, Sequence) or isinstance(actions, (str, bytes)):
+        raise ValueError("position_actions must be an array")
+    for action in actions:
+        if (
+            not isinstance(action, Mapping)
+            or action.get("action_plan_id") not in action_ids
+        ):
+            raise ValueError("position action canonical object identity mismatch")
 
 
 def _json_block(value: object) -> str:
@@ -470,4 +569,9 @@ def _timestamp(value: object, field_name: str) -> datetime:
     return parsed
 
 
-__all__ = ["DecisionBundle", "build_decision_bundle", "render_decision_markdown"]
+__all__ = [
+    "DecisionBundle",
+    "build_decision_bundle",
+    "render_decision_markdown",
+    "write_decision_bundle",
+]

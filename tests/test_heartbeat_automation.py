@@ -287,7 +287,47 @@ class _HeartbeatRunner:
         argv = list(argv)
         self.calls.append(argv)
         joined = " ".join(argv)
-        if "signal-scan-pre.json" in joined:
+        if "build_signal_input.py" in joined:
+            output_path = Path(argv[argv.index("--output-json") + 1])
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "artifact_type": "signal_input",
+                        "trade_date": "2026-08-27",
+                        "rows": [
+                            {
+                                "code": "000426.SZ",
+                                "gates": {
+                                    "daily": {
+                                        "status": "available",
+                                        "allowed": True,
+                                        "reason": "daily source is available",
+                                        "observations": [
+                                            {
+                                                "source": "hithink",
+                                                "provider": "hithink-finance",
+                                                "last_success_at": "2026-08-27T02:55:00+00:00",
+                                                "data_date": "2026-08-27",
+                                                "effective_adjust": "forward",
+                                                "error": None,
+                                            }
+                                        ],
+                                    },
+                                    "intraday": {
+                                        "status": "available",
+                                        "allowed": True,
+                                        "reason": "intraday source is available",
+                                    },
+                                },
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+        elif "signal-scan-pre.json" in joined:
             if self.pre_scan_failure:
                 return CommandResult(3, stderr=b"bad pre scan /private/secret")
             (self.run_dir / "signal-scan-pre.json").write_text(
@@ -330,6 +370,154 @@ class _HeartbeatRunner:
                 encoding="utf-8",
             )
         return CommandResult(0)
+
+
+def test_heartbeat_persists_v2_decision_from_frozen_signal_input(tmp_path: Path):
+    result, _ = _run_with_fake(tmp_path)
+    report_id = "2026-08-27-close-20260827T030000000000Z"
+    v2_path = tmp_path / "data" / "reports" / "v2" / report_id / "report.json"
+
+    assert result["decision_status"] == "ready"
+    assert result["artifacts"]["v2_decision"] == (
+        f"data/reports/v2/{report_id}/report.json"
+    )
+    assert result["final_actions"][0]["action_type"] == "no_action"
+    assert result["final_actions"][0]["executable"] is False
+    assert json.loads(v2_path.read_text(encoding="utf-8"))["schema_version"] == 2
+
+
+def test_same_run_id_reuses_persisted_heartbeat_without_rerunning_commands(
+    tmp_path: Path,
+):
+    first, _ = _run_with_fake(tmp_path)
+    run_dir = (
+        tmp_path
+        / "automation"
+        / "2026-08-27"
+        / "2026-08-27-close-20260827T030000000000Z"
+    )
+    write_heartbeat_artifacts(run_dir, first, project_root=tmp_path)
+    rejecting_runner = _HeartbeatRunner(
+        run_dir,
+        tmp_path / "reports" / "daily",
+        pre_scan_failure=True,
+        probe_failure=True,
+    )
+
+    second = run_heartbeat(
+        trade_date="2026-08-27",
+        session="close",
+        refresh="none",
+        root=tmp_path,
+        db=tmp_path / "db.duckdb",
+        watchlist=tmp_path / "watchlist.yaml",
+        automation_config=tmp_path / "automation.yaml",
+        output_root=tmp_path / "reports" / "daily",
+        run_dir=run_dir,
+        generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
+        max_probe_candidates=1,
+        runner=rejecting_runner,
+    )
+
+    assert second == first
+    assert rejecting_runner.calls == []
+
+
+def test_persisted_heartbeat_rejects_missing_v2_decision_without_rerun(
+    tmp_path: Path,
+):
+    first, _ = _run_with_fake(tmp_path)
+    run_dir = (
+        tmp_path
+        / "automation"
+        / "2026-08-27"
+        / "2026-08-27-close-20260827T030000000000Z"
+    )
+    write_heartbeat_artifacts(run_dir, first, project_root=tmp_path)
+    v2_path = (
+        tmp_path
+        / "data"
+        / "reports"
+        / "v2"
+        / "2026-08-27-close-20260827T030000000000Z"
+        / "report.json"
+    )
+    v2_path.unlink()
+    rejecting_runner = _HeartbeatRunner(
+        run_dir,
+        tmp_path / "reports" / "daily",
+        pre_scan_failure=True,
+        probe_failure=True,
+    )
+
+    with pytest.raises(ValueError, match="persisted heartbeat v2 decision is invalid"):
+        run_heartbeat(
+            trade_date="2026-08-27",
+            session="close",
+            refresh="none",
+            root=tmp_path,
+            db=tmp_path / "db.duckdb",
+            watchlist=tmp_path / "watchlist.yaml",
+            automation_config=tmp_path / "automation.yaml",
+            output_root=tmp_path / "reports" / "daily",
+            run_dir=run_dir,
+            generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
+            max_probe_candidates=1,
+            runner=rejecting_runner,
+        )
+
+    assert rejecting_runner.calls == []
+
+
+def test_v2_publication_conflict_is_referenced_and_never_falls_back_to_v1_action(
+    tmp_path: Path,
+):
+    run_id = "2026-08-27-close-20260827T030000000000Z"
+    conflict_path = tmp_path / "data" / "reports" / "v2" / run_id / "report.json"
+    conflict_path.parent.mkdir(parents=True)
+    conflict_path.write_text('{"conflicting":true}\n', encoding="utf-8")
+
+    result, _ = _run_with_fake(tmp_path)
+
+    assert result["decision_status"] == "blocked"
+    assert result["final_actions"] == []
+    assert "v2_decision_failed" in result["errors"]
+    assert result["artifacts"]["v2_decision_conflict"] == (
+        f"data/reports/v2/{run_id}/report.json"
+    )
+
+
+def test_simultaneous_v1_and_v2_failures_return_fail_closed_heartbeat(
+    tmp_path: Path,
+):
+    run_id = "2026-08-27-close-20260827T030000000000Z"
+    conflict_path = tmp_path / "data" / "reports" / "v2" / run_id / "report.json"
+    conflict_path.parent.mkdir(parents=True)
+    conflict_path.write_text('{"conflicting":true}\n', encoding="utf-8")
+    run_dir = tmp_path / "automation" / "2026-08-27" / run_id
+    output_root = tmp_path / "reports" / "daily"
+    runner = _GenericReportFailureRunner(run_dir, output_root)
+
+    result = run_heartbeat(
+        trade_date="2026-08-27",
+        session="close",
+        refresh="none",
+        root=tmp_path,
+        db=tmp_path / "db.duckdb",
+        watchlist=tmp_path / "watchlist.yaml",
+        automation_config=tmp_path / "automation.yaml",
+        output_root=output_root,
+        run_dir=run_dir,
+        generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
+        max_probe_candidates=1,
+        runner=runner,
+    )
+
+    assert result["status"] == "failed"
+    assert result["decision_status"] == "unavailable"
+    assert result["final_actions"] == []
+    assert "daily_report_failed" in result["errors"]
+    assert "v2_decision_failed" in result["errors"]
 
 
 class _ProbeRejectingReportRunner(_HeartbeatRunner):
@@ -401,7 +589,8 @@ def test_pre_scan_failure_skips_final_scan_and_reports_without_optional_signal(
         call for call in runner.calls if any("daily_report.py" in item for item in call)
     )
     assert "--signal-json" not in report_call
-    assert result["data_integrity"] == {"status": "blocked"}
+    assert result["data_integrity"]["status"] == "blocked"
+    assert "source_gate_unavailable" in result["data_integrity"]["reason_codes"]
 
 
 def test_failed_probe_is_not_passed_to_final_builder(tmp_path: Path):
@@ -450,7 +639,8 @@ def test_invalid_optional_probe_retries_report_without_probe(tmp_path: Path):
     assert result["status"] == "degraded"
     assert result["failed_layer"] == "probe"
     assert result["errors"] == ["probe_artifact_rejected"]
-    assert result["data_integrity"] == {"status": "blocked"}
+    assert result["data_integrity"]["status"] == "ready"
+    assert result["final_actions"][0]["action_type"] == "no_action"
 
 
 def test_generic_report_failure_is_not_masked_by_probe_fallback(tmp_path: Path):
@@ -482,9 +672,11 @@ def test_generic_report_failure_is_not_masked_by_probe_fallback(tmp_path: Path):
         if any("daily_report.py" in item for item in call)
     ]
     assert len(report_calls) == 1
-    assert result["status"] == "failed"
+    assert result["status"] == "degraded"
     assert result["failed_layer"] == "daily_report"
-    assert result["final_actions"] == []
+    assert result["decision_status"] == "ready"
+    assert result["final_actions"][0]["action_type"] == "no_action"
+    assert result["final_actions"][0]["executable"] is False
 
 
 def test_heartbeat_bundle_concurrent_conflict_keeps_one_payload(tmp_path: Path):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 import subprocess
 from typing import Mapping, cast
@@ -11,6 +12,7 @@ import duckdb
 import pytest
 
 from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.risk.action_plan import build_action_plan
 from panfeng.validation.lifecycle import (
     LifecyclePolicy,
     _evaluate_verified_lifecycle_artifacts,
@@ -86,19 +88,36 @@ def _decision_report(
     include_action: bool = True,
     include_evidence: bool = True,
 ) -> dict[str, object]:
+    evidence_refs = ("evidence:entry",) if include_evidence else ()
     action_plan = (
         (
-            {
-                "object_type": "action_plan",
-                "object_id": "action:600000.SH:1",
-                "symbol": "600000.SH",
-                "version": 2,
-            },
+            build_action_plan(
+                action_plan_id="action:600000.SH:1",
+                candidate_id="candidate:600000.SH:1",
+                action="open" if executable else "no_action",
+                classification="starter_only" if executable else "watch_only",
+                decision_status=decision_status,
+                structure_stage="trend_reclaim",
+                setup_type="ma_pullback_confirm",
+                risk_overlay="none" if executable else "unknown",
+                evidence_status="available" if executable else "unknown",
+                entry_band=(10.0, 10.5) if executable else None,
+                no_chase=False,
+                pressure=11.0 if executable else None,
+                invalidation=9.5 if executable else None,
+                position_precondition="flat",
+                evidence_refs=evidence_refs,
+                blocking_reasons=() if executable else ("not_executable",),
+                generated_at=datetime.fromisoformat(signal_at),
+                as_of=datetime.fromisoformat(signal_at),
+                source="hithink",
+                data_date=signal_at[:10],
+                confidence=0.8 if executable else 0.0,
+            ),
         )
         if include_action
         else ()
     )
-    evidence_refs = ("evidence:entry",) if include_evidence else ()
     payload: dict[str, object] = {
         "data_integrity": {"status": data_status, "reason_codes": ()},
         "market_state": {"trade_date": "2026-09-04", "status": "trend"},
@@ -137,7 +156,18 @@ def _decision_report(
                 },
             },
         ),
-        "canonical_objects": action_plan,
+        "canonical_objects": (
+            (
+                {
+                    "object_type": "action_plan",
+                    "object_id": "action:600000.SH:1",
+                    "symbol": "600000.SH",
+                    "version": 2,
+                },
+            )
+            if include_action
+            else ()
+        ),
         "source_dates": {"signal": signal_at[:10]},
         "evidence_refs": (
             ("#/strategy_candidates/0", f"report:{DAILY_REPORT_ID}", "evidence:entry")

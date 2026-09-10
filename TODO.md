@@ -38,24 +38,26 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [ ] 心跳任务不再使用 v1 的 `strategies.rules.scan_records` 作为最终扫描和动作来源。
 - [ ] 最新真实日报不再停留在 `schema_version=1`。
-- [ ] `data/reports/v2` 存在由真实行情和真实生产入口生成的决策报告。
+- [x] `data/reports/v2` 存在由真实行情和真实生产入口生成的决策报告。
 - [ ] `evaluate_setup` 判断具体交易条件，而不是只检查字段存在。
 - [ ] 下行均线、分时继续创新低、板块退潮时，`reversal_starter` 不得返回可执行信号。
-- [ ] `ActionPlan`、`ActionDirective`、`BudgetRequest` 等对象可以直接组合，并最终收敛为唯一规范契约。
-- [ ] `hold_manage`、`starter_only`、`watch_only` 等规范枚举被冲突裁决、预算、执行和报告正确识别。
+- [x] `ActionPlan`、`ActionDirective`、`BudgetRequest` 等对象可以直接组合，并最终收敛为唯一规范契约。
+- [x] `hold_manage`、`starter_only`、`watch_only` 等规范枚举被冲突裁决、预算、执行和报告正确识别。
 - [ ] 风险覆盖输出符合规范 `RiskOverlay`。
 - [ ] 卖出 `trading` 仓不会实际消费 `core` 仓批次。
 - [ ] 卖出指定 `strategy_id` 时只消费对应策略批次。
-- [ ] `reduce`、`exit`、`positive_t`、`inverse_t` 不会被预算模块一律当作买入扣现金和增加暴露。
-- [ ] `exit`、`reduce` 没有 `entry_band` 时不会被错误判定为不可执行。
-- [ ] `no_chase=true` 且价格位于禁追区时不会产生 `executable=true`。
-- [ ] 买入计划校验 `invalidation < entry_band.low <= entry_band.high < pressure`。
+- [x] `reduce`、`exit`、`positive_t`、`inverse_t` 不会被预算模块一律当作买入扣现金和增加暴露。
+- [x] `exit`、`reduce` 没有 `entry_band` 时不会被错误判定为不可执行。
+- [x] `no_chase=true` 且价格位于禁追区时不会产生 `executable=true`。
+- [x] 买入计划校验 `invalidation < entry_band.low <= entry_band.high < pressure`。
 - [ ] 次日计划同时包含高开、平开、低开三套处理方案。
 - [ ] `structure_stage` 不会被分时 VWAP、15/30 分钟路径或市场顺风改写。
-- [ ] 无可卖数量时卖出动作明确为拒绝，不返回伪成功的 `proposed_quantity=0`。
+- [x] 无可卖数量时卖出动作明确为拒绝，不返回伪成功的 `proposed_quantity=0`。
 - [ ] 重复 `transaction_id` 内容相同才幂等，内容不同必须拒绝并记录冲突。
 - [ ] MACD、背离、筹码、布林、顶部结构有真实数据生产器和生产调用链。
 - [ ] `decision_report.py` 真实计算或严格验证 v2 来源链，不只封装外部预制载荷。
+
+本轮已完成项的验收依据：`docs/v2/implementation-plan/end-to-end/evidence/batch-1-acceptance.md`、`docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md`。未勾选项仍需按后续批次完成，不得由本轮最小 `no_action` 链推定完成。
 
 ---
 
@@ -71,7 +73,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 策略运行时只生成候选和交易设定，不直接修改账户或发布最终动作。
 - [ ] 组合与持仓层成为账户动作唯一汇总入口。
 - [ ] 报告层只能序列化最终裁决，禁止重新排序、升级、降级或补造事实。
-- [ ] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
+- [x] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
 - [ ] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。
 - [ ] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。
 - [ ] 盘前没有当日分时证据时不得输出“今天可试”；盘中只有来源达到约定状态才可升级为 today_actionable；收盘后必须冻结当日快照。
@@ -90,16 +92,16 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 建立唯一、版本化的 v2 契约模块和 JSON Schema，统一定义 `research_thesis`、`sector_view`、`strategy_candidate`、`signal_evidence`、`holding_account`、`position_lot`、`risk_overlay`、`action_plan`、`review_record`、`decision_bundle`。
 - [ ] 本文件中的“交易设定”统一指规范字段 `setup`，不得另建中文字段、近义字段或与价格形态混用。
 - [ ] 删除或显式适配重复 DTO、自由 Mapping、模块内字符串集合和近义枚举；v1 值只能通过单向适配器进入 v2。
-- [ ] 分离候选时效分类和账户动作分类，禁止同一个 classification 混装 today_actionable/tomorrow_confirm 与 starter_only/hold_manage。
-- [ ] 统一 DecisionStatus：ready、partial、blocked。
-- [ ] 统一 StructureStage：downtrend、base_building、compression_turn、prelaunch_turn、trend_reclaim、trend_extension、breakdown、unknown。
-- [ ] 统一 SetupType：reversal_starter、ma_pullback_confirm、ma20_support_reclaim、trend_reclaim_vwap、breakout_follow、temporary_exit_watch、watch_or_reject、unknown。
-- [ ] 统一 ActionType：open、add、hold、reduce、temporary_exit_watch、positive_t、inverse_t、exit、no_action。
-- [ ] 统一账户动作分类：starter_only、confirmed_entry、hold_manage、temporary_exit_watch、reject、watch_only。
-- [ ] 统一候选时效分类：today_actionable、tomorrow_confirm、watch_only、reject。
+- [x] 分离候选时效分类和账户动作分类，禁止同一个 classification 混装 today_actionable/tomorrow_confirm 与 starter_only/hold_manage。
+- [x] 统一 DecisionStatus：ready、partial、blocked。
+- [x] 统一 StructureStage：downtrend、base_building、compression_turn、prelaunch_turn、trend_reclaim、trend_extension、breakdown、unknown。
+- [x] 统一 SetupType：reversal_starter、ma_pullback_confirm、ma20_support_reclaim、trend_reclaim_vwap、breakout_follow、temporary_exit_watch、watch_or_reject、unknown。
+- [x] 统一 ActionType：open、add、hold、reduce、temporary_exit_watch、positive_t、inverse_t、exit、no_action。
+- [x] 统一账户动作分类：starter_only、confirmed_entry、hold_manage、temporary_exit_watch、reject、watch_only。
+- [x] 统一候选时效分类：today_actionable、tomorrow_confirm、watch_only、reject。
 - [ ] 统一证据类型：market、sector、structure、momentum、divergence、chip、volatility、intraday。
-- [ ] 统一来源状态：available、stale、single_source、diverged、conflict、unavailable、unknown。
-- [ ] 合并 `ActionDirective` 与重复 `ActionPlan`，最终只保留一个规范 `action_plan`。
+- [x] 统一来源状态：available、stale、single_source、diverged、conflict、unavailable、unknown。
+- [x] 合并 `ActionDirective` 与重复 `ActionPlan`，最终只保留一个规范 `action_plan`。
 - [ ] `research_thesis` 完整包含 `thesis_id`、`title`、`scope`、`horizon`、`evidence_refs`、`assumptions`、`invalidation_conditions`、`status`、`created_at`、`version`；只决定看什么和看多长，不直接产生买点。
 - [ ] `sector_view` 完整包含 `sector_id`、`trade_date`、`market_regime`、`sector_stage`、`relative_strength`、`breadth_evidence`、`core_symbols`、`source_gate`、`evidence_refs`、`status`，并绑定 `thesis`、版本、`as_of` 和 `generated_at`。
 - [ ] `strategy_candidate` 完整包含 `candidate_id`、`symbol`、`asset_type`、`strategy_id`、`strategy_version`、`signal_stage`、`candidate_classification`、`action_strength`、`structure_snapshot`、`setup`、`risk_snapshot`、`source_gate`、`evidence_refs`、`trade_date`、`generated_at` 和状态迁移历史。
@@ -252,20 +254,20 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 真实生产链生成 `schema_version=2` 的不可变 `DecisionBundle`，不能由外部预制最终载荷直接冒充。
+- [x] 真实生产链生成 `schema_version=2` 的不可变 `DecisionBundle`，不能由外部预制最终载荷直接冒充。
 - [ ] `DecisionBundle` 使用稳定 ID、版本和摘要引用研究论点、板块、候选、证据、账户、批次、风险、预算、动作和复盘。
 - [ ] 报告依次输出研究周期、市场、板块、结构、交易设定条件、风险、冲突、账户、批次、预算、动作、触发价、入场、禁追、压力、失效、可卖/锁定数量、T+1 和次日计划。
-- [ ] 缺失事实统一输出 `unknown` 或明确缺失，不得使用旧值或猜测值补全。
-- [ ] `ready`、`partial`、`blocked` 只反映证据状态。
-- [ ] 无动作明确输出 `no_action`；阻断来源、硬否决或不完整计划下不得 `executable=true`。
-- [ ] 报告 ID 和内容不可覆盖；相同输入幂等，不同内容写入相同 ID 必须拒绝。
+- [x] 缺失事实统一输出 `unknown` 或明确缺失，不得使用旧值或猜测值补全。
+- [x] `ready`、`partial`、`blocked` 只反映证据状态。
+- [x] 无动作明确输出 `no_action`；阻断来源、硬否决或不完整计划下不得 `executable=true`。
+- [x] 报告 ID 和内容不可覆盖；相同输入幂等，不同内容写入相同 ID 必须拒绝。
 
 验收标准：
 
 - [ ] `data/reports/v2` 中存在真实心跳任务生成的 v2 报告，并能反向追踪全部原始响应和中间工件。
-- [ ] 同一冻结输入重跑，规范 JSON、Markdown 和摘要逐字一致。
+- [x] 同一冻结输入重跑，规范 JSON、Markdown 和摘要逐字一致。
 - [ ] `decision_report.py` 的输入来源链、路径和摘要被重新验证。
-- [ ] 数据不完整报告为 `partial`/`blocked` 且没有可执行动作。
+- [x] 数据不完整报告为 `partial`/`blocked` 且没有可执行动作。
 
 ---
 
@@ -315,7 +317,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 验收标准：
 
 - [ ] 覆盖现金不足、单票超限、行业超限、策略超限、高相关暴露、锁定仓过多、组合回撤超限和亏损补仓压力。
-- [ ] 验证卖出、减仓、退出不会被当作买入扣现金或增加暴露。
+- [x] 验证卖出、减仓、退出不会被当作买入扣现金或增加暴露。
 - [ ] 组合超限时优先削减机动仓和高相关仓，不随机卖出核心仓。
 
 ### P1-3 实现完整持仓动作和状态机
@@ -362,8 +364,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 执行顺序固定为结构阶段 -> 交易设定 -> 风险覆盖 -> 持仓和可卖批次 -> 分时路径 -> 订单计划。
 - [ ] 每个计划包含动作、触发条件、入场区间、禁追位、加仓条件、压力位、失效位、仓位比例、订单方向、可卖数量、锁定数量、分时要求、成交限制和次日处理。
 - [ ] 触及 MA5、MA20 或平台只能形成观察区，不能自动生成买单。
-- [ ] open/add 校验完整价格关系；reduce/exit 不强制要求 entry_band。
-- [ ] no_chase=true 且价格超过禁追位时必须降级或拒绝。
+- [x] open/add 校验完整价格关系；reduce/exit 不强制要求 entry_band。
+- [x] no_chase=true 且价格超过禁追位时必须降级或拒绝。
 - [ ] 已远离 MA5 的强势票显示“已错过低风险买点”，不得扩大入场区间。
 - [ ] 纳入 T+1、100 股整数手、涨停不可买、跌停不可卖、停牌、流动性、费用、滑点和成交不确定性。
 - [ ] 每个新买入或锁定仓同时输出高开、平开、低开三套次日方案，并写明何时转为可卖。
@@ -372,7 +374,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 验收标准：
 
 - [ ] 覆盖非法价位关系、禁追、无可卖、非整数手、涨跌停、停牌、低流动性和次日计划缺失。
-- [ ] 无 entry_band 的合法减仓和退出仍可执行。
+- [x] 无 entry_band 的合法减仓和退出仍可执行。
 - [ ] 没有完整次日计划的新买入不得 executable=true。
 - [ ] 每个拒绝动作不得改变现金、持仓、批次和风险暴露。
 
@@ -649,8 +651,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 每个阶段完成后先做独立规格复核，再做独立代码质量复核；问题修复后重新复核。
 - [ ] 建立真实心跳任务系统集成测试，不只依赖独立模块和测试夹具。
 - [ ] 建立临时最小复现实验覆盖本文件第二节二十项缺口和全部 P0/P1 硬业务语义。
-- [ ] 建立真实数据验收记录，保存运行命令、环境、分支、HEAD、数据日期、工件路径、SHA-256、结果和局限。
-- [ ] 文档完成状态只能由生产调用链、真实工件和对抗测试更新，不能由原实现者主观勾选。
+- [x] 建立真实数据验收记录，保存运行命令、环境、分支、HEAD、数据日期、工件路径、SHA-256、结果和局限。
+- [x] 文档完成状态只能由生产调用链、真实工件和对抗测试更新，不能由原实现者主观勾选。
 
 最终验收标准：
 

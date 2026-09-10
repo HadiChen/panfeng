@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 import math
 from typing import Any
 
-from panfeng.contracts import EvidenceStatus
+from panfeng.contracts import ActionPlan, ActionType, EvidenceStatus
 from panfeng.portfolio.ledger import PortfolioSnapshot
 
 
@@ -54,7 +54,7 @@ class ExecutionPlan:
 
 
 def project_execution_plan(
-    action_plan: object,
+    action_plan: ActionPlan,
     portfolio_snapshot: PortfolioSnapshot | None = None,
     *,
     size: int,
@@ -63,20 +63,15 @@ def project_execution_plan(
     intraday_evidence_status: str,
     next_day_plan: str,
 ) -> ExecutionPlan:
-    action = _text(
-        _value(action_plan, "action", _value(action_plan, "action_type", "no_action")),
-        field="action_type",
-    )
-    entry_band = _entry_band(_value(action_plan, "entry_band", None))
-    no_chase = _bool(_value(action_plan, "no_chase", False), field="no_chase")
-    pressure = _number_or_none(_value(action_plan, "pressure", None), field="pressure")
-    invalidation = _number_or_none(
-        _value(action_plan, "invalidation", None), field="invalidation"
-    )
-    action_executable = _bool(
-        _value(action_plan, "executable", False), field="executable"
-    )
-    action_reason_codes = _reason_codes(_value(action_plan, "reason_codes", ()))
+    if not isinstance(action_plan, ActionPlan):
+        raise ValueError("action_plan must be the canonical ActionPlan")
+    action = action_plan.action_type.value
+    entry_band = action_plan.entry_band
+    no_chase = action_plan.no_chase
+    pressure = action_plan.pressure
+    invalidation = action_plan.invalidation
+    action_executable = action_plan.executable
+    action_reason_codes = action_plan.reason_codes
     if action in {"open", "add"} and (pressure is None or invalidation is None):
         action_reason_codes = _unique_codes(
             (*action_reason_codes, "required_action_levels_missing")
@@ -106,23 +101,28 @@ def project_execution_plan(
         reasons.append("intraday_evidence_blocked")
     if size == 0:
         reasons.append("non_positive_size")
-    if entry_band is not None and entry_band[0] >= entry_band[1]:
+    if entry_band is not None and entry_band[0] > entry_band[1]:
         reasons.append("invalid_entry_band")
+    sell_action = action_plan.action_type in {ActionType.REDUCE, ActionType.EXIT}
+    if sell_action and size > resolved_sellable:
+        reasons.append("insufficient_sellable_quantity")
 
+    buy_action = action_plan.action_type in {ActionType.OPEN, ActionType.ADD}
     executable = (
         action_executable
         and intraday_evidence_status == "available"
         and size > 0
-        and entry_band is not None
-        and entry_band[0] < entry_band[1]
-        and not (
-            action in {"open", "add"} and (pressure is None or invalidation is None)
-        )
+        and (not buy_action or entry_band is not None)
+        and (entry_band is None or entry_band[0] <= entry_band[1])
+        and (not sell_action or size <= resolved_sellable)
+        and not (buy_action and (pressure is None or invalidation is None))
     )
 
     return ExecutionPlan(
         action_type=action,
-        trigger_price=None if entry_band is None else entry_band[0],
+        trigger_price=(
+            action_plan.current_price if entry_band is None else entry_band[0]
+        ),
         entry_band=entry_band,
         no_chase=no_chase,
         pressure=pressure,
@@ -189,12 +189,6 @@ def _reason_codes(value: object) -> tuple[str, ...]:
     if value is None:
         return ()
     return (_text(value, field="reason_codes"),)
-
-
-def _value(value: object, key: str, default: object) -> object:
-    if isinstance(value, Mapping):
-        return value.get(key, default)
-    return getattr(value, key, default)
 
 
 def _text(value: object, *, field: str) -> str:

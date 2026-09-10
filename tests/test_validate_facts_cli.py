@@ -259,6 +259,47 @@ def test_audit_uses_persisted_run_timestamps_for_post_close_validation(tmp_path)
     assert issues == ()
 
 
+def test_audit_accepts_same_trade_date_collection_after_1600() -> None:
+    fact = DailyBarFact(
+        fact_key="000603.SZ:hithink:daily_history:2026-09-10:forward",
+        thscode="000603.SZ",
+        asset_type="stock",
+        data_kind="daily_history",
+        source="hithink",
+        requested_at=datetime(2026, 9, 10, 10, 5, tzinfo=UTC),
+        checked_at=datetime(2026, 9, 10, 10, 6, tzinfo=UTC),
+        as_of=datetime(2026, 9, 10, 10, 6, tzinfo=UTC),
+        data_date="2026-09-10",
+        timezone="Asia/Shanghai",
+        requested_adjust="forward",
+        effective_adjust="forward",
+        raw_path="data/raw/hithink/example.json",
+        raw_content_hash="sha256:" + "1" * 64,
+        open=10.0,
+        high=11.0,
+        low=9.5,
+        close=10.5,
+        volume=100,
+        turnover=1000.0,
+    )
+    calendar = TradingCalendar(
+        {
+            "2026-09-09": ("preopen", "intraday", "close"),
+            "2026-09-10": ("preopen", "intraday", "close"),
+        }
+    )
+
+    context = validate_facts._build_audit_time_context(
+        trade_date=date(2026, 9, 10),
+        calendar=calendar,
+        facts=[fact],
+    )
+    issues = validate_facts.validate_daily_bar_facts([fact], time_context=context)
+
+    assert context.as_of == fact.as_of
+    assert "future_checked_at" not in {issue.code for issue in issues}
+
+
 def test_audit_aggregates_across_immutable_runs_without_losing_older_symbols(tmp_path):
     stock_raw_old = (
         tmp_path / "data" / "raw" / "hithink" / "market.history" / "old.json"

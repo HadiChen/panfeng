@@ -60,6 +60,7 @@ def portfolio_snapshot():
 
 def bundle_payload(*, executable: bool = True) -> dict[str, object]:
     action_plan = build_action_plan(
+        action_plan_id="action:600000.SH:1",
         action="open",
         classification="confirmed_entry",
         entry_band=(10.0, 10.5),
@@ -69,6 +70,11 @@ def bundle_payload(*, executable: bool = True) -> dict[str, object]:
         position_precondition="flat",
         evidence_refs=("evidence:entry",),
         blocking_reasons=() if executable else ("source_blocked",),
+        generated_at=ts(4, 15),
+        as_of=ts(4, 14, 55),
+        source="hithink",
+        data_date="2026-09-04",
+        confidence=0.8,
     )
     execution_plan = project_execution_plan(
         action_plan,
@@ -100,14 +106,7 @@ def bundle_payload(*, executable: bool = True) -> dict[str, object]:
                 "source_date": "2026-09-04",
             },
         ),
-        "position_actions": (
-            {
-                "object_type": "action_plan",
-                "action_plan_id": "action:600000.SH:1",
-                "version": 2,
-                "source_date": "2026-09-04",
-            },
-        ),
+        "position_actions": (action_plan.to_dict(),),
         "execution_plan": execution_plan.to_dict(),
         "t1_plan": {
             "high_open": "hold",

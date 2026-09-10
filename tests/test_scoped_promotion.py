@@ -601,12 +601,25 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
             ],
         },
     )
-    action = {
-        "object_type": "action_plan",
-        "object_id": "action:600000.SH:1",
-        "symbol": "600000.SH",
-        "version": 2,
-    }
+    from panfeng.risk.action_plan import build_action_plan
+
+    action = build_action_plan(
+        action_plan_id="action:600000.SH:1",
+        candidate_id="candidate:600000.SH:1",
+        action="no_action",
+        classification="watch_only",
+        decision_status="ready",
+        structure_stage="unknown",
+        setup_type="unknown",
+        risk_overlay="none",
+        evidence_status="available",
+        entry_band=None,
+        no_chase=False,
+        pressure=None,
+        invalidation=None,
+        position_precondition="flat",
+        evidence_refs=("evidence:entry",),
+    )
     decision = build_decision_bundle(
         report_id="decision-scoped-forward",
         input_manifest_hash="sha256:" + "1" * 64,
@@ -649,7 +662,14 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
                     },
                 }
             ],
-            "canonical_objects": [action],
+            "canonical_objects": [
+                {
+                    "object_type": "action_plan",
+                    "object_id": action.action_plan_id,
+                    "symbol": "600000.SH",
+                    "version": 2,
+                }
+            ],
             "source_dates": {"signal": EVALUATION_END},
             "evidence_refs": ["#/strategy_candidates/0", "evidence:entry"],
             "transition_history": [],

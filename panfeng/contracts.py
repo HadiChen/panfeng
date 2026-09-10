@@ -6,6 +6,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from enum import StrEnum
+import hashlib
+import json
 import math
 from types import MappingProxyType
 from typing import Any, TypeVar
@@ -21,6 +23,7 @@ CANONICAL_OBJECT_TYPES = MappingProxyType(
         "signal_evidence": "signal_evidence",
         "holding_account": "holding_account",
         "position_lot": "position_lot",
+        "risk_overlay": "risk_overlay",
         "action_plan": "action_plan",
         "review_record": "review_record",
     }
@@ -64,6 +67,12 @@ class RiskOverlay(StrEnum):
     UNKNOWN = "unknown"
 
 
+class RiskDecisionStatus(StrEnum):
+    NONE = "none"
+    DOWNGRADE = "downgrade"
+    VETO = "veto"
+
+
 class ActionType(StrEnum):
     OPEN = "open"
     ADD = "add"
@@ -82,6 +91,24 @@ class Classification(StrEnum):
     HOLD_MANAGE = "hold_manage"
     TEMPORARY_EXIT_WATCH = "temporary_exit_watch"
     REJECT = "reject"
+    WATCH_ONLY = "watch_only"
+
+
+class CandidateClassification(StrEnum):
+    TODAY_ACTIONABLE = "today_actionable"
+    TOMORROW_CONFIRM = "tomorrow_confirm"
+    WATCH_ONLY = "watch_only"
+    REJECT = "reject"
+
+
+class ConflictClassification(StrEnum):
+    DATA_INTEGRITY = "data_integrity"
+    HARD_INVALIDATION = "hard_invalidation"
+    EXIT = "exit"
+    RISK_VETO = "risk_veto"
+    HOLD_MANAGE = "hold_manage"
+    CONFIRMED_ENTRY = "confirmed_entry"
+    STARTER_ONLY = "starter_only"
     WATCH_ONLY = "watch_only"
 
 
@@ -117,6 +144,41 @@ _ALLOWED_ACTIONS = {
     Classification.WATCH_ONLY: frozenset({ActionType.NO_ACTION}),
 }
 
+_ACTION_PLAN_KEYS = frozenset(
+    {
+        "object_type",
+        "action_type",
+        "classification",
+        "decision_status",
+        "structure_stage",
+        "setup_type",
+        "risk_overlay",
+        "evidence_status",
+        "generated_at",
+        "as_of",
+        "source",
+        "data_date",
+        "confidence",
+        "is_hard_constraint",
+        "evidence_refs",
+        "executable",
+        "action_plan_id",
+        "candidate_id",
+        "account_id",
+        "entry_band",
+        "no_chase",
+        "current_price",
+        "chase_forbidden_above",
+        "pressure",
+        "invalidation",
+        "position_precondition",
+        "sellable_quantity",
+        "locked_quantity",
+        "reason_codes",
+        "research_only",
+    }
+)
+
 
 def _text(value: object, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
@@ -142,6 +204,9 @@ def _string_tuple(
 
 
 def _jsonable(value: Any) -> Any:
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        return _jsonable(to_dict())
     if isinstance(value, Mapping):
         return {str(key): _jsonable(item) for key, item in value.items()}
     if isinstance(value, tuple):
@@ -152,6 +217,9 @@ def _jsonable(value: Any) -> Any:
 
 
 def _freeze_value(value: Any) -> Any:
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        return _freeze_value(to_dict())
     if isinstance(value, Mapping):
         return MappingProxyType(
             {str(key): _freeze_value(item) for key, item in value.items()}
@@ -193,6 +261,18 @@ def _timestamp_text(value: datetime) -> str:
     return value.astimezone(UTC).isoformat()
 
 
+def _timestamp_value(value: object, field_name: str) -> datetime:
+    if isinstance(value, datetime):
+        return _coerce_timestamp(value, field_name)
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a timezone-aware timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be a timezone-aware timestamp") from exc
+    return _coerce_timestamp(parsed, field_name)
+
+
 def _coerce_float(
     value: object,
     *,
@@ -216,6 +296,29 @@ def _coerce_bool(value: object, field_name: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{field_name} must be boolean")
     return value
+
+
+def _coerce_optional_float(value: object, field_name: str) -> float | None:
+    if value is None:
+        return None
+    return _coerce_float(value, field_name=field_name)
+
+
+def _coerce_non_negative_int(value: object, field_name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{field_name} must be a non-negative integer")
+    return value
+
+
+def _coerce_entry_band(value: object) -> tuple[float, float] | None:
+    if value is None:
+        return None
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        raise ValueError("entry_band must contain two numbers")
+    return (
+        _coerce_float(value[0], field_name="entry_band[0]"),
+        _coerce_float(value[1], field_name="entry_band[1]"),
+    )
 
 
 def _coerce_enum(value: object, enum_type: type[EnumT], field_name: str) -> EnumT:
@@ -315,6 +418,12 @@ class SourceGate:
     status: EvidenceStatus
     reason: str
     evidence_refs: tuple[str, ...]
+    reason_codes: tuple[str, ...] = ()
+    source_identity: tuple[str, ...] = ()
+    last_success_at: datetime | None = None
+    data_date: str | None = None
+    adjustment_mode: str | None = None
+    error_refs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "gate_id", _text(self.gate_id, "gate_id"))
@@ -325,7 +434,53 @@ class SourceGate:
         object.__setattr__(
             self,
             "evidence_refs",
-            _string_tuple(self.evidence_refs, field_name="evidence_refs"),
+            _string_tuple(
+                self.evidence_refs,
+                field_name="evidence_refs",
+                allow_empty=True,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "reason_codes",
+            _string_tuple(
+                self.reason_codes, field_name="reason_codes", allow_empty=True
+            ),
+        )
+        object.__setattr__(
+            self,
+            "source_identity",
+            _string_tuple(
+                self.source_identity,
+                field_name="source_identity",
+                allow_empty=True,
+            ),
+        )
+        object.__setattr__(
+            self,
+            "last_success_at",
+            None
+            if self.last_success_at is None
+            else _coerce_timestamp(self.last_success_at, "last_success_at"),
+        )
+        object.__setattr__(
+            self,
+            "data_date",
+            None
+            if self.data_date is None
+            else _coerce_date(self.data_date, "data_date"),
+        )
+        object.__setattr__(
+            self,
+            "adjustment_mode",
+            None
+            if self.adjustment_mode is None
+            else _text(self.adjustment_mode, "adjustment_mode"),
+        )
+        object.__setattr__(
+            self,
+            "error_refs",
+            _string_tuple(self.error_refs, field_name="error_refs", allow_empty=True),
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -334,11 +489,127 @@ class SourceGate:
             "status": self.status.value,
             "reason": self.reason,
             "evidence_refs": list(self.evidence_refs),
+            "reason_codes": list(self.reason_codes),
+            "source_identity": list(self.source_identity),
+            "last_success_at": (
+                None
+                if self.last_success_at is None
+                else _timestamp_text(self.last_success_at)
+            ),
+            "data_date": self.data_date,
+            "adjustment_mode": self.adjustment_mode,
+            "error_refs": list(self.error_refs),
         }
 
 
 @dataclass(frozen=True)
-class ActionDirective:
+class RiskAssessment:
+    status: RiskDecisionStatus
+    overlay: RiskOverlay
+    reason_codes: tuple[str, ...]
+    evidence_families: tuple[str, ...]
+    evidence_refs: tuple[str, ...] = ()
+    hard_veto: bool = False
+    generated_at: datetime | None = None
+    source_gate: SourceGate | None = None
+    action_before: ActionType | None = None
+    action_after: ActionType | None = None
+    research_only: bool = True
+    object_type: str = field(default=CANONICAL_OBJECT_TYPES["risk_overlay"], init=False)
+
+    def __post_init__(self) -> None:
+        status = _coerce_enum(self.status, RiskDecisionStatus, "risk status")
+        overlay = _coerce_enum(self.overlay, RiskOverlay, "risk overlay")
+        reason_codes = _string_tuple(
+            self.reason_codes, field_name="reason_codes", allow_empty=True
+        )
+        evidence_families = _string_tuple(
+            self.evidence_families,
+            field_name="evidence_families",
+            allow_empty=True,
+        )
+        evidence_refs = _string_tuple(
+            self.evidence_refs, field_name="evidence_refs", allow_empty=True
+        )
+        hard_veto = _coerce_bool(self.hard_veto, "hard_veto")
+        generated_at = (
+            None
+            if self.generated_at is None
+            else _coerce_timestamp(self.generated_at, "generated_at")
+        )
+        if self.source_gate is not None and not isinstance(
+            self.source_gate, SourceGate
+        ):
+            raise ValueError("source_gate must be a SourceGate")
+        if (self.action_before is None) != (self.action_after is None):
+            raise ValueError("action_before and action_after must be provided together")
+        action_before = (
+            None
+            if self.action_before is None
+            else _coerce_enum(self.action_before, ActionType, "action_before")
+        )
+        action_after = (
+            None
+            if self.action_after is None
+            else _coerce_enum(self.action_after, ActionType, "action_after")
+        )
+        if status is RiskDecisionStatus.NONE and overlay is not RiskOverlay.NONE:
+            raise ValueError("risk status none requires overlay none")
+        if overlay is RiskOverlay.RISK_VETO and status is not RiskDecisionStatus.VETO:
+            raise ValueError("risk_veto overlay requires veto status")
+        if status is RiskDecisionStatus.VETO and overlay is not RiskOverlay.RISK_VETO:
+            raise ValueError("risk veto status requires risk_veto overlay")
+        if status is RiskDecisionStatus.DOWNGRADE and overlay not in {
+            RiskOverlay.ACCELERATION_RISK,
+            RiskOverlay.DIVERGENCE_WARNING,
+            RiskOverlay.DISTRIBUTION_WARNING,
+        }:
+            raise ValueError("risk downgrade requires a warning overlay")
+        if hard_veto != (status is RiskDecisionStatus.VETO):
+            raise ValueError("hard_veto must match veto status")
+        if status is not RiskDecisionStatus.NONE and not reason_codes:
+            raise ValueError("risk downgrade or veto requires reason codes")
+        if self.research_only is not True:
+            raise ValueError("research_only must remain true")
+        object.__setattr__(self, "status", status)
+        object.__setattr__(self, "overlay", overlay)
+        object.__setattr__(self, "reason_codes", reason_codes)
+        object.__setattr__(self, "evidence_families", evidence_families)
+        object.__setattr__(self, "evidence_refs", evidence_refs)
+        object.__setattr__(self, "hard_veto", hard_veto)
+        object.__setattr__(self, "generated_at", generated_at)
+        object.__setattr__(self, "action_before", action_before)
+        object.__setattr__(self, "action_after", action_after)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "object_type": self.object_type,
+            "status": self.status.value,
+            "overlay": self.overlay.value,
+            "reason_codes": list(self.reason_codes),
+            "evidence_families": list(self.evidence_families),
+            "evidence_refs": list(self.evidence_refs),
+            "hard_veto": self.hard_veto,
+            "generated_at": (
+                None
+                if self.generated_at is None
+                else _timestamp_text(self.generated_at)
+            ),
+            "source_gate": (
+                None if self.source_gate is None else self.source_gate.to_dict()
+            ),
+            "action_before": (
+                None if self.action_before is None else self.action_before.value
+            ),
+            "action_after": (
+                None if self.action_after is None else self.action_after.value
+            ),
+            "research_only": True,
+        }
+
+
+@dataclass(frozen=True)
+class ActionPlan:
     action_type: ActionType
     classification: Classification
     decision_status: DecisionStatus
@@ -354,6 +625,19 @@ class ActionDirective:
     is_hard_constraint: bool
     evidence_refs: tuple[str, ...]
     executable: bool = False
+    action_plan_id: str | None = None
+    candidate_id: str | None = None
+    account_id: str | None = None
+    entry_band: tuple[float, float] | None = None
+    no_chase: bool = False
+    current_price: float | None = None
+    chase_forbidden_above: float | None = None
+    pressure: float | None = None
+    invalidation: float | None = None
+    position_precondition: str | None = None
+    sellable_quantity: int = 0
+    locked_quantity: int = 0
+    reason_codes: tuple[str, ...] = ()
     research_only: bool = True
     object_type: str = field(default=CANONICAL_OBJECT_TYPES["action_plan"], init=False)
 
@@ -382,6 +666,70 @@ class ActionDirective:
                 f"classification {classification.value} cannot emit action {action_type.value}"
             )
         executable = _coerce_bool(self.executable, "executable")
+        action_plan_id = (
+            None
+            if self.action_plan_id is None
+            else _text(self.action_plan_id, "action_plan_id")
+        )
+        candidate_id = (
+            None
+            if self.candidate_id is None
+            else _text(self.candidate_id, "candidate_id")
+        )
+        account_id = (
+            None if self.account_id is None else _text(self.account_id, "account_id")
+        )
+        entry_band = _coerce_entry_band(self.entry_band)
+        no_chase = _coerce_bool(self.no_chase, "no_chase")
+        current_price = _coerce_optional_float(self.current_price, "current_price")
+        chase_forbidden_above = _coerce_optional_float(
+            self.chase_forbidden_above, "chase_forbidden_above"
+        )
+        pressure = _coerce_optional_float(self.pressure, "pressure")
+        invalidation = _coerce_optional_float(self.invalidation, "invalidation")
+        position_precondition = (
+            None
+            if self.position_precondition is None
+            else _text(self.position_precondition, "position_precondition")
+        )
+        sellable_quantity = _coerce_non_negative_int(
+            self.sellable_quantity, "sellable_quantity"
+        )
+        locked_quantity = _coerce_non_negative_int(
+            self.locked_quantity, "locked_quantity"
+        )
+        reason_codes = _string_tuple(
+            self.reason_codes,
+            field_name="reason_codes",
+            allow_empty=True,
+        )
+        buy_action = action_type in {ActionType.OPEN, ActionType.ADD}
+        if executable and action_plan_id is None:
+            raise ValueError("executable action requires action_plan_id")
+        if executable and decision_status is DecisionStatus.PARTIAL:
+            raise ValueError("partial decision status cannot emit executable action")
+        if buy_action:
+            if entry_band is None or pressure is None or invalidation is None:
+                if executable:
+                    raise ValueError("executable buy requires complete action levels")
+                reason_codes = tuple(
+                    dict.fromkeys(reason_codes + ("required_action_levels_missing",))
+                )
+            elif not (invalidation < entry_band[0] <= entry_band[1] < pressure):
+                reason_codes = tuple(
+                    dict.fromkeys(reason_codes + ("invalid_action_levels",))
+                )
+        if entry_band is not None and entry_band[0] > entry_band[1]:
+            reason_codes = tuple(dict.fromkeys(reason_codes + ("invalid_entry_band",)))
+        if (
+            no_chase
+            and current_price is not None
+            and chase_forbidden_above is not None
+            and current_price >= chase_forbidden_above
+        ):
+            reason_codes = tuple(dict.fromkeys(reason_codes + ("chase_forbidden",)))
+        if reason_codes:
+            executable = False
         if executable and action_type is ActionType.NO_ACTION:
             raise ValueError("no_action cannot be executable")
         if executable and decision_status is DecisionStatus.BLOCKED:
@@ -424,9 +772,30 @@ class ActionDirective:
         object.__setattr__(
             self,
             "evidence_refs",
-            _string_tuple(self.evidence_refs, field_name="evidence_refs"),
+            _string_tuple(
+                self.evidence_refs,
+                field_name="evidence_refs",
+                allow_empty=not executable,
+            ),
         )
         object.__setattr__(self, "executable", executable)
+        object.__setattr__(self, "action_plan_id", action_plan_id)
+        object.__setattr__(self, "candidate_id", candidate_id)
+        object.__setattr__(self, "account_id", account_id)
+        object.__setattr__(self, "entry_band", entry_band)
+        object.__setattr__(self, "no_chase", no_chase)
+        object.__setattr__(self, "current_price", current_price)
+        object.__setattr__(self, "chase_forbidden_above", chase_forbidden_above)
+        object.__setattr__(self, "pressure", pressure)
+        object.__setattr__(self, "invalidation", invalidation)
+        object.__setattr__(self, "position_precondition", position_precondition)
+        object.__setattr__(self, "sellable_quantity", sellable_quantity)
+        object.__setattr__(self, "locked_quantity", locked_quantity)
+        object.__setattr__(self, "reason_codes", reason_codes)
+
+    @property
+    def action(self) -> str:
+        return self.action_type.value
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -446,22 +815,166 @@ class ActionDirective:
             "is_hard_constraint": self.is_hard_constraint,
             "evidence_refs": list(self.evidence_refs),
             "executable": self.executable,
+            "action_plan_id": self.action_plan_id,
+            "candidate_id": self.candidate_id,
+            "account_id": self.account_id,
+            "entry_band": None if self.entry_band is None else list(self.entry_band),
+            "no_chase": self.no_chase,
+            "current_price": self.current_price,
+            "chase_forbidden_above": self.chase_forbidden_above,
+            "pressure": self.pressure,
+            "invalidation": self.invalidation,
+            "position_precondition": self.position_precondition,
+            "sellable_quantity": self.sellable_quantity,
+            "locked_quantity": self.locked_quantity,
+            "reason_codes": list(self.reason_codes),
             "research_only": True,
         }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, object]) -> "ActionPlan":
+        if not isinstance(value, Mapping):
+            raise ValueError("action plan must be an object")
+        keys = set(value)
+        unknown = sorted(keys - _ACTION_PLAN_KEYS)
+        if unknown:
+            raise ValueError(
+                f"action plan contains unknown fields: {', '.join(unknown)}"
+            )
+        missing = sorted(_ACTION_PLAN_KEYS - keys)
+        if missing:
+            raise ValueError(
+                f"action plan missing required fields: {', '.join(missing)}"
+            )
+        if value.get("object_type") != CANONICAL_OBJECT_TYPES["action_plan"]:
+            raise ValueError("object_type must be action_plan")
+        if (
+            not isinstance(value.get("action_plan_id"), str)
+            or not str(value.get("action_plan_id")).strip()
+        ):
+            raise ValueError("action_plan_id must be a non-empty string")
+        return cls(
+            action_type=_coerce_enum(
+                value.get("action_type"), ActionType, "action_type"
+            ),
+            classification=_coerce_enum(
+                value.get("classification"), Classification, "classification"
+            ),
+            decision_status=_coerce_enum(
+                value.get("decision_status"), DecisionStatus, "decision_status"
+            ),
+            structure_stage=_coerce_enum(
+                value.get("structure_stage"), StructureStage, "structure_stage"
+            ),
+            setup_type=_coerce_enum(value.get("setup_type"), SetupType, "setup_type"),
+            risk_overlay=_coerce_enum(
+                value.get("risk_overlay"), RiskOverlay, "risk_overlay"
+            ),
+            evidence_status=_coerce_enum(
+                value.get("evidence_status"), EvidenceStatus, "evidence_status"
+            ),
+            generated_at=_timestamp_value(value.get("generated_at"), "generated_at"),
+            as_of=_timestamp_value(value.get("as_of"), "as_of"),
+            source=value.get("source"),  # type: ignore[arg-type]
+            data_date=value.get("data_date"),  # type: ignore[arg-type]
+            confidence=value.get("confidence"),  # type: ignore[arg-type]
+            is_hard_constraint=value.get("is_hard_constraint"),  # type: ignore[arg-type]
+            evidence_refs=tuple(value.get("evidence_refs", ())),  # type: ignore[arg-type]
+            executable=value.get("executable"),  # type: ignore[arg-type]
+            action_plan_id=value.get("action_plan_id"),  # type: ignore[arg-type]
+            candidate_id=value.get("candidate_id"),  # type: ignore[arg-type]
+            account_id=value.get("account_id"),  # type: ignore[arg-type]
+            entry_band=value.get("entry_band"),  # type: ignore[arg-type]
+            no_chase=value.get("no_chase", False),  # type: ignore[arg-type]
+            current_price=value.get("current_price"),  # type: ignore[arg-type]
+            chase_forbidden_above=value.get("chase_forbidden_above"),  # type: ignore[arg-type]
+            pressure=value.get("pressure"),  # type: ignore[arg-type]
+            invalidation=value.get("invalidation"),  # type: ignore[arg-type]
+            position_precondition=value.get("position_precondition"),  # type: ignore[arg-type]
+            sellable_quantity=value.get("sellable_quantity", 0),  # type: ignore[arg-type]
+            locked_quantity=value.get("locked_quantity", 0),  # type: ignore[arg-type]
+            reason_codes=tuple(value.get("reason_codes", ())),  # type: ignore[arg-type]
+            research_only=value.get("research_only", True),  # type: ignore[arg-type]
+        )
+
+    def digest(self) -> str:
+        raw = json.dumps(
+            self.to_dict(),
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
+
+ActionDirective = ActionPlan
+
+
+def action_plan_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 ActionPlan",
+        "type": "object",
+        "additionalProperties": False,
+        "required": sorted(_ACTION_PLAN_KEYS),
+        "properties": {
+            "object_type": {"const": "action_plan"},
+            "action_plan_id": {"type": "string", "minLength": 1},
+            "candidate_id": {"type": ["string", "null"]},
+            "account_id": {"type": ["string", "null"]},
+            "action_type": {"enum": [item.value for item in ActionType]},
+            "classification": {"enum": [item.value for item in Classification]},
+            "decision_status": {"enum": [item.value for item in DecisionStatus]},
+            "structure_stage": {"enum": [item.value for item in StructureStage]},
+            "setup_type": {"enum": [item.value for item in SetupType]},
+            "risk_overlay": {"enum": [item.value for item in RiskOverlay]},
+            "evidence_status": {"enum": [item.value for item in EvidenceStatus]},
+            "generated_at": {"type": "string", "format": "date-time"},
+            "as_of": {"type": "string", "format": "date-time"},
+            "source": {"type": "string", "minLength": 1},
+            "data_date": {"type": "string", "format": "date"},
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "is_hard_constraint": {"type": "boolean"},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "executable": {"type": "boolean"},
+            "entry_band": {
+                "type": ["array", "null"],
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {"type": "number"},
+            },
+            "no_chase": {"type": "boolean"},
+            "current_price": {"type": ["number", "null"]},
+            "chase_forbidden_above": {"type": ["number", "null"]},
+            "pressure": {"type": ["number", "null"]},
+            "invalidation": {"type": ["number", "null"]},
+            "position_precondition": {"type": ["string", "null"]},
+            "sellable_quantity": {"type": "integer", "minimum": 0},
+            "locked_quantity": {"type": "integer", "minimum": 0},
+            "reason_codes": {"type": "array", "items": {"type": "string"}},
+            "research_only": {"const": True},
+        },
+    }
 
 
 __all__ = [
     "ActionDirective",
+    "ActionPlan",
     "ActionType",
     "CANONICAL_OBJECT_TYPES",
+    "CandidateClassification",
     "Classification",
+    "ConflictClassification",
     "DecisionStatus",
     "EvidenceStatus",
     "RiskOverlay",
+    "RiskAssessment",
+    "RiskDecisionStatus",
     "SetupType",
     "SignalEvidence",
     "SourceGate",
     "StructureStage",
     "UTC",
     "validate_action_combination",
+    "action_plan_json_schema",
 ]

@@ -40,6 +40,7 @@ def action_plan(
     classification: Classification,
     executable: bool = True,
 ) -> ActionDirective:
+    buy_action = action_type in {ActionType.OPEN, ActionType.ADD}
     return ActionDirective(
         action_type=action_type,
         classification=classification,
@@ -56,6 +57,11 @@ def action_plan(
         is_hard_constraint=True,
         evidence_refs=("evidence:entry-1",),
         executable=executable,
+        action_plan_id=f"action:{action_type.value}:{classification.value}",
+        entry_band=(10.0, 10.5) if buy_action else None,
+        pressure=11.0 if buy_action else None,
+        invalidation=9.5 if buy_action else None,
+        position_precondition="flat" if buy_action else "long",
     )
 
 
@@ -266,3 +272,135 @@ def test_budget_does_not_allocate_to_a_blocked_action_plan():
     assert decision.status == "rejected"
     assert decision.proposed_quantity == 0
     assert decision.reason_codes == ("action_plan_blocked",)
+
+
+def test_sell_budget_rejects_stale_plan_sellability_against_live_position():
+    ledger = LotLedger(starting_cash=Decimal("10000"))
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-today-only",
+            symbol="600000.SH",
+            side="buy",
+            quantity=100,
+            price=Decimal("10"),
+            executed_at=ts(2, 10),
+            role="trading",
+            strategy_id="trend_follow",
+            reconciliation_source="broker_import",
+        )
+    )
+    position = ledger.snapshot_at(ts(2, 14)).position("600000.SH")
+    assert position is not None
+    stale_plan = replace(
+        action_plan(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+        ),
+        sellable_quantity=100,
+    )
+    budget_request = replace(
+        request(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+            desired_quantity=100,
+            position=position,
+        ),
+        action_plan=stale_plan,
+    )
+
+    decision = propose_budget(
+        budget_request,
+        BudgetContext(as_of=ts(2, 14), available_cash=Decimal("0")),
+        BudgetPolicy(
+            symbol_cap=Decimal("10000"),
+            strategy_cap=Decimal("10000"),
+            sector_cap=Decimal("10000"),
+            correlation_cap=Decimal("10000"),
+        ),
+    )
+
+    assert decision.status == "rejected"
+    assert decision.reason_codes == ("sellable_quantity_mismatch",)
+
+
+def test_sell_budget_rejects_position_for_a_different_symbol():
+    ledger = LotLedger(starting_cash=Decimal("10000"))
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-other-symbol",
+            symbol="600001.SH",
+            side="buy",
+            quantity=100,
+            price=Decimal("10"),
+            executed_at=ts(1, 10),
+            role="trading",
+            strategy_id="trend_follow",
+            reconciliation_source="broker_import",
+        )
+    )
+    position = ledger.snapshot_at(ts(2, 14)).position("600001.SH")
+    assert position is not None
+    sell_plan = replace(
+        action_plan(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+        ),
+        sellable_quantity=100,
+    )
+    budget_request = replace(
+        request(
+            symbol="600000.SH",
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+            desired_quantity=100,
+            position=position,
+        ),
+        action_plan=sell_plan,
+    )
+
+    decision = propose_budget(
+        budget_request,
+        BudgetContext(as_of=ts(2, 14), available_cash=Decimal("0")),
+        BudgetPolicy(
+            symbol_cap=Decimal("10000"),
+            strategy_cap=Decimal("10000"),
+            sector_cap=Decimal("10000"),
+            correlation_cap=Decimal("10000"),
+        ),
+    )
+
+    assert decision.status == "rejected"
+    assert decision.reason_codes == ("position_symbol_mismatch",)
+
+
+def test_sell_budget_with_zero_sellable_quantity_is_explicitly_rejected():
+    sell_plan = replace(
+        action_plan(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+        ),
+        sellable_quantity=0,
+    )
+    budget_request = replace(
+        request(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+            desired_quantity=100,
+        ),
+        action_plan=sell_plan,
+    )
+
+    decision = propose_budget(
+        budget_request,
+        BudgetContext(as_of=ts(2, 14), available_cash=Decimal("0")),
+        BudgetPolicy(
+            symbol_cap=Decimal("10000"),
+            strategy_cap=Decimal("10000"),
+            sector_cap=Decimal("10000"),
+            correlation_cap=Decimal("10000"),
+        ),
+    )
+
+    assert decision.status == "rejected"
+    assert decision.proposed_quantity == 0
+    assert decision.reason_codes == ("insufficient_sellable_quantity",)

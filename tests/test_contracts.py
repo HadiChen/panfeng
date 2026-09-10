@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import math
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -11,10 +11,14 @@ from panfeng.contracts import (
     ActionDirective,
     ActionType,
     Classification,
+    ConflictClassification,
+    CandidateClassification,
     DecisionStatus,
     EvidenceStatus,
     SignalEvidence,
     RiskOverlay,
+    RiskAssessment,
+    RiskDecisionStatus,
     SetupType,
     SourceGate,
     StructureStage,
@@ -33,6 +37,7 @@ def test_canonical_object_types_and_enums_are_stable():
         "signal_evidence": "signal_evidence",
         "holding_account": "holding_account",
         "position_lot": "position_lot",
+        "risk_overlay": "risk_overlay",
         "action_plan": "action_plan",
         "review_record": "review_record",
     }
@@ -87,6 +92,27 @@ def test_canonical_object_types_and_enums_are_stable():
         "temporary_exit_watch",
         "reject",
         "watch_only",
+    )
+    assert tuple(item.value for item in CandidateClassification) == (
+        "today_actionable",
+        "tomorrow_confirm",
+        "watch_only",
+        "reject",
+    )
+    assert tuple(item.value for item in ConflictClassification) == (
+        "data_integrity",
+        "hard_invalidation",
+        "exit",
+        "risk_veto",
+        "hold_manage",
+        "confirmed_entry",
+        "starter_only",
+        "watch_only",
+    )
+    assert tuple(item.value for item in RiskDecisionStatus) == (
+        "none",
+        "downgrade",
+        "veto",
     )
     assert tuple(item.value for item in EvidenceStatus) == (
         "available",
@@ -162,6 +188,12 @@ def test_source_gate_uses_canonical_evidence_status():
         status=EvidenceStatus.SINGLE_SOURCE,
         reason="sector breadth is only available from one provider",
         evidence_refs=("evidence:sector-breadth-1",),
+        reason_codes=("sector_single_source",),
+        source_identity=("hithink:index.history",),
+        last_success_at=datetime(2026, 9, 2, 9, 20, tzinfo=UTC),
+        data_date="2026-09-02",
+        adjustment_mode="none",
+        error_refs=("error:sector-secondary-missing",),
     )
 
     assert gate.to_dict() == {
@@ -169,6 +201,62 @@ def test_source_gate_uses_canonical_evidence_status():
         "status": "single_source",
         "reason": "sector breadth is only available from one provider",
         "evidence_refs": ["evidence:sector-breadth-1"],
+        "reason_codes": ["sector_single_source"],
+        "source_identity": ["hithink:index.history"],
+        "last_success_at": "2026-09-02T09:20:00+00:00",
+        "data_date": "2026-09-02",
+        "adjustment_mode": "none",
+        "error_refs": ["error:sector-secondary-missing"],
+    }
+
+
+def test_risk_assessment_preserves_source_gate_and_action_transition():
+    gate = SourceGate(
+        gate_id="risk-gate-1",
+        status=EvidenceStatus.AVAILABLE,
+        reason="sources available",
+        evidence_refs=("evidence:source",),
+    )
+    assessment = RiskAssessment(
+        status=RiskDecisionStatus.DOWNGRADE,
+        overlay=RiskOverlay.DIVERGENCE_WARNING,
+        reason_codes=("momentum_failure",),
+        evidence_families=("momentum",),
+        evidence_refs=("evidence:macd",),
+        generated_at=datetime(2026, 9, 2, 9, 35, tzinfo=UTC),
+        source_gate=gate,
+        action_before=ActionType.ADD,
+        action_after=ActionType.HOLD,
+    )
+
+    payload = assessment.to_dict()
+    source_gate = cast(dict[str, object], payload["source_gate"])
+    assert payload["object_type"] == "risk_overlay"
+    assert payload["generated_at"] == "2026-09-02T09:35:00+00:00"
+    assert source_gate["gate_id"] == "risk-gate-1"
+    assert payload["action_before"] == "add"
+    assert payload["action_after"] == "hold"
+
+
+def test_risk_assessment_rejects_veto_overlay_without_veto_status():
+    with pytest.raises(ValueError, match="risk_veto overlay requires veto status"):
+        RiskAssessment(
+            status=RiskDecisionStatus.DOWNGRADE,
+            overlay=RiskOverlay.RISK_VETO,
+            reason_codes=("source_conflict",),
+            evidence_families=("risk",),
+            hard_veto=False,
+        )
+
+
+def test_automation_package_preserves_existing_public_exports():
+    from panfeng import automation
+
+    assert set(automation.__all__) == {
+        "AutomationConfig",
+        "load_automation_config",
+        "MinimalV2PipelineResult",
+        "run_minimal_v2_pipeline",
     }
 
 
@@ -196,6 +284,10 @@ def test_action_directive_rejects_invalid_classification_and_execution_gates():
         is_hard_constraint=True,
         evidence_refs=("evidence:entry-1",),
         executable=True,
+        action_plan_id="action:starter-valid",
+        entry_band=(10.0, 10.5),
+        pressure=11.0,
+        invalidation=9.5,
     )
 
     payload = directive.to_dict()
@@ -244,6 +336,10 @@ def test_action_directive_rejects_invalid_classification_and_execution_gates():
             is_hard_constraint=True,
             evidence_refs=("evidence:entry-1",),
             executable=True,
+            action_plan_id="action:starter-blocked",
+            entry_band=(10.0, 10.5),
+            pressure=11.0,
+            invalidation=9.5,
         )
 
     with pytest.raises(
@@ -265,6 +361,10 @@ def test_action_directive_rejects_invalid_classification_and_execution_gates():
             is_hard_constraint=True,
             evidence_refs=("evidence:entry-1",),
             executable=True,
+            action_plan_id="action:starter-unknown",
+            entry_band=(10.0, 10.5),
+            pressure=11.0,
+            invalidation=9.5,
         )
 
     with pytest.raises(ValueError, match="risk_veto cannot emit executable action"):
@@ -284,4 +384,8 @@ def test_action_directive_rejects_invalid_classification_and_execution_gates():
             is_hard_constraint=True,
             evidence_refs=("evidence:entry-1",),
             executable=True,
+            action_plan_id="action:starter-veto",
+            entry_band=(10.0, 10.5),
+            pressure=11.0,
+            invalidation=9.5,
         )

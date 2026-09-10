@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
-from panfeng.contracts import ActionDirective
+from panfeng.contracts import ActionPlan, ActionType
 from .ledger import Position
 
 
@@ -27,7 +27,7 @@ class BudgetContext:
 @dataclass(frozen=True)
 class BudgetRequest:
     symbol: str
-    action_plan: ActionDirective
+    action_plan: ActionPlan
     desired_quantity: int
     price: Decimal
     role: str
@@ -45,11 +45,15 @@ class BudgetDecision:
     proposed_quantity: int
     binding_cap: str | None = None
     reason_codes: tuple[str, ...] = ()
+    cash_delta: Decimal = Decimal("0")
+    exposure_delta: Decimal = Decimal("0")
 
 
 def propose_budget(
     request: BudgetRequest, context: BudgetContext, policy: BudgetPolicy
 ) -> BudgetDecision:
+    if not isinstance(request.action_plan, ActionPlan):
+        raise ValueError("action_plan must be the canonical ActionPlan")
     if not request.action_plan.executable:
         return BudgetDecision("rejected", 0, reason_codes=("action_plan_blocked",))
     if (
@@ -64,6 +68,55 @@ def propose_budget(
         raise ValueError("available_cash must be non-negative")
     if policy.hard_risk_cash_reserve < 0:
         raise ValueError("hard_risk_cash_reserve must be non-negative")
+    action_type = request.action_plan.action_type
+    if action_type in {
+        ActionType.HOLD,
+        ActionType.NO_ACTION,
+        ActionType.TEMPORARY_EXIT_WATCH,
+    }:
+        return BudgetDecision("rejected", 0, reason_codes=("action_has_no_budget_leg",))
+    if action_type in {ActionType.POSITIVE_T, ActionType.INVERSE_T}:
+        return BudgetDecision(
+            "rejected", 0, reason_codes=("t_action_execution_legs_required",)
+        )
+    if action_type in {ActionType.REDUCE, ActionType.EXIT}:
+        sellable = request.action_plan.sellable_quantity
+        if request.position is not None:
+            if request.position.symbol != request.symbol:
+                return BudgetDecision(
+                    "rejected",
+                    0,
+                    reason_codes=("position_symbol_mismatch",),
+                )
+            live_sellable = request.position.sellable_quantity
+            if sellable != live_sellable:
+                return BudgetDecision(
+                    "rejected",
+                    0,
+                    reason_codes=("sellable_quantity_mismatch",),
+                )
+            sellable = live_sellable
+        proposed = min(request.desired_quantity, sellable)
+        if proposed == 0:
+            return BudgetDecision(
+                "rejected",
+                0,
+                reason_codes=("insufficient_sellable_quantity",),
+            )
+        notional = request.price * proposed
+        sell_reasons = (
+            ("capped_by_sellable_quantity",)
+            if proposed < request.desired_quantity
+            else ()
+        )
+        return BudgetDecision(
+            "proposed",
+            proposed,
+            "sellable_quantity" if sell_reasons else None,
+            sell_reasons,
+            cash_delta=notional,
+            exposure_delta=-notional,
+        )
     if (
         request.action_plan.action_type.value == "add"
         and request.position is not None
@@ -91,18 +144,21 @@ def propose_budget(
     }
     binding, cap_qty = min(quantities.items(), key=lambda item: item[1])
     proposed = min(request.desired_quantity, cash_qty, cap_qty)
-    reasons = []
+    buy_reasons: list[str] = []
     if cash_qty < request.desired_quantity:
-        reasons.append("available_cash_cap")
+        buy_reasons.append("available_cash_cap")
     if cap_qty < request.desired_quantity:
-        reasons.append(f"capped_by_{binding}_exposure")
+        buy_reasons.append(f"capped_by_{binding}_exposure")
     if proposed == 0:
-        return BudgetDecision("rejected", 0, binding, tuple(dict.fromkeys(reasons)))
+        return BudgetDecision("rejected", 0, binding, tuple(dict.fromkeys(buy_reasons)))
+    notional = request.price * proposed
     return BudgetDecision(
         "proposed",
         proposed,
         binding if cap_qty < request.desired_quantity else None,
-        tuple(dict.fromkeys(reasons)),
+        tuple(dict.fromkeys(buy_reasons)),
+        cash_delta=-notional,
+        exposure_delta=notional,
     )
 
 
@@ -136,9 +192,9 @@ def allocate_budget(
             policy,
         )
         decisions[index] = decision
-        remaining -= request.price * decision.proposed_quantity
-        if decision.proposed_quantity:
-            exposure_delta = request.price * decision.proposed_quantity
+        remaining += decision.cash_delta
+        if decision.exposure_delta:
+            exposure_delta = decision.exposure_delta
             symbol_exposure[request.symbol] = (
                 symbol_exposure.get(request.symbol, Decimal("0")) + exposure_delta
             )

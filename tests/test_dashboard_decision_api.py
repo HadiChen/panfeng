@@ -13,12 +13,30 @@ from panfeng.dashboard.decision_api import (
     DecisionProjectionService,
 )
 from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.risk.action_plan import build_action_plan
 
 
 REPORT_ID = "decision-2026-09-04-close"
 
 
 def _payload() -> dict[str, object]:
+    action = build_action_plan(
+        action_plan_id="action-600460",
+        action="hold",
+        classification="hold_manage",
+        decision_status="partial",
+        structure_stage="unknown",
+        setup_type="unknown",
+        risk_overlay="unknown",
+        evidence_status="single_source",
+        entry_band=None,
+        no_chase=False,
+        pressure=None,
+        invalidation=None,
+        position_precondition="long",
+        evidence_refs=("#/canonical_objects/0",),
+        blocking_reasons=("intraday_confirmation_missing",),
+    )
     return {
         "data_integrity": {
             "status": "partial",
@@ -36,9 +54,7 @@ def _payload() -> dict[str, object]:
                 "risk_overlay": {"status": "watch"},
             }
         ],
-        "position_actions": [
-            {"action_type": "hold", "code": "600460.SH", "executable": False}
-        ],
+        "position_actions": [action],
         "execution_plan": {
             "action_type": "no_action",
             "entry_band": None,

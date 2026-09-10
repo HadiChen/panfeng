@@ -18,6 +18,11 @@ from panfeng.reports.artifacts import (
     atomic_write_immutable,
     project_relative_path,
 )
+from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.automation.v2_pipeline import (
+    run_minimal_v2_pipeline,
+    source_gate_from_signal_input,
+)
 from panfeng.symbols import normalize_thscode
 
 
@@ -612,6 +617,22 @@ def run_heartbeat(
     runner: Any | None = None,
 ) -> dict[str, Any]:
     """Run the safe child-command flow, degrading to an offline report when possible."""
+    persisted_path = run_dir / "heartbeat.json"
+    if persisted_path.exists():
+        try:
+            persisted_value = json.loads(persisted_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("persisted heartbeat artifact is invalid") from exc
+        persisted = validate_heartbeat_result(persisted_value)
+        if (
+            persisted["trade_date"] != trade_date
+            or persisted["session"] != session
+            or persisted["run_id"] != run_dir.name
+            or persisted["generated_at"] != generated_at.isoformat()
+        ):
+            raise ValueError("persisted heartbeat identity conflict")
+        _validate_persisted_v2_decision(persisted, root=root)
+        return persisted
     active_runner = runner if runner is not None else SubprocessRunner()
     if refresh not in {"none", "primary", "all"}:
         raise ValueError("invalid refresh mode")
@@ -854,9 +875,71 @@ def run_heartbeat(
         errors.append("daily_report_missing")
         failed_layer = failed_layer or "daily_report"
         report_result = CommandResult(1)
+
+    final_input_path = run_dir / "signal-input-final.json"
+    source_gate = source_gate_from_signal_input(
+        final_input_path,
+        trade_date=trade_date,
+        mode=session,
+    )
+    if final_input_path.exists():
+        input_manifest_hash = (
+            f"sha256:{hashlib.sha256(final_input_path.read_bytes()).hexdigest()}"
+        )
+    else:
+        missing_manifest = json.dumps(
+            {
+                "run_id": run_dir.name,
+                "trade_date": trade_date,
+                "reason": "signal_input_final_missing",
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        input_manifest_hash = f"sha256:{hashlib.sha256(missing_manifest).hexdigest()}"
+    v2_decision_available = False
+    try:
+        v2_result = run_minimal_v2_pipeline(
+            run_id=run_dir.name,
+            trade_date=trade_date,
+            generated_at=generated_at,
+            input_manifest_hash=input_manifest_hash,
+            source_gate=source_gate,
+            output_dir=root / "data" / "reports" / "v2" / run_dir.name,
+            candidate_provider=lambda: (),
+            mode=session,
+        )
+        v2_payload = v2_result.bundle.to_dict()
+        position_actions = v2_payload.get("position_actions", [])
+        integrity = v2_payload.get("data_integrity", {})
+        if not isinstance(position_actions, list) or not isinstance(integrity, Mapping):
+            raise ValueError("v2 decision artifact sections are invalid")
+        report_actions = position_actions
+        decision_status = v2_result.bundle.status
+        data_integrity = integrity
+        report_artifacts["v2_decision"] = project_relative_path(
+            v2_result.json_path, project_root=root
+        )
+        v2_decision_available = True
+    except Exception:
+        errors.append("v2_decision_failed")
+        failed_layer = failed_layer or "v2_decision"
+        conflicting_v2_path = (
+            root / "data" / "reports" / "v2" / run_dir.name / "report.json"
+        )
+        if conflicting_v2_path.exists():
+            report_artifacts["v2_decision_conflict"] = project_relative_path(
+                conflicting_v2_path, project_root=root
+            )
+        report_actions = []
+        decision_status = "blocked"
+        data_integrity = {
+            "status": "blocked",
+            "reason_codes": ["v2_decision_failed"],
+        }
     status = (
         "failed"
-        if report_result.returncode != 0
+        if report_result.returncode != 0 and not v2_decision_available
         else ("degraded" if failed_layer else "completed")
     )
     return make_heartbeat_result(
@@ -880,6 +963,49 @@ def _write_immutable(path: Path, content: bytes) -> None:
     if path.exists():
         return
     atomic_write_immutable(path, content)
+
+
+def _validate_persisted_v2_decision(
+    heartbeat: Mapping[str, Any], *, root: Path
+) -> None:
+    try:
+        artifacts = heartbeat.get("artifacts")
+        if not isinstance(artifacts, Mapping):
+            raise ValueError("heartbeat artifacts are invalid")
+        reference = artifacts.get("v2_decision")
+        if not isinstance(reference, str) or not reference:
+            raise ValueError("heartbeat v2 decision reference is missing")
+        report_path = (root / reference).resolve()
+        report_path.relative_to(root.resolve())
+        value = json.loads(report_path.read_text(encoding="utf-8"))
+        if not isinstance(value, Mapping):
+            raise ValueError("v2 decision must be an object")
+        payload = value.get("payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError("v2 decision payload is missing")
+        bundle = build_decision_bundle(
+            report_id=value.get("report_id"),  # type: ignore[arg-type]
+            schema_version=value.get("schema_version"),  # type: ignore[arg-type]
+            input_manifest_hash=value.get("input_manifest_hash"),  # type: ignore[arg-type]
+            status=value.get("status"),  # type: ignore[arg-type]
+            payload=payload,
+            strategy_identity=value.get("strategy_identity"),  # type: ignore[arg-type]
+            lifecycle_scope=value.get("lifecycle_scope"),  # type: ignore[arg-type]
+            preregistration_artifact=value.get("preregistration_artifact"),  # type: ignore[arg-type]
+            research_only=value.get("research_only"),  # type: ignore[arg-type]
+            offline=value.get("offline"),  # type: ignore[arg-type]
+        )
+        normalized = bundle.to_dict()
+        if normalized != dict(value):
+            raise ValueError("v2 decision mirrored payload is inconsistent")
+        if (
+            bundle.report_id != heartbeat.get("run_id")
+            or bundle.status != heartbeat.get("decision_status")
+            or normalized.get("position_actions") != heartbeat.get("final_actions")
+        ):
+            raise ValueError("heartbeat and v2 decision identity mismatch")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("persisted heartbeat v2 decision is invalid") from exc
 
 
 def _is_probe_rejection(result: CommandResult) -> bool:

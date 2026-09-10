@@ -21,3 +21,16 @@ def test_equal_priority_mutually_exclusive_actions_are_rejected():
                 ProposedAction("000001.SZ", "inverse_t", "hold"),
             )
         )
+
+
+def test_canonical_account_classifications_are_ranked_without_legacy_aliases():
+    result = resolve_conflicts(
+        (
+            ProposedAction("000001.SZ", "no_action", "watch_only"),
+            ProposedAction("000001.SZ", "open", "starter_only"),
+            ProposedAction("000001.SZ", "hold", "hold_manage"),
+        )
+    )
+
+    assert result.action.action == "hold"
+    assert result.action.classification == "hold_manage"

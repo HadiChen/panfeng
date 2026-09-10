@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 import sys
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -91,7 +91,6 @@ def _build_audit_time_context(
     default_checked_at = datetime.fromisoformat(
         f"{trade_date.isoformat()}T15:10:00+08:00"
     )
-    close_window_end = time(16, 0, 59)
     latest_fact_time = max(
         (
             candidate
@@ -99,8 +98,6 @@ def _build_audit_time_context(
             for candidate in (fact.as_of, fact.checked_at)
             if candidate is not None
             and candidate.astimezone(MARKET_TZ).date() == trade_date
-            and candidate.astimezone(MARKET_TZ).time().replace(tzinfo=None)
-            <= close_window_end
         ),
         default=None,
     )
