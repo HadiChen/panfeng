@@ -47,3 +47,8 @@ def test_tencent_quote_window_uses_the_matching_minute_endpoint():
 def test_tencent_quote_window_rejects_a_distant_minute_endpoint():
     with pytest.raises(ValueError, match="window"):
         _tencent_quote_window_end("105315", "105500")
+
+
+def test_20260831_tencent_160054_quote_rejects_153000_minute_endpoint():
+    with pytest.raises(ValueError, match="window end"):
+        _tencent_quote_window_end("160054", "153000")

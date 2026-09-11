@@ -44,6 +44,12 @@ def _canonical_thscode(raw: str) -> str:
     return f"{ticker}.{suffix}"
 
 
+def canonical_thscode(raw: str) -> str:
+    """Normalize an explicit exchange-qualified code without inferring asset type."""
+
+    return _canonical_thscode(raw)
+
+
 def normalize_thscode(raw: str, asset_type: str | None = None) -> Symbol:
     token = raw.strip().upper()
     if "." in token:

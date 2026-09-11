@@ -10,6 +10,7 @@ import json
 from types import MappingProxyType
 from typing import Any
 
+from panfeng.contracts import SourceGate
 from panfeng.data.time_context import TimeContext
 
 
@@ -138,6 +139,27 @@ class FrozenRunInputManifest:
         digest = "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         return cls(run_id=_text(run_id, "run_id"), payload=frozen, digest=digest)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "payload": _jsonable(self.payload),
+            "digest": self.digest,
+        }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, object]) -> "FrozenRunInputManifest":
+        if not isinstance(value, Mapping):
+            raise ValueError("frozen manifest must be a mapping")
+        run_id = value.get("run_id")
+        payload = value.get("payload")
+        digest = value.get("digest")
+        if not isinstance(payload, Mapping):
+            raise ValueError("frozen manifest payload must be a mapping")
+        expected = cls.freeze(run_id=_text(run_id, "run_id"), payload=payload)
+        if digest != expected.digest:
+            raise ValueError("frozen manifest digest does not match payload")
+        return expected
+
 
 @dataclass(frozen=True)
 class DailyBarFact:
@@ -214,6 +236,171 @@ class DailyBarFact:
         object.__setattr__(self, "reason_codes", _reason_codes(self.reason_codes))
 
 
+def daily_bar_fact_to_dict(fact: DailyBarFact) -> dict[str, object]:
+    """Return the stable JSON representation used by frozen v2 inputs."""
+
+    if not isinstance(fact, DailyBarFact):
+        raise ValueError("fact must be a DailyBarFact")
+    return {
+        "fact_key": fact.fact_key,
+        "thscode": fact.thscode,
+        "asset_type": fact.asset_type,
+        "data_kind": fact.data_kind,
+        "source": fact.source,
+        "requested_at": _timestamp_text(fact.requested_at),
+        "checked_at": _timestamp_text(fact.checked_at),
+        "as_of": _timestamp_text(fact.as_of),
+        "data_date": fact.data_date,
+        "timezone": fact.timezone,
+        "requested_adjust": fact.requested_adjust,
+        "effective_adjust": fact.effective_adjust,
+        "raw_path": fact.raw_path,
+        "raw_content_hash": fact.raw_content_hash,
+        "reason_codes": list(fact.reason_codes),
+        "open": fact.open,
+        "high": fact.high,
+        "low": fact.low,
+        "close": fact.close,
+        "volume": fact.volume,
+        "turnover": fact.turnover,
+        "timestamp_ms": fact.timestamp_ms,
+    }
+
+
+def daily_bar_fact_from_dict(value: Mapping[str, object]) -> DailyBarFact:
+    """Load a DailyBarFact without weakening its constructor invariants."""
+
+    if not isinstance(value, Mapping):
+        raise ValueError("daily bar fact must be a mapping")
+    reason_codes = value.get("reason_codes", ())
+    if not isinstance(reason_codes, (list, tuple)):
+        raise ValueError("reason_codes must be a list")
+    return DailyBarFact(
+        fact_key=_required_text(value, "fact_key"),
+        thscode=_required_text(value, "thscode"),
+        asset_type=_required_text(value, "asset_type"),
+        data_kind=_required_text(value, "data_kind"),
+        source=_required_text(value, "source"),
+        requested_at=_timestamp_from_dict(value.get("requested_at"), "requested_at"),
+        checked_at=_timestamp_from_dict(value.get("checked_at"), "checked_at"),
+        as_of=_timestamp_from_dict(value.get("as_of"), "as_of"),
+        data_date=_optional_text(value.get("data_date")),
+        timezone=_required_text(value, "timezone"),
+        requested_adjust=_optional_text(value.get("requested_adjust")),
+        effective_adjust=_optional_text(value.get("effective_adjust")),
+        raw_path=_optional_text(value.get("raw_path")),
+        raw_content_hash=_optional_text(value.get("raw_content_hash")),
+        reason_codes=tuple(reason_codes),
+        open=_optional_float(value.get("open"), "open"),
+        high=_optional_float(value.get("high"), "high"),
+        low=_optional_float(value.get("low"), "low"),
+        close=_optional_float(value.get("close"), "close"),
+        volume=_optional_int(value.get("volume"), "volume"),
+        turnover=_optional_float(value.get("turnover"), "turnover"),
+        timestamp_ms=_optional_int(value.get("timestamp_ms"), "timestamp_ms"),
+    )
+
+
+@dataclass(frozen=True)
+class FrozenV2FactInput:
+    """The only fact/provenance payload that may enter the v2 pipeline."""
+
+    run_id: str
+    trade_date: str
+    mode: str
+    time_context: TimeContext
+    universe_manifest: FrozenRunInputManifest
+    facts: tuple[DailyBarFact, ...]
+    input_manifest: FrozenRunInputManifest
+    source_gate: SourceGate
+    evidence_refs: tuple[str, ...]
+    source_observations: tuple[Mapping[str, object], ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "run_id", _text(self.run_id, "run_id"))
+        object.__setattr__(self, "trade_date", _iso_date(self.trade_date, "trade_date"))
+        object.__setattr__(self, "mode", _text(self.mode, "mode"))
+        if not isinstance(self.time_context, TimeContext):
+            raise ValueError("time_context must be a TimeContext")
+        if not isinstance(self.universe_manifest, FrozenRunInputManifest):
+            raise ValueError("universe_manifest must be a FrozenRunInputManifest")
+        if not isinstance(self.input_manifest, FrozenRunInputManifest):
+            raise ValueError("input_manifest must be a FrozenRunInputManifest")
+        facts = tuple(self.facts)
+        if not facts or any(not isinstance(fact, DailyBarFact) for fact in facts):
+            raise ValueError("facts must contain DailyBarFact items")
+        object.__setattr__(self, "facts", facts)
+        if not isinstance(self.source_gate, SourceGate):
+            raise ValueError("source_gate must be a SourceGate")
+        object.__setattr__(self, "evidence_refs", _reason_codes(self.evidence_refs))
+
+    def facts_integrity_dict(self) -> dict[str, object]:
+        return {
+            "manifest_digest": self.input_manifest.digest,
+            "universe_digest": self.universe_manifest.digest,
+            "run_id": self.run_id,
+            "trade_date": self.trade_date,
+            "time_context": {
+                "trade_date": self.time_context.trade_date.isoformat(),
+                "session": self.time_context.session,
+                "as_of": self.time_context.as_of.isoformat(),
+                "checked_at": self.time_context.checked_at.isoformat(),
+            },
+            "items": [daily_bar_fact_to_dict(fact) for fact in self.facts],
+        }
+
+    def to_payload(self) -> dict[str, object]:
+        """Return the JSON-safe frozen input stored by signal-input artifacts."""
+
+        return self.input_manifest.to_dict()
+
+
+def _required_value(value: Mapping[str, object], field_name: str) -> object:
+    if field_name not in value:
+        raise ValueError(f"{field_name} is required")
+    return value[field_name]
+
+
+def _required_text(value: Mapping[str, object], field_name: str) -> str:
+    return _text(_required_value(value, field_name), field_name)
+
+
+def _optional_text(value: object) -> str | None:
+    return None if value is None else _text(value, "optional text")
+
+
+def _timestamp_text(value: datetime | None) -> str | None:
+    return None if value is None else value.isoformat()
+
+
+def _timestamp_from_dict(value: object, field_name: str) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be an ISO timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{field_name} must be an ISO timestamp") from exc
+    return _aware(parsed, field_name)
+
+
+def _optional_float(value: object, field_name: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"{field_name} must be numeric")
+    return float(value)
+
+
+def _optional_int(value: object, field_name: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{field_name} must be an integer")
+    return value
+
+
 def validate_daily_bar_facts(
     facts: Sequence[DailyBarFact],
     *,
@@ -278,6 +465,27 @@ def validate_daily_bar_facts(
                 FactValidationIssue(
                     code="future_checked_at",
                     message="fact was checked after the point-in-time cutoff",
+                    thscode=fact.thscode,
+                    source=fact.source,
+                )
+            )
+        if (
+            fact.requested_at is not None
+            and fact.requested_at > time_context.checked_at
+        ):
+            issues.append(
+                FactValidationIssue(
+                    code="future_requested_at",
+                    message="fact was requested after the point-in-time cutoff",
+                    thscode=fact.thscode,
+                    source=fact.source,
+                )
+            )
+        if fact.as_of is not None and fact.as_of > time_context.checked_at:
+            issues.append(
+                FactValidationIssue(
+                    code="future_as_of",
+                    message="fact became available after the point-in-time cutoff",
                     thscode=fact.thscode,
                     source=fact.source,
                 )

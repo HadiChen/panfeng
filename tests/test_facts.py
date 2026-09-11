@@ -15,6 +15,8 @@ from panfeng.data.facts import (
     validate_daily_bar_facts,
 )
 from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.storage.duckdb_store import DuckDBStore
+import panfeng.symbols as symbols_module
 from panfeng.symbols import SymbolCatalog, resolve_symbol_context
 
 
@@ -97,6 +99,16 @@ def test_symbol_catalog_resolves_ambiguous_symbols_from_explicit_context():
         resolve_symbol_context("000603.SZ")
 
 
+def test_canonical_thscode_never_guesses_market_or_asset_type():
+    canonical_thscode = getattr(symbols_module, "canonical_thscode", None)
+    assert callable(canonical_thscode), "symbols must expose strict canonical_thscode"
+    assert canonical_thscode("000603.SZ") == "000603.SZ"
+    assert canonical_thscode("sz000603") == "000603.SZ"
+
+    with pytest.raises(ValueError, match="explicit catalog or group context"):
+        canonical_thscode("000603")
+
+
 def test_validate_daily_bar_facts_flags_quality_failures():
     issues = validate_daily_bar_facts(
         [
@@ -160,6 +172,65 @@ def test_frozen_run_input_manifest_is_immutable_and_hash_is_deterministic():
     assert manifest_a.payload["watchlist"]["metals"] == ("000603.SZ",)
     with pytest.raises(TypeError):
         manifest_a.payload["watchlist"]["metals"] += ("002185.SZ",)
+
+
+def test_store_reads_fact_provenance_at_historical_audit_cutoff(tmp_path):
+    db_path = tmp_path / "facts.duckdb"
+    old_fact = _fact(
+        "002185.SZ",
+        "stock",
+        checked_at=datetime(2026, 9, 3, 7, 0, tzinfo=UTC),
+        fact_key="002185.SZ:hithink:daily_history:2026-09-03:qfq",
+    )
+    new_fact = DailyBarFact(
+        **(
+            old_fact.__dict__
+            | {
+                "checked_at": datetime(2026, 9, 3, 8, 0, tzinfo=UTC),
+                "as_of": datetime(2026, 9, 3, 8, 0, tzinfo=UTC),
+                "close": 2.0,
+            }
+        )
+    )
+    with DuckDBStore(db_path) as store:
+        store.write_fact_provenance(
+            FrozenRunInputManifest.freeze(run_id="old", payload={"version": 1}),
+            [old_fact],
+        )
+        store.write_fact_provenance(
+            FrozenRunInputManifest.freeze(run_id="new", payload={"version": 2}),
+            [new_fact],
+        )
+
+        facts = store.read_fact_provenance_as_of(
+            thscodes=("002185.SZ",),
+            data_date=date(2026, 9, 3),
+            checked_at=datetime(2026, 9, 3, 7, 30, tzinfo=UTC),
+        )
+
+    assert len(facts) == 1
+    assert facts[0].close == 1.05
+    assert facts[0].checked_at == datetime(2026, 9, 3, 7, 0, tzinfo=UTC)
+
+
+def test_daily_fact_validation_rejects_as_of_after_audit_cutoff():
+    fact = _fact("002185.SZ", "stock")
+    late = DailyBarFact(
+        **(fact.__dict__ | {"as_of": datetime(2026, 9, 3, 8, 0, tzinfo=UTC)})
+    )
+
+    issues = validate_daily_bar_facts(
+        [late],
+        time_context=TimeContext(
+            trade_date=date(2026, 9, 3),
+            session="close",
+            as_of=datetime(2026, 9, 3, 7, 5, tzinfo=UTC),
+            checked_at=datetime(2026, 9, 3, 7, 10, tzinfo=UTC),
+            calendar=_calendar(),
+        ),
+    )
+
+    assert any(issue.code == "future_as_of" for issue in issues)
 
 
 def test_fact_validation_issue_contract_is_typed():

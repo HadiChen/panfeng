@@ -1,0 +1,22 @@
+{
+  "artifact_type": "documented_incident_record",
+  "schema_version": 1,
+  "trade_date": "2026-08-31",
+  "source": "tencent",
+  "provider_quote_time": "160054",
+  "latest_minute_time": "153000",
+  "validation": {
+    "status": "conflict",
+    "allowed_for_signal": false,
+    "reason_code": "tencent_quote_window_mismatch"
+  },
+  "provenance": {
+    "kind": "previously_recorded_operator_observation",
+    "raw_response_available": false,
+    "regression_test": "tests/test_a_share_intraday_probe.py::test_20260831_tencent_160054_quote_rejects_153000_minute_endpoint"
+  },
+  "limitations": [
+    "The original Tencent HTTP response was not persisted and is not reconstructed here.",
+    "This record preserves the observed timestamps and fail-closed expectation without claiming raw-response provenance."
+  ]
+}

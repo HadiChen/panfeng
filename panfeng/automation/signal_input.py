@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
+import hashlib
+import json
 import math
 from pathlib import Path
 from types import MappingProxyType
@@ -13,12 +15,30 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from panfeng.data.source_status import SourceGate, SourceObservation, source_gate_to_dict
+from panfeng.contracts import EvidenceStatus, SourceGate as CanonicalSourceGate
+from panfeng.data.source_status import (
+    SourceGate,
+    SourceObservation,
+    evaluate,
+    source_gate_to_dict,
+)
+from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
+from panfeng.data.time_context import MARKET_TZ, TimeContext, TradingCalendar
 from panfeng.indicators import build_features
 from panfeng.regime import market_regime, sector_stage
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore
-from panfeng.symbols import Symbol, flatten_watchlist, normalize_thscode
+from panfeng.symbols import (
+    Symbol,
+    canonical_thscode,
+    classify_watchlist_group,
+    flatten_watchlist,
+    normalize_thscode,
+)
+from panfeng.automation.v2_pipeline import (
+    freeze_v2_fact_input,
+    source_gate_from_fact_observations,
+)
 
 DAILY_HISTORY_STATUS_KIND = "daily_history"
 
@@ -27,7 +47,9 @@ class _AutomationLoader(yaml.SafeLoader):
     """Dedicated loader that rejects duplicate mapping keys."""
 
 
-def _construct_unique_mapping(loader: _AutomationLoader, node: yaml.nodes.MappingNode, deep: bool = False) -> dict[Any, Any]:
+def _construct_unique_mapping(
+    loader: _AutomationLoader, node: yaml.nodes.MappingNode, deep: bool = False
+) -> dict[Any, Any]:
     seen: set[Any] = set()
     for key_node, _ in node.value:
         if key_node.tag == "tag:yaml.org,2002:merge":
@@ -76,18 +98,23 @@ def load_automation_config(
     }
     missing = sorted(required_keys - data.keys())
     if missing:
-        raise ValueError(f"automation config is missing required keys: {', '.join(missing)}")
+        raise ValueError(
+            f"automation config is missing required keys: {', '.join(missing)}"
+        )
     unknown = sorted(set(data) - required_keys)
     if unknown:
-        raise ValueError(f"automation config has unsupported keys: {', '.join(unknown)}")
+        raise ValueError(
+            f"automation config has unsupported keys: {', '.join(unknown)}"
+        )
 
     watchlist_symbols = {
-        symbol.thscode: symbol
-        for symbol in flatten_watchlist(dict(watchlist))
+        symbol.thscode: symbol for symbol in flatten_watchlist(dict(watchlist))
     }
     sector_indices = {
         symbol.thscode
-        for symbol in flatten_watchlist({"sector_indices": list(watchlist.get("sector_indices", []))})
+        for symbol in flatten_watchlist(
+            {"sector_indices": list(watchlist.get("sector_indices", []))}
+        )
     }
     sector_by_symbol = _validate_sector_mapping(
         data["sector_by_symbol"],
@@ -104,7 +131,9 @@ def load_automation_config(
             field="max_probe_candidates",
         ),
         sector_by_symbol=MappingProxyType(dict(sector_by_symbol)),
-        output_directory=_resolve_output_directory(data["output_directory"], project_root=root),
+        output_directory=_resolve_output_directory(
+            data["output_directory"], project_root=root
+        ),
     )
 
 
@@ -133,22 +162,30 @@ def _validate_sector_mapping(
     for raw_symbol, raw_sector in value.items():
         if not isinstance(raw_symbol, str):
             raise ValueError("sector_by_symbol keys must be strings")
-        symbol = normalize_thscode(raw_symbol)
-        if symbol.thscode in normalized:
-            raise ValueError(f"normalized duplicate symbol in sector_by_symbol: {symbol.thscode}")
-        watchlist_symbol = watchlist_symbols.get(symbol.thscode)
+        symbol_code = canonical_thscode(raw_symbol)
+        if symbol_code in normalized:
+            raise ValueError(
+                f"normalized duplicate symbol in sector_by_symbol: {symbol_code}"
+            )
+        watchlist_symbol = watchlist_symbols.get(symbol_code)
         if watchlist_symbol is None:
-            raise ValueError(f"mapped symbol must exist in watchlist: {symbol.thscode}")
+            raise ValueError(f"mapped symbol must exist in watchlist: {symbol_code}")
         if watchlist_symbol.asset_type not in {"stock", "etf"}:
             raise ValueError("sector_by_symbol keys must be stock or etf symbols")
         if not isinstance(raw_sector, str):
-            raise ValueError(f"sector_by_symbol value must be a sector index symbol: {raw_symbol}")
-        sector = normalize_thscode(raw_sector)
-        if sector.asset_type != "sector_index":
-            raise ValueError(f"sector_by_symbol value must be a sector index symbol: {raw_symbol}")
-        if sector.thscode not in sector_indices:
-            raise ValueError(f"sector_by_symbol value must come from watchlist sector_indices: {sector.thscode}")
-        normalized[symbol.thscode] = sector.thscode
+            raise ValueError(
+                f"sector_by_symbol value must be a sector index symbol: {raw_symbol}"
+            )
+        sector_code = canonical_thscode(raw_sector)
+        if not sector_code.endswith(".TI"):
+            raise ValueError(
+                f"sector_by_symbol value must be a sector index symbol: {raw_symbol}"
+            )
+        if sector_code not in sector_indices:
+            raise ValueError(
+                f"sector_by_symbol value must come from watchlist sector_indices: {sector_code}"
+            )
+        normalized[symbol_code] = sector_code
     return normalized
 
 
@@ -178,7 +215,11 @@ def _resolve_output_directory(value: Any, *, project_root: Path) -> Path:
         or any(part in {"..", "."} for part in candidate.parts)
     ):
         raise ValueError("output_directory must stay inside the project root")
-    resolved = candidate.resolve() if candidate.is_absolute() else (project_root / candidate).resolve()
+    resolved = (
+        candidate.resolve()
+        if candidate.is_absolute()
+        else (project_root / candidate).resolve()
+    )
     try:
         resolved.relative_to(project_root)
     except ValueError as exc:
@@ -189,21 +230,30 @@ def _resolve_output_directory(value: Any, *, project_root: Path) -> Path:
 def build_signal_input(
     db_path: str | Path,
     *,
+    run_id: str,
     trade_date: str,
+    generated_at: datetime,
+    mode: str,
     watchlist: Mapping[str, list[str]],
     config: AutomationConfig,
     probe_paths: Sequence[str | Path] = (),
+    project_root: str | Path | None = None,
+    allow_universe_create: bool = False,
 ) -> dict[str, Any]:
     requested_date = _iso_trade_date(trade_date)
+    root = Path(project_root or Path(db_path).resolve().parent).resolve()
     watchlist_symbols = {
-        symbol.thscode: symbol
-        for symbol in flatten_watchlist(dict(watchlist))
+        symbol.thscode: symbol for symbol in flatten_watchlist(dict(watchlist))
     }
     sector_indices = {
         symbol.thscode
-        for symbol in flatten_watchlist({"sector_indices": list(watchlist.get("sector_indices", []))})
+        for symbol in flatten_watchlist(
+            {"sector_indices": list(watchlist.get("sector_indices", []))}
+        )
     }
-    probe_artifacts, probe_error_reason = _load_probe_artifacts(probe_paths, trade_date=requested_date)
+    probe_artifacts, probe_error_reason = _load_probe_artifacts(
+        probe_paths, trade_date=requested_date
+    )
     validated_sector_by_symbol = _validate_sector_mapping(
         config.sector_by_symbol,
         watchlist_symbols=watchlist_symbols,
@@ -221,6 +271,7 @@ def build_signal_input(
             DAILY_HISTORY_STATUS_KIND,
             table="index_daily_bars",
             trade_date=requested_date,
+            checked_at=generated_at,
         )
         benchmark_history = _history_frame(
             store,
@@ -228,8 +279,18 @@ def build_signal_input(
             thscode="000001.SH",
             trade_date=requested_date,
             adjust=benchmark_adjust,
+            checked_at=generated_at,
         )
         _exact_feature_row(benchmark_history, requested_date, "000001.SH")
+        history_slices = {
+            "000001.SH": _history_slice_summary(benchmark_history),
+        }
+        time_context = _fact_time_context(
+            requested_date=requested_date,
+            mode=mode,
+            generated_at=generated_at,
+            benchmark_history=benchmark_history,
+        )
         benchmark_features = build_features(benchmark_history.copy())
         _require_finite_fields(
             _exact_feature_row(benchmark_features, requested_date, "000001.SH"),
@@ -240,15 +301,62 @@ def build_signal_input(
         market_state = market_regime(benchmark_features.tail(1)).iloc[0]
         if market_state == "unavailable":
             raise ValueError("000001.SH history is insufficient for market regime")
-        benchmark_close = benchmark_history.loc[:, ["trade_date", "close"]].rename(columns={"close": "benchmark_close"})
+        benchmark_close = benchmark_history.loc[:, ["trade_date", "close"]].rename(
+            columns={"close": "benchmark_close"}
+        )
 
         rows: list[dict[str, Any]] = []
+        required_facts: dict[str, tuple[Symbol, str, str]] = {
+            "000001.SH": (
+                normalize_thscode("000001.SH", "index"),
+                "hithink",
+                benchmark_adjust,
+            )
+        }
+        for raw_etf in watchlist.get("etfs", []):
+            etf = classify_watchlist_group("etfs", raw_etf)
+            etf_source = _preferred_history_source(
+                store,
+                etf.thscode,
+                asset_type=etf.asset_type,
+                checked_at=generated_at,
+            )
+            etf_adjust = _preferred_adjust(
+                store,
+                etf.thscode,
+                DAILY_HISTORY_STATUS_KIND,
+                table="fund_daily_bars",
+                trade_date=requested_date,
+                source=etf_source,
+                checked_at=generated_at,
+            )
+            etf_history = _history_frame(
+                store,
+                table="fund_daily_bars",
+                thscode=etf.thscode,
+                trade_date=requested_date,
+                adjust=etf_adjust,
+                source=etf_source,
+                checked_at=generated_at,
+            )
+            _exact_feature_row(etf_history, requested_date, etf.thscode)
+            history_slices[etf.thscode] = _history_slice_summary(etf_history)
+            required_facts[etf.thscode] = (etf, etf_source, etf_adjust)
         for code, sector_code in validated_sector_by_symbol.items():
             symbol = watchlist_symbols.get(code)
             if symbol is None or symbol.asset_type not in {"stock", "etf"}:
-                raise ValueError(f"signal input mapping must reference a watchlist stock or etf: {code}")
-            bar_table = "fund_daily_bars" if symbol.asset_type == "etf" else "daily_bars"
-            history_source = _preferred_history_source(store, code, asset_type=symbol.asset_type)
+                raise ValueError(
+                    f"signal input mapping must reference a watchlist stock or etf: {code}"
+                )
+            bar_table = (
+                "fund_daily_bars" if symbol.asset_type == "etf" else "daily_bars"
+            )
+            history_source = _preferred_history_source(
+                store,
+                code,
+                asset_type=symbol.asset_type,
+                checked_at=generated_at,
+            )
             adjust = _preferred_adjust(
                 store,
                 code,
@@ -256,6 +364,7 @@ def build_signal_input(
                 table=bar_table,
                 trade_date=requested_date,
                 source=history_source,
+                checked_at=generated_at,
             )
             history = _history_frame(
                 store,
@@ -264,10 +373,19 @@ def build_signal_input(
                 trade_date=requested_date,
                 adjust=adjust,
                 source=history_source,
+                checked_at=generated_at,
             )
-            aligned_history = history.merge(benchmark_close, on="trade_date", how="left")
+            history_slices[code] = _history_slice_summary(history)
+            aligned_history = history.merge(
+                benchmark_close, on="trade_date", how="left"
+            )
             features = build_features(aligned_history.copy())
-            features["prior_high_20"] = pd.to_numeric(features["close"], errors="coerce").shift(1).rolling(20, min_periods=20).max()
+            features["prior_high_20"] = (
+                pd.to_numeric(features["close"], errors="coerce")
+                .shift(1)
+                .rolling(20, min_periods=20)
+                .max()
+            )
             feature_row = _exact_feature_row(features, requested_date, code)
             _require_finite_fields(
                 feature_row,
@@ -298,6 +416,7 @@ def build_signal_input(
                 DAILY_HISTORY_STATUS_KIND,
                 table="index_daily_bars",
                 trade_date=requested_date,
+                checked_at=generated_at,
             )
             sector_history = _history_frame(
                 store,
@@ -305,10 +424,16 @@ def build_signal_input(
                 thscode=sector_code,
                 trade_date=requested_date,
                 adjust=sector_adjust,
+                checked_at=generated_at,
             )
-            sector_aligned = sector_history.merge(benchmark_close, on="trade_date", how="left")
+            history_slices[sector_code] = _history_slice_summary(sector_history)
+            sector_aligned = sector_history.merge(
+                benchmark_close, on="trade_date", how="left"
+            )
             sector_features = build_features(sector_aligned.copy())
-            sector_row = _exact_feature_row(sector_features, requested_date, sector_code)
+            sector_row = _exact_feature_row(
+                sector_features, requested_date, sector_code
+            )
             _require_finite_fields(
                 sector_row,
                 symbol=sector_code,
@@ -317,13 +442,34 @@ def build_signal_input(
             )
             sector_state = sector_stage(sector_features.loc[[sector_row.name]]).iloc[0]
             if sector_state == "unavailable":
-                raise ValueError(f"{sector_code} history is insufficient for sector stage")
+                raise ValueError(
+                    f"{sector_code} history is insufficient for sector stage"
+                )
 
-            daily_gate = _daily_row_gate(store, code, requested_date, required_source=history_source)
-            intraday_gate = _intraday_row_gate(code, requested_date, probe_artifacts, probe_error_reason=probe_error_reason)
+            required_facts[code] = (symbol, history_source, adjust)
+            required_facts[sector_code] = (
+                watchlist_symbols[sector_code],
+                "hithink",
+                sector_adjust,
+            )
+
+            daily_gate = _daily_row_gate(
+                store,
+                code,
+                requested_date,
+                required_source=history_source,
+                checked_at=time_context.checked_at,
+            )
+            intraday_gate = _intraday_row_gate(
+                code,
+                requested_date,
+                probe_artifacts,
+                probe_error_reason=probe_error_reason,
+            )
             rows.append(
                 {
                     "code": code,
+                    "asset_type": symbol.asset_type,
                     "name": _row_name(store, code),
                     "trade_date": requested_date.isoformat(),
                     "bar_table": bar_table,
@@ -339,13 +485,21 @@ def build_signal_input(
                     "rsi6": _json_number(feature_row.get("rsi6")),
                     "rsi14": _json_number(feature_row.get("rsi14")),
                     "volume_ratio_5": _json_number(feature_row.get("volume_ratio_5")),
-                    "volume_5_vs_prev5_ratio": _json_number(feature_row.get("volume_5_vs_prev5_ratio")),
-                    "distance_ma5_pct": _json_number(feature_row.get("distance_ma5_pct")),
-                    "distance_ma20_pct": _json_number(feature_row.get("distance_ma20_pct")),
+                    "volume_5_vs_prev5_ratio": _json_number(
+                        feature_row.get("volume_5_vs_prev5_ratio")
+                    ),
+                    "distance_ma5_pct": _json_number(
+                        feature_row.get("distance_ma5_pct")
+                    ),
+                    "distance_ma20_pct": _json_number(
+                        feature_row.get("distance_ma20_pct")
+                    ),
                     "high_20": _json_number(feature_row.get("high_20")),
                     "low_20": _json_number(feature_row.get("low_20")),
                     "prior_high_20": _json_number(feature_row.get("prior_high_20")),
-                    "relative_strength": _json_number(feature_row.get("relative_strength")),
+                    "relative_strength": _json_number(
+                        feature_row.get("relative_strength")
+                    ),
                     "market_regime": market_state,
                     "sector_stage": sector_state,
                     "gates": {
@@ -355,12 +509,334 @@ def build_signal_input(
                 }
             )
 
+        facts = store.read_fact_provenance_as_of(
+            thscodes=tuple(required_facts),
+            data_date=time_context.expected_data_date,
+            checked_at=time_context.checked_at,
+        )
+        selected_facts = []
+        for thscode, (symbol, source, adjust) in sorted(required_facts.items()):
+            matches = [
+                fact
+                for fact in facts
+                if fact.thscode == thscode
+                and fact.data_kind == DAILY_HISTORY_STATUS_KIND
+                and fact.source == source
+                and fact.effective_adjust == adjust
+            ]
+            if len(matches) != 1:
+                raise ValueError(
+                    f"{thscode} point-in-time fact provenance is missing or ambiguous"
+                )
+            fact = matches[0]
+            if fact.asset_type != symbol.asset_type:
+                raise ValueError(f"{thscode} point-in-time fact asset type mismatch")
+            selected_facts.append(fact)
+
+        universe_manifest = _point_in_time_universe_manifest(
+            run_id=run_id,
+            requested_date=requested_date,
+            watchlist=watchlist,
+            required_facts=required_facts,
+        )
+        persisted_universe = store.read_universe_snapshot(requested_date)
+        if persisted_universe is None:
+            if not allow_universe_create:
+                raise ValueError(
+                    "historical point-in-time universe snapshot is missing"
+                )
+            store.write_universe_snapshot(universe_manifest)
+            persisted_universe = store.read_universe_snapshot(requested_date)
+            if persisted_universe is None:
+                raise ValueError("point-in-time universe snapshot was not persisted")
+        else:
+            store.write_universe_snapshot(universe_manifest)
+        source_observations = tuple(
+            _source_observation_payload(
+                fact=fact,
+                observation=next(
+                    item
+                    for item in store.read_source_status_as_of(
+                        fact.thscode,
+                        fact.data_kind,
+                        checked_at=time_context.checked_at,
+                    )
+                    if item.source == fact.source
+                ),
+            )
+            for fact in selected_facts
+        )
+        source_gate = source_gate_from_fact_observations(
+            facts=tuple(selected_facts),
+            observations=source_observations,
+            trade_date=requested_date.isoformat(),
+            mode=mode,
+        )
+        frozen_fact_input = freeze_v2_fact_input(
+            run_id=run_id,
+            trade_date=requested_date.isoformat(),
+            time_context=time_context,
+            universe_manifest=persisted_universe,
+            facts=tuple(selected_facts),
+            history_slices=history_slices,
+            source_gate=source_gate,
+            source_observations=source_observations,
+            project_root=root,
+            mode=mode,
+        )
+
     return {
         "schema_version": 1,
         "artifact_type": "signal_input",
         "trade_date": requested_date.isoformat(),
         "gates": _fallback_root_gates(),
         "rows": rows,
+        "fact_input": frozen_fact_input.to_payload(),
+    }
+
+
+def _fact_time_context(
+    *,
+    requested_date: date,
+    mode: str,
+    generated_at: datetime,
+    benchmark_history: pd.DataFrame,
+) -> TimeContext:
+    if generated_at.tzinfo is None or generated_at.utcoffset() is None:
+        raise ValueError("generated_at must be timezone-aware")
+    local_generated = generated_at.astimezone(MARKET_TZ)
+    if local_generated.date() != requested_date:
+        raise ValueError("generated_at must fall on trade_date in Asia/Shanghai")
+    if mode == "close":
+        market_as_of = datetime.combine(
+            requested_date,
+            time(15, 5),
+            tzinfo=MARKET_TZ,
+        )
+    elif mode in {"preopen", "intraday"}:
+        market_as_of = local_generated
+    else:
+        raise ValueError("mode must be preopen, intraday, or close")
+    sessions = {
+        row_date.isoformat(): ("preopen", "intraday", "close")
+        for row_date in pd.to_datetime(benchmark_history["trade_date"]).dt.date
+        if row_date <= requested_date
+    }
+    return TimeContext(
+        trade_date=requested_date,
+        session=mode,
+        as_of=market_as_of,
+        checked_at=local_generated,
+        calendar=TradingCalendar(sessions),
+    )
+
+
+def _point_in_time_universe_manifest(
+    *,
+    run_id: str,
+    requested_date: date,
+    watchlist: Mapping[str, list[str]],
+    required_facts: Mapping[str, tuple[Symbol, str, str]],
+) -> FrozenRunInputManifest:
+    groups_by_symbol: dict[str, list[str]] = {}
+    for group, values in watchlist.items():
+        for raw in values:
+            symbol = classify_watchlist_group(group, raw)
+            groups_by_symbol.setdefault(symbol.thscode, []).append(group)
+    canonical_watchlist = json.dumps(
+        {group: list(values) for group, values in sorted(watchlist.items())},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    members = [
+        {
+            "thscode": thscode,
+            "asset_type": symbol.asset_type,
+            "valid_from": requested_date.isoformat(),
+            "valid_to": None,
+            "listed": True,
+            "groups": sorted(groups_by_symbol.get(thscode, ["market_context"])),
+        }
+        for thscode, (symbol, _source, _adjust) in sorted(required_facts.items())
+    ]
+    selected_symbols = set(required_facts)
+    excluded = [
+        {
+            "thscode": symbol.thscode,
+            "asset_type": symbol.asset_type,
+            "valid_from": requested_date.isoformat(),
+            "valid_to": None,
+            "listed": True,
+            "groups": sorted(groups_by_symbol[symbol.thscode]),
+            "reason": "not_required_by_automation_mapping",
+        }
+        for symbol in sorted(
+            flatten_watchlist(dict(watchlist)),
+            key=lambda item: (item.asset_type, item.thscode),
+        )
+        if symbol.thscode not in selected_symbols
+    ]
+    watchlist_version = "sha256:" + hashlib.sha256(canonical_watchlist).hexdigest()
+    return FrozenRunInputManifest.freeze(
+        run_id=f"universe:{requested_date.isoformat()}:{watchlist_version[7:19]}",
+        payload={
+            "schema_version": 1,
+            "artifact_type": "point_in_time_universe",
+            "as_of": requested_date.isoformat(),
+            "watchlist": {
+                "version": watchlist_version,
+                "kind": "inline_snapshot",
+                "path": "configs/watchlist.yaml",
+            },
+            "members": members,
+            "excluded": excluded,
+        },
+    )
+
+
+def _point_in_time_source_gate(
+    *,
+    store: DuckDBStore,
+    facts: tuple[DailyBarFact, ...],
+    time_context: TimeContext,
+    trade_date: date,
+    mode: str,
+) -> CanonicalSourceGate:
+    priority = {
+        EvidenceStatus.AVAILABLE: 0,
+        EvidenceStatus.SINGLE_SOURCE: 1,
+        EvidenceStatus.UNKNOWN: 2,
+        EvidenceStatus.STALE: 3,
+        EvidenceStatus.UNAVAILABLE: 4,
+        EvidenceStatus.DIVERGED: 5,
+        EvidenceStatus.CONFLICT: 6,
+    }
+    statuses: list[EvidenceStatus] = []
+    identities: set[str] = set()
+    evidence_refs: list[str] = []
+    error_refs: list[str] = []
+    success_times: list[datetime] = []
+    adjustment_modes: set[str] = set()
+    reason_codes: list[str] = []
+    for fact in facts:
+        observations = store.read_source_status_as_of(
+            fact.thscode,
+            fact.data_kind,
+            checked_at=time_context.checked_at,
+        )
+        observation = next(
+            (item for item in observations if item.source == fact.source),
+            None,
+        )
+        if observation is None:
+            status = EvidenceStatus.UNAVAILABLE
+            provider = "unknown"
+            success_at = None
+            reason_codes.append("source_history_missing")
+        else:
+            status = EvidenceStatus(observation.status)
+            provider = observation.provider or "unknown"
+            success_at = observation.last_success_at
+            if status is EvidenceStatus.AVAILABLE and (
+                not observation.provider
+                or observation.data_date != fact.data_date
+                or observation.effective_adjust != fact.effective_adjust
+            ):
+                status = EvidenceStatus.CONFLICT
+                reason_codes.append("source_fact_identity_conflict")
+            if observation.error_message:
+                error_refs.append(
+                    f"source-error:{fact.thscode}:{fact.source}:{observation.checked_at.isoformat()}"
+                )
+        statuses.append(status)
+        identities.add(f"{fact.source}:{provider}:{fact.effective_adjust or 'unknown'}")
+        if success_at is not None:
+            success_times.append(success_at)
+        if fact.effective_adjust is not None:
+            adjustment_modes.add(fact.effective_adjust)
+        evidence_refs.append(f"source-history:{fact.thscode}:{fact.source}")
+    resolved = max(statuses, key=priority.__getitem__)
+    if resolved is not EvidenceStatus.AVAILABLE:
+        reason_codes.append(f"source_gate_{resolved.value}")
+    return CanonicalSourceGate(
+        gate_id=f"v2-point-in-time-source:{trade_date.isoformat()}:{mode}",
+        status=resolved,
+        reason=(
+            "point-in-time source observations and facts are available"
+            if resolved is EvidenceStatus.AVAILABLE
+            else f"point-in-time source status is {resolved.value}"
+        ),
+        evidence_refs=tuple(evidence_refs),
+        reason_codes=tuple(dict.fromkeys(reason_codes)),
+        source_identity=tuple(sorted(identities)),
+        last_success_at=max(success_times) if success_times else None,
+        data_date=trade_date.isoformat(),
+        adjustment_mode=(
+            next(iter(adjustment_modes)) if len(adjustment_modes) == 1 else None
+        ),
+        error_refs=tuple(error_refs),
+    )
+
+
+def _source_observation_payload(
+    *,
+    fact: DailyBarFact,
+    observation: SourceObservation,
+) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "thscode": fact.thscode,
+        "data_kind": fact.data_kind,
+        "source": observation.source,
+        "status": observation.status,
+        "checked_at": observation.checked_at.isoformat(),
+        "last_success_at": (
+            observation.last_success_at.isoformat()
+            if observation.last_success_at is not None
+            else None
+        ),
+        "provider": observation.provider,
+        "requested_adjust": observation.requested_adjust,
+        "effective_adjust": observation.effective_adjust,
+        "error": observation.error_message,
+        "data_date": observation.data_date,
+        "content_hash": observation.content_hash,
+    }
+    return payload
+
+
+def _history_slice_summary(frame: pd.DataFrame) -> dict[str, object]:
+    if frame.empty:
+        raise ValueError("history slice cannot be empty")
+    rows = [
+        {
+            "thscode": str(row.thscode),
+            "trade_date": row.trade_date.isoformat(),
+            "open": _json_number(row.open),
+            "high": _json_number(row.high),
+            "low": _json_number(row.low),
+            "close": _json_number(row.close),
+            "volume": int(row.volume) if row.volume is not None else None,
+            "turnover": _json_number(row.turnover),
+            "source": str(row.source),
+            "adjust": str(row.adjust),
+            "timestamp": int(row.timestamp) if row.timestamp is not None else None,
+        }
+        for row in frame.itertuples(index=False)
+    ]
+    canonical = json.dumps(
+        rows,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return {
+        "row_count": len(rows),
+        "start": rows[0]["trade_date"],
+        "end": rows[-1]["trade_date"],
+        "source": rows[0]["source"],
+        "adjust": rows[0]["adjust"],
+        "sha256": "sha256:" + hashlib.sha256(canonical).hexdigest(),
     }
 
 
@@ -384,30 +860,44 @@ def _preferred_adjust(
     table: str,
     trade_date: date,
     source: str = "hithink",
+    checked_at: datetime,
 ) -> str:
-    rows = store.read_source_status(thscode, data_kind)
+    observations = store.read_source_status_as_of(
+        thscode,
+        data_kind,
+        checked_at=checked_at,
+    )
     available_adjusts: set[str] = set()
-    for row in rows:
-        row_source, status, _checked_at, _last_success_at, _provider, requested_adjust, effective_adjust, _error_message, _data_date = row
-        if str(row_source).strip().lower() != source.lower():
+    for observation in observations:
+        if observation.source != source.lower():
             continue
-        if status == "conflict":
+        if observation.status == "conflict":
             raise ValueError(f"{thscode} history adjust source status is conflicting")
-        if status != "available":
+        if observation.status != "available":
             continue
-        candidate = _normalize_adjust_token(effective_adjust) or _normalize_adjust_token(requested_adjust)
+        candidate = _normalize_adjust_token(
+            observation.effective_adjust
+        ) or _normalize_adjust_token(observation.requested_adjust)
         if candidate is None:
             raise ValueError(f"{thscode} history adjust is missing from source status")
         available_adjusts.add(candidate)
     if len(available_adjusts) > 1:
         raise ValueError(f"{thscode} history adjust is ambiguous")
-    bar_adjusts = _history_adjusts(store, table=table, thscode=thscode, trade_date=trade_date, source=source)
+    if table not in {"daily_bars", "fund_daily_bars", "index_daily_bars"}:
+        raise ValueError(f"unsupported history table: {table}")
+    bar_adjusts = {
+        fact.effective_adjust
+        for fact in store.read_fact_provenance_as_of(
+            thscodes=(thscode,),
+            data_date=trade_date,
+            checked_at=checked_at,
+        )
+        if fact.source == source and fact.effective_adjust is not None
+    }
     if len(bar_adjusts) > 1:
         raise ValueError(f"{thscode} history adjust is ambiguous")
     if available_adjusts:
         chosen = next(iter(available_adjusts))
-        if bar_adjusts and chosen not in bar_adjusts:
-            raise ValueError(f"{thscode} history adjust does not match stored bars")
         return chosen
     if len(bar_adjusts) == 1:
         return next(iter(bar_adjusts))
@@ -422,18 +912,43 @@ def _history_frame(
     trade_date: date,
     adjust: str,
     source: str = "hithink",
+    checked_at: datetime,
 ) -> pd.DataFrame:
     if table not in {"daily_bars", "fund_daily_bars", "index_daily_bars"}:
         raise ValueError(f"unsupported history table: {table}")
-    frame = store.connection.execute(
-        f"""
-        SELECT thscode, trade_date, open, high, low, close, volume, turnover, source, adjust, timestamp, ingested_at
-        FROM {table}
-        WHERE thscode = ? AND source = ? AND adjust = ? AND trade_date <= ?
-        ORDER BY trade_date
-        """,
-        [thscode, source, adjust, trade_date],
-    ).fetchdf()
+    facts = store.read_fact_history_as_of(
+        thscode=thscode,
+        end_date=trade_date,
+        checked_at=checked_at,
+        source=source,
+        adjust=adjust,
+    )
+    if not facts:
+        raise ValueError(f"{thscode} point-in-time fact provenance is missing")
+    if not any(fact.data_date == trade_date.isoformat() for fact in facts):
+        raise ValueError(f"{thscode} point-in-time fact provenance is missing")
+    if len(facts) < 60:
+        raise ValueError(f"{thscode} history is insufficient for point-in-time replay")
+
+    frame = pd.DataFrame(
+        [
+            {
+                "thscode": fact.thscode,
+                "trade_date": date.fromisoformat(str(fact.data_date)),
+                "open": fact.open,
+                "high": fact.high,
+                "low": fact.low,
+                "close": fact.close,
+                "volume": fact.volume,
+                "turnover": fact.turnover,
+                "source": fact.source,
+                "adjust": fact.effective_adjust,
+                "timestamp": fact.timestamp_ms,
+                "ingested_at": fact.checked_at,
+            }
+            for fact in facts
+        ]
+    )
     _validate_history_frame(frame, thscode=thscode)
     return frame
 
@@ -451,7 +966,9 @@ def _exact_feature_row(frame: pd.DataFrame, trade_date: date, symbol: str) -> pd
 
 
 def _row_name(store: DuckDBStore, thscode: str) -> str:
-    row = store.connection.execute("SELECT name FROM symbols WHERE thscode = ?", [thscode]).fetchone()
+    row = store.connection.execute(
+        "SELECT name FROM symbols WHERE thscode = ?", [thscode]
+    ).fetchone()
     if row is None or not row[0]:
         return thscode
     return str(row[0])
@@ -515,7 +1032,9 @@ def _require_finite_fields(
 ) -> None:
     missing = [field for field in fields if _json_number(row.get(field)) is None]
     if missing:
-        raise ValueError(f"{symbol} history is insufficient for {context}: {', '.join(missing)}")
+        raise ValueError(
+            f"{symbol} history is insufficient for {context}: {', '.join(missing)}"
+        )
 
 
 def _json_number(value: Any) -> float | None:
@@ -540,10 +1059,17 @@ def _fallback_root_gates() -> dict[str, dict[str, Any]]:
 
 
 def _blocked_gate(reason: str) -> dict[str, Any]:
-    return {"status": "unavailable", "allowed": False, "reason": reason, "observations": []}
+    return {
+        "status": "unavailable",
+        "allowed": False,
+        "reason": reason,
+        "observations": [],
+    }
 
 
-def _load_probe_artifacts(probe_paths: Sequence[str | Path], *, trade_date: date) -> tuple[list[Any], str | None]:
+def _load_probe_artifacts(
+    probe_paths: Sequence[str | Path], *, trade_date: date
+) -> tuple[list[Any], str | None]:
     artifacts: list[Any] = []
     failure_reason: str | None = None
     for raw_path in probe_paths:
@@ -563,8 +1089,15 @@ def _daily_row_gate(
     trade_date: date,
     *,
     required_source: str = "hithink",
+    checked_at: datetime,
 ) -> dict[str, Any]:
-    gate = store.source_gate(thscode, DAILY_HISTORY_STATUS_KIND)
+    gate = evaluate(
+        store.read_source_status_as_of(
+            thscode,
+            DAILY_HISTORY_STATUS_KIND,
+            checked_at=checked_at,
+        )
+    )
     return source_gate_to_dict(
         gate,
         required_sources=frozenset({required_source}),
@@ -572,21 +1105,50 @@ def _daily_row_gate(
     )
 
 
-def _preferred_history_source(store: DuckDBStore, thscode: str, *, asset_type: str) -> str:
+def _preferred_history_source(
+    store: DuckDBStore,
+    thscode: str,
+    *,
+    asset_type: str,
+    checked_at: datetime,
+) -> str:
     if asset_type == "etf":
         # Hithink remains the canonical ETF path; AKShare is selected only
         # when the upstream fund endpoint is unavailable for this symbol.
-        if _has_available_source(store, thscode, DAILY_HISTORY_STATUS_KIND, "hithink"):
+        if _has_available_source(
+            store,
+            thscode,
+            DAILY_HISTORY_STATUS_KIND,
+            "hithink",
+            checked_at=checked_at,
+        ):
             return "hithink"
-        if _has_available_source(store, thscode, DAILY_HISTORY_STATUS_KIND, "akshare"):
+        if _has_available_source(
+            store,
+            thscode,
+            DAILY_HISTORY_STATUS_KIND,
+            "akshare",
+            checked_at=checked_at,
+        ):
             return "akshare"
     return "hithink"
 
 
-def _has_available_source(store: DuckDBStore, thscode: str, data_kind: str, source: str) -> bool:
+def _has_available_source(
+    store: DuckDBStore,
+    thscode: str,
+    data_kind: str,
+    source: str,
+    *,
+    checked_at: datetime,
+) -> bool:
     return any(
-        str(row[0]).strip().lower() == source.lower() and row[1] == "available"
-        for row in store.read_source_status(thscode, data_kind)
+        observation.source == source.lower() and observation.status == "available"
+        for observation in store.read_source_status_as_of(
+            thscode,
+            data_kind,
+            checked_at=checked_at,
+        )
     )
 
 
@@ -599,11 +1161,18 @@ def _intraday_row_gate(
 ) -> dict[str, Any]:
     trade_date_text = trade_date.strftime("%Y%m%d")
     for artifact in probe_artifacts:
-        gate = _intraday_gate_from_artifact(artifact, thscode=thscode, trade_date=trade_date, trade_date_text=trade_date_text)
+        gate = _intraday_gate_from_artifact(
+            artifact,
+            thscode=thscode,
+            trade_date=trade_date,
+            trade_date_text=trade_date_text,
+        )
         if gate is not None:
             return gate
     if probe_error_reason is not None:
-        return _blocked_gate(f"persisted intraday confirmation is unavailable: {probe_error_reason}")
+        return _blocked_gate(
+            f"persisted intraday confirmation is unavailable: {probe_error_reason}"
+        )
     return _blocked_gate("persisted intraday confirmation is unavailable")
 
 
@@ -614,17 +1183,26 @@ def _intraday_gate_from_artifact(
     trade_date: date,
     trade_date_text: str,
 ) -> dict[str, Any] | None:
-    if getattr(artifact, "schema_version", None) != 1 or getattr(artifact, "audit_capability", None) != "complete":
+    if (
+        getattr(artifact, "schema_version", None) != 1
+        or getattr(artifact, "audit_capability", None) != "complete"
+    ):
         return None
     content = getattr(artifact, "content", None)
     if not isinstance(content, Mapping):
         return None
-    if content.get("thscode") != thscode or content.get("trade_date") != trade_date_text:
+    if (
+        content.get("thscode") != thscode
+        or content.get("trade_date") != trade_date_text
+    ):
         return None
     validation = content.get("validation")
     if not isinstance(validation, Mapping):
         return None
-    if validation.get("status") != "available" or validation.get("allowed_for_signal") is not True:
+    if (
+        validation.get("status") != "available"
+        or validation.get("allowed_for_signal") is not True
+    ):
         return None
     generated_at = _aware_datetime(content.get("generated_at"))
     if generated_at is None:
@@ -634,9 +1212,13 @@ def _intraday_gate_from_artifact(
         return None
     observations: list[SourceObservation] = []
     for source in sources:
-        observation, reason = _probe_observation(source, generated_at=generated_at, trade_date=trade_date)
+        observation, reason = _probe_observation(
+            source, generated_at=generated_at, trade_date=trade_date
+        )
         if observation is None:
-            return _blocked_gate(f"persisted intraday confirmation is unavailable: {reason}")
+            return _blocked_gate(
+                f"persisted intraday confirmation is unavailable: {reason}"
+            )
         observations.append(observation)
     if len(observations) < 2:
         return None
@@ -653,7 +1235,9 @@ def _intraday_gate_from_artifact(
     )
 
 
-def _probe_observation(source: Any, *, generated_at: datetime, trade_date: date) -> tuple[SourceObservation | None, str | None]:
+def _probe_observation(
+    source: Any, *, generated_at: datetime, trade_date: date
+) -> tuple[SourceObservation | None, str | None]:
     if not isinstance(source, Mapping) or "error" in source:
         return None, "probe source must be an object without error payload"
     source_name = source.get("source")

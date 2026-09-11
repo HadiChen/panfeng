@@ -96,6 +96,25 @@ def test_close_session_allows_same_day_rows_after_close():
     assert filter_point_in_time_rows(rows, time_context=context) == rows
 
 
+def test_point_in_time_filter_uses_audit_cutoff_not_market_close_time():
+    context = TimeContext(
+        trade_date=date(2026, 9, 3),
+        session="close",
+        as_of=datetime.fromisoformat("2026-09-03T15:05:00+08:00"),
+        checked_at=datetime.fromisoformat("2026-09-03T18:30:00+08:00"),
+        calendar=_calendar(),
+    )
+    rows = [
+        {
+            "thscode": "002185.SZ",
+            "data_date": "2026-09-03",
+            "checked_at": datetime.fromisoformat("2026-09-03T18:00:00+08:00"),
+        }
+    ]
+
+    assert filter_point_in_time_rows(rows, time_context=context) == rows
+
+
 def test_intraday_expected_data_date_requires_a_previous_trading_day():
     context = TimeContext(
         trade_date=date(2026, 9, 3),

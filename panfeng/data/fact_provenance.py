@@ -112,6 +112,47 @@ def daily_bar_facts_from_frame(
     return tuple(facts)
 
 
+def validate_daily_bar_fact_raw(
+    fact: DailyBarFact,
+    *,
+    raw_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Revalidate a persisted fact against the immutable raw envelope."""
+
+    if not isinstance(fact, DailyBarFact):
+        raise ValueError("fact must be a DailyBarFact")
+    if fact.raw_path is None or fact.raw_content_hash is None:
+        raise ValueError("fact raw provenance is missing")
+    raw_artifact = _raw_artifact(raw_path or fact.raw_path)
+    if raw_artifact["content_hash"] != fact.raw_content_hash:
+        raise ValueError("fact raw content hash does not match raw file")
+    if fact.data_date is None:
+        raise ValueError("fact data_date is required")
+    _validate_raw_artifact(
+        raw_artifact,
+        symbol=Symbol(
+            thscode=fact.thscode,
+            ticker=fact.thscode.split(".", 1)[0],
+            market=fact.thscode.split(".", 1)[1],
+            asset_type=fact.asset_type,
+        ),
+        source=fact.source,
+        data_kind=fact.data_kind,
+        data_date=fact.data_date,
+    )
+    if fact.requested_at is not None and raw_artifact[
+        "requested_at"
+    ] != fact.requested_at.astimezone(UTC):
+        raise ValueError("raw envelope requested_at does not match fact")
+    return {
+        "source": raw_artifact["source"],
+        "endpoint": raw_artifact["command"],
+        "request_key": raw_artifact["request_key"],
+        "requested_at": raw_artifact["requested_at"].isoformat(),
+        "content_hash": raw_artifact["content_hash"],
+    }
+
+
 def _raw_artifact(raw_path: str | Path) -> dict[str, Any]:
     path = Path(raw_path)
     content = path.read_bytes()

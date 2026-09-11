@@ -32,29 +32,36 @@
 - 修改：`panfeng/data/time_context.py`
 - 修改：`panfeng/symbols.py`
 - 修改：`panfeng/automation/v2_pipeline.py`
+- 修改：`panfeng/automation/signal_input.py`
+- 修改：`panfeng/automation/heartbeat.py`
+- 修改：`panfeng/storage/duckdb_store.py`
+- 新建：`panfeng/storage/migrations/003_point_in_time_inputs.sql`
+- 新建：`tools/backfill_source_history.py`
 - 新建：`tests/test_v2_facts_integration.py`，负责资产类型、冻结输入和来源追溯端到端不变量。
 - 扩充：`tests/test_facts.py`、`tests/test_source_status.py`、`tests/test_time_context.py`。
 
 **红灯：**
 
-- [ ] 新增资产类型混淆、重复/缺失/停牌/零成交量、未来行、复权漂移、来源冲突、当前 watchlist 回放历史等测试。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_v2_facts_integration.py tests/test_facts.py tests/test_source_status.py tests/test_time_context.py`。
-- [ ] 预期失败：v2 pipeline 不能直接消费冻结 facts，或历史重放仍可读到未来/当前状态。记录于 `evidence/batch-3-acceptance.md`。
+- [x] 新增资产类型混淆、重复/缺失/停牌/零成交量、未来行、复权漂移、来源冲突、当前 watchlist 回放历史等测试。
+- [x] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_v2_facts_integration.py tests/test_facts.py tests/test_source_status.py tests/test_time_context.py`；首轮 RED 为 `7 failed, 69 passed`，失败均为预期业务缺口。
+- [x] 预期失败：v2 pipeline 不能直接消费冻结 facts，或历史重放仍可读到未来/当前状态。红灯及修复记录于 `evidence/batch-3-acceptance.md`。
 
 **最小实现：**
 
-- [ ] 所有外部数据先绑定 raw 路径、SHA-256、接口、参数、来源身份、时区、数据日期、复权方式和最近成功时间。
-- [ ] 资产类型来自 symbol catalog/调用上下文，不从代码前缀猜测。
-- [ ] point-in-time universe 固定历史成分、退市标的和观察池版本。
-- [ ] `v2_pipeline` 只接受冻结事实清单和规范 `SourceGate`。
+- [x] 所有外部数据先绑定 raw 路径、SHA-256、接口、参数、来源身份、时区、数据日期、复权方式和最近成功时间。
+- [x] 资产类型来自 symbol catalog/调用上下文，不从代码前缀猜测。
+- [x] point-in-time universe 固定历史成分、退市标的和观察池版本；未参与自动映射的成员记录 excluded 原因。
+- [x] `v2_pipeline` 只接受冻结事实清单和规范 `SourceGate`；兼容 hash-only 入口不再被 heartbeat 使用。
 
 **绿灯和真实工件：**
 
-- [ ] 运行上述定向测试，预期全部通过。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python tools/validate_facts.py --db data/panfeng.duckdb --date <最新完整交易日> --format json`，预期退出码 0 或明确 fail-closed 问题清单。
-- [ ] 将真实 JSON/Markdown、raw 和数据库切片摘要记录于 `evidence/batch-3-real-data/`；临时目录重放摘要必须一致。
+- [x] 运行上述定向测试，最终批次 3 定向回归 `212 passed`。
+- [x] 运行 `conda run --no-capture-output -n panfeng python tools/validate_facts.py --db data/panfeng.duckdb --date 2026-09-10 --format json`，返回 10 个股票/ETF事实且 `issues=[]`。
+- [x] 将真实 JSON/Markdown、raw 和数据库切片摘要记录于 `evidence/batch-3-real-data/`；最终 T1230 临时目录重放 JSON/Markdown 逐字一致。
 
 **完成门槛：** raw、标准化事实和最终来源状态双向可追溯；历史重放无法读取未来来源状态、当前 watchlist 或当前账户。
+
+**批次 3 完成记录（2026-09-11）：** 最终全量回归 `1167 passed`，Ruff、changed-file mypy、核心 Pyright、`py_compile`、pre-commit、JSON 解析和 `git diff --check` 通过；独立规格审查为 `APPROVE`，代码质量审查发现的问题已逐项修复并经最终门禁验证。真实工件与限制见 `evidence/batch-3-acceptance.md` 和 `evidence/batch-3-real-data/README.md`。
 
 ## 批次 4：MA60/20/5、结构分类和核心交易设定
 

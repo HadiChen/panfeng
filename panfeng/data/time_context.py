@@ -158,14 +158,14 @@ def filter_point_in_time_rows(
     checked_at_field: str = "checked_at",
     data_date_field: str = "data_date",
 ) -> list[Mapping[str, object]]:
-    """Keep only rows that were knowable at `as_of` without date lookahead."""
+    """Keep only rows known by the provenance audit cutoff without date lookahead."""
 
     allowed_date = time_context.expected_data_date
     result: list[Mapping[str, object]] = []
     for row in rows:
         checked_at = _row_checked_at(row, checked_at_field)
         data_date = _row_data_date(row, data_date_field)
-        if checked_at is not None and checked_at > time_context.as_of:
+        if checked_at is not None and checked_at > time_context.checked_at:
             continue
         if data_date is not None and data_date > allowed_date:
             continue

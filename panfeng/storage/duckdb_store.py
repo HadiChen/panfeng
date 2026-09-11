@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -510,6 +511,35 @@ def _stored_fact_provenance_row(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
+def _daily_bar_fact_from_stored(stored: Mapping[str, Any]) -> DailyBarFact:
+    return DailyBarFact(
+        fact_key=stored["fact_key"],
+        thscode=stored["thscode"],
+        asset_type=stored["asset_type"],
+        data_kind=stored["data_kind"],
+        source=stored["source"],
+        requested_at=stored["requested_at"],
+        checked_at=stored["checked_at"],
+        as_of=stored["as_of"],
+        data_date=(
+            stored["data_date"].isoformat() if stored["data_date"] is not None else None
+        ),
+        timezone=stored["timezone"],
+        requested_adjust=stored["requested_adjust"],
+        effective_adjust=stored["effective_adjust"],
+        raw_path=stored["raw_path"],
+        raw_content_hash=stored["raw_content_hash"],
+        reason_codes=tuple(json.loads(stored["reason_codes_json"])),
+        open=stored["open"],
+        high=stored["high"],
+        low=stored["low"],
+        close=stored["close"],
+        volume=stored["volume"],
+        turnover=stored["turnover"],
+        timestamp_ms=stored["timestamp_ms"],
+    )
+
+
 def _ensure_matching_row(
     existing: Mapping[str, Any], incoming: Mapping[str, Any], *, conflict_label: str
 ) -> None:
@@ -645,6 +675,11 @@ class DuckDBStore:
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "001_fact_provenance.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "003_point_in_time_inputs.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -771,27 +806,120 @@ class DuckDBStore:
         if last_success_at is not None and last_success_at > observation.checked_at:
             raise ValueError("last_success_at cannot be after checked_at")
 
-        self.connection.execute(
-            """INSERT OR REPLACE INTO source_status
-            (thscode, data_kind, source, status, checked_at, last_success_at,
-             provider, requested_adjust, effective_adjust, error_message, data_date,
-             content_hash)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        values = [
+            thscode,
+            data_kind,
+            source,
+            observation.status,
+            _naive_utc(observation.checked_at),
+            _naive_utc(last_success_at),
+            observation.provider,
+            observation.requested_adjust,
+            observation.effective_adjust,
+            observation.error_message,
+            observation.data_date,
+            observation.content_hash,
+        ]
+        observation_bytes = json.dumps(
             [
-                thscode,
-                data_kind,
-                source,
-                observation.status,
-                _naive_utc(observation.checked_at),
-                _naive_utc(last_success_at),
-                observation.provider,
-                observation.requested_adjust,
-                observation.effective_adjust,
-                observation.error_message,
-                observation.data_date,
-                observation.content_hash,
+                value.isoformat() if isinstance(value, datetime) else value
+                for value in values
             ],
-        )
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        observation_id = "sha256:" + hashlib.sha256(observation_bytes).hexdigest()
+
+        def _body() -> None:
+            same_time = self.connection.execute(
+                """SELECT observation_id FROM source_status_history
+                   WHERE thscode = ? AND data_kind = ? AND source = ? AND checked_at = ?""",
+                [thscode, data_kind, source, _naive_utc(observation.checked_at)],
+            ).fetchone()
+            if same_time is not None and same_time[0] != observation_id:
+                raise ValueError("immutable source status history conflict")
+            history = self.connection.execute(
+                "SELECT thscode, data_kind, source, status, checked_at, last_success_at, provider, requested_adjust, effective_adjust, error_message, data_date, content_hash FROM source_status_history WHERE observation_id = ?",
+                [observation_id],
+            ).fetchone()
+            if same_time is None and history is None:
+                self.connection.execute(
+                    """INSERT INTO source_status_history
+                    (observation_id, thscode, data_kind, source, status, checked_at,
+                     last_success_at, provider, requested_adjust, effective_adjust,
+                     error_message, data_date, content_hash, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [observation_id, *values, datetime.now()],
+                )
+            self.connection.execute(
+                """INSERT OR REPLACE INTO source_status
+                (thscode, data_kind, source, status, checked_at, last_success_at,
+                 provider, requested_adjust, effective_adjust, error_message, data_date,
+                 content_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                values,
+            )
+
+        _execute_transaction(self.connection, _body)
+
+    def write_source_status_history(
+        self,
+        thscode: str,
+        data_kind: str,
+        observation: SourceObservation,
+    ) -> None:
+        """Append an immutable historical observation without changing current state."""
+
+        if not isinstance(observation, SourceObservation):
+            raise ValueError("observation must be a SourceObservation")
+        issue = observation_issue(observation)
+        if issue is not None:
+            raise ValueError(issue)
+        source = observation.source.strip().lower()
+        values = [
+            thscode,
+            data_kind,
+            source,
+            observation.status,
+            _naive_utc(observation.checked_at),
+            _naive_utc(observation.last_success_at),
+            observation.provider,
+            observation.requested_adjust,
+            observation.effective_adjust,
+            observation.error_message,
+            observation.data_date,
+            observation.content_hash,
+        ]
+        observation_bytes = json.dumps(
+            [
+                value.isoformat() if isinstance(value, datetime) else value
+                for value in values
+            ],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        observation_id = "sha256:" + hashlib.sha256(observation_bytes).hexdigest()
+
+        def _body() -> None:
+            same_time = self.connection.execute(
+                """SELECT observation_id FROM source_status_history
+                   WHERE thscode = ? AND data_kind = ? AND source = ? AND checked_at = ?""",
+                [thscode, data_kind, source, _naive_utc(observation.checked_at)],
+            ).fetchone()
+            if same_time is not None and same_time[0] != observation_id:
+                raise ValueError("immutable source status history conflict")
+            if same_time is not None:
+                return
+            self.connection.execute(
+                """INSERT INTO source_status_history
+                (observation_id, thscode, data_kind, source, status, checked_at,
+                 last_success_at, provider, requested_adjust, effective_adjust,
+                 error_message, data_date, content_hash, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [observation_id, *values, datetime.now()],
+            )
+
+        _execute_transaction(self.connection, _body)
 
     def index_daily_report(
         self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]
@@ -964,6 +1092,73 @@ class DuckDBStore:
             [thscode, data_kind],
         ).fetchall()
 
+    def read_source_status_as_of(
+        self,
+        thscode: str,
+        data_kind: str,
+        *,
+        checked_at: datetime,
+    ) -> list[SourceObservation]:
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        rows = self.connection.execute(
+            """SELECT source, status, checked_at, last_success_at, provider,
+                      requested_adjust, effective_adjust, error_message, data_date,
+                      content_hash
+               FROM (
+                   SELECT *, ROW_NUMBER() OVER (
+                       PARTITION BY source ORDER BY checked_at DESC, observation_id DESC
+                   ) AS point_in_time_rank
+                   FROM source_status_history
+                   WHERE thscode = ? AND data_kind = ? AND checked_at <= ?
+               )
+               WHERE point_in_time_rank = 1
+               ORDER BY source""",
+            [thscode, data_kind, _naive_utc(checked_at)],
+        ).fetchall()
+        return [self._source_observation_from_storage_row(row) for row in rows]
+
+    def write_universe_snapshot(self, manifest: FrozenRunInputManifest) -> None:
+        if not isinstance(manifest, FrozenRunInputManifest):
+            raise ValueError("universe snapshot must be a FrozenRunInputManifest")
+        payload = manifest.payload
+        if payload.get("artifact_type") != "point_in_time_universe":
+            raise ValueError("universe snapshot artifact type is invalid")
+        as_of_value = payload.get("as_of")
+        if not isinstance(as_of_value, str):
+            raise ValueError("universe snapshot as_of is invalid")
+        as_of_date = date.fromisoformat(as_of_value)
+        manifest_json = json.dumps(
+            manifest.to_dict(),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        existing = self.connection.execute(
+            "SELECT manifest_digest, manifest_json FROM universe_snapshots WHERE as_of_date = ?",
+            [as_of_date],
+        ).fetchone()
+        if existing is not None:
+            if existing != (manifest.digest, manifest_json):
+                raise ValueError("immutable point-in-time universe conflict")
+            return
+        self.connection.execute(
+            "INSERT INTO universe_snapshots VALUES (?, ?, ?, ?)",
+            [as_of_date, manifest.digest, manifest_json, datetime.now()],
+        )
+
+    def read_universe_snapshot(self, as_of_date: date) -> FrozenRunInputManifest | None:
+        row = self.connection.execute(
+            "SELECT manifest_json FROM universe_snapshots WHERE as_of_date = ?",
+            [as_of_date],
+        ).fetchone()
+        if row is None:
+            return None
+        value = json.loads(row[0])
+        if not isinstance(value, Mapping):
+            raise ValueError("persisted universe snapshot is invalid")
+        return FrozenRunInputManifest.from_dict(value)
+
     def _read_source_observation_rows(
         self, thscode: str, data_kind: str
     ) -> list[tuple[Any, ...]]:
@@ -1029,6 +1224,20 @@ class DuckDBStore:
                         conflict_label="fact provenance",
                     )
                     continue
+                conflicting = self.connection.execute(
+                    """SELECT 1 FROM fact_provenance
+                       WHERE fact_key = ? AND checked_at = ?
+                         AND (close IS DISTINCT FROM ? OR raw_content_hash IS DISTINCT FROM ?)
+                       LIMIT 1""",
+                    [
+                        row["fact_key"],
+                        _naive_utc(row["checked_at"]),
+                        row["close"],
+                        row["raw_content_hash"],
+                    ],
+                ).fetchone()
+                if conflicting is not None:
+                    raise ValueError("immutable fact provenance history conflict")
                 self.connection.execute(
                     """INSERT INTO fact_provenance
                     (run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
@@ -1078,38 +1287,95 @@ class DuckDBStore:
                ORDER BY fact_key""",
             [run_id],
         ).fetchall()
-        result: list[DailyBarFact] = []
-        for row in rows:
-            stored = _stored_fact_provenance_row(row)
-            result.append(
-                DailyBarFact(
-                    fact_key=stored["fact_key"],
-                    thscode=stored["thscode"],
-                    asset_type=stored["asset_type"],
-                    data_kind=stored["data_kind"],
-                    source=stored["source"],
-                    requested_at=stored["requested_at"],
-                    checked_at=stored["checked_at"],
-                    as_of=stored["as_of"],
-                    data_date=stored["data_date"].isoformat()
-                    if stored["data_date"] is not None
-                    else None,
-                    timezone=stored["timezone"],
-                    requested_adjust=stored["requested_adjust"],
-                    effective_adjust=stored["effective_adjust"],
-                    raw_path=stored["raw_path"],
-                    raw_content_hash=stored["raw_content_hash"],
-                    reason_codes=tuple(json.loads(stored["reason_codes_json"])),
-                    open=stored["open"],
-                    high=stored["high"],
-                    low=stored["low"],
-                    close=stored["close"],
-                    volume=stored["volume"],
-                    turnover=stored["turnover"],
-                    timestamp_ms=stored["timestamp_ms"],
+        return [
+            _daily_bar_fact_from_stored(_stored_fact_provenance_row(row))
+            for row in rows
+        ]
+
+    def read_fact_provenance_as_of(
+        self,
+        *,
+        thscodes: tuple[str, ...],
+        data_date: date,
+        checked_at: datetime,
+    ) -> list[DailyBarFact]:
+        if not thscodes:
+            return []
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        normalized = tuple(sorted({str(value).strip().upper() for value in thscodes}))
+        if any(not value for value in normalized):
+            raise ValueError("thscodes must contain non-empty strings")
+        placeholders = ",".join("?" for _ in normalized)
+        rows = self.connection.execute(
+            f"""SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                       requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                       effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                       high, low, close, volume, turnover, timestamp_ms
+                FROM (
+                    SELECT *, ROW_NUMBER() OVER (
+                        PARTITION BY fact_key ORDER BY checked_at DESC, run_id DESC
+                    ) AS point_in_time_rank
+                    FROM fact_provenance
+                    WHERE thscode IN ({placeholders})
+                      AND data_date = ?
+                      AND checked_at <= ?
                 )
-            )
-        return result
+                WHERE point_in_time_rank = 1
+                ORDER BY fact_key""",
+            [*normalized, data_date, _naive_utc(checked_at)],
+        ).fetchall()
+        return [
+            _daily_bar_fact_from_stored(_stored_fact_provenance_row(row))
+            for row in rows
+        ]
+
+    def read_fact_history_as_of(
+        self,
+        *,
+        thscode: str,
+        end_date: date,
+        checked_at: datetime,
+        source: str,
+        adjust: str,
+    ) -> list[DailyBarFact]:
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        rows = self.connection.execute(
+            """SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                      requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                      effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                      high, low, close, volume, turnover, timestamp_ms
+               FROM (
+                   SELECT *, ROW_NUMBER() OVER (
+                       PARTITION BY fact_key ORDER BY checked_at DESC, run_id DESC
+                   ) AS point_in_time_rank
+                   FROM fact_provenance
+                   WHERE thscode = ?
+                     AND data_kind = 'daily_history'
+                    AND data_date <= ?
+                    AND checked_at <= ?
+                    AND requested_at <= ?
+                    AND as_of <= ?
+                     AND source = ?
+                     AND effective_adjust = ?
+               )
+               WHERE point_in_time_rank = 1
+               ORDER BY data_date, fact_key""",
+            [
+                thscode,
+                end_date,
+                _naive_utc(checked_at),
+                _naive_utc(checked_at),
+                _naive_utc(checked_at),
+                source.lower(),
+                adjust,
+            ],
+        ).fetchall()
+        return [
+            _daily_bar_fact_from_stored(_stored_fact_provenance_row(row))
+            for row in rows
+        ]
 
     def count(self, table: str) -> int:
         if table not in ALL_TABLES:

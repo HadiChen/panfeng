@@ -20,8 +20,8 @@ from panfeng.reports.artifacts import (
 )
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.automation.v2_pipeline import (
-    run_minimal_v2_pipeline,
-    source_gate_from_signal_input,
+    frozen_v2_fact_input_from_payload,
+    run_frozen_v2_pipeline,
 )
 from panfeng.symbols import normalize_thscode
 
@@ -452,6 +452,8 @@ def build_command_plan(
             "tools/build_signal_input.py",
             "--date",
             trade_date,
+            "--session",
+            session,
             "--root",
             str(root),
             "--db",
@@ -498,6 +500,8 @@ def build_command_plan(
         "tools/build_signal_input.py",
         "--date",
         trade_date,
+        "--session",
+        session,
         "--root",
         str(root),
         "--db",
@@ -594,7 +598,7 @@ def _canonical_probe_code(raw: Any) -> str | None:
     ):
         return None
     try:
-        return normalize_thscode(raw).thscode
+        return normalize_thscode(raw, "stock").thscode
     except (TypeError, ValueError, KeyError):
         return None
 
@@ -877,37 +881,23 @@ def run_heartbeat(
         report_result = CommandResult(1)
 
     final_input_path = run_dir / "signal-input-final.json"
-    source_gate = source_gate_from_signal_input(
-        final_input_path,
-        trade_date=trade_date,
-        mode=session,
-    )
-    if final_input_path.exists():
-        input_manifest_hash = (
-            f"sha256:{hashlib.sha256(final_input_path.read_bytes()).hexdigest()}"
-        )
-    else:
-        missing_manifest = json.dumps(
-            {
-                "run_id": run_dir.name,
-                "trade_date": trade_date,
-                "reason": "signal_input_final_missing",
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode("utf-8")
-        input_manifest_hash = f"sha256:{hashlib.sha256(missing_manifest).hexdigest()}"
     v2_decision_available = False
     try:
-        v2_result = run_minimal_v2_pipeline(
-            run_id=run_dir.name,
-            trade_date=trade_date,
+        signal_input_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
+        if not isinstance(signal_input_payload, Mapping):
+            raise ValueError("signal input artifact must be an object")
+        frozen_input = frozen_v2_fact_input_from_payload(
+            signal_input_payload,
+            project_root=root,
+            mode=session,
+        )
+        if frozen_input.run_id != run_dir.name or frozen_input.trade_date != trade_date:
+            raise ValueError("frozen fact input identity mismatch")
+        v2_result = run_frozen_v2_pipeline(
+            frozen_input=frozen_input,
             generated_at=generated_at,
-            input_manifest_hash=input_manifest_hash,
-            source_gate=source_gate,
             output_dir=root / "data" / "reports" / "v2" / run_dir.name,
             candidate_provider=lambda: (),
-            mode=session,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])

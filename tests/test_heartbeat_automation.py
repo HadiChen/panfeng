@@ -1,10 +1,15 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import threading
 from typing import Any
 
 import pytest
+
+from panfeng.automation.v2_pipeline import freeze_v2_fact_input
+from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
+from panfeng.data.time_context import TimeContext, TradingCalendar
 
 from panfeng.automation.heartbeat import (
     CommandResult,
@@ -290,6 +295,83 @@ class _HeartbeatRunner:
         if "build_signal_input.py" in joined:
             output_path = Path(argv[argv.index("--output-json") + 1])
             output_path.parent.mkdir(parents=True, exist_ok=True)
+            project_root = self.run_dir.parents[2]
+            raw_path = project_root / "data" / "raw" / "fixture" / "000426.SZ.json"
+            raw_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_path.write_text(
+                json.dumps(
+                    {
+                        "source": "hithink",
+                        "command": "market.history",
+                        "request_key": "history:000426.SZ:2026-08-27:2026-08-27",
+                        "requested_at": "2026-08-27T07:00:00+00:00",
+                        "ok": True,
+                        "payload": {"ok": True},
+                    },
+                    sort_keys=True,
+                ),
+                encoding="utf-8",
+            )
+            raw_hash = "sha256:" + hashlib.sha256(raw_path.read_bytes()).hexdigest()
+            universe = FrozenRunInputManifest.freeze(
+                run_id=f"{self.run_dir.name}:universe",
+                payload={
+                    "schema_version": 1,
+                    "artifact_type": "point_in_time_universe",
+                    "as_of": "2026-08-27",
+                    "watchlist": {
+                        "version": "sha256:" + "a" * 64,
+                        "path": "watchlist.yaml",
+                    },
+                    "members": [
+                        {
+                            "thscode": "000426.SZ",
+                            "asset_type": "stock",
+                            "valid_from": "2026-08-27",
+                            "valid_to": None,
+                            "listed": True,
+                            "groups": ["metals"],
+                        }
+                    ],
+                    "excluded": [],
+                },
+            )
+            fact_input = freeze_v2_fact_input(
+                run_id=self.run_dir.name,
+                trade_date="2026-08-27",
+                time_context=TimeContext(
+                    trade_date=date(2026, 8, 27),
+                    session="close",
+                    as_of=datetime.fromisoformat("2026-08-27T15:05:00+08:00"),
+                    checked_at=datetime.fromisoformat("2026-08-27T15:10:00+08:00"),
+                    calendar=TradingCalendar({"2026-08-27": ("close",)}),
+                ),
+                universe_manifest=universe,
+                facts=(
+                    DailyBarFact(
+                        fact_key="000426.SZ:hithink:daily_history:2026-08-27:forward",
+                        thscode="000426.SZ",
+                        asset_type="stock",
+                        data_kind="daily_history",
+                        source="hithink",
+                        requested_at=datetime.fromisoformat(
+                            "2026-08-27T15:00:00+08:00"
+                        ),
+                        checked_at=datetime.fromisoformat("2026-08-27T15:09:00+08:00"),
+                        as_of=datetime.fromisoformat("2026-08-27T15:09:00+08:00"),
+                        data_date="2026-08-27",
+                        timezone="Asia/Shanghai",
+                        requested_adjust="forward",
+                        effective_adjust="forward",
+                        raw_path=str(raw_path),
+                        raw_content_hash=raw_hash,
+                        close=10.0,
+                        volume=1000,
+                    ),
+                ),
+                project_root=project_root,
+                mode="close",
+            )
             output_path.write_text(
                 json.dumps(
                     {
@@ -299,6 +381,7 @@ class _HeartbeatRunner:
                         "rows": [
                             {
                                 "code": "000426.SZ",
+                                "asset_type": "stock",
                                 "gates": {
                                     "daily": {
                                         "status": "available",
@@ -323,6 +406,7 @@ class _HeartbeatRunner:
                                 },
                             }
                         ],
+                        "fact_input": fact_input.to_payload(),
                     }
                 ),
                 encoding="utf-8",
@@ -590,7 +674,7 @@ def test_pre_scan_failure_skips_final_scan_and_reports_without_optional_signal(
     )
     assert "--signal-json" not in report_call
     assert result["data_integrity"]["status"] == "blocked"
-    assert "source_gate_unavailable" in result["data_integrity"]["reason_codes"]
+    assert "v2_decision_failed" in result["data_integrity"]["reason_codes"]
 
 
 def test_failed_probe_is_not_passed_to_final_builder(tmp_path: Path):
