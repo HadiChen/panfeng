@@ -91,19 +91,18 @@ def _build_audit_time_context(
     default_checked_at = datetime.fromisoformat(
         f"{trade_date.isoformat()}T15:10:00+08:00"
     )
-    latest_fact_time = max(
+    latest_checked_time = max(
         (
             candidate
             for fact in facts
-            for candidate in (fact.as_of, fact.checked_at)
+            for candidate in (fact.checked_at, fact.as_of)
             if candidate is not None
             and candidate.astimezone(MARKET_TZ).date() == trade_date
         ),
         default=None,
     )
-    if latest_fact_time is not None:
-        default_as_of = max(default_as_of, latest_fact_time)
-        default_checked_at = max(default_checked_at, latest_fact_time)
+    if latest_checked_time is not None:
+        default_checked_at = max(default_checked_at, latest_checked_time)
     return TimeContext(
         trade_date=trade_date,
         session="close",

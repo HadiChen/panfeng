@@ -273,7 +273,7 @@ def validate_daily_bar_facts(
                     source=fact.source,
                 )
             )
-        if fact.checked_at is not None and fact.checked_at > time_context.as_of:
+        if fact.checked_at is not None and fact.checked_at > time_context.checked_at:
             issues.append(
                 FactValidationIssue(
                     code="future_checked_at",

@@ -1,0 +1,86 @@
+{
+  "artifact_digest": "sha256:084569b9006c1c6692829eed2d337b81c67a741743ab1183e26efa61f16864e6",
+  "decision": {
+    "reason_codes": [
+      "paper_system_inventory_not_strategy_attributed",
+      "strategy_identity_mismatch",
+      "lifecycle_scope_mismatch",
+      "oos_evidence",
+      "paper_evidence",
+      "profitable_samples"
+    ],
+    "status": "candidate"
+  },
+  "input_manifest_hash": "sha256:14c4416633fe52b150cc3892753831cffd6bcab7edd7cc5dbabfd80f675a35af",
+  "lifecycle_scope": null,
+  "metrics": {
+    "false_positive_rate": 0.0,
+    "max_drawdown": -0.15950148316245646,
+    "oos_trades": 0,
+    "paper_ambiguous": 0,
+    "paper_blocked": 0,
+    "paper_invalid": 0,
+    "paper_inventory": 2,
+    "paper_missed": 0,
+    "paper_pending": 0,
+    "paper_trades": 0,
+    "profitable_samples": 0,
+    "trades": 55
+  },
+  "mode": "lifecycle",
+  "offline": true,
+  "report_id": "lifecycle:8d1bb6e1ed2225d3",
+  "research_only": true,
+  "source_artifacts": [
+    {
+      "artifact_digest": "sha256:c659efe85b931d8ebb61064fc4ca6488f3108ea80f629afe737f0e4ede241120",
+      "input_manifest_hash": "sha256:14c4416633fe52b150cc3892753831cffd6bcab7edd7cc5dbabfd80f675a35af",
+      "mode": "backtest",
+      "report_id": "backtest:4088afde7f1664c8",
+      "source_content_digest": "sha256:4088afde7f1664c83c5f5b1ea7a8013f7493761bbc76cc6539cccf8e4d3004d4",
+      "source_mode": "single",
+      "source_path": "docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.json"
+    },
+    {
+      "artifact_digest": "sha256:1703be983a32412b166900041fef6528a2ef3277c9e2e45c4b57c411f4c44add",
+      "input_manifest_hash": "sha256:14c4416633fe52b150cc3892753831cffd6bcab7edd7cc5dbabfd80f675a35af",
+      "mode": "oos",
+      "report_id": "oos:4f661491a6291071",
+      "source_content_digest": "sha256:4f661491a629107173484b4121837addf7d7af119519ddd8dd209626aefa5e1d",
+      "source_mode": "split",
+      "source_path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-10/forward-oos-ma5/report.json"
+    },
+    {
+      "artifact_digest": "sha256:23fdd0ff18b6f350bc687026c6b27e1f58a6362f75b18fd237e8592d0ca1add5",
+      "input_manifest_hash": "sha256:cc952f919d3845c8561b3ce98876c35403970d60b3f0ca00450141a6e82d0bf6",
+      "mode": "paper",
+      "report_id": "paper-empty:cc952f919d3845c8"
+    }
+  ],
+  "strategy_identity": null,
+  "validation_manifest": {
+    "artifact_digest": "sha256:14c4416633fe52b150cc3892753831cffd6bcab7edd7cc5dbabfd80f675a35af",
+    "evaluation_end": "2026-09-10",
+    "freeze_date": "2026-09-08",
+    "path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-10/input-slice-manifest.json",
+    "preregistration_artifact": {
+      "forward_start_after": "2026-09-08",
+      "freeze_date": "2026-09-08",
+      "git_commit_sha": "bd6faee559530d62a91eab5193df813db8e679bb",
+      "git_commit_time": "2026-09-08T15:09:11+08:00",
+      "lifecycle_scope": {
+        "market_regime": "trend_or_range",
+        "position": "starter_only",
+        "sector_stage": "not_applicable",
+        "setup": "ma5_pullback_right_side"
+      },
+      "path": "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+      "registration_date": "2026-09-08",
+      "sha256": "51d3be9781de092bc2fcef6d6a06d214f5981b8ad57ff13b1df845e5b06277b3",
+      "strategy_id": "ma5_pullback_right_side",
+      "strategy_version": "1.0.0"
+    },
+    "strategy_id": "ma5_pullback_right_side",
+    "strategy_version": "1.0.0"
+  }
+}

@@ -12,6 +12,8 @@ import duckdb
 import pytest
 
 from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.validation.paper_evidence import build_empty_paper_report_from_manifest
+from panfeng.validation.preregistration import load_preregistration_binding
 from panfeng.validation.paper_evidence import build_paper_report_from_decision_reports
 from tools import scoped_promotion
 
@@ -20,6 +22,53 @@ FREEZE_DATE = "2026-09-08"
 EVALUATION_END = "2026-09-09"
 POST_CLOSE = datetime(2026, 9, 8, 7, 31, tzinfo=timezone.utc)
 NEXT_POST_CLOSE = datetime(2026, 9, 9, 7, 31, tzinfo=timezone.utc)
+
+
+def test_registered_empty_inventory_is_valid_scoped_paper_input(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    manifest: dict[str, object] = {
+        "config": {
+            "strategy_id": binding.strategy_id,
+            "strategy_version": binding.strategy_version,
+            "freeze_date": binding.freeze_date.isoformat(),
+        },
+        "orders": [],
+        "source_inventory": [
+            {
+                "report_id": "2026-09-10-close-example",
+                "trade_date": "2026-09-10",
+                "artifact_digest": "sha256:" + "a" * 64,
+                "classification": "monitored_no_signal",
+            }
+        ],
+    }
+    raw = json.dumps(
+        manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode()
+    paper = build_empty_paper_report_from_manifest(
+        manifest,
+        input_manifest_hash="sha256:" + hashlib.sha256(raw).hexdigest(),
+        preregistration_artifact=binding.reference(),
+    )
+    source = scoped_promotion.SourceJson(
+        path=tmp_path / "paper-manifest.json",
+        raw=raw,
+        sha256=hashlib.sha256(raw).hexdigest(),
+        payload=manifest,
+    )
+
+    scoped_promotion._validate_paper_sources(
+        paper_input_source=source,
+        paper_input=manifest,
+        paper=paper,
+        binding=binding,
+    )
+
+    assert paper["promotion_paper_trade_count"] == 0
 
 
 def _json_bytes(payload: object) -> bytes:
@@ -400,6 +449,7 @@ def test_freeze_rejects_invalid_provenance_without_writing(
     tmp_path: Path, attack: str
 ) -> None:
     paths = _setup_project(tmp_path)
+    outside: Path | None = None
     connection = duckdb.connect(str(paths["db"]))
     try:
         if attack == "intraday":
@@ -446,7 +496,7 @@ def test_freeze_rejects_invalid_provenance_without_writing(
         )
         assert not paths["freeze"].exists()
     finally:
-        if attack == "raw_escape":
+        if outside is not None:
             outside.unlink(missing_ok=True)
 
 

@@ -1,0 +1,231 @@
+{
+  "benchmark_slice": {
+    "adjust": "none",
+    "end": "2026-09-10",
+    "row_count": 411,
+    "sha256": "183ea573d82db1da82da80c0c5b2f0cddebee5171272d4d05300393513476d87",
+    "source": "hithink",
+    "start": "2025-01-02",
+    "symbols": [
+      "000001.SH"
+    ],
+    "table": "index_daily_bars"
+  },
+  "combined_slice_sha256": "cd758cad842896c23ab370456acd5587a90948b9307d8d90624db0f9204ffb95",
+  "daily_monitoring_reports": [
+    {
+      "decision_status": "blocked",
+      "executable_action_count": 0,
+      "path": "data/reports/daily/2026-09-09/2026-09-09-close-20260909T083312675795Z/report.json",
+      "report_id": "2026-09-09-close-20260909T083312675795Z",
+      "sha256": "b7891c4b2b2ef295541e3f0210e58b6cb3b9cafe9c4633f0d44a2710446ab0f2",
+      "trade_date": "2026-09-09"
+    },
+    {
+      "decision_status": "ready",
+      "executable_action_count": 0,
+      "path": "data/reports/daily/2026-09-10/2026-09-10-close-20260910T102820526025Z/report.json",
+      "report_id": "2026-09-10-close-20260910T102820526025Z",
+      "sha256": "e56915cc0d778601bdf162168b7d026ac8fe0286aa7266dac5da5aba096640fb",
+      "trade_date": "2026-09-10"
+    }
+  ],
+  "database_path": "data/panfeng.duckdb",
+  "digest_contract": {
+    "algorithm": "sha256",
+    "columns": [
+      "thscode",
+      "trade_date",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume",
+      "source",
+      "adjust"
+    ],
+    "date_encoding": "ISO-8601",
+    "encoding": "canonical-json-array",
+    "ordering": [
+      "thscode",
+      "trade_date"
+    ]
+  },
+  "evaluation_end": "2026-09-10",
+  "freeze_date": "2026-09-08",
+  "freeze_manifest": {
+    "path": "docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/freeze-manifest.json",
+    "sha256": "94da476cd601dc248fc344e79f742e9b7e5f33e170e245c547ef53e266eee27d"
+  },
+  "offline": true,
+  "preregistration_artifact": {
+    "forward_start_after": "2026-09-08",
+    "freeze_date": "2026-09-08",
+    "git_commit_sha": "bd6faee559530d62a91eab5193df813db8e679bb",
+    "git_commit_time": "2026-09-08T15:09:11+08:00",
+    "lifecycle_scope": {
+      "market_regime": "trend_or_range",
+      "position": "starter_only",
+      "sector_stage": "not_applicable",
+      "setup": "ma5_pullback_right_side"
+    },
+    "path": "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+    "registration_date": "2026-09-08",
+    "sha256": "51d3be9781de092bc2fcef6d6a06d214f5981b8ad57ff13b1df845e5b06277b3",
+    "strategy_id": "ma5_pullback_right_side",
+    "strategy_version": "1.0.0"
+  },
+  "purpose": "task7_forward_validation_input",
+  "raw_source_hashes_at_evaluation_end": {
+    "000001.SH": "sha256:e0574e921e88c33add44b9776bff1601ea925f93f3e8edb40e8f518a79564b20",
+    "000426.SZ": "sha256:50de5517e0a751cc3ccc3fd3ab2df5d79ebe1a5bc849e82e79e8cc7225342ee6",
+    "000603.SZ": "sha256:d67e127c89db4b4be73f6db512b96128e8341783d060438143a0cd1c80d03c3d",
+    "002156.SZ": "sha256:e8b3ba589390604cbccbf75aa93ce0adaa0486cc686fb00bfa0e54a989cc67b8",
+    "002185.SZ": "sha256:c2bef4b4637ad0e95411c9197fd115044eebcf1b04c8b837071e8b73854dbdc6",
+    "002837.SZ": "sha256:77b9707d544121b39b11cbf9c9ff8a3448d3a225baab54d3f7f5bd2cd147bd94",
+    "600183.SH": "sha256:8c2cb55e8a24d844853823bbc69fb441e31d05cff0dc839898a2454efbccdc31",
+    "600584.SH": "sha256:1b9db29156371eddb2392c2e4e770846270d4932d1a8d0ce76d6434ab93d248e",
+    "601899.SH": "sha256:b1cf02b4a445cbf1f102d2704abf251a9cb851a8f44015f66431d8c973163b7d"
+  },
+  "raw_source_provenance_at_evaluation_end": {
+    "000001.SH": {
+      "checked_at": "2026-09-10T18:05:28.086116+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:e0574e921e88c33add44b9776bff1601ea925f93f3e8edb40e8f518a79564b20",
+      "raw_path": "data/raw/hithink/index.history/a9b12acae1b0f502-20260910T100528027688Z-7ab2adc972e4430bb143199a7f126bfb.json",
+      "reason_codes": []
+    },
+    "000426.SZ": {
+      "checked_at": "2026-09-10T18:05:39.688515+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:50de5517e0a751cc3ccc3fd3ab2df5d79ebe1a5bc849e82e79e8cc7225342ee6",
+      "raw_path": "data/raw/hithink/market.history/ccf5539e14afb1c5-20260910T100539664305Z-74778af01d1a45d1a615d5d8208f5ea4.json",
+      "reason_codes": []
+    },
+    "000603.SZ": {
+      "checked_at": "2026-09-10T18:05:37.992834+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:d67e127c89db4b4be73f6db512b96128e8341783d060438143a0cd1c80d03c3d",
+      "raw_path": "data/raw/hithink/market.history/523dffffa14fe2e8-20260910T100537961903Z-0101221e467143a9a0015c19b842c4de.json",
+      "reason_codes": []
+    },
+    "002156.SZ": {
+      "checked_at": "2026-09-10T18:05:47.878559+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:e8b3ba589390604cbccbf75aa93ce0adaa0486cc686fb00bfa0e54a989cc67b8",
+      "raw_path": "data/raw/hithink/market.history/9cd28ca6a8a5803e-20260910T100547853516Z-b3ac10654db34f43bd4b5adf9bbf7bf7.json",
+      "reason_codes": []
+    },
+    "002185.SZ": {
+      "checked_at": "2026-09-10T18:05:42.983264+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:c2bef4b4637ad0e95411c9197fd115044eebcf1b04c8b837071e8b73854dbdc6",
+      "raw_path": "data/raw/hithink/market.history/192a34dfad755de1-20260910T100542959686Z-f710c52fba2642a5a07ab504aac785bd.json",
+      "reason_codes": []
+    },
+    "002837.SZ": {
+      "checked_at": "2026-09-10T18:05:49.462492+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:77b9707d544121b39b11cbf9c9ff8a3448d3a225baab54d3f7f5bd2cd147bd94",
+      "raw_path": "data/raw/hithink/market.history/324085ccc6a2f762-20260910T100549436822Z-e5d801321f694e41bc88a84af686730d.json",
+      "reason_codes": []
+    },
+    "600183.SH": {
+      "checked_at": "2026-09-10T18:05:44.549212+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:8c2cb55e8a24d844853823bbc69fb441e31d05cff0dc839898a2454efbccdc31",
+      "raw_path": "data/raw/hithink/market.history/0832033bc779fda5-20260910T100544525587Z-f4bdff2182cb40a4b307dd6d55d308ce.json",
+      "reason_codes": []
+    },
+    "600584.SH": {
+      "checked_at": "2026-09-10T18:05:46.284540+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:1b9db29156371eddb2392c2e4e770846270d4932d1a8d0ce76d6434ab93d248e",
+      "raw_path": "data/raw/hithink/market.history/84aa07f3b1acb3a4-20260910T100546258299Z-c7821d804cd249ceb20214d8b44fbfe9.json",
+      "reason_codes": []
+    },
+    "601899.SH": {
+      "checked_at": "2026-09-10T18:05:41.393995+08:00",
+      "data_date": "2026-09-10",
+      "raw_content_hash": "sha256:b1cf02b4a445cbf1f102d2704abf251a9cb851a8f44015f66431d8c973163b7d",
+      "raw_path": "data/raw/hithink/market.history/03b558ff1a883f9f-20260910T100541366965Z-e3713c36a30c435f88006b7bf79a2762.json",
+      "reason_codes": []
+    }
+  },
+  "research_only": true,
+  "schema_version": 1,
+  "stock_slice": {
+    "adjust": "forward",
+    "end": "2026-09-10",
+    "row_count": 3278,
+    "sha256": "e4af031fad2a80af3d01f1307dfbcc297488e3989fbe8786e39df3abbc592ac2",
+    "source": "hithink",
+    "start": "2025-01-02",
+    "symbols": [
+      "000426.SZ",
+      "000603.SZ",
+      "002156.SZ",
+      "002185.SZ",
+      "002837.SZ",
+      "600183.SH",
+      "600584.SH",
+      "601899.SH"
+    ],
+    "table": "daily_bars"
+  },
+  "strategy_reports": {
+    "ma5_pullback_right_side": {
+      "backtest": {
+        "path": "docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.json",
+        "sha256": "4088afde7f1664c83c5f5b1ea7a8013f7493761bbc76cc6539cccf8e4d3004d4"
+      },
+      "oos": {
+        "path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-10/forward-oos-ma5/report.json",
+        "sha256": "4f661491a629107173484b4121837addf7d7af119519ddd8dd209626aefa5e1d"
+      },
+      "paper_input_manifest": {
+        "path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-10/paper-ma5-manifest.json",
+        "sha256": "cc952f919d3845c8561b3ce98876c35403970d60b3f0ca00450141a6e82d0bf6"
+      },
+      "paper_report": {
+        "path": "docs/v2/implementation-plan/evidence/forward-append-2026-09-10/paper-ma5/report.json",
+        "sha256": "672cdfe07915004f9e792c7e04c72058bbab2098c5aaf831ff28fb7f4966e82b"
+      },
+      "preregistration_artifact": {
+        "forward_start_after": "2026-09-08",
+        "freeze_date": "2026-09-08",
+        "git_commit_sha": "bd6faee559530d62a91eab5193df813db8e679bb",
+        "git_commit_time": "2026-09-08T15:09:11+08:00",
+        "lifecycle_scope": {
+          "market_regime": "trend_or_range",
+          "position": "starter_only",
+          "sector_stage": "not_applicable",
+          "setup": "ma5_pullback_right_side"
+        },
+        "path": "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        "registration_date": "2026-09-08",
+        "sha256": "51d3be9781de092bc2fcef6d6a06d214f5981b8ad57ff13b1df845e5b06277b3",
+        "strategy_id": "ma5_pullback_right_side",
+        "strategy_version": "1.0.0"
+      },
+      "scope": {
+        "kind": "strategy_lifecycle_scope",
+        "market_regime": "trend_or_range",
+        "position": "starter_only",
+        "promotion_eligible": true,
+        "sector_stage": "not_applicable",
+        "setup": "ma5_pullback_right_side"
+      },
+      "strategy_version": "1.0.0"
+    }
+  },
+  "watchlist": {
+    "groups": [
+      "metals",
+      "technology_holdings",
+      "communication_liquid_cooling"
+    ],
+    "path": "configs/watchlist.yaml",
+    "sha256": "d70e8bceafa67e467238e3d9e06714787f89f668b4ef9c768a6cf798b85ea8dd"
+  }
+}

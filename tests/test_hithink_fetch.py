@@ -11,6 +11,7 @@ import tools.fetch_hithink as fetch_hithink
 from tools.fetch_hithink import (
     _effective_history_adjust,
     _history_default_adjust,
+    _protected_history_start,
     _record_hithink_failure,
     _snapshot_fills_missing_history_date,
     date_ms,
@@ -34,6 +35,42 @@ def test_hithink_history_without_adjust_is_explicitly_unadjusted_for_supported_a
 
 def test_hithink_stock_history_does_not_guess_a_missing_adjustment():
     assert _history_default_adjust(normalize_thscode("002185.SZ")) is None
+
+
+def test_scoped_freeze_protects_only_benchmark_history_before_boundary(tmp_path):
+    manifest = (
+        tmp_path
+        / "docs"
+        / "v2"
+        / "implementation-plan"
+        / "evidence"
+        / "ma5-scoped-freeze-2026-09-08"
+        / "freeze-manifest.json"
+    )
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        json.dumps(
+            {
+                "purpose": "task7_scoped_promotion_freeze",
+                "freeze_date": "2026-09-08",
+                "benchmark_slice": {"symbols": ["000001.SH"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert _protected_history_start(
+        tmp_path,
+        normalize_thscode("000001.SH"),
+        date(2025, 1, 2),
+        date(2026, 9, 10),
+    ) == date(2026, 9, 9)
+    assert _protected_history_start(
+        tmp_path,
+        normalize_thscode("002185.SZ"),
+        date(2025, 1, 2),
+        date(2026, 9, 10),
+    ) == date(2025, 1, 2)
 
 
 def test_hithink_effective_history_adjust_matches_unadjusted_index_storage():

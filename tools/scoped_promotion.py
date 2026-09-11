@@ -670,15 +670,56 @@ def _validate_paper_sources(
     binding: PreregistrationBinding,
 ) -> None:
     identity = _mapping(paper.get("strategy_identity"), "paper strategy identity")
+    raw_paper_scope = paper.get("paper_evidence_scope")
+    inventory_scope = isinstance(raw_paper_scope, Mapping) and dict(
+        raw_paper_scope
+    ) == {
+        "kind": "system_daily_report_inventory",
+        "strategy_attribution": "unavailable",
+    }
+    common_valid = (
+        paper.get("schema_version") == 2
+        and paper.get("research_only") is True
+        and paper.get("offline") is True
+        and artifact_digest_matches(paper)
+        and paper.get("input_manifest_hash") == f"sha256:{paper_input_source.sha256}"
+    )
+    if inventory_scope:
+        config = _mapping(paper_input.get("config"), "paper input config")
+        if (
+            not common_valid
+            or identity
+            != {
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+            }
+            or _mapping(paper.get("lifecycle_scope"), "paper lifecycle scope")
+            != dict(binding.lifecycle_scope)
+            or _mapping(
+                paper.get("preregistration_artifact"),
+                "paper preregistration artifact",
+            )
+            != binding.reference()
+            or config
+            != {
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+                "freeze_date": binding.freeze_date.isoformat(),
+            }
+            or paper_input.get("orders") != []
+            or not isinstance(paper_input.get("source_inventory"), list)
+            or paper.get("source_decisions") != []
+            or paper.get("settlement_artifacts") != []
+            or paper.get("promotion_paper_trade_count") != 0
+        ):
+            raise ValueError("paper artifacts do not match preregistered scope")
+        return
     expected_input = {
         "source_decisions": paper.get("source_decisions"),
         "settlement_artifacts": paper.get("settlement_artifacts"),
     }
     if (
-        paper.get("schema_version") != 2
-        or paper.get("research_only") is not True
-        or paper.get("offline") is not True
-        or not artifact_digest_matches(paper)
+        not common_valid
         or identity
         != {
             "strategy_id": binding.strategy_id,

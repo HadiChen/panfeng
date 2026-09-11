@@ -296,7 +296,8 @@ def test_audit_accepts_same_trade_date_collection_after_1600() -> None:
     )
     issues = validate_facts.validate_daily_bar_facts([fact], time_context=context)
 
-    assert context.as_of == fact.as_of
+    assert context.market_as_of.isoformat() == "2026-09-10T15:05:00+08:00"
+    assert context.checked_at == fact.checked_at
     assert "future_checked_at" not in {issue.code for issue in issues}
 
 

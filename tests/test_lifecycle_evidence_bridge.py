@@ -21,6 +21,7 @@ from panfeng.validation.lifecycle import (
 from panfeng.validation.paper_evidence import (
     build_empty_paper_report_from_manifest,
     build_paper_report_from_decision_reports,
+    paper_report_source_chain_valid,
 )
 from panfeng.validation.preregistration import load_preregistration_binding
 
@@ -3749,6 +3750,43 @@ def test_empty_system_daily_inventory_is_not_strategy_paper_evidence():
     assert result.metrics["paper_trades"] == 0
     assert result.metrics["paper_inventory"] == 1
     assert "paper_system_inventory_not_strategy_attributed" in result.reason_codes
+
+
+def test_registered_empty_inventory_uses_dynamic_freeze_without_counting_trade():
+    root = Path(__file__).resolve().parents[1]
+    binding = load_preregistration_binding(
+        "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+        project_root=root,
+    )
+    paper = build_empty_paper_report_from_manifest(
+        {
+            "config": {
+                "strategy_id": binding.strategy_id,
+                "strategy_version": binding.strategy_version,
+                "freeze_date": binding.freeze_date.isoformat(),
+            },
+            "orders": [],
+            "source_inventory": [
+                {
+                    "report_id": "2026-09-10-close-example",
+                    "trade_date": "2026-09-10",
+                    "artifact_digest": "sha256:" + "a" * 64,
+                    "classification": "monitored_no_signal",
+                }
+            ],
+        },
+        input_manifest_hash="sha256:" + "b" * 64,
+        preregistration_artifact=binding.reference(),
+    )
+
+    assert paper["strategy_identity"] == {
+        "strategy_id": binding.strategy_id,
+        "strategy_version": binding.strategy_version,
+    }
+    assert paper["lifecycle_scope"] == dict(binding.lifecycle_scope)
+    assert paper["preregistration_artifact"] == binding.reference()
+    assert paper["promotion_paper_trade_count"] == 0
+    assert paper_report_source_chain_valid(paper) is True
 
 
 def test_lifecycle_exposes_non_promotable_paper_outcome_counts():

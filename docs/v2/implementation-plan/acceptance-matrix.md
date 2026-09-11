@@ -105,6 +105,21 @@ python tools/backtest.py \
 - Canonical backtest 输出本身不是 compare-or-create，冻结后禁止直接向其路径重跑；复验必须输出到 `mktemp` 临时目录并与 canonical JSON/Markdown 逐字比较。DuckDB 和九份 raw 文件未纳入 Git，必须保留本机数据或精确备份；若丢失或字节变化，只能创建新的证据批次，不能改写本冻结目录。
 - 完整命令、标的、raw path/hash、切片和工件哈希记录在 `docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/README.md`。可晋级 forward 证据必须使用同一 binding，并严格从 `2026-09-09` 或更晚的完整收盘交易日开始。
 
+### 2026-09-10 Forward 追加证据
+
+- 独立批次：`docs/v2/implementation-plan/evidence/forward-append-2026-09-10/`；只处理已经完整收盘的 `2026-09-10`，没有把 09-11 盘中数据提前纳入。
+- 最终 heartbeat `2026-09-10-close-20260910T102820526025Z` 为 `completed/ready`，唯一最终动作是不可执行的 `no_action`。heartbeat、最终 signal input、v2 report 和 daily report SHA-256 分别为 `13021860575f9d2f0fe04a60e1e2e5191eaa2a38400bcf13f1cc1cdbc4564ca8`、`be0043130568a9631e09e6795bc3125da6d0cbd58de1d8f3f0296ee04238ef97`、`de951d586834e98f2e144b36d51786cc5d408d999072ff3618e6f75b5c515cf3`、`e56915cc0d778601bdf162168b7d026ac8fe0286aa7266dac5da5aba096640fb`。
+- 事实校验覆盖 10 个股票/ETF事实且 `issues=[]`。目标交易日有效 observation 决定核心 source gate；旧补充来源只产生 `supplemental_source_stale` 警告，未来日期、缺来源身份和同日多复权仍失败即拒绝。同日收盘后实际采集时间作为 provenance `checked_at`，不再被错误判为未来事实。
+- 后续全量指数刷新造成的 09-08 benchmark 冻结切片漂移已从冻结 raw response 精确恢复；409 行冻结切片 SHA-256 回到 `ec35151cac897c8d27cac9bff40dae79149a83fca3c4c98d80817c6985bcfe26`，09-09/09-10 行保留。后续刷新从冻结日次日开始，避免再次覆盖冻结区间；恢复前数据库备份位于 `data/backups/panfeng-before-ma5-freeze-benchmark-restore-20260911T020842Z.duckdb`。
+- MA5 validation manifest SHA-256 为 `14c4416633fe52b150cc3892753831cffd6bcab7edd7cc5dbabfd80f675a35af`，绑定 3278 行股票前复权切片、411 行上证指数不复权切片、9 个 evaluation-end raw provenance、09-09/09-10 日报、固定 freeze manifest、OOS、paper input/report 和预注册 artifact；组合切片 SHA-256 为 `cd758cad842896c23ab370456acd5587a90948b9307d8d90624db0f9204ffb95`。
+- MA5 固定 `split-date=2026-09-08` 和 `allowed_market_regimes=trend,range`：历史 55 笔已平仓，OOS 为 0 笔已平仓、2 个未平仓，期末权益 `+0.1673%`。趋势突破使用 legacy `split-date=2026-09-02`，OOS 为 0 笔已平仓、0 个未平仓、权益 0%；板块预启动同为 legacy aggregate，OOS 为 0 笔已平仓、1 个未平仓、权益 `-0.0072%`。
+- 09-09 blocked 日报只作为 `data_blocked` inventory，09-10 ready/no-action 日报只作为 `monitored_no_signal` inventory。没有持久化可执行 v2 decision，所以没有创建 settlement；三策略 `paper_inventory=2`，但 `paper_trades=0`、`profitable_samples=0`。
+- 三份 lifecycle 都为 `candidate`。MA5 当前仍缺 OOS 20、策略归属 paper 10 和盈利样本 2；趋势突破和板块预启动没有独立预注册 scope，只能保持 `promotion_eligible=false` 的 aggregate diagnostic。
+- 三份 OOS 已重放到临时目录并与批次 JSON/Markdown 逐字一致；MA5 validation manifest、三份 paper 和三份 lifecycle 均连续执行两次且 SHA-256 不变。旧 `task7-forward/` 与 `forward-append-2026-09-07/` 共 52 文件的递归 inventory digest 仍为 `f8118e6d81fc8529d239fad29834dcb40d2e1ddf2052f7844313568921b356f5`。
+- 本次相关测试 `152 passed`，Task 7/Scoped Promotion 专项回归 `389 passed`，全量回归 `1138 passed`；Ruff、changed-file mypy、Pyright、`py_compile`、pre-commit、14 个批次 JSON 解析和 `git diff --check` 均通过。唯一警告为既有 FastAPI/Starlette `httpx` 弃用提示。
+- 独立代码审查与独立证据链审查均为 `APPROVE`，没有未解决的 P0/P1/P2 问题。
+- 完整命令、工件 SHA、限制和下一批追加规则记录在本批 `README.md`。这些结果只证明 09-10 数据与证据链可重放，不证明任何策略已有效或可用于真实交易。
+
 ## Task 8
 
 - 实现状态：代码和测试已完成，待本次提交后关闭 Step 7。

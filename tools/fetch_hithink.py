@@ -27,6 +27,9 @@ from panfeng.symbols import Symbol, flatten_watchlist, normalize_thscode
 
 
 TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
+SCOPED_FREEZE_MANIFEST = Path(
+    "docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/freeze-manifest.json"
+)
 
 
 def date_ms(value: date) -> int:
@@ -41,6 +44,36 @@ def _history_default_adjust(symbol: Symbol) -> str | None:
     if symbol.asset_type in {"etf", "index", "sector_index"}:
         return "none"
     return None
+
+
+def _protected_history_start(
+    root: Path,
+    symbol: Symbol,
+    requested_start: date,
+    requested_end: date,
+) -> date:
+    manifest_path = (root / SCOPED_FREEZE_MANIFEST).resolve()
+    if not manifest_path.is_file():
+        return requested_start
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(payload, dict)
+        or payload.get("purpose") != "task7_scoped_promotion_freeze"
+        or not isinstance(payload.get("freeze_date"), str)
+        or not isinstance(payload.get("benchmark_slice"), dict)
+    ):
+        raise ValueError("scoped freeze manifest is invalid")
+    benchmark_symbols = payload["benchmark_slice"].get("symbols")
+    if not isinstance(benchmark_symbols, list) or any(
+        not isinstance(item, str) for item in benchmark_symbols
+    ):
+        raise ValueError("scoped freeze benchmark symbols are invalid")
+    if symbol.thscode not in benchmark_symbols:
+        return requested_start
+    freeze_date = date.fromisoformat(payload["freeze_date"])
+    if requested_end <= freeze_date:
+        raise ValueError("scoped freeze benchmark history cannot be overwritten")
+    return max(requested_start, freeze_date + timedelta(days=1))
 
 
 def _effective_history_adjust(symbol: Symbol, payload: dict) -> str | None:
@@ -99,7 +132,7 @@ def _write_status(
     ok: bool,
     error: Exception | None = None,
     adjust: str | None = None,
-    data_date=None,
+    data_date: date | str | None = None,
 ) -> None:
     store.write_source_status(
         symbol.thscode,
@@ -112,7 +145,7 @@ def _write_status(
             effective_adjust=adjust,
             error_message=str(error) if error else None,
             data_date=data_date.isoformat()
-            if hasattr(data_date, "isoformat")
+            if isinstance(data_date, date)
             else data_date,
         ),
     )
@@ -144,6 +177,10 @@ def main() -> int:
     config.storage.ensure()
     start = args.start_date or (args.date - timedelta(days=365))
     symbols = symbols_for(config.root, args.watchlist, args.extra_etf)
+    history_starts = {
+        symbol.thscode: _protected_history_start(config.root, symbol, start, args.date)
+        for symbol in symbols
+    }
     run_started_at = datetime.now(timezone.utc)
     manifest = freeze_fetch_manifest(
         tool_name="fetch_hithink",
@@ -159,6 +196,9 @@ def main() -> int:
             "include_limit_up_pool": not args.no_limit_up_pool,
             "history_default_adjustments": {
                 symbol.thscode: _history_default_adjust(symbol) for symbol in symbols
+            },
+            "history_start_dates": {
+                symbol: value.isoformat() for symbol, value in history_starts.items()
             },
         },
     )
@@ -180,6 +220,7 @@ def main() -> int:
     ):
         store.upsert_symbols(symbols, source="watchlist")
         for symbol in symbols:
+            history_start = history_starts[symbol.thscode]
             command_group = (
                 "fund"
                 if symbol.asset_type == "etf"
@@ -199,11 +240,11 @@ def main() -> int:
                         "--thscode",
                         symbol.thscode,
                         "--start-ms",
-                        str(date_ms(start)),
+                        str(date_ms(history_start)),
                         "--end-ms",
                         str(date_ms(args.date)),
                     ],
-                    f"history:{symbol.thscode}:{start.isoformat()}:{args.date.isoformat()}",
+                    f"history:{symbol.thscode}:{history_start.isoformat()}:{args.date.isoformat()}",
                 )
             except DataSourceError as exc:
                 if not _is_expected_etf_failure(symbol, exc):

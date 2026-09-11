@@ -19,6 +19,7 @@ from panfeng.validation.paper_evidence import (
     revalidate_decision_preregistration_bindings,
     validate_persisted_settlement_review,
 )
+from panfeng.validation.preregistration import load_preregistration_binding
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -56,11 +57,23 @@ def main(
             )
             manifest_raw = manifest_path.read_bytes()
             manifest = _json_object(manifest_raw, artifact="empty paper manifest")
+            preregistration_reference = None
+            if args.preregistration_artifact is not None:
+                empty_preregistration_path = _resolve_report_source(
+                    args.preregistration_artifact,
+                    project_root=root,
+                    label="preregistration artifact",
+                )
+                preregistration_reference = load_preregistration_binding(
+                    empty_preregistration_path,
+                    project_root=root,
+                ).reference()
             report = build_empty_paper_report_from_manifest(
                 _verify_empty_inventory_sources(manifest, project_root=root),
                 input_manifest_hash=(
                     f"sha256:{hashlib.sha256(manifest_raw).hexdigest()}"
                 ),
+                preregistration_artifact=preregistration_reference,
             )
         else:
             reports = tuple(

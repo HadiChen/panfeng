@@ -1,0 +1,22 @@
+{
+  "config": {
+    "freeze_date": "2026-09-02",
+    "strategy_id": "trend_breakout_pullback",
+    "strategy_version": "1.0.0"
+  },
+  "orders": [],
+  "source_inventory": [
+    {
+      "artifact_digest": "sha256:b7891c4b2b2ef295541e3f0210e58b6cb3b9cafe9c4633f0d44a2710446ab0f2",
+      "classification": "data_blocked",
+      "report_id": "2026-09-09-close-20260909T083312675795Z",
+      "trade_date": "2026-09-09"
+    },
+    {
+      "artifact_digest": "sha256:e56915cc0d778601bdf162168b7d026ac8fe0286aa7266dac5da5aba096640fb",
+      "classification": "monitored_no_signal",
+      "report_id": "2026-09-10-close-20260910T102820526025Z",
+      "trade_date": "2026-09-10"
+    }
+  ]
+}

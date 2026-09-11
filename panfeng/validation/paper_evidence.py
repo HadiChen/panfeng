@@ -206,7 +206,18 @@ def paper_report_source_chain_valid(report: Mapping[str, object]) -> bool:
         bundles = tuple(_validated_bundle(item) for item in decision_artifacts)
         if len({bundle.report_id for bundle in bundles}) != len(bundles):
             return False
-        preregistration_artifact = _common_preregistration_binding(bundles)
+        inventory_scope = _mapping(payload.get("paper_evidence_scope")) == {
+            "kind": "system_daily_report_inventory",
+            "strategy_attribution": "unavailable",
+        }
+        if inventory_scope and not bundles:
+            preregistration_artifact = (
+                _decision_preregistration_binding(payload)
+                if payload.get("preregistration_artifact") is not None
+                else None
+            )
+        else:
+            preregistration_artifact = _common_preregistration_binding(bundles)
         source_refs = [_source_decision_reference(bundle) for bundle in bundles]
         declared_source_refs = list(
             _strict_mapping_sequence(
@@ -249,10 +260,6 @@ def paper_report_source_chain_valid(report: Mapping[str, object]) -> bool:
             return False
         input_manifest_hash = _sha256_text(payload.get("input_manifest_hash"))
         report_id = _text(payload.get("report_id"), "report_id")
-        inventory_scope = _mapping(payload.get("paper_evidence_scope")) == {
-            "kind": "system_daily_report_inventory",
-            "strategy_attribution": "unavailable",
-        }
         report_prefix = "paper-empty" if inventory_scope else "paper"
         if report_id != f"{report_prefix}:{input_manifest_hash[7:23]}":
             return False
@@ -789,7 +796,10 @@ def build_paper_settlement_from_review(
 
 
 def build_empty_paper_report_from_manifest(
-    manifest: Mapping[str, object], *, input_manifest_hash: str
+    manifest: Mapping[str, object],
+    *,
+    input_manifest_hash: str,
+    preregistration_artifact: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Record a frozen no-order monitoring cohort without fabricating trades."""
 
@@ -798,41 +808,74 @@ def build_empty_paper_report_from_manifest(
     if not isinstance(orders, Sequence) or isinstance(orders, (str, bytes)) or orders:
         raise ValueError("empty paper manifest cannot contain orders")
     config = _mapping(payload.get("config"))
-    if (
-        _date_text(config.get("freeze_date"), "config.freeze_date")
-        != FORWARD_FREEZE_DATE
-    ):
-        raise ValueError("empty paper manifest must use the frozen forward date")
-    _text(config.get("strategy_id"), "config.strategy_id")
-    _text(config.get("strategy_version"), "config.strategy_version")
+    config_strategy_id = _text(config.get("strategy_id"), "config.strategy_id")
+    config_strategy_version = _text(
+        config.get("strategy_version"), "config.strategy_version"
+    )
+    config_freeze_date = _date_text(config.get("freeze_date"), "config.freeze_date")
+    strategy_identity: dict[str, str] | None = None
+    lifecycle_scope: dict[str, str] | None = None
+    normalized_preregistration: dict[str, object] | None = None
+    if preregistration_artifact is None:
+        if config_freeze_date != FORWARD_FREEZE_DATE:
+            raise ValueError("empty paper manifest must use the frozen forward date")
+    else:
+        artifact = _mapping(preregistration_artifact)
+        strategy_identity = _strategy_identity_from_mapping(artifact)
+        lifecycle_scope = _strategy_scope_from_mapping(artifact.get("lifecycle_scope"))
+        if strategy_identity is None or lifecycle_scope is None:
+            raise ValueError("empty paper preregistration binding mismatch")
+        normalized_preregistration = _decision_preregistration_binding(
+            {
+                "strategy_identity": strategy_identity,
+                "lifecycle_scope": lifecycle_scope,
+                "preregistration_artifact": artifact,
+            }
+        )
+        if normalized_preregistration is None:
+            raise ValueError("empty paper preregistration binding mismatch")
+        if (
+            strategy_identity
+            != {
+                "strategy_id": config_strategy_id,
+                "strategy_version": config_strategy_version,
+            }
+            or _date_text(
+                normalized_preregistration.get("freeze_date"),
+                "preregistration_artifact.freeze_date",
+            )
+            != config_freeze_date
+        ):
+            raise ValueError("empty paper preregistration binding mismatch")
     inventory = _source_inventory(payload.get("source_inventory"))
     normalized_hash = _sha256_text(input_manifest_hash)
-    return finalize_artifact(
-        {
-            "schema_version": 2,
-            "producer": "tools.paper_report",
-            "mode": "paper",
-            "report_id": f"paper-empty:{normalized_hash[7:23]}",
-            "input_manifest_hash": normalized_hash,
-            "research_only": True,
-            "offline": True,
-            "paper_evidence_scope": {
-                "kind": "system_daily_report_inventory",
-                "strategy_attribution": "unavailable",
-            },
-            "strategy_identity": None,
-            "lifecycle_scope": None,
-            "source_inventory": inventory,
-            "source_decisions": [],
-            "settlement_artifacts": [],
-            "source_decision_artifacts": [],
-            "settlement_evidence_artifacts": [],
-            "observations": [],
-            "classification_counts": {},
-            "promotion_paper_trade_count": 0,
-            "false_positive": 0,
-        }
-    )
+    report: dict[str, object] = {
+        "schema_version": 2,
+        "producer": "tools.paper_report",
+        "mode": "paper",
+        "report_id": f"paper-empty:{normalized_hash[7:23]}",
+        "input_manifest_hash": normalized_hash,
+        "research_only": True,
+        "offline": True,
+        "paper_evidence_scope": {
+            "kind": "system_daily_report_inventory",
+            "strategy_attribution": "unavailable",
+        },
+        "strategy_identity": strategy_identity,
+        "lifecycle_scope": lifecycle_scope,
+        "source_inventory": inventory,
+        "source_decisions": [],
+        "settlement_artifacts": [],
+        "source_decision_artifacts": [],
+        "settlement_evidence_artifacts": [],
+        "observations": [],
+        "classification_counts": {},
+        "promotion_paper_trade_count": 0,
+        "false_positive": 0,
+    }
+    if normalized_preregistration is not None:
+        report["preregistration_artifact"] = normalized_preregistration
+    return finalize_artifact(report)
 
 
 def _validated_bundle(report: Mapping[str, object]) -> DecisionBundle:
