@@ -141,6 +141,18 @@ def test_structure_classifier_prioritizes_hard_invalidation_and_propagates_unkno
     assert unknown.winning_rule == "unknown"
 
 
+def test_intraday_path_does_not_rewrite_daily_structure_stage():
+    decision = classify_structure(
+        _row(last_above_intraday_vwap=False, new_low_15m=True, new_low_30m=True)
+    )
+    assert decision.stage is StructureStage.PRELAUNCH_TURN
+
+
+def test_market_context_does_not_rewrite_daily_structure_stage():
+    decision = classify_structure(_row(market_context_direction="headwind"))
+    assert decision.stage is StructureStage.PRELAUNCH_TURN
+
+
 def test_structure_classifier_uses_same_day_candidate_boundary_and_no_flapping():
     first = classify_structure(
         _row(),

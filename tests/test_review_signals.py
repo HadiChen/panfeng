@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 import threading
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -47,8 +48,8 @@ def _candidate(
     no_chase: bool = False,
     market_regime: str = "trend",
     sector_stage: str = "right_side_confirmed",
-    t1_plan: dict[str, object] | None = None,
-) -> dict[str, object]:
+    t1_plan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     return {
         "code": code,
         "name": f"name-{code}",
@@ -62,24 +63,40 @@ def _candidate(
         "t1_plan": t1_plan
         or {
             "buy_day": "today" if classification == "today_actionable" else "none",
-            "sell_earliest": "next_trading_day" if classification == "today_actionable" else "not_applicable",
+            "sell_earliest": "next_trading_day"
+            if classification == "today_actionable"
+            else "not_applicable",
             "note": "ok" if classification == "today_actionable" else "wait",
         },
         "market_regime": market_regime,
         "sector_stage": sector_stage,
         "indicators": {"close": 11.2, "ma20": 10.8, "ma60": 9.9},
         "source_status": {
-            "daily": {"status": "available", "allowed": True, "reason": "ok", "observations": []},
-            "intraday": {"status": "available", "allowed": True, "reason": "ok", "observations": []},
+            "daily": {
+                "status": "available",
+                "allowed": True,
+                "reason": "ok",
+                "observations": [],
+            },
+            "intraday": {
+                "status": "available",
+                "allowed": True,
+                "reason": "ok",
+                "observations": [],
+            },
         },
         "reason_codes": list(reason_codes),
     }
 
 
-def _final_action(candidate: dict[str, object], *, rank: int, executable: bool = True) -> dict[str, object]:
+def _final_action(
+    candidate: dict[str, Any], *, rank: int, executable: bool = True
+) -> dict[str, Any]:
     return {
         "rank": rank,
-        "action_type": "actionable" if candidate["classification"] == "today_actionable" else "watch",
+        "action_type": "actionable"
+        if candidate["classification"] == "today_actionable"
+        else "watch",
         "code": candidate["code"],
         "classification": candidate["classification"],
         "executable": executable,
@@ -101,7 +118,7 @@ def _bar(
     source: str = "hithink",
     adjust: str = "none",
     provenance: object = _DEFAULT_PROVENANCE,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     resolved_provenance = (
         f"daily_bars:{trade_date.isoformat()}"
         if provenance is _DEFAULT_PROVENANCE
@@ -138,7 +155,11 @@ def _probe(
         "tencent_code": "sz002185",
         "eastmoney_code": "0.002185",
         "trade_date": trade_date.strftime("%Y%m%d"),
-        "validation": {"status": validation_status, "allowed_for_signal": allowed_for_signal, "usable_sources": 2},
+        "validation": {
+            "status": validation_status,
+            "allowed_for_signal": allowed_for_signal,
+            "usable_sources": 2,
+        },
         "sources": [
             {
                 "source": "tencent",
@@ -187,10 +208,9 @@ def _probe(
                         "last_above_window_vwap": True,
                     },
                 },
-            }
-            ,
+            },
             {
-                "source": "eastmoney",
+                "source": "akshare",
                 "date": trade_date.strftime("%Y%m%d"),
                 "quote_time": "150000",
                 "period": "1",
@@ -248,7 +268,9 @@ def _probe(
         {
             "artifact_type": "intraday_probe",
             "schema_version": schema_version,
-            "compatibility": "versioned" if schema_version == 1 else "legacy_unversioned",
+            "compatibility": "versioned"
+            if schema_version == 1
+            else "legacy_unversioned",
             "audit_capability": audit_capability,
             "sha256": "p" * 64,
             "content": content,
@@ -257,12 +279,12 @@ def _probe(
 
 
 def _report(
-    candidates: list[dict[str, object]],
+    candidates: list[dict[str, Any]],
     *,
-    final_actions: list[dict[str, object]] | None = None,
+    final_actions: list[dict[str, Any]] | None = None,
     trade_date: date = SIGNAL_DATE,
-    fixed_watchlist: list[dict[str, object]] | None = None,
-) -> dict[str, object]:
+    fixed_watchlist: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     final_actions = final_actions if final_actions is not None else []
     fixed_watchlist_rows = (
         deepcopy(fixed_watchlist)
@@ -271,7 +293,9 @@ def _report(
             {
                 "code": str(candidate["code"]),
                 "name": f"name-{candidate['code']}",
-                "asset_type": "etf" if str(candidate["code"]).startswith(("15", "5")) else "stock",
+                "asset_type": "etf"
+                if str(candidate["code"]).startswith(("15", "5"))
+                else "stock",
                 "groups": ["generated"],
                 "data_date": trade_date.isoformat(),
                 "source": "hithink",
@@ -295,9 +319,14 @@ def _report(
         "fixed_watchlist": fixed_watchlist_rows,
         "opportunity_pool": {
             "candidate_count": len(candidates),
-            "actionable_count": sum(item["classification"] == "today_actionable" for item in candidates),
+            "actionable_count": sum(
+                item["classification"] == "today_actionable" for item in candidates
+            ),
             "blocked_count": sum(
-                any(code in {"daily_source_blocked", "intraday_confirmation_missing"} for code in item["reason_codes"])
+                any(
+                    code in {"daily_source_blocked", "intraday_confirmation_missing"}
+                    for code in item["reason_codes"]
+                )
                 for item in candidates
             ),
             "candidates": candidates,
@@ -314,14 +343,14 @@ def _report(
 
 
 def _build_review(
-    report: dict[str, object],
+    report: dict[str, Any],
     *,
     review_date: date = REVIEW_DATE,
     horizon: int = 3,
     trading_dates: list[date] = TRADING_DATES,
-    realized_bars: dict[str, list[dict[str, object]]] | None = None,
+    realized_bars: dict[str, list[dict[str, Any]]] | None = None,
     probes: list[object] | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     return build_signal_review(
         report,
         review_id=f"review-{review_date.isoformat()}-{horizon}",
@@ -368,12 +397,37 @@ def test_review_contract_calendar_and_renderer_parity_does_not_mutate_inputs():
         ],
     )
     bars = {
-        "002185.SZ": [_bar(date(2026, 8, 27), open_price=11.7, high=12.6, low=11.6, close=12.4)],
-        "600183.SH": [_bar(date(2026, 8, 27), open_price=11.2, high=11.4, low=10.2, close=10.3)],
+        "002185.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.7, high=12.6, low=11.6, close=12.4)
+        ],
+        "600183.SH": [
+            _bar(date(2026, 8, 27), open_price=11.2, high=11.4, low=10.2, close=10.3)
+        ],
         "159652.SZ": [
-            _bar(date(2026, 8, 27), open_price=11.8, high=11.9, low=11.6, close=11.7, provenance="fund_daily_bars:2026-08-27"),
-            _bar(date(2026, 8, 29), open_price=11.7, high=11.8, low=11.6, close=11.65, provenance="fund_daily_bars:2026-08-29"),
-            _bar(date(2026, 9, 1), open_price=11.65, high=11.7, low=11.55, close=11.62, provenance="fund_daily_bars:2026-09-01"),
+            _bar(
+                date(2026, 8, 27),
+                open_price=11.8,
+                high=11.9,
+                low=11.6,
+                close=11.7,
+                provenance="fund_daily_bars:2026-08-27",
+            ),
+            _bar(
+                date(2026, 8, 29),
+                open_price=11.7,
+                high=11.8,
+                low=11.6,
+                close=11.65,
+                provenance="fund_daily_bars:2026-08-29",
+            ),
+            _bar(
+                date(2026, 9, 1),
+                open_price=11.65,
+                high=11.7,
+                low=11.55,
+                close=11.62,
+                provenance="fund_daily_bars:2026-09-01",
+            ),
         ],
     }
     before_report = deepcopy(report)
@@ -407,8 +461,13 @@ def test_review_contract_calendar_and_renderer_parity_does_not_mutate_inputs():
         "blocked_count": 0,
         "execution_error_count": 2,
     }
-    assert review["reviewed_signals"][0]["evaluation_window"]["start_date"] == "2026-08-27"
-    assert review["reviewed_signals"][0]["evaluation_window"]["target_end_date"] == "2026-09-01"
+    assert (
+        review["reviewed_signals"][0]["evaluation_window"]["start_date"] == "2026-08-27"
+    )
+    assert (
+        review["reviewed_signals"][0]["evaluation_window"]["target_end_date"]
+        == "2026-09-01"
+    )
     assert review["reviewed_signals"][0]["evaluation_window"]["complete"] is True
     assert review["reviewed_signals"][0]["review_result"] == "confirmed"
     assert review["reviewed_signals"][0]["review_reason_codes"] == [
@@ -417,12 +476,27 @@ def test_review_contract_calendar_and_renderer_parity_does_not_mutate_inputs():
         "review_hit_pressure",
     ]
     assert review["reviewed_signals"][1]["review_result"] == "false_positive"
-    assert "review_broke_invalidation" in review["reviewed_signals"][1]["review_reason_codes"]
-    assert "review_closed_below_entry" in review["reviewed_signals"][1]["review_reason_codes"]
+    assert (
+        "review_broke_invalidation"
+        in review["reviewed_signals"][1]["review_reason_codes"]
+    )
+    assert (
+        "review_closed_below_entry"
+        in review["reviewed_signals"][1]["review_reason_codes"]
+    )
     assert review["reviewed_signals"][2]["review_result"] == "false_positive"
-    assert "review_no_follow_through" in review["reviewed_signals"][2]["review_reason_codes"]
-    assert "review_never_reached_entry" in review["reviewed_signals"][2]["review_reason_codes"]
-    assert "review_closed_above_entry" in review["reviewed_signals"][2]["review_reason_codes"]
+    assert (
+        "review_no_follow_through"
+        in review["reviewed_signals"][2]["review_reason_codes"]
+    )
+    assert (
+        "review_never_reached_entry"
+        in review["reviewed_signals"][2]["review_reason_codes"]
+    )
+    assert (
+        "review_closed_above_entry"
+        in review["reviewed_signals"][2]["review_reason_codes"]
+    )
     assert review["source_status"]["report"]["status"] == "available"
     assert render_review_markdown(review) == markdown
     assert "# Signal Review" in markdown
@@ -443,7 +517,9 @@ def test_review_window_uses_trading_days_not_natural_days():
         reason_codes=["range_ma5_pullback"],
         entry_band={"low": 11.0, "high": 11.5},
     )
-    report = _report([final_candidate], final_actions=[_final_action(final_candidate, rank=1)])
+    report = _report(
+        [final_candidate], final_actions=[_final_action(final_candidate, rank=1)]
+    )
     review = _build_review(
         report,
         review_date=REVIEW_DATE,
@@ -451,9 +527,15 @@ def test_review_window_uses_trading_days_not_natural_days():
         trading_dates=TRADING_DATES,
         realized_bars={
             "002185.SZ": [
-                _bar(date(2026, 8, 27), open_price=11.3, high=12.6, low=11.2, close=12.4),
-                _bar(date(2026, 8, 29), open_price=12.4, high=12.7, low=12.2, close=12.5),
-                _bar(date(2026, 9, 1), open_price=12.5, high=12.6, low=12.1, close=12.4),
+                _bar(
+                    date(2026, 8, 27), open_price=11.3, high=12.6, low=11.2, close=12.4
+                ),
+                _bar(
+                    date(2026, 8, 29), open_price=12.4, high=12.7, low=12.2, close=12.5
+                ),
+                _bar(
+                    date(2026, 9, 1), open_price=12.5, high=12.6, low=12.1, close=12.4
+                ),
             ]
         },
     )
@@ -467,7 +549,10 @@ def test_review_window_uses_trading_days_not_natural_days():
         "complete": True,
     }
     assert review["reviewed_signals"][0]["review_result"] == "confirmed"
-    assert review["reviewed_signals"][0]["review_reason_codes"][0] == "review_closed_above_entry"
+    assert (
+        review["reviewed_signals"][0]["review_reason_codes"][0]
+        == "review_closed_above_entry"
+    )
 
 
 @pytest.mark.parametrize("horizon", [0, -1, True])
@@ -536,16 +621,35 @@ def test_review_result_ordering_and_counterfactual_reason_codes():
         entry_band={"low": 10.8, "high": 11.3},
     )
     report = _report(
-        [final_anchor, ranked, actionable_cap, non_actionable, source_blocked, intraday_missing],
+        [
+            final_anchor,
+            ranked,
+            actionable_cap,
+            non_actionable,
+            source_blocked,
+            intraday_missing,
+        ],
         final_actions=[_final_action(final_anchor, rank=1)],
     )
     bars = {
-        "100000.SZ": [_bar(date(2026, 8, 27), open_price=11.4, high=12.4, low=11.2, close=12.0)],
-        "100001.SZ": [_bar(date(2026, 8, 27), open_price=11.4, high=12.3, low=11.1, close=12.1)],
-        "100002.SZ": [_bar(date(2026, 8, 27), open_price=11.2, high=11.4, low=10.0, close=10.5)],
-        "100003.SZ": [_bar(date(2026, 8, 27), open_price=11.1, high=12.9, low=10.9, close=12.2)],
-        "100004.SZ": [_bar(date(2026, 8, 27), open_price=11.1, high=12.9, low=10.9, close=12.2)],
-        "100005.SZ": [_bar(date(2026, 8, 27), open_price=11.1, high=12.9, low=10.9, close=12.2)],
+        "100000.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.4, high=12.4, low=11.2, close=12.0)
+        ],
+        "100001.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.4, high=12.3, low=11.1, close=12.1)
+        ],
+        "100002.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.2, high=11.4, low=10.0, close=10.5)
+        ],
+        "100003.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.1, high=12.9, low=10.9, close=12.2)
+        ],
+        "100004.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.1, high=12.9, low=10.9, close=12.2)
+        ],
+        "100005.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.1, high=12.9, low=10.9, close=12.2)
+        ],
     }
     review = _build_review(report, realized_bars=bars)
     rows = {item["code"]: item for item in review["reviewed_signals"]}
@@ -553,7 +657,9 @@ def test_review_result_ordering_and_counterfactual_reason_codes():
     assert rows["100000.SZ"]["review_result"] == "confirmed"
     assert rows["100001.SZ"]["review_result"] == "missed"
     assert rows["100001.SZ"]["counterfactual_only"] is False
-    assert "review_ranked_below_final_actions" in rows["100001.SZ"]["review_reason_codes"]
+    assert (
+        "review_ranked_below_final_actions" in rows["100001.SZ"]["review_reason_codes"]
+    )
     assert rows["100002.SZ"]["review_result"] == "not_missed"
     assert rows["100002.SZ"]["counterfactual_only"] is True
     assert "review_actionable_cap" in rows["100002.SZ"]["review_reason_codes"]
@@ -565,7 +671,10 @@ def test_review_result_ordering_and_counterfactual_reason_codes():
     assert "review_source_blocked" in rows["100004.SZ"]["review_reason_codes"]
     assert rows["100005.SZ"]["review_result"] == "missed"
     assert rows["100005.SZ"]["counterfactual_only"] is True
-    assert "review_intraday_confirmation_missing" in rows["100005.SZ"]["review_reason_codes"]
+    assert (
+        "review_intraday_confirmation_missing"
+        in rows["100005.SZ"]["review_reason_codes"]
+    )
     assert review["summary"] == {
         "total_count": 6,
         "confirmed_count": 1,
@@ -577,12 +686,22 @@ def test_review_result_ordering_and_counterfactual_reason_codes():
         "blocked_count": 0,
         "execution_error_count": 1,
     }
-    assert review["missed_signals"] == ["100001.SZ", "100003.SZ", "100004.SZ", "100005.SZ"]
+    assert review["missed_signals"] == [
+        "100001.SZ",
+        "100003.SZ",
+        "100004.SZ",
+        "100005.SZ",
+    ]
     assert review["false_positives"] == []
 
 
 @pytest.mark.parametrize(
-    ("bars", "expected_executable_result", "expected_non_executable_result", "expected_reason_code"),
+    (
+        "bars",
+        "expected_executable_result",
+        "expected_non_executable_result",
+        "expected_reason_code",
+    ),
     [
         (
             [_bar(date(2026, 8, 27), open_price=11.3, high=12.6, low=11.2, close=12.4)],
@@ -711,13 +830,19 @@ def test_review_pending_and_blocked_evidence_conditions():
         invalidation=10.2,
         entry_band={"low": 11.0, "high": 11.5},
     )
-    report_pending = _report([pending_candidate], final_actions=[_final_action(pending_candidate, rank=1)])
+    report_pending = _report(
+        [pending_candidate], final_actions=[_final_action(pending_candidate, rank=1)]
+    )
     pending_review = _build_review(
         report_pending,
         review_date=PENDING_REVIEW_DATE,
         horizon=3,
         realized_bars={
-            "200001.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]
+            "200001.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
         },
     )
     pending_row = pending_review["reviewed_signals"][0]
@@ -725,13 +850,20 @@ def test_review_pending_and_blocked_evidence_conditions():
     assert pending_row["evaluation_window"]["complete"] is False
     assert "review_pending_window" in pending_row["review_reason_codes"]
 
-    report_missing_bar = _report([missing_bar_candidate], final_actions=[_final_action(missing_bar_candidate, rank=1)])
+    report_missing_bar = _report(
+        [missing_bar_candidate],
+        final_actions=[_final_action(missing_bar_candidate, rank=1)],
+    )
     blocked_bar_review = _build_review(
         report_missing_bar,
         review_date=REVIEW_DATE,
         horizon=3,
         realized_bars={
-            "200002.SZ": [_bar(date(2026, 8, 29), open_price=11.6, high=12.2, low=11.4, close=12.0)]
+            "200002.SZ": [
+                _bar(
+                    date(2026, 8, 29), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
         },
     )
     blocked_bar_row = blocked_bar_review["reviewed_signals"][0]
@@ -747,7 +879,11 @@ def test_review_pending_and_blocked_evidence_conditions():
         review_date=REVIEW_DATE,
         horizon=3,
         realized_bars={
-            "200003.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]
+            "200003.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
         },
     )
     blocked_levels_row = blocked_levels_review["reviewed_signals"][0]
@@ -766,7 +902,9 @@ def test_review_ambiguity_requires_probe_order_and_legacy_probe_cannot_disambigu
     )
     report = _report([candidate], final_actions=[_final_action(candidate, rank=1)])
     bars = {
-        "300001.SZ": [_bar(date(2026, 8, 27), open_price=11.3, high=12.2, low=10.2, close=11.7)]
+        "300001.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.3, high=12.2, low=10.2, close=11.7)
+        ]
     }
 
     ambiguous_review = _build_review(report, realized_bars=bars)
@@ -778,7 +916,14 @@ def test_review_ambiguity_requires_probe_order_and_legacy_probe_cannot_disambigu
     legacy_probe_review = _build_review(
         report,
         realized_bars=bars,
-        probes=[_probe("300001.SZ", trade_date=date(2026, 8, 27), schema_version=0, audit_capability="diagnostic_only")],
+        probes=[
+            _probe(
+                "300001.SZ",
+                trade_date=date(2026, 8, 27),
+                schema_version=0,
+                audit_capability="diagnostic_only",
+            )
+        ],
     )
     legacy_probe_row = legacy_probe_review["reviewed_signals"][0]
     assert legacy_probe_row["review_result"] == "ambiguous"
@@ -787,7 +932,14 @@ def test_review_ambiguity_requires_probe_order_and_legacy_probe_cannot_disambigu
     non_disambiguating_probe_review = _build_review(
         report,
         realized_bars=bars,
-        probes=[_probe("300001.SZ", trade_date=date(2026, 8, 27), high_time="quote", low_time="quote")],
+        probes=[
+            _probe(
+                "300001.SZ",
+                trade_date=date(2026, 8, 27),
+                high_time="quote",
+                low_time="quote",
+            )
+        ],
     )
     non_disambiguating_row = non_disambiguating_probe_review["reviewed_signals"][0]
     assert non_disambiguating_row["review_result"] == "ambiguous"
@@ -797,7 +949,14 @@ def test_review_ambiguity_requires_probe_order_and_legacy_probe_cannot_disambigu
     pressure_first_review = _build_review(
         report,
         realized_bars=bars,
-        probes=[_probe("300001.SZ", trade_date=date(2026, 8, 27), high_time="093500", low_time="103000")],
+        probes=[
+            _probe(
+                "300001.SZ",
+                trade_date=date(2026, 8, 27),
+                high_time="093500",
+                low_time="103000",
+            )
+        ],
     )
     pressure_first_row = pressure_first_review["reviewed_signals"][0]
     assert pressure_first_row["review_result"] == "confirmed"
@@ -806,7 +965,14 @@ def test_review_ambiguity_requires_probe_order_and_legacy_probe_cannot_disambigu
     invalidation_first_review = _build_review(
         report,
         realized_bars=bars,
-        probes=[_probe("300001.SZ", trade_date=date(2026, 8, 27), high_time="103000", low_time="093500")],
+        probes=[
+            _probe(
+                "300001.SZ",
+                trade_date=date(2026, 8, 27),
+                high_time="103000",
+                low_time="093500",
+            )
+        ],
     )
     invalidation_first_row = invalidation_first_review["reviewed_signals"][0]
     assert invalidation_first_row["review_result"] == "false_positive"
@@ -852,7 +1018,9 @@ def test_review_rejects_missing_provenance_even_with_ingested_at():
         ({"allowed_for_signal": False}, "review_ohlc_path_ambiguous"),
     ],
 )
-def test_review_rejects_non_ready_or_stale_probes_for_ohlc_disambiguation(probe_kwargs, reason_code):
+def test_review_rejects_non_ready_or_stale_probes_for_ohlc_disambiguation(
+    probe_kwargs, reason_code
+):
     candidate = _candidate(
         "600001.SZ",
         classification="today_actionable",
@@ -864,7 +1032,13 @@ def test_review_rejects_non_ready_or_stale_probes_for_ohlc_disambiguation(probe_
     report = _report([candidate], final_actions=[_final_action(candidate, rank=1)])
     review = _build_review(
         report,
-        realized_bars={"600001.SZ": [_bar(date(2026, 8, 27), open_price=11.3, high=12.2, low=10.2, close=11.7)]},
+        realized_bars={
+            "600001.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.3, high=12.2, low=10.2, close=11.7
+                )
+            ]
+        },
         probes=[_probe("600001.SZ", trade_date=date(2026, 8, 27), **probe_kwargs)],
     )
 
@@ -887,7 +1061,14 @@ def test_review_requires_provenance_contract_and_treats_mismatch_as_pending():
         report,
         realized_bars={
             "700001.SZ": [
-                _bar(date(2026, 8, 27), open_price=11.3, high=12.6, low=11.2, close=12.4, provenance="fund_daily_bars:2026-08-27"),
+                _bar(
+                    date(2026, 8, 27),
+                    open_price=11.3,
+                    high=12.6,
+                    low=11.2,
+                    close=12.4,
+                    provenance="fund_daily_bars:2026-08-27",
+                ),
             ]
         },
     )
@@ -915,9 +1096,19 @@ def test_review_reason_codes_are_canonical_and_input_order_independent():
         reason_codes=["alpha", "beta"],
         entry_band={"low": 11.0, "high": 11.5},
     )
-    bars = {"800001.SZ": [_bar(date(2026, 8, 27), open_price=11.3, high=12.6, low=11.2, close=12.4)]}
-    review_a = _build_review(_report([candidate_a], final_actions=[_final_action(candidate_a, rank=1)]), realized_bars=bars)
-    review_b = _build_review(_report([candidate_b], final_actions=[_final_action(candidate_b, rank=1)]), realized_bars=bars)
+    bars = {
+        "800001.SZ": [
+            _bar(date(2026, 8, 27), open_price=11.3, high=12.6, low=11.2, close=12.4)
+        ]
+    }
+    review_a = _build_review(
+        _report([candidate_a], final_actions=[_final_action(candidate_a, rank=1)]),
+        realized_bars=bars,
+    )
+    review_b = _build_review(
+        _report([candidate_b], final_actions=[_final_action(candidate_b, rank=1)]),
+        realized_bars=bars,
+    )
 
     row_a = review_a["reviewed_signals"][0]
     row_b = review_b["reviewed_signals"][0]
@@ -943,12 +1134,26 @@ def test_review_ignores_signal_day_bar_for_same_day_exclusion():
         horizon=1,
         trading_dates=[date(2026, 8, 26), date(2026, 8, 27)],
         realized_bars={
-                "500001.SZ": [
-                    _bar(date(2026, 8, 26), open_price=11.0, high=20.0, low=1.0, close=19.0, provenance="fund_daily_bars:2026-08-26"),
-                    _bar(date(2026, 8, 27), open_price=11.1, high=11.4, low=10.9, close=11.0, provenance="fund_daily_bars:2026-08-27"),
-                ]
-            },
-        )
+            "500001.SZ": [
+                _bar(
+                    date(2026, 8, 26),
+                    open_price=11.0,
+                    high=20.0,
+                    low=1.0,
+                    close=19.0,
+                    provenance="fund_daily_bars:2026-08-26",
+                ),
+                _bar(
+                    date(2026, 8, 27),
+                    open_price=11.1,
+                    high=11.4,
+                    low=10.9,
+                    close=11.0,
+                    provenance="fund_daily_bars:2026-08-27",
+                ),
+            ]
+        },
+    )
 
     row = review["reviewed_signals"][0]
     assert row["review_result"] == "false_positive"
@@ -970,16 +1175,49 @@ def test_review_reason_codes_ignore_signal_day_and_post_window_bars():
         report,
         review_date=REVIEW_DATE,
         horizon=2,
-        trading_dates=[date(2026, 8, 26), date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)],
+        trading_dates=[
+            date(2026, 8, 26),
+            date(2026, 8, 27),
+            date(2026, 8, 29),
+            date(2026, 9, 1),
+        ],
         realized_bars={
-                "500002.SZ": [
-                    _bar(date(2026, 8, 26), open_price=20.0, high=20.5, low=19.5, close=20.0, provenance="fund_daily_bars:2026-08-26"),
-                    _bar(date(2026, 8, 27), open_price=11.2, high=11.4, low=10.0, close=10.5, provenance="fund_daily_bars:2026-08-27"),
-                    _bar(date(2026, 8, 29), open_price=11.1, high=11.2, low=10.9, close=11.0, provenance="fund_daily_bars:2026-08-29"),
-                    _bar(date(2026, 9, 1), open_price=11.1, high=12.8, low=11.0, close=12.7, provenance="fund_daily_bars:2026-09-01"),
-                ]
-            },
-        )
+            "500002.SZ": [
+                _bar(
+                    date(2026, 8, 26),
+                    open_price=20.0,
+                    high=20.5,
+                    low=19.5,
+                    close=20.0,
+                    provenance="fund_daily_bars:2026-08-26",
+                ),
+                _bar(
+                    date(2026, 8, 27),
+                    open_price=11.2,
+                    high=11.4,
+                    low=10.0,
+                    close=10.5,
+                    provenance="fund_daily_bars:2026-08-27",
+                ),
+                _bar(
+                    date(2026, 8, 29),
+                    open_price=11.1,
+                    high=11.2,
+                    low=10.9,
+                    close=11.0,
+                    provenance="fund_daily_bars:2026-08-29",
+                ),
+                _bar(
+                    date(2026, 9, 1),
+                    open_price=11.1,
+                    high=12.8,
+                    low=11.0,
+                    close=12.7,
+                    provenance="fund_daily_bars:2026-09-01",
+                ),
+            ]
+        },
+    )
 
     row = review["reviewed_signals"][0]
     assert row["review_result"] == "false_positive"
@@ -995,14 +1233,20 @@ def _cli_report(
     trade_date: date = SIGNAL_DATE,
     code: str = "002185.SZ",
     classification: str = "today_actionable",
-) -> dict[str, object]:
+) -> dict[str, Any]:
     candidate = _candidate(
         code,
         classification=classification,
         signal_stage="right_side_confirmed",
-        action_strength="actionable" if classification == "today_actionable" else "small_watch",
-        reason_codes=["range_ma5_pullback"] if classification == "today_actionable" else ["actionable_cap"],
-        entry_band={"low": 11.0, "high": 11.5} if classification == "today_actionable" else None,
+        action_strength="actionable"
+        if classification == "today_actionable"
+        else "small_watch",
+        reason_codes=["range_ma5_pullback"]
+        if classification == "today_actionable"
+        else ["actionable_cap"],
+        entry_band={"low": 11.0, "high": 11.5}
+        if classification == "today_actionable"
+        else None,
         pressure=12.4,
         invalidation=10.4,
     )
@@ -1032,18 +1276,22 @@ def _cli_report(
             "data_date": trade_date.isoformat(),
         },
         {
-            "source": "eastmoney",
+            "source": "akshare",
             "status": "available",
             "checked_at": f"{trade_date.isoformat()}T15:00:00+00:00",
             "last_success_at": f"{trade_date.isoformat()}T15:00:00+00:00",
-            "provider": "eastmoney",
+            "provider": "akshare",
             "requested_adjust": None,
             "effective_adjust": None,
             "error": None,
             "data_date": trade_date.isoformat(),
         },
     ]
-    final_actions = [_final_action(candidate, rank=1)] if classification == "today_actionable" else []
+    final_actions = (
+        [_final_action(candidate, rank=1)]
+        if classification == "today_actionable"
+        else []
+    )
     return _report([candidate], final_actions=final_actions, trade_date=trade_date)
 
 
@@ -1057,7 +1305,10 @@ def _write_report_json(
     run_dir = base / trade_date.isoformat() / report_id
     run_dir.mkdir(parents=True, exist_ok=True)
     report_path = run_dir / "report.json"
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
     return report_path
 
 
@@ -1146,7 +1397,10 @@ def _seed_review_market_data(
             ),
         ]
         for row in benchmark_rows:
-            store.connection.execute("INSERT INTO index_daily_bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", row)
+            store.connection.execute(
+                "INSERT INTO index_daily_bars VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                row,
+            )
 
         signal_rows = [
             (
@@ -1198,7 +1452,10 @@ def _seed_review_market_data(
                 ]
             )
         for row in signal_rows:
-            store.connection.execute(f"INSERT INTO {bar_table} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", row)
+            store.connection.execute(
+                f"INSERT INTO {bar_table} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                row,
+            )
 
 
 def test_review_artifacts_validate_identifiers_and_write_bundle(tmp_path):
@@ -1209,7 +1466,10 @@ def test_review_artifacts_validate_identifiers_and_write_bundle(tmp_path):
 
     review_id = artifacts.make_review_id(report["report_id"], REVIEW_DATE, 3, now)
 
-    assert review_id == "2026-08-26-close-20260826T071000123456Z-review-2026-09-02-h3-20260827T083000654321Z"
+    assert (
+        review_id
+        == "2026-08-26-close-20260826T071000123456Z-review-2026-09-02-h3-20260827T083000654321Z"
+    )
     assert (
         artifacts.validate_review_id(
             review_id,
@@ -1237,13 +1497,28 @@ def test_review_artifacts_validate_identifiers_and_write_bundle(tmp_path):
                 evaluation_horizon_trading_days=3,
             )
 
-    review = _build_review(report, realized_bars={"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4)]})
+    review = _build_review(
+        report,
+        realized_bars={
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4
+                )
+            ]
+        },
+    )
     markdown = render_review_markdown(review)
     bundle = artifacts.write_review_bundle(report_path.parent, review, markdown)
 
     assert bundle["review_dir"] == report_path.parent / "reviews"
-    assert bundle["json_path"] == report_path.parent / "reviews" / f"{review['review_id']}.json"
-    assert bundle["markdown_path"] == report_path.parent / "reviews" / f"{review['review_id']}.md"
+    assert (
+        bundle["json_path"]
+        == report_path.parent / "reviews" / f"{review['review_id']}.json"
+    )
+    assert (
+        bundle["markdown_path"]
+        == report_path.parent / "reviews" / f"{review['review_id']}.md"
+    )
     assert bundle["json_path"].exists()
     assert bundle["markdown_path"].exists()
 
@@ -1256,11 +1531,22 @@ def test_review_artifacts_validate_identifiers_and_write_bundle(tmp_path):
         artifacts.write_review_bundle(report_path.parent, mutated, markdown)
 
 
-def test_write_review_bundle_concurrent_conflicting_writers_keep_single_consistent_bundle(tmp_path, monkeypatch):
+def test_write_review_bundle_concurrent_conflicting_writers_keep_single_consistent_bundle(
+    tmp_path, monkeypatch
+):
     artifacts = importlib.import_module("panfeng.reports.artifacts")
     report = _cli_report()
     report_path = _write_report_json(tmp_path / "daily", report)
-    review = _build_review(report, realized_bars={"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4)]})
+    review = _build_review(
+        report,
+        realized_bars={
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4
+                )
+            ]
+        },
+    )
     markdown = render_review_markdown(review)
     review_alt = dict(review)
     review_alt["summary"] = {**review["summary"], "pending_count": 1}
@@ -1287,14 +1573,22 @@ def test_write_review_bundle_concurrent_conflicting_writers_keep_single_consiste
 
     results: dict[str, object] = {}
 
-    def writer(name: str, review_payload: dict[str, object], markdown_payload: str) -> None:
+    def writer(
+        name: str, review_payload: dict[str, object], markdown_payload: str
+    ) -> None:
         try:
-            results[name] = artifacts.write_review_bundle(report_path.parent, review_payload, markdown_payload)
+            results[name] = artifacts.write_review_bundle(
+                report_path.parent, review_payload, markdown_payload
+            )
         except Exception as exc:  # pragma: no cover - asserted via result type
             results[name] = exc
 
-    first = threading.Thread(target=writer, name="writer-a", args=("writer_a", review, markdown))
-    second = threading.Thread(target=writer, name="writer-b", args=("writer_b", review_alt, markdown_alt))
+    first = threading.Thread(
+        target=writer, name="writer-a", args=("writer_a", review, markdown)
+    )
+    second = threading.Thread(
+        target=writer, name="writer-b", args=("writer_b", review_alt, markdown_alt)
+    )
 
     first.start()
     assert first_started.wait(timeout=1)
@@ -1308,17 +1602,31 @@ def test_write_review_bundle_concurrent_conflicting_writers_keep_single_consiste
     review_md = report_path.parent / "reviews" / f"{review['review_id']}.md"
     assert isinstance(results["writer_a"], dict)
     assert isinstance(results["writer_b"], Exception)
-    assert any(token in str(results["writer_b"]) for token in ("immutable bundle conflict", "bundle lock busy"))
+    assert any(
+        token in str(results["writer_b"])
+        for token in ("immutable bundle conflict", "bundle lock busy")
+    )
     assert json.loads(review_json.read_text(encoding="utf-8")) == review
     assert review_md.read_text(encoding="utf-8") == markdown
     assert not list((report_path.parent / "reviews").glob("*.tmp"))
 
 
-def test_write_review_bundle_concurrent_identical_writers_are_idempotent(tmp_path, monkeypatch):
+def test_write_review_bundle_concurrent_identical_writers_are_idempotent(
+    tmp_path, monkeypatch
+):
     artifacts = importlib.import_module("panfeng.reports.artifacts")
     report = _cli_report()
     report_path = _write_report_json(tmp_path / "daily", report)
-    review = _build_review(report, realized_bars={"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4)]})
+    review = _build_review(
+        report,
+        realized_bars={
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4
+                )
+            ]
+        },
+    )
     markdown = render_review_markdown(review)
 
     first_started = threading.Event()
@@ -1346,7 +1654,9 @@ def test_write_review_bundle_concurrent_identical_writers_are_idempotent(tmp_pat
 
     def writer(name: str) -> None:
         try:
-            results[name] = artifacts.write_review_bundle(report_path.parent, review, markdown)
+            results[name] = artifacts.write_review_bundle(
+                report_path.parent, review, markdown
+            )
         except Exception as exc:  # pragma: no cover - asserted via result type
             results[name] = exc
 
@@ -1369,7 +1679,9 @@ def test_write_review_bundle_concurrent_identical_writers_are_idempotent(tmp_pat
     assert not list((report_path.parent / "reviews").glob("*.tmp"))
 
 
-def test_review_signals_cli_indexes_only_after_bundle_exists_pending_exit_zero(tmp_path, monkeypatch, capsys):
+def test_review_signals_cli_indexes_only_after_bundle_exists_pending_exit_zero(
+    tmp_path, monkeypatch, capsys
+):
     module = importlib.import_module("tools.review_signals")
     report = _cli_report()
     output_root = tmp_path / "data" / "reports" / "daily"
@@ -1380,13 +1692,37 @@ def test_review_signals_cli_indexes_only_after_bundle_exists_pending_exit_zero(t
     pending_review = _build_review(
         report,
         review_date=PENDING_REVIEW_DATE,
-        realized_bars={"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]},
+        realized_bars={
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
+        },
     )
 
-    monkeypatch.setattr(module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES)
-    monkeypatch.setattr(module, "_load_realized_bars", lambda *args, **kwargs: {"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]})
-    monkeypatch.setattr(module, "load_probe_artifact", lambda path, trade_date: _probe("002185.SZ", trade_date=trade_date))
-    monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: pending_review)
+    monkeypatch.setattr(
+        module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES
+    )
+    monkeypatch.setattr(
+        module,
+        "_load_realized_bars",
+        lambda *args, **kwargs: {
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        module,
+        "load_probe_artifact",
+        lambda path, trade_date: _probe("002185.SZ", trade_date=trade_date),
+    )
+    monkeypatch.setattr(
+        module, "build_signal_review", lambda *args, **kwargs: pending_review
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
@@ -1460,7 +1796,9 @@ def test_review_signals_cli_reads_from_read_only_snapshot_and_indexes_with_fresh
         review_date=PENDING_REVIEW_DATE,
         realized_bars={
             "002185.SZ": [
-                _bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
             ]
         },
     )
@@ -1497,13 +1835,17 @@ def test_review_signals_cli_reads_from_read_only_snapshot_and_indexes_with_fresh
         realized_store_calls.append((store.path, store.read_only, kwargs))
         return {
             "002185.SZ": [
-                _bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
             ]
         }
 
     monkeypatch.setattr(module, "_load_trading_dates", fake_load_trading_dates)
     monkeypatch.setattr(module, "_load_realized_bars", fake_load_realized_bars)
-    monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: pending_review)
+    monkeypatch.setattr(
+        module, "build_signal_review", lambda *args, **kwargs: pending_review
+    )
     monkeypatch.setattr(module, "DuckDBStore", FakeStore)
     monkeypatch.setattr(
         module,
@@ -1530,20 +1872,32 @@ def test_review_signals_cli_reads_from_read_only_snapshot_and_indexes_with_fresh
 
     assert exit_code == 0
     assert trading_store_calls == [(snapshot_db_path, True, trading_store_calls[0][2])]
-    assert realized_store_calls == [(snapshot_db_path, True, realized_store_calls[0][2])]
+    assert realized_store_calls == [
+        (snapshot_db_path, True, realized_store_calls[0][2])
+    ]
     assert index_calls and index_calls[0]["path"] == db_path
     assert index_calls[0]["read_only"] is False
     assert created_stores == [(db_path, False)]
     assert json.loads(stdout)["indexed"] is True
 
 
-def test_review_signals_cli_rejects_malformed_report_or_missing_db_without_traceback(tmp_path, capsys):
+def test_review_signals_cli_rejects_malformed_report_or_missing_db_without_traceback(
+    tmp_path, capsys
+):
     module = importlib.import_module("tools.review_signals")
     db_path = tmp_path / "missing.duckdb"
-    broken_report = tmp_path / "data" / "reports" / "daily" / SIGNAL_DATE.isoformat() / "bad-report" / "report.json"
+    broken_report = (
+        tmp_path
+        / "data"
+        / "reports"
+        / "daily"
+        / SIGNAL_DATE.isoformat()
+        / "bad-report"
+        / "report.json"
+    )
     broken_report.parent.mkdir(parents=True, exist_ok=True)
     broken_report.write_text(
-        "{\"schema_version\": 1, \"report_type\": \"daily_decision_report\", \"report_id\": \"bad\", \"trade_date\": \"2026-08-26\", \"final_actions\": NaN}\n",
+        '{"schema_version": 1, "report_type": "daily_decision_report", "report_id": "bad", "trade_date": "2026-08-26", "final_actions": NaN}\n',
         encoding="utf-8",
     )
 
@@ -1565,7 +1919,9 @@ def test_review_signals_cli_rejects_malformed_report_or_missing_db_without_trace
     assert not db_path.exists()
 
 
-def test_review_signals_cli_preserves_bundle_when_index_fails_and_replay_indexes(tmp_path, monkeypatch, capsys):
+def test_review_signals_cli_preserves_bundle_when_index_fails_and_replay_indexes(
+    tmp_path, monkeypatch, capsys
+):
     module = importlib.import_module("tools.review_signals")
     report = _cli_report()
     output_root = tmp_path / "data" / "reports" / "daily"
@@ -1575,11 +1931,29 @@ def test_review_signals_cli_preserves_bundle_when_index_fails_and_replay_indexes
     _write_test_config(tmp_path, db_path=db_path)
     review = _build_review(
         report,
-        realized_bars={"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4)]},
+        realized_bars={
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4
+                )
+            ]
+        },
     )
 
-    monkeypatch.setattr(module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES)
-    monkeypatch.setattr(module, "_load_realized_bars", lambda *args, **kwargs: {"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4)]})
+    monkeypatch.setattr(
+        module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES
+    )
+    monkeypatch.setattr(
+        module,
+        "_load_realized_bars",
+        lambda *args, **kwargs: {
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.6, low=11.4, close=12.4
+                )
+            ]
+        },
+    )
     monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: review)
     monkeypatch.setattr(
         module,
@@ -1653,10 +2027,15 @@ def test_review_signals_cli_preserves_bundle_when_index_fails_and_replay_indexes
 
     assert second_exit == 0
     assert len(success_store.calls) == 1
-    assert json.loads(review_json.read_text(encoding="utf-8"))["review_id"] == review["review_id"]
+    assert (
+        json.loads(review_json.read_text(encoding="utf-8"))["review_id"]
+        == review["review_id"]
+    )
 
 
-def test_review_signals_cli_does_not_touch_network_or_fetch_layers(tmp_path, monkeypatch):
+def test_review_signals_cli_does_not_touch_network_or_fetch_layers(
+    tmp_path, monkeypatch
+):
     module = importlib.import_module("tools.review_signals")
     report = _cli_report()
     output_root = tmp_path / "data" / "reports" / "daily"
@@ -1667,12 +2046,32 @@ def test_review_signals_cli_does_not_touch_network_or_fetch_layers(tmp_path, mon
     pending_review = _build_review(
         report,
         review_date=PENDING_REVIEW_DATE,
-        realized_bars={"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]},
+        realized_bars={
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
+        },
     )
 
-    monkeypatch.setattr(module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES)
-    monkeypatch.setattr(module, "_load_realized_bars", lambda *args, **kwargs: {"002185.SZ": [_bar(date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0)]})
-    monkeypatch.setattr(module, "build_signal_review", lambda *args, **kwargs: pending_review)
+    monkeypatch.setattr(
+        module, "_load_trading_dates", lambda *args, **kwargs: TRADING_DATES
+    )
+    monkeypatch.setattr(
+        module,
+        "_load_realized_bars",
+        lambda *args, **kwargs: {
+            "002185.SZ": [
+                _bar(
+                    date(2026, 8, 27), open_price=11.6, high=12.2, low=11.4, close=12.0
+                )
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        module, "build_signal_review", lambda *args, **kwargs: pending_review
+    )
     monkeypatch.setattr(
         module,
         "open_snapshot_store",
@@ -1720,7 +2119,9 @@ def test_review_signals_cli_does_not_touch_network_or_fetch_layers(tmp_path, mon
     )
 
     assert exit_code == 0
-    assert (report_path.parent / "reviews" / f"{pending_review['review_id']}.json").exists()
+    assert (
+        report_path.parent / "reviews" / f"{pending_review['review_id']}.json"
+    ).exists()
 
 
 def test_review_signals_cli_real_duckdb_smoke_writes_review_and_index(tmp_path, capsys):
@@ -1783,7 +2184,9 @@ def test_review_signals_cli_real_duckdb_smoke_writes_review_and_index(tmp_path, 
     )
 
 
-def test_review_signals_cli_rejects_report_outside_canonical_daily_output_root(tmp_path, capsys):
+def test_review_signals_cli_rejects_report_outside_canonical_daily_output_root(
+    tmp_path, capsys
+):
     module = importlib.import_module("tools.review_signals")
     report = _cli_report()
     report_path = _write_report_json(tmp_path / "daily", report)
@@ -1830,8 +2233,12 @@ def test_review_validator_accepts_fund_provenance_only_for_etf_candidates():
         reason_codes=["range_ma5_pullback"],
         entry_band={"low": 11.0, "high": 11.5},
     )
-    etf_report = _report([etf_candidate], final_actions=[_final_action(etf_candidate, rank=1)])
-    stock_report = _report([stock_candidate], final_actions=[_final_action(stock_candidate, rank=1)])
+    etf_report = _report(
+        [etf_candidate], final_actions=[_final_action(etf_candidate, rank=1)]
+    )
+    stock_report = _report(
+        [stock_candidate], final_actions=[_final_action(stock_candidate, rank=1)]
+    )
 
     accepted_etf = _build_review(
         etf_report,
@@ -1881,12 +2288,20 @@ def test_review_validator_accepts_fund_provenance_only_for_etf_candidates():
 
     assert accepted_etf["reviewed_signals"][0]["review_result"] == "confirmed"
     assert rejected_etf["reviewed_signals"][0]["review_result"] == "pending"
-    assert "review_missing_realized_bar" in rejected_etf["reviewed_signals"][0]["review_reason_codes"]
+    assert (
+        "review_missing_realized_bar"
+        in rejected_etf["reviewed_signals"][0]["review_reason_codes"]
+    )
     assert rejected_stock["reviewed_signals"][0]["review_result"] == "pending"
-    assert "review_missing_realized_bar" in rejected_stock["reviewed_signals"][0]["review_reason_codes"]
+    assert (
+        "review_missing_realized_bar"
+        in rejected_stock["reviewed_signals"][0]["review_reason_codes"]
+    )
 
 
-def test_review_signals_cli_etf_smoke_preserves_fund_daily_bars_provenance(tmp_path, capsys):
+def test_review_signals_cli_etf_smoke_preserves_fund_daily_bars_provenance(
+    tmp_path, capsys
+):
     module = importlib.import_module("tools.review_signals")
     report = _cli_report(code="159652.SZ")
     output_root = tmp_path / "data" / "reports" / "daily"
@@ -1943,7 +2358,12 @@ def test_review_signals_loads_realized_etf_bars_from_akshare_fallback(tmp_path):
         store.connection.execute(
             "UPDATE fund_daily_bars SET source = 'akshare', adjust = 'none' WHERE thscode = '159652.SZ'"
         )
-        trading_dates = (SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1))
+        trading_dates = (
+            SIGNAL_DATE,
+            date(2026, 8, 27),
+            date(2026, 8, 29),
+            date(2026, 9, 1),
+        )
         realized = module._load_realized_bars(
             store,
             report,
@@ -2024,8 +2444,9 @@ def test_review_signals_rejects_missing_fixed_watchlist_asset_type(tmp_path):
     db_path = tmp_path / "panfeng.duckdb"
     _write_test_config(tmp_path, db_path=db_path)
     _seed_review_market_data(db_path, code="000603.SZ")
-    with DuckDBStore(db_path) as store, pytest.raises(
-        ValueError, match="fixed_watchlist asset_type"
+    with (
+        DuckDBStore(db_path) as store,
+        pytest.raises(ValueError, match="fixed_watchlist asset_type"),
     ):
         module._load_realized_bars(
             store,
@@ -2033,7 +2454,12 @@ def test_review_signals_rejects_missing_fixed_watchlist_asset_type(tmp_path):
             signal_trade_date=SIGNAL_DATE,
             review_date=REVIEW_DATE,
             horizon=3,
-            trading_dates=(SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)),
+            trading_dates=(
+                SIGNAL_DATE,
+                date(2026, 8, 27),
+                date(2026, 8, 29),
+                date(2026, 9, 1),
+            ),
         )
 
 
@@ -2069,8 +2495,9 @@ def test_review_signals_rejects_duplicate_fixed_watchlist_codes(tmp_path):
     db_path = tmp_path / "panfeng.duckdb"
     _write_test_config(tmp_path, db_path=db_path)
     _seed_review_market_data(db_path, code="000603.SZ")
-    with DuckDBStore(db_path) as store, pytest.raises(
-        ValueError, match="duplicate fixed_watchlist code"
+    with (
+        DuckDBStore(db_path) as store,
+        pytest.raises(ValueError, match="duplicate fixed_watchlist code"),
     ):
         module._load_realized_bars(
             store,
@@ -2078,7 +2505,12 @@ def test_review_signals_rejects_duplicate_fixed_watchlist_codes(tmp_path):
             signal_trade_date=SIGNAL_DATE,
             review_date=REVIEW_DATE,
             horizon=3,
-            trading_dates=(SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)),
+            trading_dates=(
+                SIGNAL_DATE,
+                date(2026, 8, 27),
+                date(2026, 8, 29),
+                date(2026, 9, 1),
+            ),
         )
 
 
@@ -2114,8 +2546,9 @@ def test_review_signals_rejects_conflicting_fixed_watchlist_asset_types(tmp_path
     db_path = tmp_path / "panfeng.duckdb"
     _write_test_config(tmp_path, db_path=db_path)
     _seed_review_market_data(db_path, code="000603.SZ")
-    with DuckDBStore(db_path) as store, pytest.raises(
-        ValueError, match="conflicting fixed_watchlist asset_type"
+    with (
+        DuckDBStore(db_path) as store,
+        pytest.raises(ValueError, match="conflicting fixed_watchlist asset_type"),
     ):
         module._load_realized_bars(
             store,
@@ -2123,5 +2556,10 @@ def test_review_signals_rejects_conflicting_fixed_watchlist_asset_types(tmp_path
             signal_trade_date=SIGNAL_DATE,
             review_date=REVIEW_DATE,
             horizon=3,
-            trading_dates=(SIGNAL_DATE, date(2026, 8, 27), date(2026, 8, 29), date(2026, 9, 1)),
+            trading_dates=(
+                SIGNAL_DATE,
+                date(2026, 8, 27),
+                date(2026, 8, 29),
+                date(2026, 9, 1),
+            ),
         )

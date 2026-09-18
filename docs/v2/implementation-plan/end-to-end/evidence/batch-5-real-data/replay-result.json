@@ -1,0 +1,252 @@
+{
+  "artifact_type": "batch_5_conflict_replay_result",
+  "byte_idempotent": true,
+  "conflict_resolutions": [
+    {
+      "reconfirmation_conditions": [
+        "confirm_required_setup_evidence"
+      ],
+      "resolution_rule": "priority:watch_only",
+      "suppressed": [
+        {
+          "action_type": "no_action",
+          "classification": "watch_only",
+          "evidence_refs": [
+            "fact:600183.SH:2026-09-15",
+            "artifact:signal-scan:sha256:bbf85257f0a33bc489141f7bb9f46d488441ac5e44fdf3ce2a62d78af401ee35"
+          ],
+          "reason_codes": [
+            "overextended",
+            "no_chase",
+            "sector_retreat"
+          ]
+        }
+      ],
+      "symbol": "600183.SH",
+      "winner": {
+        "action_type": "no_action",
+        "classification": "watch_only",
+        "evidence_refs": [
+          "fact:600183.SH:2026-09-15"
+        ],
+        "reason_codes": [
+          "missing_required:intraday_vwap,new_low_15m,new_low_30m",
+          "condition_unknown:reclaimed_vwap",
+          "condition_unknown:intraday_not_making_new_low",
+          "condition_failed:market_tailwind",
+          "condition_failed:sector_sync"
+        ]
+      }
+    }
+  ],
+  "decision_status": "ready",
+  "markdown_sha256": "3faeb8e127c5d98560fc6a6228f755c25055abc039951ceb1dbdb6fca8edbe5b",
+  "pipeline_stage": "review_pending",
+  "position_actions": [
+    {
+      "account_id": null,
+      "action_plan_id": "2026-09-15-intraday-20260915T043656488840Z:600183.SH:risk-resolved",
+      "action_type": "no_action",
+      "as_of": "2026-09-15T04:36:56.488840+00:00",
+      "candidate_id": "600183.SH:2026-09-15:trend_reclaim_vwap",
+      "chase_forbidden_above": null,
+      "classification": "watch_only",
+      "confidence": 1.0,
+      "current_price": null,
+      "data_date": "2026-09-15",
+      "decision_status": "ready",
+      "entry_band": null,
+      "evidence_refs": [
+        "fact:600183.SH:2026-09-15"
+      ],
+      "evidence_status": "available",
+      "executable": false,
+      "generated_at": "2026-09-15T04:36:56.488840+00:00",
+      "invalidation": 125.47,
+      "is_hard_constraint": false,
+      "locked_quantity": 0,
+      "no_chase": false,
+      "object_type": "action_plan",
+      "position_precondition": "flat_or_budget_confirmed",
+      "pressure": null,
+      "reason_codes": [],
+      "research_only": true,
+      "risk_overlay": "none",
+      "sellable_quantity": 0,
+      "setup_type": "trend_reclaim_vwap",
+      "source": "v2_risk_conflict_pipeline",
+      "structure_stage": "trend_reclaim"
+    }
+  ],
+  "report_sha256": "3358f964661b92d00688629261236c35810f8263dc3c9c3de2426519c9a4c996",
+  "risk_overlays": [
+    {
+      "candidate_id": "600183.SH:2026-09-15:acceleration_climax_diagnostic",
+      "risk_overlay": {
+        "action_after": "no_action",
+        "action_before": "no_action",
+        "evidence_families": [
+          "sector"
+        ],
+        "evidence_refs": [
+          "fact:600183.SH:2026-09-15",
+          "artifact:signal-scan:sha256:bbf85257f0a33bc489141f7bb9f46d488441ac5e44fdf3ce2a62d78af401ee35"
+        ],
+        "generated_at": "2026-09-15T04:36:56.488840+00:00",
+        "hard_veto": false,
+        "object_type": "risk_overlay",
+        "overlay": "acceleration_risk",
+        "reason_codes": [
+          "sector_retreat"
+        ],
+        "research_only": true,
+        "source_gate": {
+          "adjustment_mode": null,
+          "data_date": "2026-09-15",
+          "error_refs": [],
+          "evidence_refs": [
+            "source-history:000001.SH:hithink:2026-09-15T03:25:11.531839+00:00",
+            "source-history:000426.SZ:hithink:2026-09-15T03:25:25.319134+00:00",
+            "source-history:000603.SZ:hithink:2026-09-15T03:25:22.618722+00:00",
+            "source-history:002156.SZ:hithink:2026-09-15T03:25:39.954844+00:00",
+            "source-history:002185.SZ:hithink:2026-09-15T03:25:31.470521+00:00",
+            "source-history:002837.SZ:hithink:2026-09-15T03:25:42.060779+00:00",
+            "source-history:159516.SZ:hithink:2026-09-15T03:25:20.297432+00:00",
+            "source-history:159652.SZ:hithink:2026-09-15T03:25:18.167157+00:00",
+            "source-history:600183.SH:hithink:2026-09-15T03:25:34.711378+00:00",
+            "source-history:600584.SH:hithink:2026-09-15T03:25:37.404844+00:00",
+            "source-history:601899.SH:hithink:2026-09-15T03:25:29.397876+00:00",
+            "source-history:885530.TI:hithink:2026-09-15T03:25:43.484145+00:00",
+            "source-history:885552.TI:hithink:2026-09-15T03:25:45.065403+00:00",
+            "source-history:885756.TI:hithink:2026-09-15T03:25:46.531546+00:00",
+            "source-history:886044.TI:hithink:2026-09-15T03:25:49.762919+00:00",
+            "universe-manifest:sha256:81df6a87e6204de0f14ba1d5d1f336d4b1ca527b4617e4b12f62928af0e34505",
+            "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:be9f09ab89356b336d3b2e15cd51a82b71d9321cdea6a50106a20d444d37fc05",
+            "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:5e3d361f00775ba17b8d8957b39a8ae9fd5e724ed66eb3813e864b38e79bd2ae",
+            "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:7348f735e37af87d94f253c7e63ad9a9779f74e554909c7d59907d67e917e571",
+            "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:1578f25c0a2a3a5f037777df60b3805a4ab6e02749a0936c68b01a0a9eb1b61f",
+            "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:ab9e7545e1e8472b18f942b961f1207c1a887b748a580d4dd71e0a69bcbbf83b",
+            "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:3bc5da7045725acb9775ef98651a8d337ff3b4cea282acefb663a966ce0b1bd2",
+            "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:c0f7f8d686f72ec0224caad3a3a74843f37a66f0870638f3fc4230b0cf9877be",
+            "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:fa66a48c12ad6e0d29fe10a4e4c361d042146912e32fa3f85702cd4b7d83db1c",
+            "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:ff4f522cbe41f81a882ac9bdae97dfc1034c4cc461823734d82715e209bc4308",
+            "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:0868a92ad65ad559aa0ebbbbc8bb0f67abcee6668ef81e58c75f8c9fd5ed7190",
+            "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:3d6a77aef7909058d8ca8d6a5a1e11a14114d6780f87eafb800839aee2a09b62",
+            "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:6a7418844534f5eb8c58c0d7bd9cef939444efc235402d98eb6b18c4f135206d",
+            "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:af07a08930d6675235661ba5e9786f60be6c3ae75053f9d66f13cfde03a262d9",
+            "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:6f741df20af4b909256722995e99af8b4cbfa0d4b516ee181cba4a68088c0b8c",
+            "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:839a68f657628a405d6e42f7abaea58491ff91be813a3fcf64a653f1b3be9c40",
+            "fact-input-manifest:sha256:7770f7bb01ef8e5907b738ab593bc1bfe35a524df80c1ad7a6bb955cc2da302f"
+          ],
+          "gate_id": "v2-point-in-time-source:2026-09-15:intraday",
+          "last_success_at": "2026-09-15T03:25:49.762919+00:00",
+          "reason": "point-in-time source observations and facts are available",
+          "reason_codes": [],
+          "source_identity": [
+            "hithink:hithink-finance:forward",
+            "hithink:hithink-finance:none"
+          ],
+          "status": "available"
+        },
+        "status": "downgrade"
+      }
+    },
+    {
+      "candidate_id": "600183.SH:2026-09-15:trend_reclaim_vwap",
+      "risk_overlay": {
+        "action_after": "no_action",
+        "action_before": "no_action",
+        "evidence_families": [],
+        "evidence_refs": [
+          "fact:600183.SH:2026-09-15"
+        ],
+        "generated_at": "2026-09-15T04:36:56.488840+00:00",
+        "hard_veto": false,
+        "object_type": "risk_overlay",
+        "overlay": "none",
+        "reason_codes": [],
+        "research_only": true,
+        "source_gate": {
+          "adjustment_mode": null,
+          "data_date": "2026-09-15",
+          "error_refs": [],
+          "evidence_refs": [
+            "source-history:000001.SH:hithink:2026-09-15T03:25:11.531839+00:00",
+            "source-history:000426.SZ:hithink:2026-09-15T03:25:25.319134+00:00",
+            "source-history:000603.SZ:hithink:2026-09-15T03:25:22.618722+00:00",
+            "source-history:002156.SZ:hithink:2026-09-15T03:25:39.954844+00:00",
+            "source-history:002185.SZ:hithink:2026-09-15T03:25:31.470521+00:00",
+            "source-history:002837.SZ:hithink:2026-09-15T03:25:42.060779+00:00",
+            "source-history:159516.SZ:hithink:2026-09-15T03:25:20.297432+00:00",
+            "source-history:159652.SZ:hithink:2026-09-15T03:25:18.167157+00:00",
+            "source-history:600183.SH:hithink:2026-09-15T03:25:34.711378+00:00",
+            "source-history:600584.SH:hithink:2026-09-15T03:25:37.404844+00:00",
+            "source-history:601899.SH:hithink:2026-09-15T03:25:29.397876+00:00",
+            "source-history:885530.TI:hithink:2026-09-15T03:25:43.484145+00:00",
+            "source-history:885552.TI:hithink:2026-09-15T03:25:45.065403+00:00",
+            "source-history:885756.TI:hithink:2026-09-15T03:25:46.531546+00:00",
+            "source-history:886044.TI:hithink:2026-09-15T03:25:49.762919+00:00",
+            "universe-manifest:sha256:81df6a87e6204de0f14ba1d5d1f336d4b1ca527b4617e4b12f62928af0e34505",
+            "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:be9f09ab89356b336d3b2e15cd51a82b71d9321cdea6a50106a20d444d37fc05",
+            "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:5e3d361f00775ba17b8d8957b39a8ae9fd5e724ed66eb3813e864b38e79bd2ae",
+            "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:7348f735e37af87d94f253c7e63ad9a9779f74e554909c7d59907d67e917e571",
+            "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:1578f25c0a2a3a5f037777df60b3805a4ab6e02749a0936c68b01a0a9eb1b61f",
+            "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:ab9e7545e1e8472b18f942b961f1207c1a887b748a580d4dd71e0a69bcbbf83b",
+            "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:3bc5da7045725acb9775ef98651a8d337ff3b4cea282acefb663a966ce0b1bd2",
+            "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:c0f7f8d686f72ec0224caad3a3a74843f37a66f0870638f3fc4230b0cf9877be",
+            "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:fa66a48c12ad6e0d29fe10a4e4c361d042146912e32fa3f85702cd4b7d83db1c",
+            "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:ff4f522cbe41f81a882ac9bdae97dfc1034c4cc461823734d82715e209bc4308",
+            "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:0868a92ad65ad559aa0ebbbbc8bb0f67abcee6668ef81e58c75f8c9fd5ed7190",
+            "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:3d6a77aef7909058d8ca8d6a5a1e11a14114d6780f87eafb800839aee2a09b62",
+            "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:6a7418844534f5eb8c58c0d7bd9cef939444efc235402d98eb6b18c4f135206d",
+            "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:af07a08930d6675235661ba5e9786f60be6c3ae75053f9d66f13cfde03a262d9",
+            "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:6f741df20af4b909256722995e99af8b4cbfa0d4b516ee181cba4a68088c0b8c",
+            "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:839a68f657628a405d6e42f7abaea58491ff91be813a3fcf64a653f1b3be9c40",
+            "fact-input-manifest:sha256:7770f7bb01ef8e5907b738ab593bc1bfe35a524df80c1ad7a6bb955cc2da302f"
+          ],
+          "gate_id": "v2-point-in-time-source:2026-09-15:intraday",
+          "last_success_at": "2026-09-15T03:25:49.762919+00:00",
+          "reason": "point-in-time source observations and facts are available",
+          "reason_codes": [],
+          "source_identity": [
+            "hithink:hithink-finance:forward",
+            "hithink:hithink-finance:none"
+          ],
+          "status": "available"
+        },
+        "status": "none"
+      }
+    }
+  ],
+  "schema_version": 1
+}

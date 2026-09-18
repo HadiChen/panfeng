@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -20,10 +21,12 @@ UTC = timezone.utc
 
 def ready_gate(*data_dates):
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    return evaluate([
-        observe(source, ok=True, checked_at=checked, data_date=data_date)
-        for source, data_date in zip(("hithink", "akshare"), data_dates)
-    ])
+    return evaluate(
+        [
+            observe(source, ok=True, checked_at=checked, data_date=data_date)
+            for source, data_date in zip(("hithink", "akshare"), data_dates)
+        ]
+    )
 
 
 def test_coverage_signal_gate_blocks_missing_data_date_provenance():
@@ -46,33 +49,37 @@ def test_coverage_signal_gate_blocks_inconsistent_data_dates():
 
 
 def test_coverage_signal_gate_reports_verified_data_date():
-    summary = summarize_signal_gate("002185.SZ", "daily_history", ready_gate("2026-08-25"))
+    summary = summarize_signal_gate(
+        "002185.SZ", "daily_history", ready_gate("2026-08-25")
+    )
 
     assert summary["allowed"] is True
     assert summary["data_date"] == "2026-08-25"
 
 
-def test_coverage_intraday_gate_requires_tencent_and_eastmoney():
+def test_coverage_intraday_gate_requires_tencent_and_akshare():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = evaluate([
-        observe("tencent", ok=True, checked_at=checked, data_date="2026-08-25")
-    ])
+    gate = evaluate(
+        [observe("tencent", ok=True, checked_at=checked, data_date="2026-08-25")]
+    )
 
     summary = summarize_signal_gate("002185.SZ", "intraday", gate)
 
     assert summary["status"] == "single_source"
     assert summary["allowed"] is False
-    assert summary["reason"] == "required signal sources are missing: eastmoney"
+    assert summary["reason"] == "required signal sources are missing: akshare"
     assert "tencent" not in summary["reason"]
 
 
 def test_coverage_daily_gate_requires_hithink_source():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = evaluate([
-        observe("akshare", ok=True, checked_at=checked, data_date="2026-08-25")
-    ])
+    gate = evaluate(
+        [observe("akshare", ok=True, checked_at=checked, data_date="2026-08-25")]
+    )
 
-    summary = summarize_signal_gate("002185.SZ", "daily_history", gate)
+    summary = cast(
+        dict[str, Any], summarize_signal_gate("002185.SZ", "daily_history", gate)
+    )
 
     assert summary["status"] == "unavailable"
     assert summary["allowed"] is False
@@ -81,11 +88,15 @@ def test_coverage_daily_gate_requires_hithink_source():
 
 def test_coverage_etf_gate_accepts_akshare_controlled_fallback():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = evaluate([
-        observe("akshare", ok=True, checked_at=checked, data_date="2026-08-25"),
-    ])
+    gate = evaluate(
+        [
+            observe("akshare", ok=True, checked_at=checked, data_date="2026-08-25"),
+        ]
+    )
 
-    summary = summarize_signal_gate("159652.SZ", "daily_history", gate, asset_type="etf")
+    summary = summarize_signal_gate(
+        "159652.SZ", "daily_history", gate, asset_type="etf"
+    )
 
     assert summary["allowed"] is True
     assert summary["data_date"] == "2026-08-25"
@@ -125,10 +136,14 @@ def test_coverage_signal_gate_reuses_shared_fail_closed_gate_semantics():
     assert summary["allowed"] is False
 
 
-def test_build_coverage_report_restores_utc_offsets_for_persisted_source_status(tmp_path):
+def test_build_coverage_report_restores_utc_offsets_for_persisted_source_status(
+    tmp_path,
+):
     shanghai = timezone(timedelta(hours=8))
     checked = datetime(2026, 8, 25, 16, 0, tzinfo=shanghai)
-    config = SimpleNamespace(storage=SimpleNamespace(database=tmp_path / "coverage.duckdb"))
+    config = SimpleNamespace(
+        storage=SimpleNamespace(database=tmp_path / "coverage.duckdb")
+    )
 
     with DuckDBStore(config.storage.database) as store:
         store.write_source_status(
@@ -147,7 +162,6 @@ def test_build_coverage_report_restores_utc_offsets_for_persisted_source_status(
             config,
             generated_at=datetime(2026, 8, 25, 8, 5, tzinfo=UTC),
         )
-
         raw_row = store.connection.execute(
             """SELECT thscode, data_kind, source, status, checked_at,
                       last_success_at, provider, requested_adjust,
@@ -155,8 +169,12 @@ def test_build_coverage_report_restores_utc_offsets_for_persisted_source_status(
                FROM source_status"""
         ).fetchone()
 
-    assert report["source_status"][0]["checked_at"].endswith("+00:00")
-    assert report["source_status"][0]["last_success_at"].endswith("+00:00")
+    assert raw_row is not None
+    raw_row = cast(tuple[Any, ...], raw_row)
+    report = cast(dict[str, Any], report)
+    source_status = cast(list[dict[str, Any]], report["source_status"])
+    assert source_status[0]["checked_at"].endswith("+00:00")
+    assert source_status[0]["last_success_at"].endswith("+00:00")
     with pytest.raises(ValueError, match="timezone"):
         source_observation_from_dict(
             {

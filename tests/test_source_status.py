@@ -55,7 +55,7 @@ def test_conflict_blocks_even_when_both_sources_are_available():
     gate = evaluate(
         [
             observe("tencent", ok=True, checked_at=checked),
-            observe("eastmoney", ok=True, checked_at=checked),
+            observe("akshare", ok=True, checked_at=checked),
         ],
         require_dual=True,
         conflict=True,
@@ -177,7 +177,7 @@ def test_require_signal_ready_revalidates_forged_gate():
 def test_persisted_conflict_observation_blocks_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
     conflict = SourceObservation(
-        "eastmoney", "conflict", checked, error_message="last price mismatch"
+        "akshare", "conflict", checked, error_message="last price mismatch"
     )
     gate = evaluate([observe("tencent", ok=True, checked_at=checked), conflict])
     assert gate.status == "conflict"
@@ -261,7 +261,7 @@ def test_store_source_gate_aggregates_persisted_observations(tmp_path):
             "002185.SZ", "intraday", observe("tencent", ok=True, checked_at=checked)
         )
         store.write_source_status(
-            "002185.SZ", "intraday", observe("eastmoney", ok=True, checked_at=checked)
+            "002185.SZ", "intraday", observe("akshare", ok=True, checked_at=checked)
         )
         gate = store.source_gate("002185.SZ", "intraday", require_dual=True)
     assert gate.status == "available"
@@ -539,12 +539,12 @@ def test_source_gate_to_dict_reports_only_missing_required_sources():
 
     result = source_gate_to_dict(
         gate,
-        required_sources=frozenset({"tencent", "eastmoney"}),
+        required_sources=frozenset({"tencent", "akshare"}),
     )
 
     assert result["status"] == "single_source"
     assert result["allowed"] is False
-    assert result["reason"] == "required signal sources are missing: eastmoney"
+    assert result["reason"] == "required signal sources are missing: akshare"
 
 
 def test_source_gate_to_dict_revalidates_expected_data_date():
@@ -736,7 +736,7 @@ def test_intraday_probe_drops_nonfinite_or_unstamped_source_values():
                 "low": 9,
             },
             {
-                "source": "eastmoney",
+                "source": "akshare",
                 "date": "20260824",
                 "last": 10,
                 "high": 10,
@@ -785,7 +785,7 @@ def test_intraday_probe_marks_divergence_as_conflict():
     result = cross_validate(
         [
             {"source": "tencent", "last": 10, "high": 10, "low": 9},
-            {"source": "eastmoney", "last": 10.2, "high": 10, "low": 9},
+            {"source": "akshare", "last": 10.2, "high": 10, "low": 9},
         ]
     )
     assert result["status"] == "conflict"
@@ -796,7 +796,7 @@ def test_intraday_probe_allows_matching_dual_sources():
     result = cross_validate(
         [
             {"source": "tencent", "last": 10, "high": 10, "low": 9},
-            {"source": "eastmoney", "last": 10.001, "high": 10.001, "low": 9.001},
+            {"source": "akshare", "last": 10.001, "high": 10.001, "low": 9.001},
         ]
     )
     assert result["status"] == "available"

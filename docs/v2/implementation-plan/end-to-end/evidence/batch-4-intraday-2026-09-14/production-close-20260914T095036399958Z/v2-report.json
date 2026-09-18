@@ -1,0 +1,2500 @@
+{
+  "account_constraints": {
+    "cash_available": 0,
+    "locked_quantity": 0,
+    "sellable_quantity": 0
+  },
+  "canonical_objects": [
+    {
+      "object_id": "2026-09-14-close-20260914T095036399958Z:no-action",
+      "object_type": "action_plan",
+      "version": 2
+    }
+  ],
+  "data_integrity": {
+    "facts": {
+      "items": [
+        {
+          "as_of": "2026-09-14T01:47:34.681920+00:00",
+          "asset_type": "index",
+          "checked_at": "2026-09-14T01:47:34.681920+00:00",
+          "close": 3882.18,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "000001.SH:hithink:daily_history:2026-09-14:none",
+          "high": 3883.9,
+          "low": 3867.02,
+          "open": 3867.02,
+          "raw_content_hash": "sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+          "raw_metadata": {
+            "content_hash": "sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+            "endpoint": "index.history",
+            "request_key": "history:000001.SH:2026-09-09:2026-09-14",
+            "requested_at": "2026-09-14T01:47:34.624628+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/f3bf5bacd7d45273-20260914T014734624475Z-2f7ab332a3494aa6a2f53621b5c44cf1.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:47:34.624628+00:00",
+          "source": "hithink",
+          "thscode": "000001.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 205561130000.0,
+          "volume": 12687768100
+        },
+        {
+          "as_of": "2026-09-14T01:47:47.274602+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:47.274602+00:00",
+          "close": 35.72,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "000426.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 35.75,
+          "low": 35.01,
+          "open": 35.2,
+          "raw_content_hash": "sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+          "raw_metadata": {
+            "content_hash": "sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+            "endpoint": "market.history",
+            "request_key": "history:000426.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:47.248654+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/8a6e9f85a64b9b52-20260914T014747248489Z-a1203d05ff5a4312b6af23117332be24.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:47.248654+00:00",
+          "source": "hithink",
+          "thscode": "000426.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 366906677.57,
+          "volume": 10403375
+        },
+        {
+          "as_of": "2026-09-14T01:47:45.507708+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:45.507708+00:00",
+          "close": 33.59,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "000603.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 33.6,
+          "low": 32.63,
+          "open": 32.63,
+          "raw_content_hash": "sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+          "raw_metadata": {
+            "content_hash": "sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+            "endpoint": "market.history",
+            "request_key": "history:000603.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:45.478346+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/f00e0defa4de0493-20260914T014745478074Z-e45b16587a594e45826e3a33f8c2ee4d.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:45.478346+00:00",
+          "source": "hithink",
+          "thscode": "000603.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 159962972.05,
+          "volume": 4837813
+        },
+        {
+          "as_of": "2026-09-14T01:47:59.616041+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:59.616041+00:00",
+          "close": 57.19,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "002156.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 57.33,
+          "low": 56.33,
+          "open": 57.3,
+          "raw_content_hash": "sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+          "raw_metadata": {
+            "content_hash": "sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+            "endpoint": "market.history",
+            "request_key": "history:002156.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:59.589310+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/430387385f2edbb2-20260914T014759589102Z-9d77b620688144ffbe5f3adf5acda8c2.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:59.589310+00:00",
+          "source": "hithink",
+          "thscode": "002156.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 447378218.61,
+          "volume": 7878936
+        },
+        {
+          "as_of": "2026-09-14T01:47:52.637528+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:52.637528+00:00",
+          "close": 15.9,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "002185.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 15.95,
+          "low": 15.65,
+          "open": 15.94,
+          "raw_content_hash": "sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+          "raw_metadata": {
+            "content_hash": "sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+            "endpoint": "market.history",
+            "request_key": "history:002185.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:52.613465+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/172f31246be357a5-20260914T014752613309Z-ea11adc5b1b346e2b7f28e0e2a2e6dca.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:52.613465+00:00",
+          "source": "hithink",
+          "thscode": "002185.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 519812907.81,
+          "volume": 32898640
+        },
+        {
+          "as_of": "2026-09-14T01:48:02.958643+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:48:02.958643+00:00",
+          "close": 59.62,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "002837.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 60.26,
+          "low": 58.68,
+          "open": 60.26,
+          "raw_content_hash": "sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+          "raw_metadata": {
+            "content_hash": "sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+            "endpoint": "market.history",
+            "request_key": "history:002837.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:48:02.931479+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/7070a40d0b862baf-20260914T014802931288Z-3ca7c83ea2a3421ea44a610793c66f89.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:48:02.931479+00:00",
+          "source": "hithink",
+          "thscode": "002837.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 494993162.41,
+          "volume": 8370857
+        },
+        {
+          "as_of": "2026-09-14T01:47:43.594639+00:00",
+          "asset_type": "etf",
+          "checked_at": "2026-09-14T01:47:43.594639+00:00",
+          "close": 0.643,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "159516.SZ:hithink:daily_history:2026-09-14:none",
+          "high": 0.645,
+          "low": 0.636,
+          "open": 0.642,
+          "raw_content_hash": "sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+          "raw_metadata": {
+            "content_hash": "sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+            "endpoint": "fund.history",
+            "request_key": "history:159516.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:43.570231+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/fund.history/41d410deee9e5393-20260914T014743570042Z-9c183eaa13ab4ce5ab7f03a655747b71.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:47:43.570231+00:00",
+          "source": "hithink",
+          "thscode": "159516.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 666470380.0,
+          "volume": 1041350760
+        },
+        {
+          "as_of": "2026-09-14T01:47:41.768195+00:00",
+          "asset_type": "etf",
+          "checked_at": "2026-09-14T01:47:41.768195+00:00",
+          "close": 1.57,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "159652.SZ:hithink:daily_history:2026-09-14:none",
+          "high": 1.571,
+          "low": 1.557,
+          "open": 1.558,
+          "raw_content_hash": "sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+          "raw_metadata": {
+            "content_hash": "sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+            "endpoint": "fund.history",
+            "request_key": "history:159652.SZ:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:41.743578+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/fund.history/3d2d6955a372e260-20260914T014741743421Z-33bd872e097e4ca3a7de45b954edba81.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:47:41.743578+00:00",
+          "source": "hithink",
+          "thscode": "159652.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 24414016.0,
+          "volume": 15630800
+        },
+        {
+          "as_of": "2026-09-14T01:47:54.472351+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:54.472351+00:00",
+          "close": 145.3,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "600183.SH:hithink:daily_history:2026-09-14:forward",
+          "high": 145.45,
+          "low": 141.1,
+          "open": 144.55,
+          "raw_content_hash": "sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+          "raw_metadata": {
+            "content_hash": "sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+            "endpoint": "market.history",
+            "request_key": "history:600183.SH:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:54.446080+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/fe3f47d8c210487f-20260914T014754445908Z-e1367bbd2e6a4e78bea3bfc4a06ed475.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:54.446080+00:00",
+          "source": "hithink",
+          "thscode": "600183.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 1851303312.39,
+          "volume": 12922741
+        },
+        {
+          "as_of": "2026-09-14T01:47:57.769226+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:57.769226+00:00",
+          "close": 66.15,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "600584.SH:hithink:daily_history:2026-09-14:forward",
+          "high": 66.8,
+          "low": 65.57,
+          "open": 66.8,
+          "raw_content_hash": "sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+          "raw_metadata": {
+            "content_hash": "sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+            "endpoint": "market.history",
+            "request_key": "history:600584.SH:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:57.734903+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/5416cbcd1aed24f6-20260914T014757734663Z-7ffccf8236b74f7fb360280bdc62940f.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:57.734903+00:00",
+          "source": "hithink",
+          "thscode": "600584.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 735361068.4,
+          "volume": 11148560
+        },
+        {
+          "as_of": "2026-09-14T01:47:49.350880+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-14T01:47:49.350880+00:00",
+          "close": 32.26,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "601899.SH:hithink:daily_history:2026-09-14:forward",
+          "high": 32.27,
+          "low": 31.7,
+          "open": 31.78,
+          "raw_content_hash": "sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+          "raw_metadata": {
+            "content_hash": "sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+            "endpoint": "market.history",
+            "request_key": "history:601899.SH:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:47:49.324521+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/7fa4f21c2aced82d-20260914T014749324360Z-5f1e928743a34da5a284739c62509774.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-14T01:47:49.324521+00:00",
+          "source": "hithink",
+          "thscode": "601899.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 1439094851.19,
+          "volume": 44949343
+        },
+        {
+          "as_of": "2026-09-14T01:48:04.656772+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-14T01:48:04.656772+00:00",
+          "close": 3666.292,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "885530.TI:hithink:daily_history:2026-09-14:none",
+          "high": 3666.292,
+          "low": 3634.344,
+          "open": 3638.479,
+          "raw_content_hash": "sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+          "raw_metadata": {
+            "content_hash": "sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+            "endpoint": "index.history",
+            "request_key": "history:885530.TI:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:48:04.634245+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/04f3296657764cbf-20260914T014804634094Z-ba88bbd9fafa410880ad94abbb846674.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:48:04.634245+00:00",
+          "source": "hithink",
+          "thscode": "885530.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 11452902600.0,
+          "volume": 746919430
+        },
+        {
+          "as_of": "2026-09-14T01:48:06.891067+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-14T01:48:06.891067+00:00",
+          "close": 3408.339,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "885552.TI:hithink:daily_history:2026-09-14:none",
+          "high": 3408.339,
+          "low": 3377.525,
+          "open": 3388.9,
+          "raw_content_hash": "sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+          "raw_metadata": {
+            "content_hash": "sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+            "endpoint": "index.history",
+            "request_key": "history:885552.TI:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:48:06.865006+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/6bb4f8146543fa57-20260914T014806864752Z-3a792f6881964d65be1643e828acf3f2.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:48:06.865006+00:00",
+          "source": "hithink",
+          "thscode": "885552.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 23722319000.0,
+          "volume": 1353026200
+        },
+        {
+          "as_of": "2026-09-14T01:48:08.696589+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-14T01:48:08.696589+00:00",
+          "close": 4718.181,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "885756.TI:hithink:daily_history:2026-09-14:none",
+          "high": 4718.181,
+          "low": 4667.837,
+          "open": 4699.912,
+          "raw_content_hash": "sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+          "raw_metadata": {
+            "content_hash": "sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+            "endpoint": "index.history",
+            "request_key": "history:885756.TI:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:48:08.671028+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/91d81fe2a4163dbe-20260914T014808670869Z-464ef5114dbd4430a3a9a190e478f90a.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:48:08.671028+00:00",
+          "source": "hithink",
+          "thscode": "885756.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 161659650000.0,
+          "volume": 4571611000
+        },
+        {
+          "as_of": "2026-09-14T01:48:12.724271+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-14T01:48:12.724271+00:00",
+          "close": 2162.643,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "886044.TI:hithink:daily_history:2026-09-14:none",
+          "high": 2162.643,
+          "low": 2137.639,
+          "open": 2153.622,
+          "raw_content_hash": "sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+          "raw_metadata": {
+            "content_hash": "sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+            "endpoint": "index.history",
+            "request_key": "history:886044.TI:2025-08-10:2026-09-14",
+            "requested_at": "2026-09-14T01:48:12.698217+00:00",
+            "source": "hithink"
+          },
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/c2f99a9a601378e6-20260914T014812698040Z-0ff72388b18a4ef78ba9ded9696c3670.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-14T01:48:12.698217+00:00",
+          "source": "hithink",
+          "thscode": "886044.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 53125989000.0,
+          "volume": 1413568000
+        }
+      ],
+      "manifest_digest": "sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778",
+      "run_id": "2026-09-14-close-20260914T095036399958Z",
+      "time_context": {
+        "as_of": "2026-09-14T15:05:00+08:00",
+        "checked_at": "2026-09-14T17:50:36.399958+08:00",
+        "session": "close",
+        "trade_date": "2026-09-14"
+      },
+      "trade_date": "2026-09-14",
+      "universe_digest": "sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d"
+    },
+    "reason_codes": [],
+    "source_gates": {
+      "v2-point-in-time-source:2026-09-14:close": {
+        "adjustment_mode": null,
+        "data_date": "2026-09-14",
+        "error_refs": [],
+        "evidence_refs": [
+          "source-history:000001.SH:hithink:2026-09-14T01:47:34.719131+00:00",
+          "source-history:000426.SZ:hithink:2026-09-14T01:47:48.215128+00:00",
+          "source-history:000603.SZ:hithink:2026-09-14T01:47:46.422382+00:00",
+          "source-history:002156.SZ:hithink:2026-09-14T01:48:00.577362+00:00",
+          "source-history:002185.SZ:hithink:2026-09-14T01:47:53.550882+00:00",
+          "source-history:002837.SZ:hithink:2026-09-14T01:48:03.899017+00:00",
+          "source-history:159516.SZ:hithink:2026-09-14T01:47:44.516861+00:00",
+          "source-history:159652.SZ:hithink:2026-09-14T01:47:42.700225+00:00",
+          "source-history:600183.SH:hithink:2026-09-14T01:47:55.424887+00:00",
+          "source-history:600584.SH:hithink:2026-09-14T01:47:58.713966+00:00",
+          "source-history:601899.SH:hithink:2026-09-14T01:47:50.299236+00:00",
+          "source-history:885530.TI:hithink:2026-09-14T01:48:05.609413+00:00",
+          "source-history:885552.TI:hithink:2026-09-14T01:48:07.841065+00:00",
+          "source-history:885756.TI:hithink:2026-09-14T01:48:09.641359+00:00",
+          "source-history:886044.TI:hithink:2026-09-14T01:48:13.669447+00:00",
+          "universe-manifest:sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d",
+          "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+          "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+          "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+          "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+          "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+          "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+          "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+          "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+          "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+          "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+          "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+          "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+          "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+          "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+          "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+          "fact-input-manifest:sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778"
+        ],
+        "gate_id": "v2-point-in-time-source:2026-09-14:close",
+        "last_success_at": "2026-09-14T01:48:13.669447+00:00",
+        "reason": "point-in-time source observations and facts are available",
+        "reason_codes": [],
+        "source_identity": [
+          "hithink:hithink-finance:forward",
+          "hithink:hithink-finance:none"
+        ],
+        "status": "available"
+      }
+    },
+    "status": "ready"
+  },
+  "evidence_refs": [
+    "source-history:000001.SH:hithink:2026-09-14T01:47:34.719131+00:00",
+    "source-history:000426.SZ:hithink:2026-09-14T01:47:48.215128+00:00",
+    "source-history:000603.SZ:hithink:2026-09-14T01:47:46.422382+00:00",
+    "source-history:002156.SZ:hithink:2026-09-14T01:48:00.577362+00:00",
+    "source-history:002185.SZ:hithink:2026-09-14T01:47:53.550882+00:00",
+    "source-history:002837.SZ:hithink:2026-09-14T01:48:03.899017+00:00",
+    "source-history:159516.SZ:hithink:2026-09-14T01:47:44.516861+00:00",
+    "source-history:159652.SZ:hithink:2026-09-14T01:47:42.700225+00:00",
+    "source-history:600183.SH:hithink:2026-09-14T01:47:55.424887+00:00",
+    "source-history:600584.SH:hithink:2026-09-14T01:47:58.713966+00:00",
+    "source-history:601899.SH:hithink:2026-09-14T01:47:50.299236+00:00",
+    "source-history:885530.TI:hithink:2026-09-14T01:48:05.609413+00:00",
+    "source-history:885552.TI:hithink:2026-09-14T01:48:07.841065+00:00",
+    "source-history:885756.TI:hithink:2026-09-14T01:48:09.641359+00:00",
+    "source-history:886044.TI:hithink:2026-09-14T01:48:13.669447+00:00",
+    "universe-manifest:sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d",
+    "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+    "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+    "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+    "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+    "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+    "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+    "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+    "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+    "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+    "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+    "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+    "raw:sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+    "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+    "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+    "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+    "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+    "raw:sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+    "fact-input-manifest:sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778"
+  ],
+  "execution_plan": {
+    "action_type": "no_action",
+    "entry_band": null,
+    "executable": false,
+    "reason_codes": [
+      "no_candidate"
+    ],
+    "research_only": true
+  },
+  "input_manifest_hash": "sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778",
+  "market_state": {
+    "status": "unknown",
+    "trade_date": "2026-09-14"
+  },
+  "mode": "close",
+  "offline": true,
+  "payload": {
+    "account_constraints": {
+      "cash_available": 0,
+      "locked_quantity": 0,
+      "sellable_quantity": 0
+    },
+    "canonical_objects": [
+      {
+        "object_id": "2026-09-14-close-20260914T095036399958Z:no-action",
+        "object_type": "action_plan",
+        "version": 2
+      }
+    ],
+    "data_integrity": {
+      "facts": {
+        "items": [
+          {
+            "as_of": "2026-09-14T01:47:34.681920+00:00",
+            "asset_type": "index",
+            "checked_at": "2026-09-14T01:47:34.681920+00:00",
+            "close": 3882.18,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "000001.SH:hithink:daily_history:2026-09-14:none",
+            "high": 3883.9,
+            "low": 3867.02,
+            "open": 3867.02,
+            "raw_content_hash": "sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+            "raw_metadata": {
+              "content_hash": "sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+              "endpoint": "index.history",
+              "request_key": "history:000001.SH:2026-09-09:2026-09-14",
+              "requested_at": "2026-09-14T01:47:34.624628+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/f3bf5bacd7d45273-20260914T014734624475Z-2f7ab332a3494aa6a2f53621b5c44cf1.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:47:34.624628+00:00",
+            "source": "hithink",
+            "thscode": "000001.SH",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 205561130000.0,
+            "volume": 12687768100
+          },
+          {
+            "as_of": "2026-09-14T01:47:47.274602+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:47.274602+00:00",
+            "close": 35.72,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "000426.SZ:hithink:daily_history:2026-09-14:forward",
+            "high": 35.75,
+            "low": 35.01,
+            "open": 35.2,
+            "raw_content_hash": "sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+            "raw_metadata": {
+              "content_hash": "sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+              "endpoint": "market.history",
+              "request_key": "history:000426.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:47.248654+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/8a6e9f85a64b9b52-20260914T014747248489Z-a1203d05ff5a4312b6af23117332be24.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:47.248654+00:00",
+            "source": "hithink",
+            "thscode": "000426.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 366906677.57,
+            "volume": 10403375
+          },
+          {
+            "as_of": "2026-09-14T01:47:45.507708+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:45.507708+00:00",
+            "close": 33.59,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "000603.SZ:hithink:daily_history:2026-09-14:forward",
+            "high": 33.6,
+            "low": 32.63,
+            "open": 32.63,
+            "raw_content_hash": "sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+            "raw_metadata": {
+              "content_hash": "sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+              "endpoint": "market.history",
+              "request_key": "history:000603.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:45.478346+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/f00e0defa4de0493-20260914T014745478074Z-e45b16587a594e45826e3a33f8c2ee4d.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:45.478346+00:00",
+            "source": "hithink",
+            "thscode": "000603.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 159962972.05,
+            "volume": 4837813
+          },
+          {
+            "as_of": "2026-09-14T01:47:59.616041+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:59.616041+00:00",
+            "close": 57.19,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "002156.SZ:hithink:daily_history:2026-09-14:forward",
+            "high": 57.33,
+            "low": 56.33,
+            "open": 57.3,
+            "raw_content_hash": "sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+            "raw_metadata": {
+              "content_hash": "sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+              "endpoint": "market.history",
+              "request_key": "history:002156.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:59.589310+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/430387385f2edbb2-20260914T014759589102Z-9d77b620688144ffbe5f3adf5acda8c2.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:59.589310+00:00",
+            "source": "hithink",
+            "thscode": "002156.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 447378218.61,
+            "volume": 7878936
+          },
+          {
+            "as_of": "2026-09-14T01:47:52.637528+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:52.637528+00:00",
+            "close": 15.9,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "002185.SZ:hithink:daily_history:2026-09-14:forward",
+            "high": 15.95,
+            "low": 15.65,
+            "open": 15.94,
+            "raw_content_hash": "sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+            "raw_metadata": {
+              "content_hash": "sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+              "endpoint": "market.history",
+              "request_key": "history:002185.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:52.613465+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/172f31246be357a5-20260914T014752613309Z-ea11adc5b1b346e2b7f28e0e2a2e6dca.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:52.613465+00:00",
+            "source": "hithink",
+            "thscode": "002185.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 519812907.81,
+            "volume": 32898640
+          },
+          {
+            "as_of": "2026-09-14T01:48:02.958643+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:48:02.958643+00:00",
+            "close": 59.62,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "002837.SZ:hithink:daily_history:2026-09-14:forward",
+            "high": 60.26,
+            "low": 58.68,
+            "open": 60.26,
+            "raw_content_hash": "sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+            "raw_metadata": {
+              "content_hash": "sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+              "endpoint": "market.history",
+              "request_key": "history:002837.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:48:02.931479+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/7070a40d0b862baf-20260914T014802931288Z-3ca7c83ea2a3421ea44a610793c66f89.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:48:02.931479+00:00",
+            "source": "hithink",
+            "thscode": "002837.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 494993162.41,
+            "volume": 8370857
+          },
+          {
+            "as_of": "2026-09-14T01:47:43.594639+00:00",
+            "asset_type": "etf",
+            "checked_at": "2026-09-14T01:47:43.594639+00:00",
+            "close": 0.643,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "159516.SZ:hithink:daily_history:2026-09-14:none",
+            "high": 0.645,
+            "low": 0.636,
+            "open": 0.642,
+            "raw_content_hash": "sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+            "raw_metadata": {
+              "content_hash": "sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+              "endpoint": "fund.history",
+              "request_key": "history:159516.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:43.570231+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/fund.history/41d410deee9e5393-20260914T014743570042Z-9c183eaa13ab4ce5ab7f03a655747b71.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:47:43.570231+00:00",
+            "source": "hithink",
+            "thscode": "159516.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 666470380.0,
+            "volume": 1041350760
+          },
+          {
+            "as_of": "2026-09-14T01:47:41.768195+00:00",
+            "asset_type": "etf",
+            "checked_at": "2026-09-14T01:47:41.768195+00:00",
+            "close": 1.57,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "159652.SZ:hithink:daily_history:2026-09-14:none",
+            "high": 1.571,
+            "low": 1.557,
+            "open": 1.558,
+            "raw_content_hash": "sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+            "raw_metadata": {
+              "content_hash": "sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+              "endpoint": "fund.history",
+              "request_key": "history:159652.SZ:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:41.743578+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/fund.history/3d2d6955a372e260-20260914T014741743421Z-33bd872e097e4ca3a7de45b954edba81.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:47:41.743578+00:00",
+            "source": "hithink",
+            "thscode": "159652.SZ",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 24414016.0,
+            "volume": 15630800
+          },
+          {
+            "as_of": "2026-09-14T01:47:54.472351+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:54.472351+00:00",
+            "close": 145.3,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "600183.SH:hithink:daily_history:2026-09-14:forward",
+            "high": 145.45,
+            "low": 141.1,
+            "open": 144.55,
+            "raw_content_hash": "sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+            "raw_metadata": {
+              "content_hash": "sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+              "endpoint": "market.history",
+              "request_key": "history:600183.SH:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:54.446080+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/fe3f47d8c210487f-20260914T014754445908Z-e1367bbd2e6a4e78bea3bfc4a06ed475.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:54.446080+00:00",
+            "source": "hithink",
+            "thscode": "600183.SH",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 1851303312.39,
+            "volume": 12922741
+          },
+          {
+            "as_of": "2026-09-14T01:47:57.769226+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:57.769226+00:00",
+            "close": 66.15,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "600584.SH:hithink:daily_history:2026-09-14:forward",
+            "high": 66.8,
+            "low": 65.57,
+            "open": 66.8,
+            "raw_content_hash": "sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+            "raw_metadata": {
+              "content_hash": "sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+              "endpoint": "market.history",
+              "request_key": "history:600584.SH:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:57.734903+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/5416cbcd1aed24f6-20260914T014757734663Z-7ffccf8236b74f7fb360280bdc62940f.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:57.734903+00:00",
+            "source": "hithink",
+            "thscode": "600584.SH",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 735361068.4,
+            "volume": 11148560
+          },
+          {
+            "as_of": "2026-09-14T01:47:49.350880+00:00",
+            "asset_type": "stock",
+            "checked_at": "2026-09-14T01:47:49.350880+00:00",
+            "close": 32.26,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "forward",
+            "fact_key": "601899.SH:hithink:daily_history:2026-09-14:forward",
+            "high": 32.27,
+            "low": 31.7,
+            "open": 31.78,
+            "raw_content_hash": "sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+            "raw_metadata": {
+              "content_hash": "sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+              "endpoint": "market.history",
+              "request_key": "history:601899.SH:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:47:49.324521+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/7fa4f21c2aced82d-20260914T014749324360Z-5f1e928743a34da5a284739c62509774.json",
+            "reason_codes": [],
+            "requested_adjust": "forward",
+            "requested_at": "2026-09-14T01:47:49.324521+00:00",
+            "source": "hithink",
+            "thscode": "601899.SH",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 1439094851.19,
+            "volume": 44949343
+          },
+          {
+            "as_of": "2026-09-14T01:48:04.656772+00:00",
+            "asset_type": "sector_index",
+            "checked_at": "2026-09-14T01:48:04.656772+00:00",
+            "close": 3666.292,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "885530.TI:hithink:daily_history:2026-09-14:none",
+            "high": 3666.292,
+            "low": 3634.344,
+            "open": 3638.479,
+            "raw_content_hash": "sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+            "raw_metadata": {
+              "content_hash": "sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+              "endpoint": "index.history",
+              "request_key": "history:885530.TI:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:48:04.634245+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/04f3296657764cbf-20260914T014804634094Z-ba88bbd9fafa410880ad94abbb846674.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:48:04.634245+00:00",
+            "source": "hithink",
+            "thscode": "885530.TI",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 11452902600.0,
+            "volume": 746919430
+          },
+          {
+            "as_of": "2026-09-14T01:48:06.891067+00:00",
+            "asset_type": "sector_index",
+            "checked_at": "2026-09-14T01:48:06.891067+00:00",
+            "close": 3408.339,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "885552.TI:hithink:daily_history:2026-09-14:none",
+            "high": 3408.339,
+            "low": 3377.525,
+            "open": 3388.9,
+            "raw_content_hash": "sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+            "raw_metadata": {
+              "content_hash": "sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+              "endpoint": "index.history",
+              "request_key": "history:885552.TI:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:48:06.865006+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/6bb4f8146543fa57-20260914T014806864752Z-3a792f6881964d65be1643e828acf3f2.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:48:06.865006+00:00",
+            "source": "hithink",
+            "thscode": "885552.TI",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 23722319000.0,
+            "volume": 1353026200
+          },
+          {
+            "as_of": "2026-09-14T01:48:08.696589+00:00",
+            "asset_type": "sector_index",
+            "checked_at": "2026-09-14T01:48:08.696589+00:00",
+            "close": 4718.181,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "885756.TI:hithink:daily_history:2026-09-14:none",
+            "high": 4718.181,
+            "low": 4667.837,
+            "open": 4699.912,
+            "raw_content_hash": "sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+            "raw_metadata": {
+              "content_hash": "sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+              "endpoint": "index.history",
+              "request_key": "history:885756.TI:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:48:08.671028+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/91d81fe2a4163dbe-20260914T014808670869Z-464ef5114dbd4430a3a9a190e478f90a.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:48:08.671028+00:00",
+            "source": "hithink",
+            "thscode": "885756.TI",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 161659650000.0,
+            "volume": 4571611000
+          },
+          {
+            "as_of": "2026-09-14T01:48:12.724271+00:00",
+            "asset_type": "sector_index",
+            "checked_at": "2026-09-14T01:48:12.724271+00:00",
+            "close": 2162.643,
+            "data_date": "2026-09-14",
+            "data_kind": "daily_history",
+            "effective_adjust": "none",
+            "fact_key": "886044.TI:hithink:daily_history:2026-09-14:none",
+            "high": 2162.643,
+            "low": 2137.639,
+            "open": 2153.622,
+            "raw_content_hash": "sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+            "raw_metadata": {
+              "content_hash": "sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+              "endpoint": "index.history",
+              "request_key": "history:886044.TI:2025-08-10:2026-09-14",
+              "requested_at": "2026-09-14T01:48:12.698217+00:00",
+              "source": "hithink"
+            },
+            "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/c2f99a9a601378e6-20260914T014812698040Z-0ff72388b18a4ef78ba9ded9696c3670.json",
+            "reason_codes": [],
+            "requested_adjust": "none",
+            "requested_at": "2026-09-14T01:48:12.698217+00:00",
+            "source": "hithink",
+            "thscode": "886044.TI",
+            "timestamp_ms": 1789315200000,
+            "timezone": "Asia/Shanghai",
+            "turnover": 53125989000.0,
+            "volume": 1413568000
+          }
+        ],
+        "manifest_digest": "sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778",
+        "run_id": "2026-09-14-close-20260914T095036399958Z",
+        "time_context": {
+          "as_of": "2026-09-14T15:05:00+08:00",
+          "checked_at": "2026-09-14T17:50:36.399958+08:00",
+          "session": "close",
+          "trade_date": "2026-09-14"
+        },
+        "trade_date": "2026-09-14",
+        "universe_digest": "sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d"
+      },
+      "reason_codes": [],
+      "source_gates": {
+        "v2-point-in-time-source:2026-09-14:close": {
+          "adjustment_mode": null,
+          "data_date": "2026-09-14",
+          "error_refs": [],
+          "evidence_refs": [
+            "source-history:000001.SH:hithink:2026-09-14T01:47:34.719131+00:00",
+            "source-history:000426.SZ:hithink:2026-09-14T01:47:48.215128+00:00",
+            "source-history:000603.SZ:hithink:2026-09-14T01:47:46.422382+00:00",
+            "source-history:002156.SZ:hithink:2026-09-14T01:48:00.577362+00:00",
+            "source-history:002185.SZ:hithink:2026-09-14T01:47:53.550882+00:00",
+            "source-history:002837.SZ:hithink:2026-09-14T01:48:03.899017+00:00",
+            "source-history:159516.SZ:hithink:2026-09-14T01:47:44.516861+00:00",
+            "source-history:159652.SZ:hithink:2026-09-14T01:47:42.700225+00:00",
+            "source-history:600183.SH:hithink:2026-09-14T01:47:55.424887+00:00",
+            "source-history:600584.SH:hithink:2026-09-14T01:47:58.713966+00:00",
+            "source-history:601899.SH:hithink:2026-09-14T01:47:50.299236+00:00",
+            "source-history:885530.TI:hithink:2026-09-14T01:48:05.609413+00:00",
+            "source-history:885552.TI:hithink:2026-09-14T01:48:07.841065+00:00",
+            "source-history:885756.TI:hithink:2026-09-14T01:48:09.641359+00:00",
+            "source-history:886044.TI:hithink:2026-09-14T01:48:13.669447+00:00",
+            "universe-manifest:sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d",
+            "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+            "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+            "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+            "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+            "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+            "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+            "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+            "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+            "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+            "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+            "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+            "raw:sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+            "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+            "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+            "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+            "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+            "raw:sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+            "fact-input-manifest:sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778"
+          ],
+          "gate_id": "v2-point-in-time-source:2026-09-14:close",
+          "last_success_at": "2026-09-14T01:48:13.669447+00:00",
+          "reason": "point-in-time source observations and facts are available",
+          "reason_codes": [],
+          "source_identity": [
+            "hithink:hithink-finance:forward",
+            "hithink:hithink-finance:none"
+          ],
+          "status": "available"
+        }
+      },
+      "status": "ready"
+    },
+    "evidence_refs": [
+      "source-history:000001.SH:hithink:2026-09-14T01:47:34.719131+00:00",
+      "source-history:000426.SZ:hithink:2026-09-14T01:47:48.215128+00:00",
+      "source-history:000603.SZ:hithink:2026-09-14T01:47:46.422382+00:00",
+      "source-history:002156.SZ:hithink:2026-09-14T01:48:00.577362+00:00",
+      "source-history:002185.SZ:hithink:2026-09-14T01:47:53.550882+00:00",
+      "source-history:002837.SZ:hithink:2026-09-14T01:48:03.899017+00:00",
+      "source-history:159516.SZ:hithink:2026-09-14T01:47:44.516861+00:00",
+      "source-history:159652.SZ:hithink:2026-09-14T01:47:42.700225+00:00",
+      "source-history:600183.SH:hithink:2026-09-14T01:47:55.424887+00:00",
+      "source-history:600584.SH:hithink:2026-09-14T01:47:58.713966+00:00",
+      "source-history:601899.SH:hithink:2026-09-14T01:47:50.299236+00:00",
+      "source-history:885530.TI:hithink:2026-09-14T01:48:05.609413+00:00",
+      "source-history:885552.TI:hithink:2026-09-14T01:48:07.841065+00:00",
+      "source-history:885756.TI:hithink:2026-09-14T01:48:09.641359+00:00",
+      "source-history:886044.TI:hithink:2026-09-14T01:48:13.669447+00:00",
+      "universe-manifest:sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d",
+      "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+      "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+      "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+      "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+      "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+      "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+      "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+      "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+      "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+      "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+      "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+      "raw:sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+      "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+      "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+      "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+      "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+      "raw:sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+      "fact-input-manifest:sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778"
+    ],
+    "execution_plan": {
+      "action_type": "no_action",
+      "entry_band": null,
+      "executable": false,
+      "reason_codes": [
+        "no_candidate"
+      ],
+      "research_only": true
+    },
+    "market_state": {
+      "status": "unknown",
+      "trade_date": "2026-09-14"
+    },
+    "mode": "close",
+    "pipeline_stage": "review_pending",
+    "position_actions": [
+      {
+        "account_id": null,
+        "action_plan_id": "2026-09-14-close-20260914T095036399958Z:no-action",
+        "action_type": "no_action",
+        "as_of": "2026-09-14T09:50:36.399958+00:00",
+        "candidate_id": null,
+        "chase_forbidden_above": null,
+        "classification": "watch_only",
+        "confidence": 1.0,
+        "current_price": null,
+        "data_date": "2026-09-14",
+        "decision_status": "ready",
+        "entry_band": null,
+        "evidence_refs": [
+          "source-history:000001.SH:hithink:2026-09-14T01:47:34.719131+00:00",
+          "source-history:000426.SZ:hithink:2026-09-14T01:47:48.215128+00:00",
+          "source-history:000603.SZ:hithink:2026-09-14T01:47:46.422382+00:00",
+          "source-history:002156.SZ:hithink:2026-09-14T01:48:00.577362+00:00",
+          "source-history:002185.SZ:hithink:2026-09-14T01:47:53.550882+00:00",
+          "source-history:002837.SZ:hithink:2026-09-14T01:48:03.899017+00:00",
+          "source-history:159516.SZ:hithink:2026-09-14T01:47:44.516861+00:00",
+          "source-history:159652.SZ:hithink:2026-09-14T01:47:42.700225+00:00",
+          "source-history:600183.SH:hithink:2026-09-14T01:47:55.424887+00:00",
+          "source-history:600584.SH:hithink:2026-09-14T01:47:58.713966+00:00",
+          "source-history:601899.SH:hithink:2026-09-14T01:47:50.299236+00:00",
+          "source-history:885530.TI:hithink:2026-09-14T01:48:05.609413+00:00",
+          "source-history:885552.TI:hithink:2026-09-14T01:48:07.841065+00:00",
+          "source-history:885756.TI:hithink:2026-09-14T01:48:09.641359+00:00",
+          "source-history:886044.TI:hithink:2026-09-14T01:48:13.669447+00:00",
+          "universe-manifest:sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d",
+          "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+          "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+          "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+          "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+          "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+          "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+          "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+          "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+          "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+          "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+          "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+          "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+          "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+          "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+          "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+          "fact-input-manifest:sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778"
+        ],
+        "evidence_status": "available",
+        "executable": false,
+        "generated_at": "2026-09-14T09:50:36.399958+00:00",
+        "invalidation": null,
+        "is_hard_constraint": false,
+        "locked_quantity": 0,
+        "no_chase": false,
+        "object_type": "action_plan",
+        "position_precondition": "none",
+        "pressure": null,
+        "reason_codes": [],
+        "research_only": true,
+        "risk_overlay": "none",
+        "sellable_quantity": 0,
+        "setup_type": "watch_or_reject",
+        "source": "v2_minimal_pipeline",
+        "structure_stage": "downtrend"
+      }
+    ],
+    "review_hooks": [
+      {
+        "reason_codes": [],
+        "status": "pending"
+      }
+    ],
+    "run_id": "2026-09-14-close-20260914T095036399958Z",
+    "sector_state": {
+      "status": "unknown",
+      "trade_date": "2026-09-14"
+    },
+    "source_dates": {
+      "facts": "2026-09-14",
+      "signal": "2026-09-14"
+    },
+    "strategy_candidates": [
+      {
+        "candidate_id": "000603.SZ:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "000603.SZ",
+        "evidence_refs": [
+          "fact:000603.SZ:2026-09-14",
+          "probe:sha256:bfdfa3b1cfe5ff53127429b4a12177a8844c77d05099de1601a21fe14ba33874",
+          "raw:sha256:bafedd762d133d0d1bee2b479c14a3ad1f1cee8ed0deccc18bc163b70326a284",
+          "raw:sha256:b9ed0461c408cf17d80423be5bc0b1b9e0e2f74c03b4c802e65aa68ea05e712c"
+        ],
+        "invalidation_price": 31.29,
+        "name": "000603.SZ",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:000603.SZ:2026-09-14",
+                "probe:sha256:bfdfa3b1cfe5ff53127429b4a12177a8844c77d05099de1601a21fe14ba33874",
+                "raw:sha256:bafedd762d133d0d1bee2b479c14a3ad1f1cee8ed0deccc18bc163b70326a284",
+                "raw:sha256:b9ed0461c408cf17d80423be5bc0b1b9e0e2f74c03b4c802e65aa68ea05e712c"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 31.29,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 35.701,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "downtrend",
+        "structure_stage": "downtrend",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 35.701
+      },
+      {
+        "candidate_id": "000426.SZ:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "000426.SZ",
+        "evidence_refs": [
+          "fact:000426.SZ:2026-09-14",
+          "probe:sha256:b481f5f3373d169ae81a7b9651af50e99da00d01b539a575db2da9f362c39ae8",
+          "raw:sha256:53c7324df5fa87366914868b9f3278bbd6c85d937a5cd8819dfa7033b8cb3d37",
+          "raw:sha256:31628346d150cbb2b37211eac0e6b77b9ede371a05d1a5e8d9732b8328fb31c0"
+        ],
+        "invalidation_price": 35.72,
+        "name": "000426.SZ",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:000426.SZ:2026-09-14",
+                "probe:sha256:b481f5f3373d169ae81a7b9651af50e99da00d01b539a575db2da9f362c39ae8",
+                "raw:sha256:53c7324df5fa87366914868b9f3278bbd6c85d937a5cd8819dfa7033b8cb3d37",
+                "raw:sha256:31628346d150cbb2b37211eac0e6b77b9ede371a05d1a5e8d9732b8328fb31c0"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 35.72,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 38.839,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "hard_breakdown",
+        "structure_stage": "breakdown",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 38.839
+      },
+      {
+        "candidate_id": "601899.SH:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "601899.SH",
+        "evidence_refs": [
+          "fact:601899.SH:2026-09-14"
+        ],
+        "invalidation_price": 32.26,
+        "name": "601899.SH",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:601899.SH:2026-09-14"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 32.26,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 33.6365,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "hard_breakdown",
+        "structure_stage": "breakdown",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 33.6365
+      },
+      {
+        "candidate_id": "002185.SZ:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "002185.SZ",
+        "evidence_refs": [
+          "fact:002185.SZ:2026-09-14",
+          "probe:sha256:dae67a06edd13984ce5a9258bd73c2fde60a88b302ac2a34af2355134609e189",
+          "raw:sha256:9f50b21ad0fa537582e8df6f8f18eda948a9e4d71ac54d4b029b023f6ad18e44",
+          "raw:sha256:d71c4854740a6475bd13b66ce58d39ef53347859937669a43064c470a97652b8"
+        ],
+        "invalidation_price": 15.57,
+        "name": "002185.SZ",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:002185.SZ:2026-09-14",
+                "probe:sha256:dae67a06edd13984ce5a9258bd73c2fde60a88b302ac2a34af2355134609e189",
+                "raw:sha256:9f50b21ad0fa537582e8df6f8f18eda948a9e4d71ac54d4b029b023f6ad18e44",
+                "raw:sha256:d71c4854740a6475bd13b66ce58d39ef53347859937669a43064c470a97652b8"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 15.57,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 16.661,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "downtrend",
+        "structure_stage": "downtrend",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 16.661
+      },
+      {
+        "candidate_id": "600183.SH:2026-09-14:trend_reclaim_vwap",
+        "classification": "watch_only",
+        "code": "600183.SH",
+        "evidence_refs": [
+          "fact:600183.SH:2026-09-14",
+          "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+          "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+          "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+        ],
+        "invalidation_price": 125.47,
+        "name": "600183.SH",
+        "reason_codes": [
+          "condition_failed:reclaimed_vwap",
+          "condition_failed:market_tailwind",
+          "condition_failed:sector_sync"
+        ],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "trend_structure",
+              "reason_code": null,
+              "required": true,
+              "state": "passed"
+            },
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "ma5_and_ma20_turn_up",
+              "reason_code": null,
+              "required": true,
+              "state": "passed"
+            },
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "price_at_ma60",
+              "reason_code": null,
+              "required": true,
+              "state": "passed"
+            },
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "reclaimed_vwap",
+              "reason_code": "condition_failed:reclaimed_vwap",
+              "required": true,
+              "state": "failed"
+            },
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "intraday_not_making_new_low",
+              "reason_code": null,
+              "required": true,
+              "state": "passed"
+            },
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "market_tailwind",
+              "reason_code": "condition_failed:market_tailwind",
+              "required": true,
+              "state": "failed"
+            },
+            {
+              "evidence_refs": [
+                "fact:600183.SH:2026-09-14",
+                "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+                "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+                "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+              ],
+              "name": "sector_sync",
+              "reason_code": "condition_failed:sector_sync",
+              "required": true,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 125.47,
+          "no_chase": false,
+          "reason_codes": [
+            "condition_failed:reclaimed_vwap",
+            "condition_failed:market_tailwind",
+            "condition_failed:sector_sync"
+          ],
+          "required": [
+            "close",
+            "intraday_vwap",
+            "market_context_direction",
+            "ma5_slope_pct_5d",
+            "ma20_slope_pct_5d",
+            "ma60_slope_pct_5d",
+            "new_low_15m",
+            "new_low_30m",
+            "invalidation_price"
+          ],
+          "setup_type": "trend_reclaim_vwap",
+          "status": "reject",
+          "supporting": [
+            "volume_ratio_5",
+            "anchored_vwap",
+            "sector_sync"
+          ],
+          "t1_required": true,
+          "trigger_price": 147.026,
+          "veto": [
+            "vwap_failure",
+            "sector_retreat"
+          ]
+        },
+        "setup_status": "reject",
+        "setup_type": "trend_reclaim_vwap",
+        "structure_rule": "trend_reclaim",
+        "structure_stage": "trend_reclaim",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 147.026
+      },
+      {
+        "candidate_id": "600584.SH:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "600584.SH",
+        "evidence_refs": [
+          "fact:600584.SH:2026-09-14",
+          "probe:sha256:194e1e1baa5f2761b8070dd23f56e35a3ca4885d1611525148efbbda2293ac3d",
+          "raw:sha256:a3ba8b4f58666ccd0b0b73cbc4d06a8ef21d9cc43dd06cb0d5a9c6373f261fc8",
+          "raw:sha256:fbab658069e67aac3ebea96edfb83c5c1dd1055a8e528f9d62e6ef49a5734c52"
+        ],
+        "invalidation_price": 66.15,
+        "name": "600584.SH",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:600584.SH:2026-09-14",
+                "probe:sha256:194e1e1baa5f2761b8070dd23f56e35a3ca4885d1611525148efbbda2293ac3d",
+                "raw:sha256:a3ba8b4f58666ccd0b0b73cbc4d06a8ef21d9cc43dd06cb0d5a9c6373f261fc8",
+                "raw:sha256:fbab658069e67aac3ebea96edfb83c5c1dd1055a8e528f9d62e6ef49a5734c52"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 66.15,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 73.06899999999999,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "hard_breakdown",
+        "structure_stage": "breakdown",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 73.06899999999999
+      },
+      {
+        "candidate_id": "002156.SZ:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "002156.SZ",
+        "evidence_refs": [
+          "fact:002156.SZ:2026-09-14",
+          "probe:sha256:7b147226cc19ec6762e44902fd219ed7b2bfd66c71c6a07360a0c0b52252f1de",
+          "raw:sha256:1034feb0d36e79e5e6313fedb48d0cba5646a95c6fd82619c0f2731e6356e5da",
+          "raw:sha256:90dfcfb0c817b672ddeb0828bb120cf292f4d9fe0e948005df99dff576062caa"
+        ],
+        "invalidation_price": 56.87,
+        "name": "002156.SZ",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:002156.SZ:2026-09-14",
+                "probe:sha256:7b147226cc19ec6762e44902fd219ed7b2bfd66c71c6a07360a0c0b52252f1de",
+                "raw:sha256:1034feb0d36e79e5e6313fedb48d0cba5646a95c6fd82619c0f2731e6356e5da",
+                "raw:sha256:90dfcfb0c817b672ddeb0828bb120cf292f4d9fe0e948005df99dff576062caa"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 56.87,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 61.177,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "downtrend",
+        "structure_stage": "downtrend",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 61.177
+      },
+      {
+        "candidate_id": "002837.SZ:2026-09-14:watch_or_reject",
+        "classification": "watch_only",
+        "code": "002837.SZ",
+        "evidence_refs": [
+          "fact:002837.SZ:2026-09-14",
+          "probe:sha256:c30c1003e9ad8b9a9fce75429ecbb3a50048a47248eb67e93062de0cbef7a1fc",
+          "raw:sha256:3895006aae75d80dd0ad54b41ae1c98699797d32314ac4e721c20e33b1058757",
+          "raw:sha256:6a014ea0ab028e515622e6658006453aeda70215dfcba65be801b25c192491de"
+        ],
+        "invalidation_price": 52.59,
+        "name": "002837.SZ",
+        "reason_codes": [],
+        "setup_evaluation": {
+          "conditions": [
+            {
+              "evidence_refs": [
+                "fact:002837.SZ:2026-09-14",
+                "probe:sha256:c30c1003e9ad8b9a9fce75429ecbb3a50048a47248eb67e93062de0cbef7a1fc",
+                "raw:sha256:3895006aae75d80dd0ad54b41ae1c98699797d32314ac4e721c20e33b1058757",
+                "raw:sha256:6a014ea0ab028e515622e6658006453aeda70215dfcba65be801b25c192491de"
+              ],
+              "name": "core_setup_unconfirmed",
+              "reason_code": "condition_failed:core_setup_unconfirmed",
+              "required": false,
+              "state": "failed"
+            }
+          ],
+          "invalidation_price": 52.59,
+          "no_chase": false,
+          "reason_codes": [],
+          "required": [],
+          "setup_type": "watch_or_reject",
+          "status": "watch",
+          "supporting": [],
+          "t1_required": false,
+          "trigger_price": 61.43000000000001,
+          "veto": [
+            "source_conflict",
+            "missing_core_evidence"
+          ]
+        },
+        "setup_status": "watch",
+        "setup_type": "watch_or_reject",
+        "structure_rule": "downtrend",
+        "structure_stage": "downtrend",
+        "structure_transition": "stage_candidate",
+        "trigger_price": 61.43000000000001
+      }
+    ],
+    "t1_plan": {
+      "flat_open": "no_action",
+      "high_open": "no_action",
+      "low_open": "no_action"
+    },
+    "transition_history": [
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "created",
+        "to": "data_checked"
+      },
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "data_checked",
+        "to": "features_ready"
+      },
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "features_ready",
+        "to": "candidates_generated"
+      },
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "candidates_generated",
+        "to": "risk_covered"
+      },
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "risk_covered",
+        "to": "portfolio_resolved"
+      },
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "portfolio_resolved",
+        "to": "plan_published"
+      },
+      {
+        "at": "2026-09-14T09:50:36.399958+00:00",
+        "from": "plan_published",
+        "to": "review_pending"
+      }
+    ]
+  },
+  "pipeline_stage": "review_pending",
+  "position_actions": [
+    {
+      "account_id": null,
+      "action_plan_id": "2026-09-14-close-20260914T095036399958Z:no-action",
+      "action_type": "no_action",
+      "as_of": "2026-09-14T09:50:36.399958+00:00",
+      "candidate_id": null,
+      "chase_forbidden_above": null,
+      "classification": "watch_only",
+      "confidence": 1.0,
+      "current_price": null,
+      "data_date": "2026-09-14",
+      "decision_status": "ready",
+      "entry_band": null,
+      "evidence_refs": [
+        "source-history:000001.SH:hithink:2026-09-14T01:47:34.719131+00:00",
+        "source-history:000426.SZ:hithink:2026-09-14T01:47:48.215128+00:00",
+        "source-history:000603.SZ:hithink:2026-09-14T01:47:46.422382+00:00",
+        "source-history:002156.SZ:hithink:2026-09-14T01:48:00.577362+00:00",
+        "source-history:002185.SZ:hithink:2026-09-14T01:47:53.550882+00:00",
+        "source-history:002837.SZ:hithink:2026-09-14T01:48:03.899017+00:00",
+        "source-history:159516.SZ:hithink:2026-09-14T01:47:44.516861+00:00",
+        "source-history:159652.SZ:hithink:2026-09-14T01:47:42.700225+00:00",
+        "source-history:600183.SH:hithink:2026-09-14T01:47:55.424887+00:00",
+        "source-history:600584.SH:hithink:2026-09-14T01:47:58.713966+00:00",
+        "source-history:601899.SH:hithink:2026-09-14T01:47:50.299236+00:00",
+        "source-history:885530.TI:hithink:2026-09-14T01:48:05.609413+00:00",
+        "source-history:885552.TI:hithink:2026-09-14T01:48:07.841065+00:00",
+        "source-history:885756.TI:hithink:2026-09-14T01:48:09.641359+00:00",
+        "source-history:886044.TI:hithink:2026-09-14T01:48:13.669447+00:00",
+        "universe-manifest:sha256:bd2ca121489769f475a3b3821874f9dd880011f685499d00c741b8006fcc017d",
+        "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:5aa2dd13a296c9adffff6c430cb2ba03ddfe77fd721d06aaddd3ac35d3f616d9",
+        "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:e507f385e5389d66fa2f13c4fcc46282a552ffbadbc5cb336eaa7775e01112dc",
+        "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:f536d134e20a2c0489c0a74bf05e2401632a43d5a569161cbbd4c04a720c7fdf",
+        "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:411a0fa7dd4ad0f564253aaa5960e01ae24b3e11dee091794ff867b00402f4b2",
+        "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:a2194ffd833ea6071264dde135d83b0f7f24dc6d935c3599cc2221fe888e65dd",
+        "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:8568b0645adfa18f9886dbe6430fd91812c39a2629310192f26c7c17b4bcf8af",
+        "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:0541fddec9a52b21f7cb3941e58c617c8c54cbf7779eb62ded10c7f7af0bce8e",
+        "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:7fdef9aa272d65d803bbb97ed41a2f8054f76ff3558242851d14e9c42e4c9f91",
+        "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:484e65440027f19aa063ee3c64de1adb9bd3cbe99a79528189982bbf283e755b",
+        "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:c192775bd62ea5763cbf61739442471976832ef054c9e42712d00921315728dc",
+        "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+        "raw:sha256:0c2e0164d6905353952687b11addea146c08cbb718febec61a4c94d0ddf1b273",
+        "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:88a84433d6a465d249d7118bc02f0b35cf234e95d2210c02bd63c0229aa07226",
+        "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:b7b9ee80cb39d2327b9d183f15cec7980898c2ca0fc5aa82630e7cae198cfbad",
+        "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:a83313bf05577353998e70a8362f6c38f0681841b59aaf5c664fb051d83569e5",
+        "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+        "raw:sha256:b2d775dd3d41c09e7c74bb2878078a7f71032ae5c8051c0631a20ba5aa57df37",
+        "fact-input-manifest:sha256:82a772081885a19246206a49cc40513632216b0daf740a5a2ecc83c739844778"
+      ],
+      "evidence_status": "available",
+      "executable": false,
+      "generated_at": "2026-09-14T09:50:36.399958+00:00",
+      "invalidation": null,
+      "is_hard_constraint": false,
+      "locked_quantity": 0,
+      "no_chase": false,
+      "object_type": "action_plan",
+      "position_precondition": "none",
+      "pressure": null,
+      "reason_codes": [],
+      "research_only": true,
+      "risk_overlay": "none",
+      "sellable_quantity": 0,
+      "setup_type": "watch_or_reject",
+      "source": "v2_minimal_pipeline",
+      "structure_stage": "downtrend"
+    }
+  ],
+  "report_id": "2026-09-14-close-20260914T095036399958Z",
+  "research_only": true,
+  "review_hooks": [
+    {
+      "reason_codes": [],
+      "status": "pending"
+    }
+  ],
+  "run_id": "2026-09-14-close-20260914T095036399958Z",
+  "schema_version": 2,
+  "sector_state": {
+    "status": "unknown",
+    "trade_date": "2026-09-14"
+  },
+  "source_dates": {
+    "facts": "2026-09-14",
+    "signal": "2026-09-14"
+  },
+  "status": "ready",
+  "strategy_candidates": [
+    {
+      "candidate_id": "000603.SZ:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "000603.SZ",
+      "evidence_refs": [
+        "fact:000603.SZ:2026-09-14",
+        "probe:sha256:bfdfa3b1cfe5ff53127429b4a12177a8844c77d05099de1601a21fe14ba33874",
+        "raw:sha256:bafedd762d133d0d1bee2b479c14a3ad1f1cee8ed0deccc18bc163b70326a284",
+        "raw:sha256:b9ed0461c408cf17d80423be5bc0b1b9e0e2f74c03b4c802e65aa68ea05e712c"
+      ],
+      "invalidation_price": 31.29,
+      "name": "000603.SZ",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:000603.SZ:2026-09-14",
+              "probe:sha256:bfdfa3b1cfe5ff53127429b4a12177a8844c77d05099de1601a21fe14ba33874",
+              "raw:sha256:bafedd762d133d0d1bee2b479c14a3ad1f1cee8ed0deccc18bc163b70326a284",
+              "raw:sha256:b9ed0461c408cf17d80423be5bc0b1b9e0e2f74c03b4c802e65aa68ea05e712c"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 31.29,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 35.701,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "downtrend",
+      "structure_stage": "downtrend",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 35.701
+    },
+    {
+      "candidate_id": "000426.SZ:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "000426.SZ",
+      "evidence_refs": [
+        "fact:000426.SZ:2026-09-14",
+        "probe:sha256:b481f5f3373d169ae81a7b9651af50e99da00d01b539a575db2da9f362c39ae8",
+        "raw:sha256:53c7324df5fa87366914868b9f3278bbd6c85d937a5cd8819dfa7033b8cb3d37",
+        "raw:sha256:31628346d150cbb2b37211eac0e6b77b9ede371a05d1a5e8d9732b8328fb31c0"
+      ],
+      "invalidation_price": 35.72,
+      "name": "000426.SZ",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:000426.SZ:2026-09-14",
+              "probe:sha256:b481f5f3373d169ae81a7b9651af50e99da00d01b539a575db2da9f362c39ae8",
+              "raw:sha256:53c7324df5fa87366914868b9f3278bbd6c85d937a5cd8819dfa7033b8cb3d37",
+              "raw:sha256:31628346d150cbb2b37211eac0e6b77b9ede371a05d1a5e8d9732b8328fb31c0"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 35.72,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 38.839,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "hard_breakdown",
+      "structure_stage": "breakdown",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 38.839
+    },
+    {
+      "candidate_id": "601899.SH:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "601899.SH",
+      "evidence_refs": [
+        "fact:601899.SH:2026-09-14"
+      ],
+      "invalidation_price": 32.26,
+      "name": "601899.SH",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:601899.SH:2026-09-14"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 32.26,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 33.6365,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "hard_breakdown",
+      "structure_stage": "breakdown",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 33.6365
+    },
+    {
+      "candidate_id": "002185.SZ:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "002185.SZ",
+      "evidence_refs": [
+        "fact:002185.SZ:2026-09-14",
+        "probe:sha256:dae67a06edd13984ce5a9258bd73c2fde60a88b302ac2a34af2355134609e189",
+        "raw:sha256:9f50b21ad0fa537582e8df6f8f18eda948a9e4d71ac54d4b029b023f6ad18e44",
+        "raw:sha256:d71c4854740a6475bd13b66ce58d39ef53347859937669a43064c470a97652b8"
+      ],
+      "invalidation_price": 15.57,
+      "name": "002185.SZ",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:002185.SZ:2026-09-14",
+              "probe:sha256:dae67a06edd13984ce5a9258bd73c2fde60a88b302ac2a34af2355134609e189",
+              "raw:sha256:9f50b21ad0fa537582e8df6f8f18eda948a9e4d71ac54d4b029b023f6ad18e44",
+              "raw:sha256:d71c4854740a6475bd13b66ce58d39ef53347859937669a43064c470a97652b8"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 15.57,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 16.661,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "downtrend",
+      "structure_stage": "downtrend",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 16.661
+    },
+    {
+      "candidate_id": "600183.SH:2026-09-14:trend_reclaim_vwap",
+      "classification": "watch_only",
+      "code": "600183.SH",
+      "evidence_refs": [
+        "fact:600183.SH:2026-09-14",
+        "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+        "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+        "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+      ],
+      "invalidation_price": 125.47,
+      "name": "600183.SH",
+      "reason_codes": [
+        "condition_failed:reclaimed_vwap",
+        "condition_failed:market_tailwind",
+        "condition_failed:sector_sync"
+      ],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "trend_structure",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "ma5_and_ma20_turn_up",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "price_at_ma60",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "reclaimed_vwap",
+            "reason_code": "condition_failed:reclaimed_vwap",
+            "required": true,
+            "state": "failed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "intraday_not_making_new_low",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "market_tailwind",
+            "reason_code": "condition_failed:market_tailwind",
+            "required": true,
+            "state": "failed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-14",
+              "probe:sha256:eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+              "raw:sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "raw:sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f"
+            ],
+            "name": "sector_sync",
+            "reason_code": "condition_failed:sector_sync",
+            "required": true,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 125.47,
+        "no_chase": false,
+        "reason_codes": [
+          "condition_failed:reclaimed_vwap",
+          "condition_failed:market_tailwind",
+          "condition_failed:sector_sync"
+        ],
+        "required": [
+          "close",
+          "intraday_vwap",
+          "market_context_direction",
+          "ma5_slope_pct_5d",
+          "ma20_slope_pct_5d",
+          "ma60_slope_pct_5d",
+          "new_low_15m",
+          "new_low_30m",
+          "invalidation_price"
+        ],
+        "setup_type": "trend_reclaim_vwap",
+        "status": "reject",
+        "supporting": [
+          "volume_ratio_5",
+          "anchored_vwap",
+          "sector_sync"
+        ],
+        "t1_required": true,
+        "trigger_price": 147.026,
+        "veto": [
+          "vwap_failure",
+          "sector_retreat"
+        ]
+      },
+      "setup_status": "reject",
+      "setup_type": "trend_reclaim_vwap",
+      "structure_rule": "trend_reclaim",
+      "structure_stage": "trend_reclaim",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 147.026
+    },
+    {
+      "candidate_id": "600584.SH:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "600584.SH",
+      "evidence_refs": [
+        "fact:600584.SH:2026-09-14",
+        "probe:sha256:194e1e1baa5f2761b8070dd23f56e35a3ca4885d1611525148efbbda2293ac3d",
+        "raw:sha256:a3ba8b4f58666ccd0b0b73cbc4d06a8ef21d9cc43dd06cb0d5a9c6373f261fc8",
+        "raw:sha256:fbab658069e67aac3ebea96edfb83c5c1dd1055a8e528f9d62e6ef49a5734c52"
+      ],
+      "invalidation_price": 66.15,
+      "name": "600584.SH",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:600584.SH:2026-09-14",
+              "probe:sha256:194e1e1baa5f2761b8070dd23f56e35a3ca4885d1611525148efbbda2293ac3d",
+              "raw:sha256:a3ba8b4f58666ccd0b0b73cbc4d06a8ef21d9cc43dd06cb0d5a9c6373f261fc8",
+              "raw:sha256:fbab658069e67aac3ebea96edfb83c5c1dd1055a8e528f9d62e6ef49a5734c52"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 66.15,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 73.06899999999999,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "hard_breakdown",
+      "structure_stage": "breakdown",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 73.06899999999999
+    },
+    {
+      "candidate_id": "002156.SZ:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "002156.SZ",
+      "evidence_refs": [
+        "fact:002156.SZ:2026-09-14",
+        "probe:sha256:7b147226cc19ec6762e44902fd219ed7b2bfd66c71c6a07360a0c0b52252f1de",
+        "raw:sha256:1034feb0d36e79e5e6313fedb48d0cba5646a95c6fd82619c0f2731e6356e5da",
+        "raw:sha256:90dfcfb0c817b672ddeb0828bb120cf292f4d9fe0e948005df99dff576062caa"
+      ],
+      "invalidation_price": 56.87,
+      "name": "002156.SZ",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:002156.SZ:2026-09-14",
+              "probe:sha256:7b147226cc19ec6762e44902fd219ed7b2bfd66c71c6a07360a0c0b52252f1de",
+              "raw:sha256:1034feb0d36e79e5e6313fedb48d0cba5646a95c6fd82619c0f2731e6356e5da",
+              "raw:sha256:90dfcfb0c817b672ddeb0828bb120cf292f4d9fe0e948005df99dff576062caa"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 56.87,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 61.177,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "downtrend",
+      "structure_stage": "downtrend",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 61.177
+    },
+    {
+      "candidate_id": "002837.SZ:2026-09-14:watch_or_reject",
+      "classification": "watch_only",
+      "code": "002837.SZ",
+      "evidence_refs": [
+        "fact:002837.SZ:2026-09-14",
+        "probe:sha256:c30c1003e9ad8b9a9fce75429ecbb3a50048a47248eb67e93062de0cbef7a1fc",
+        "raw:sha256:3895006aae75d80dd0ad54b41ae1c98699797d32314ac4e721c20e33b1058757",
+        "raw:sha256:6a014ea0ab028e515622e6658006453aeda70215dfcba65be801b25c192491de"
+      ],
+      "invalidation_price": 52.59,
+      "name": "002837.SZ",
+      "reason_codes": [],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:002837.SZ:2026-09-14",
+              "probe:sha256:c30c1003e9ad8b9a9fce75429ecbb3a50048a47248eb67e93062de0cbef7a1fc",
+              "raw:sha256:3895006aae75d80dd0ad54b41ae1c98699797d32314ac4e721c20e33b1058757",
+              "raw:sha256:6a014ea0ab028e515622e6658006453aeda70215dfcba65be801b25c192491de"
+            ],
+            "name": "core_setup_unconfirmed",
+            "reason_code": "condition_failed:core_setup_unconfirmed",
+            "required": false,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 52.59,
+        "no_chase": false,
+        "reason_codes": [],
+        "required": [],
+        "setup_type": "watch_or_reject",
+        "status": "watch",
+        "supporting": [],
+        "t1_required": false,
+        "trigger_price": 61.43000000000001,
+        "veto": [
+          "source_conflict",
+          "missing_core_evidence"
+        ]
+      },
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "structure_rule": "downtrend",
+      "structure_stage": "downtrend",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 61.43000000000001
+    }
+  ],
+  "t1_plan": {
+    "flat_open": "no_action",
+    "high_open": "no_action",
+    "low_open": "no_action"
+  },
+  "transition_history": [
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "created",
+      "to": "data_checked"
+    },
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "data_checked",
+      "to": "features_ready"
+    },
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "features_ready",
+      "to": "candidates_generated"
+    },
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "candidates_generated",
+      "to": "risk_covered"
+    },
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "risk_covered",
+      "to": "portfolio_resolved"
+    },
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "portfolio_resolved",
+      "to": "plan_published"
+    },
+    {
+      "at": "2026-09-14T09:50:36.399958+00:00",
+      "from": "plan_published",
+      "to": "review_pending"
+    }
+  ]
+}

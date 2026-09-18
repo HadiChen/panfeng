@@ -56,28 +56,47 @@ def load_config(root: str | Path | None = None) -> AppConfig:
         return candidate if candidate.is_absolute() else project_root / candidate
 
     storage = StoragePaths(
-        database=resolve(storage_data.get("database", "data/panfeng.duckdb"), "data/panfeng.duckdb"),
-        raw_directory=resolve(storage_data.get("raw_directory", "data/raw"), "data/raw"),
-        processed_directory=resolve(storage_data.get("processed_directory", "data/processed"), "data/processed"),
-        reports_directory=resolve(storage_data.get("reports_directory", "data/reports"), "data/reports"),
+        database=resolve(
+            storage_data.get("database", "data/panfeng.duckdb"), "data/panfeng.duckdb"
+        ),
+        raw_directory=resolve(
+            storage_data.get("raw_directory", "data/raw"), "data/raw"
+        ),
+        processed_directory=resolve(
+            storage_data.get("processed_directory", "data/processed"), "data/processed"
+        ),
+        reports_directory=resolve(
+            storage_data.get("reports_directory", "data/reports"), "data/reports"
+        ),
     )
     hithink = data.get("hithink", {})
+    hithink_executable = str(hithink.get("executable", "hithink-finance"))
+    if "/" in hithink_executable:
+        executable_path = Path(hithink_executable)
+        if not executable_path.is_absolute():
+            executable_path = project_root / executable_path
+        if executable_path.exists():
+            hithink_executable = str(executable_path)
     akshare = data.get("akshare", {})
     return AppConfig(
         root=project_root,
         storage=storage,
-        hithink_executable=str(hithink.get("executable", "hithink-finance")),
+        hithink_executable=hithink_executable,
         hithink_timeout_seconds=float(hithink.get("timeout_seconds", 60)),
         hithink_min_interval_seconds=float(hithink.get("min_interval_seconds", 0.25)),
         hithink_max_retries=int(hithink.get("max_retries", 2)),
         hithink_backoff_seconds=float(hithink.get("backoff_seconds", 1.0)),
-        hithink_index_history_cache_ttl_seconds=float(hithink.get("index_history_cache_ttl_seconds", 86400)),
+        hithink_index_history_cache_ttl_seconds=float(
+            hithink.get("index_history_cache_ttl_seconds", 86400)
+        ),
         akshare_timeout_seconds=float(akshare.get("timeout_seconds", 60)),
         akshare_adjust=str(akshare.get("adjust", "qfq")),
     )
 
 
-def load_watchlist(path: str | Path | None = None, root: str | Path | None = None) -> dict[str, list[str]]:
+def load_watchlist(
+    path: str | Path | None = None, root: str | Path | None = None
+) -> dict[str, list[str]]:
     project_root = Path(root or Path(__file__).resolve().parents[1]).resolve()
     watchlist_path = Path(path or project_root / "configs" / "watchlist.yaml")
     if not watchlist_path.is_absolute():
@@ -85,7 +104,9 @@ def load_watchlist(path: str | Path | None = None, root: str | Path | None = Non
     data = _read_yaml(watchlist_path)
     result: dict[str, list[str]] = {}
     for group, values in data.items():
-        if not isinstance(values, list) or not all(isinstance(item, str) for item in values):
+        if not isinstance(values, list) or not all(
+            isinstance(item, str) for item in values
+        ):
             raise ValueError(f"watchlist group must be a list of strings: {group}")
         result[group] = values
     return result

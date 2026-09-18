@@ -106,6 +106,31 @@ def test_t1_sell_proposal_cannot_exceed_sellable_lots():
     assert "sellable_quantity_cap" in decision.reason_codes
 
 
+def test_t1_sell_proposal_rejects_when_no_quantity_is_sellable():
+    ledger = LotLedger(starting_cash=Decimal("10000"))
+    ledger.record(
+        trade(
+            "tx-today",
+            side="buy",
+            quantity=500,
+            price="10",
+            executed_at=ts(2, 10),
+        )
+    )
+    state = build_t1_position(ledger.snapshot_at(ts(2, 14)), "600000.SH")
+
+    decision = propose_trade(
+        state,
+        MarketSession(symbol="600000.SH", as_of=ts(2, 14), last_price=Decimal("10")),
+        side="sell",
+        desired_quantity=500,
+    )
+
+    assert decision.status == "rejected"
+    assert decision.approved_quantity == 0
+    assert decision.reason_codes == ("insufficient_sellable_quantity",)
+
+
 def test_t1_buy_proposal_rounds_down_by_cash_after_fees_and_slippage():
     state = build_t1_position(
         LotLedger(starting_cash=Decimal("4510")).snapshot_at(ts(2, 9, 35)), "600000.SH"

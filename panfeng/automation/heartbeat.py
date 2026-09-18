@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -19,10 +19,13 @@ from panfeng.reports.artifacts import (
     project_relative_path,
 )
 from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.automation.signal_input import load_automation_config
 from panfeng.automation.v2_pipeline import (
+    build_v2_candidates_from_signal_input,
     frozen_v2_fact_input_from_payload,
     run_frozen_v2_pipeline,
 )
+from panfeng.config import load_watchlist
 from panfeng.symbols import normalize_thscode
 
 
@@ -492,6 +495,8 @@ def build_command_plan(
                 "1",
                 "--source",
                 "both",
+                "--raw-dir",
+                str(run_dir / "probes" / "raw" / code),
             ]
         )
     final = run_dir / "signal-input-final.json"
@@ -569,19 +574,35 @@ def select_probe_candidates(scan: Mapping[str, Any], *, cap: int) -> list[str]:
     candidates = scan.get("candidates", [])
     if not isinstance(candidates, list):
         return selected
+    deferred: list[str] = []
     for candidate in candidates:
         if not isinstance(candidate, Mapping):
             continue
-        if candidate.get("classification") != "tomorrow_confirm":
-            continue
         reasons = candidate.get("reason_codes", [])
-        if (
-            not isinstance(reasons, list)
-            or "intraday_confirmation_missing" not in reasons
-        ):
-            continue
         code = _canonical_probe_code(candidate.get("code"))
         if code is None or code in seen:
+            continue
+        source_status = candidate.get("source_status")
+        intraday_missing = False
+        if isinstance(source_status, Mapping):
+            intraday = source_status.get("intraday")
+            intraday_missing = (
+                isinstance(intraday, Mapping) and intraday.get("allowed") is not True
+            )
+        primary = (
+            candidate.get("classification") == "tomorrow_confirm"
+            and isinstance(reasons, list)
+            and "intraday_confirmation_missing" in reasons
+        )
+        if primary:
+            selected.append(code)
+            seen.add(code)
+        elif intraday_missing:
+            deferred.append(code)
+        if len(selected) >= cap:
+            return selected
+    for code in deferred:
+        if code in seen:
             continue
         selected.append(code)
         seen.add(code)
@@ -603,6 +624,42 @@ def _canonical_probe_code(raw: Any) -> str | None:
         return None
 
 
+def _expand_sector_probe_codes(
+    codes: Sequence[str],
+    *,
+    signal_input: Mapping[str, Any],
+    watchlist_path: Path,
+    automation_config_path: Path,
+    root: Path,
+) -> list[str]:
+    result = list(dict.fromkeys(codes))
+    try:
+        watchlist_value = load_watchlist(path=watchlist_path, root=root)
+        config = load_automation_config(
+            automation_config_path,
+            watchlist=watchlist_value,
+            project_root=root,
+        )
+    except (OSError, TypeError, ValueError, KeyError):
+        return result
+    rows = signal_input.get("rows")
+    if not isinstance(rows, list):
+        return result
+    sectors = {
+        row.get("sector_code")
+        for row in rows
+        if isinstance(row, Mapping) and row.get("code") in result
+    }
+    for sector in sorted(value for value in sectors if isinstance(value, str)):
+        proxy = config.sector_proxy_by_index.get(sector)
+        if proxy is not None and proxy not in result:
+            result.append(proxy)
+        for core in config.core_symbols_by_sector.get(sector, ()):
+            if core not in result:
+                result.append(core)
+    return result
+
+
 def run_heartbeat(
     *,
     trade_date: str,
@@ -619,6 +676,7 @@ def run_heartbeat(
     history_lookback_calendar_days: int = 400,
     adjust: str = "qfq",
     runner: Any | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> dict[str, Any]:
     """Run the safe child-command flow, degrading to an offline report when possible."""
     persisted_path = run_dir / "heartbeat.json"
@@ -675,7 +733,7 @@ def run_heartbeat(
         return result
 
     # Refresh is optional; all later commands consume local artifacts.
-    plan = build_command_plan(
+    refresh_plan = build_command_plan(
         trade_date=trade_date,
         session=session,
         refresh=refresh,
@@ -691,12 +749,36 @@ def run_heartbeat(
         probe_codes=(),
     )
     refresh_count = 2 if refresh in {"primary", "all"} else 0
-    for argv in plan[:refresh_count]:
+    for argv in refresh_plan[:refresh_count]:
         execute(argv, "data_refresh")
-    pre_builder = plan[refresh_count]
+
+    decision_generated_at = generated_at
+    if refresh_count:
+        refreshed_at = clock() if clock is not None else datetime.now(timezone.utc)
+        if refreshed_at.tzinfo is None or refreshed_at.utcoffset() is None:
+            raise ValueError("clock must return a timezone-aware datetime")
+        if refreshed_at > decision_generated_at:
+            decision_generated_at = refreshed_at
+
+    decision_plan = build_command_plan(
+        trade_date=trade_date,
+        session=session,
+        refresh="none",
+        root=root,
+        db=db,
+        watchlist=watchlist,
+        automation_config=automation_config,
+        output_root=output_root,
+        run_dir=run_dir,
+        generated_at=decision_generated_at,
+        history_lookback_calendar_days=history_lookback_calendar_days,
+        adjust=adjust,
+        probe_codes=(),
+    )
+    pre_builder = decision_plan[0]
     pre_result = execute(pre_builder, "signal_input")
     pre_scan_result = (
-        execute(plan[refresh_count + 1], "pre_scan")
+        execute(decision_plan[1], "pre_scan")
         if pre_result.returncode == 0
         else CommandResult(1)
     )
@@ -708,6 +790,17 @@ def run_heartbeat(
                 probe_codes = select_probe_candidates(
                     pre_scan, cap=max_probe_candidates
                 )
+                pre_input = json.loads(
+                    (run_dir / "signal-input-pre.json").read_text(encoding="utf-8")
+                )
+                if isinstance(pre_input, Mapping):
+                    probe_codes = _expand_sector_probe_codes(
+                        probe_codes,
+                        signal_input=pre_input,
+                        watchlist_path=watchlist,
+                        automation_config_path=automation_config,
+                        root=root,
+                    )
             else:
                 raise ValueError("pre-scan artifact must be an object")
         except Exception:
@@ -736,6 +829,8 @@ def run_heartbeat(
                 "1",
                 "--source",
                 "both",
+                "--raw-dir",
+                str(run_dir / "probes" / "raw" / code),
             ],
             "probe",
         )
@@ -763,7 +858,7 @@ def run_heartbeat(
             automation_config=automation_config,
             output_root=output_root,
             run_dir=run_dir,
-            generated_at=generated_at,
+            generated_at=decision_generated_at,
             history_lookback_calendar_days=history_lookback_calendar_days,
             adjust=adjust,
             probe_codes=persisted_probe_codes,
@@ -782,7 +877,7 @@ def run_heartbeat(
                 automation_config=automation_config,
                 output_root=output_root,
                 run_dir=run_dir,
-                generated_at=generated_at,
+                generated_at=decision_generated_at,
                 history_lookback_calendar_days=history_lookback_calendar_days,
                 adjust=adjust,
                 probe_codes=persisted_probe_codes,
@@ -800,7 +895,7 @@ def run_heartbeat(
         automation_config=automation_config,
         output_root=output_root,
         run_dir=run_dir,
-        generated_at=generated_at,
+        generated_at=decision_generated_at,
         history_lookback_calendar_days=history_lookback_calendar_days,
         adjust=adjust,
         probe_codes=persisted_probe_codes if final_scan_ok else (),
@@ -828,7 +923,7 @@ def run_heartbeat(
             automation_config=automation_config,
             output_root=output_root,
             run_dir=run_dir,
-            generated_at=generated_at,
+            generated_at=decision_generated_at,
             history_lookback_calendar_days=history_lookback_calendar_days,
             adjust=adjust,
             probe_codes=(),
@@ -895,9 +990,11 @@ def run_heartbeat(
             raise ValueError("frozen fact input identity mismatch")
         v2_result = run_frozen_v2_pipeline(
             frozen_input=frozen_input,
-            generated_at=generated_at,
+            generated_at=decision_generated_at,
             output_dir=root / "data" / "reports" / "v2" / run_dir.name,
-            candidate_provider=lambda: (),
+            candidate_provider=lambda: build_v2_candidates_from_signal_input(
+                signal_input_payload
+            ),
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])

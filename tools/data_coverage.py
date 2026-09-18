@@ -35,7 +35,7 @@ def _required_sources(
     return {
         "daily_history": frozenset({"hithink"}),
         "daily_snapshot": frozenset({"hithink"}),
-        "intraday": frozenset({"tencent", "eastmoney"}),
+        "intraday": frozenset({"tencent", "akshare"}),
     }.get(data_kind, frozenset())
 
 

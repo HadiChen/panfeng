@@ -170,6 +170,27 @@ def test_probe_selection_rejects_path_traversal_code():
     assert select_probe_candidates(scan, cap=5) == []
 
 
+def test_probe_selection_fills_cap_with_candidates_missing_intraday_evidence():
+    scan = {
+        "candidates": [
+            {
+                "code": "000426.SZ",
+                "classification": "reject",
+                "reason_codes": ["retreat"],
+                "source_status": {"intraday": {"allowed": False}},
+            },
+            {
+                "code": "002185.SZ",
+                "classification": "tomorrow_confirm",
+                "reason_codes": ["intraday_confirmation_missing"],
+                "source_status": {"intraday": {"allowed": False}},
+            },
+        ]
+    }
+
+    assert select_probe_candidates(scan, cap=2) == ["002185.SZ", "000426.SZ"]
+
+
 def test_command_plan_refresh_modes_and_lookback_are_exact(tmp_path: Path):
     common: dict[str, Any] = {
         "trade_date": "2026-08-27",
@@ -271,6 +292,56 @@ def test_primary_refresh_runs_hithink_then_etf_fallback_before_signal_input(
         "data_refresh",
         "signal_input",
     ]
+
+
+def test_refresh_uses_post_refresh_cutoff_without_changing_run_identity(
+    tmp_path: Path,
+):
+    run_started_at = datetime(2026, 8, 27, 3, tzinfo=timezone.utc)
+    refresh_finished_at = datetime(2026, 8, 27, 3, 0, 2, tzinfo=timezone.utc)
+    run_dir = (
+        tmp_path
+        / "automation"
+        / "2026-08-27"
+        / "2026-08-27-close-20260827T030000000000Z"
+    )
+    output_root = tmp_path / "reports" / "daily"
+    runner = _HeartbeatRunner(run_dir, output_root)
+
+    result = run_heartbeat(
+        trade_date="2026-08-27",
+        session="close",
+        refresh="primary",
+        root=tmp_path,
+        db=tmp_path / "db.duckdb",
+        watchlist=tmp_path / "watchlist.yaml",
+        automation_config=tmp_path / "automation.yaml",
+        output_root=output_root,
+        run_dir=run_dir,
+        generated_at=run_started_at,
+        max_probe_candidates=0,
+        runner=runner,
+        clock=lambda: refresh_finished_at,
+    )
+
+    signal_input_calls = [
+        call
+        for call in runner.calls
+        if any("build_signal_input.py" in item for item in call)
+    ]
+    report_call = next(
+        call for call in runner.calls if any("daily_report.py" in item for item in call)
+    )
+    assert signal_input_calls
+    assert all(
+        call[call.index("--generated-at") + 1] == refresh_finished_at.isoformat()
+        for call in signal_input_calls
+    )
+    assert (
+        report_call[report_call.index("--generated-at") + 1]
+        == refresh_finished_at.isoformat()
+    )
+    assert result["generated_at"] == run_started_at.isoformat()
 
 
 class _HeartbeatRunner:

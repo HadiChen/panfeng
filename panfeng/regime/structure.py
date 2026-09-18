@@ -167,12 +167,9 @@ def adapt_structure_stage_to_legacy_sector_stage(
 
 def _is_breakdown(row: Mapping[str, Any], close: float) -> bool:
     invalidation = _number(row.get("invalidation_price"))
-    if invalidation is not None and close <= invalidation:
-        return True
-    above_vwap = row.get("last_above_intraday_vwap")
-    new_low_15m = row.get("new_low_15m")
-    new_low_30m = row.get("new_low_30m")
-    return above_vwap is False and (new_low_15m is True or new_low_30m is True)
+    # Intraday VWAP/path facts belong to setup and risk overlays. They must
+    # not rewrite the daily price-structure stage.
+    return invalidation is not None and close <= invalidation
 
 
 def _is_trend_extension(
@@ -208,7 +205,6 @@ def _is_trend_reclaim(
         and classify_slope_state(ma5_slope) == "up"
         and classify_slope_state(ma20_slope) == "up"
         and classify_slope_state(ma60_slope) in {"flat", "down"}
-        and str(row.get("market_context_direction", "unknown")) == "tailwind"
     )
 
 

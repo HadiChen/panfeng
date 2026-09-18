@@ -10,3 +10,43 @@ sector_by_symbol:
   600584.SH: 885756.TI
   002156.SZ: 885756.TI
   002837.SZ: 886044.TI
+sector_proxy_by_index:
+  885530.TI:
+    symbol: 159562.SZ
+    asset_type: etf
+  885552.TI:
+    symbol: 159652.SZ
+    asset_type: etf
+  885756.TI:
+    symbol: 159516.SZ
+    asset_type: etf
+  886044.TI:
+    symbol: 159511.SZ
+    asset_type: etf
+core_symbols_by_sector:
+  885552.TI:
+    - symbol: 000603.SZ
+      asset_type: stock
+    - symbol: 000426.SZ
+      asset_type: stock
+  885530.TI:
+    - symbol: 601899.SH
+      asset_type: stock
+    - symbol: 600489.SH
+      asset_type: stock
+  885756.TI:
+    - symbol: 002185.SZ
+      asset_type: stock
+    - symbol: 600183.SH
+      asset_type: stock
+    - symbol: 600584.SH
+      asset_type: stock
+    - symbol: 002156.SZ
+      asset_type: stock
+  886044.TI:
+    - symbol: 002837.SZ
+      asset_type: stock
+    - symbol: 301018.SZ
+      asset_type: stock
+    - symbol: 300499.SZ
+      asset_type: stock

@@ -38,7 +38,7 @@ def ready_intraday():
     return evaluate(
         [
             observe("tencent", ok=True, checked_at=checked, data_date="2026-08-25"),
-            observe("eastmoney", ok=True, checked_at=checked, data_date="2026-08-25"),
+            observe("akshare", ok=True, checked_at=checked, data_date="2026-08-25"),
         ],
         require_dual=True,
     )
@@ -142,7 +142,7 @@ def legacy_probe_result():
                 },
             },
             {
-                "source": "eastmoney",
+                "source": "akshare",
                 "date": "20260825",
                 "quote_time": None,
                 "period": "trends-1m",
@@ -584,6 +584,45 @@ def test_load_probe_artifact_detects_legacy_v0_as_diagnostic_only(tmp_path):
     assert artifact.sha256 == digest
     assert artifact.content["trade_date"] == "20260825"
     assert artifact.content == payload
+
+
+def test_load_probe_artifact_v2_verifies_raw_provider_provenance(tmp_path):
+    module = load_snapshot_module()
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    raw_files = {}
+    provenance = {}
+    for source in ("tencent", "akshare"):
+        raw_path = raw_dir / f"{source}.response.json"
+        content = f'{{"source":"{source}","date":"20260825"}}'.encode()
+        raw_path.write_bytes(content)
+        raw_files[source] = raw_path
+        provenance[source] = {
+            "source": source,
+            "path": f"raw/{raw_path.name}",
+            "sha256": "sha256:" + hashlib.sha256(content).hexdigest(),
+            "endpoint": f"https://example.test/{source}",
+            "request": {"code": "002185.SZ"},
+            "collected_at": "2026-08-26T00:00:00+00:00",
+        }
+    import tools.a_share_intraday_probe as probe_module
+
+    payload = probe_module.build_probe_artifact(
+        legacy_probe_result(),
+        generated_at=datetime(2026, 8, 26, tzinfo=UTC),
+        raw_provenance=provenance,
+    )
+    path = tmp_path / "probe-v2.json"
+    write_json(path, payload)
+
+    artifact = module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
+
+    assert artifact.schema_version == 2
+    assert artifact.audit_capability == "complete"
+
+    raw_files["tencent"].write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="content hash"):
+        module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
 
 
 def test_load_probe_artifact_rejects_wrong_trade_date_and_legacy_timestamp_gate(
@@ -1051,7 +1090,7 @@ def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_
     )
     eastmoney_summary = probe_module.summarize_source(
         {
-            "source": "eastmoney",
+            "source": "akshare",
             "date": "20260825",
             "period": "trends-1m",
             "quote_time": None,
@@ -1119,7 +1158,7 @@ def test_legacy_probe_allows_quote_extrema_and_stays_diagnostic_only(tmp_path):
     )
     eastmoney_summary = probe_module.summarize_source(
         {
-            "source": "eastmoney",
+            "source": "akshare",
             "date": "20260825",
             "period": "trends-1m",
             "quote_time": None,

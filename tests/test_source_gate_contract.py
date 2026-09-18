@@ -66,7 +66,7 @@ def _checked() -> datetime:
                     content_hash="sha256:a",
                 )
             ],
-            frozenset({"tencent", "eastmoney"}),
+            frozenset({"tencent", "akshare"}),
             "single_source",
         ),
         (
@@ -79,14 +79,14 @@ def _checked() -> datetime:
                     content_hash="sha256:a",
                 ),
                 observe(
-                    "eastmoney",
+                    "akshare",
                     ok=True,
                     checked_at=_checked(),
                     data_date="2026-09-03",
                     content_hash="sha256:b",
                 ),
             ],
-            frozenset({"tencent", "eastmoney"}),
+            frozenset({"tencent", "akshare"}),
             "diverged",
         ),
         (
@@ -131,14 +131,14 @@ def test_diverged_intraday_gate_fails_closed():
                 content_hash="sha256:a",
             ),
             observe(
-                "eastmoney",
+                "akshare",
                 ok=True,
                 checked_at=_checked(),
                 data_date="2026-09-03",
                 content_hash="sha256:b",
             ),
         ],
-        required_sources=frozenset({"tencent", "eastmoney"}),
+        required_sources=frozenset({"tencent", "akshare"}),
     )
 
     assert gate.status == "diverged"

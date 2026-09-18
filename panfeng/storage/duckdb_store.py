@@ -676,6 +676,9 @@ class DuckDBStore:
             Path(__file__).resolve().parent / "migrations" / "001_fact_provenance.sql"
         )
         self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "002_portfolio.sql"
+        )
+        self._apply_sql_migration(
             Path(__file__).resolve().parent
             / "migrations"
             / "003_point_in_time_inputs.sql"

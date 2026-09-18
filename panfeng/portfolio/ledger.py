@@ -1,10 +1,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from panfeng.data.time_context import TradingCalendar
+
 ROUND_LOT_SIZE = 100
+_POSITION_ROLE_ALIASES = {
+    "core": "core_position",
+    "core_position": "core_position",
+    "trading": "trading_position",
+    "trading_position": "trading_position",
+}
+
+
+def canonical_position_role(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("position role must be a string")
+    try:
+        return _POSITION_ROLE_ALIASES[value.strip()]
+    except KeyError as exc:
+        raise ValueError("unsupported position role") from exc
 
 
 @dataclass(frozen=True)
@@ -18,6 +35,12 @@ class PortfolioTransaction:
     role: str
     strategy_id: str
     reconciliation_source: str
+    account_id: str = "default"
+    holding_horizon: str = "swing_position"
+    source_action_id: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "role", canonical_position_role(self.role))
 
 
 @dataclass
@@ -28,6 +51,13 @@ class Lot:
     role: str
     strategy_id: str
     reconciliation_source: str
+    lot_id: str = ""
+    available_on: date | None = None
+    opened_quantity: int = 0
+    account_id: str = "default"
+    holding_horizon: str = "swing_position"
+    source_action_id: str | None = None
+    status: str = "open"
 
     @property
     def cost(self) -> Decimal:
@@ -36,6 +66,12 @@ class Lot:
     @property
     def cost_basis(self) -> Decimal:
         return self.price
+
+    def is_sellable_at(self, at: datetime) -> bool:
+        return self.available_on is not None and at.date() >= self.available_on
+
+    def sellability_at(self, at: datetime) -> str:
+        return "sellable_position" if self.is_sellable_at(at) else "locked_today_buy"
 
 
 @dataclass(frozen=True)
@@ -52,9 +88,7 @@ class Position:
     @property
     def sellable_quantity(self) -> int:
         return sum(
-            lot.quantity
-            for lot in self.lots
-            if lot.executed_at.date() < self.snapshot_at.date()
+            lot.quantity for lot in self.lots if lot.is_sellable_at(self.snapshot_at)
         )
 
     @property
@@ -72,14 +106,85 @@ class Position:
 
     @property
     def core_quantity(self) -> int:
-        return sum(lot.quantity for lot in self.lots if lot.role == "core")
+        return sum(lot.quantity for lot in self.lots if lot.role == "core_position")
 
     @property
     def trading_quantity(self) -> int:
-        return sum(lot.quantity for lot in self.lots if lot.role == "trading")
+        return sum(lot.quantity for lot in self.lots if lot.role == "trading_position")
 
     def quantity_for_strategy(self, strategy_id: str) -> int:
         return sum(lot.quantity for lot in self.lots if lot.strategy_id == strategy_id)
+
+    def quantity_for(
+        self,
+        *,
+        role: str | None = None,
+        strategy_id: str | None = None,
+        source_action_id: str | None = None,
+    ) -> int:
+        normalized_role = None if role is None else canonical_position_role(role)
+        return sum(
+            lot.quantity
+            for lot in self.lots
+            if (normalized_role is None or lot.role == normalized_role)
+            and (strategy_id is None or lot.strategy_id == strategy_id)
+            and (source_action_id is None or lot.source_action_id == source_action_id)
+        )
+
+    def sellable_quantity_for(
+        self,
+        *,
+        role: str | None = None,
+        strategy_id: str | None = None,
+        source_action_id: str | None = None,
+    ) -> int:
+        normalized_role = None if role is None else canonical_position_role(role)
+        return sum(
+            lot.quantity
+            for lot in self.lots
+            if lot.is_sellable_at(self.snapshot_at)
+            and (normalized_role is None or lot.role == normalized_role)
+            and (strategy_id is None or lot.strategy_id == strategy_id)
+            and (source_action_id is None or lot.source_action_id == source_action_id)
+        )
+
+    def locked_quantity_for(
+        self,
+        *,
+        role: str | None = None,
+        strategy_id: str | None = None,
+        source_action_id: str | None = None,
+    ) -> int:
+        return self.quantity_for(
+            role=role,
+            strategy_id=strategy_id,
+            source_action_id=source_action_id,
+        ) - self.sellable_quantity_for(
+            role=role,
+            strategy_id=strategy_id,
+            source_action_id=source_action_id,
+        )
+
+
+@dataclass(frozen=True)
+class TransactionConflict:
+    transaction_id: str
+    existing: PortfolioTransaction
+    incoming: PortfolioTransaction
+    reason: str = "transaction_id_content_mismatch"
+
+
+@dataclass(frozen=True)
+class LotConsumption:
+    consumption_id: str
+    account_id: str
+    sell_transaction_id: str
+    lot_id: str
+    quantity: int
+    cost_basis: Decimal
+    consumed_at: datetime
+    role: str
+    strategy_id: str
 
 
 @dataclass(frozen=True)
@@ -87,20 +192,38 @@ class PortfolioSnapshot:
     cash_balance: Decimal
     transactions: tuple[PortfolioTransaction, ...]
     positions: tuple[Position, ...]
+    consumptions: tuple[LotConsumption, ...] = ()
 
     def position(self, symbol: str) -> Position | None:
         return next((item for item in self.positions if item.symbol == symbol), None)
 
 
 class LotLedger:
-    def __init__(self, *, starting_cash: Decimal) -> None:
+    def __init__(
+        self,
+        *,
+        starting_cash: Decimal,
+        calendar: TradingCalendar | None = None,
+    ) -> None:
         self.starting_cash = starting_cash
+        self.calendar = calendar
         self._transactions: list[PortfolioTransaction] = []
-        self._ids: set[str] = set()
+        self._transactions_by_id: dict[str, PortfolioTransaction] = {}
+        self._conflicts: list[TransactionConflict] = []
+
+    @property
+    def conflicts(self) -> tuple[TransactionConflict, ...]:
+        return tuple(self._conflicts)
 
     def record(self, transaction: PortfolioTransaction) -> None:
-        if transaction.transaction_id in self._ids:
-            return
+        existing = self._transactions_by_id.get(transaction.transaction_id)
+        if existing is not None:
+            if existing == transaction:
+                return
+            self._conflicts.append(
+                TransactionConflict(transaction.transaction_id, existing, transaction)
+            )
+            raise ValueError("transaction_id conflict")
         if (
             transaction.quantity <= 0
             or transaction.quantity % ROUND_LOT_SIZE != 0
@@ -110,14 +233,27 @@ class LotLedger:
             raise ValueError("invalid portfolio transaction")
         if transaction.executed_at.tzinfo is None:
             raise ValueError("executed_at must be timezone-aware")
-        if transaction.side == "sell":
+        if transaction.side == "buy":
+            available_cash = self.snapshot_at(transaction.executed_at).cash_balance
+            if transaction.price * transaction.quantity > available_cash:
+                raise ValueError("insufficient cash for buy transaction")
+        else:
             position = self.snapshot_at(transaction.executed_at).position(
                 transaction.symbol
             )
-            if position is None or transaction.quantity > position.sellable_quantity:
-                raise ValueError("sell quantity exceeds sellable lots")
+            matching_sellable = (
+                0
+                if position is None
+                else position.sellable_quantity_for(
+                    role=transaction.role,
+                    strategy_id=transaction.strategy_id,
+                    source_action_id=transaction.source_action_id,
+                )
+            )
+            if transaction.quantity > matching_sellable:
+                raise ValueError("sell quantity exceeds matching sellable lots")
         self._transactions.append(transaction)
-        self._ids.add(transaction.transaction_id)
+        self._transactions_by_id[transaction.transaction_id] = transaction
 
     def snapshot_at(self, at: datetime) -> PortfolioSnapshot:
         if at.tzinfo is None:
@@ -131,6 +267,7 @@ class LotLedger:
         cash = self.starting_cash
         lots: dict[str, list[Lot]] = {}
         realized: dict[str, Decimal] = {}
+        consumptions: list[LotConsumption] = []
         for tx in txs:
             amount = tx.price * tx.quantity
             cash += -amount if tx.side == "buy" else amount
@@ -143,25 +280,51 @@ class LotLedger:
                         tx.role,
                         tx.strategy_id,
                         tx.reconciliation_source,
+                        lot_id=f"{tx.transaction_id}:lot",
+                        available_on=self._available_on(tx.executed_at.date()),
+                        opened_quantity=tx.quantity,
+                        account_id=tx.account_id,
+                        holding_horizon=tx.holding_horizon,
+                        source_action_id=tx.source_action_id,
                     )
                 )
             else:
                 remaining = tx.quantity
                 symbol_lots = lots.get(tx.symbol, [])
-                if remaining > sum(
-                    lot.quantity
+                matching_lots = [
+                    lot
                     for lot in symbol_lots
-                    if lot.executed_at.date() < at.date()
-                ):
-                    raise ValueError("sell quantity exceeds sellable lots")
-                for lot in symbol_lots:
+                    if lot.is_sellable_at(tx.executed_at)
+                    and lot.role == tx.role
+                    and lot.strategy_id == tx.strategy_id
+                    and (
+                        tx.source_action_id is None
+                        or lot.source_action_id == tx.source_action_id
+                    )
+                ]
+                if remaining > sum(lot.quantity for lot in matching_lots):
+                    raise ValueError("sell quantity exceeds matching sellable lots")
+                for consumption_index, lot in enumerate(matching_lots, start=1):
                     if remaining == 0:
                         break
-                    if lot.executed_at.date() >= at.date():
-                        continue
                     consumed = min(lot.quantity, remaining)
                     realized[tx.symbol] = (
                         realized.get(tx.symbol, Decimal("0")) + lot.price * consumed
+                    )
+                    consumptions.append(
+                        LotConsumption(
+                            consumption_id=(
+                                f"{tx.transaction_id}:{lot.lot_id}:{consumption_index}"
+                            ),
+                            account_id=lot.account_id,
+                            sell_transaction_id=tx.transaction_id,
+                            lot_id=lot.lot_id,
+                            quantity=consumed,
+                            cost_basis=lot.price,
+                            consumed_at=tx.executed_at,
+                            role=lot.role,
+                            strategy_id=lot.strategy_id,
+                        )
                     )
                     lot.quantity -= consumed
                     remaining -= consumed
@@ -171,4 +334,14 @@ class LotLedger:
             for symbol, items in lots.items()
             if items
         )
-        return PortfolioSnapshot(cash, txs, positions)
+        return PortfolioSnapshot(cash, txs, positions, tuple(consumptions))
+
+    def _available_on(self, opened_on: date) -> date:
+        if self.calendar is None:
+            return opened_on + timedelta(days=1)
+        future_trade_dates = sorted(
+            date.fromisoformat(raw_date)
+            for raw_date, sessions in self.calendar.sessions_by_date.items()
+            if sessions and date.fromisoformat(raw_date) > opened_on
+        )
+        return future_trade_dates[0] if future_trade_dates else date.max

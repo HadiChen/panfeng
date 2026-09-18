@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe A-share intraday minute data from Tencent and Eastmoney.
+"""Probe A-share intraday minute data from Tencent and AKShare.
 
 This tool intentionally uses only stdlib modules so it can run inside Codex
 automation without extra package installs.
@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import math
+from pathlib import Path
 import ssl
 import subprocess
 import urllib.request
@@ -69,7 +71,24 @@ def normalize_code(raw: str) -> tuple[str, str, str]:
     return thscode, tencent, eastmoney
 
 
-def http_json(url: str, timeout: float = 8.0, curl_fallback: bool = False) -> Any:
+def _write_raw_response(path: str | Path, content: bytes) -> None:
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        if destination.read_bytes() != content:
+            raise ValueError(
+                f"raw response path already contains different content: {destination}"
+            )
+        return
+    destination.write_bytes(content)
+
+
+def http_json(
+    url: str,
+    timeout: float = 8.0,
+    curl_fallback: bool = False,
+    raw_path: str | Path | None = None,
+) -> Any:
     req = urllib.request.Request(
         url,
         headers={
@@ -79,7 +98,10 @@ def http_json(url: str, timeout: float = 8.0, curl_fallback: bool = False) -> An
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8", errors="replace"))
+            content = resp.read()
+            if raw_path is not None:
+                _write_raw_response(raw_path, content)
+            return json.loads(content.decode("utf-8", errors="replace"))
     except Exception as exc:
         # Some local Python installs fail on enterprise/self-signed chains while
         # curl works. Retry with an unverified context for public quote endpoints.
@@ -87,15 +109,19 @@ def http_json(url: str, timeout: float = 8.0, curl_fallback: bool = False) -> An
             if curl_fallback:
                 output = subprocess.check_output(
                     ["curl", "-sL", "--compressed", url],
-                    text=True,
                     timeout=timeout + 4,
                 )
-                return json.loads(output)
+                if raw_path is not None:
+                    _write_raw_response(raw_path, output)
+                return json.loads(output.decode("utf-8", errors="replace"))
             raise
         context = ssl._create_unverified_context()
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=context) as resp:
-                return json.loads(resp.read().decode("utf-8", errors="replace"))
+                content = resp.read()
+                if raw_path is not None:
+                    _write_raw_response(raw_path, content)
+                return json.loads(content.decode("utf-8", errors="replace"))
         except Exception:
             if not curl_fallback:
                 raise
@@ -103,10 +129,11 @@ def http_json(url: str, timeout: float = 8.0, curl_fallback: bool = False) -> An
     if curl_fallback:
         output = subprocess.check_output(
             ["curl", "-sL", "--compressed", url],
-            text=True,
             timeout=timeout + 4,
         )
-        return json.loads(output)
+        if raw_path is not None:
+            _write_raw_response(raw_path, output)
+        return json.loads(output.decode("utf-8", errors="replace"))
     raise RuntimeError("request failed")
 
 
@@ -148,23 +175,46 @@ def _tencent_quote_window_end(quote_time: Any, latest_point_time: Any) -> str:
     point_token = _normalize_minute_time(latest_point_time)
     quote_value = dt.datetime.strptime(quote_token, "%H%M%S")
     point_value = dt.datetime.strptime(point_token, "%H%M%S")
+    if point_token == "113000" and dt.time(11, 30) <= quote_value.time() < dt.time(
+        13, 0
+    ):
+        return point_token
+    if point_token == "150000" and quote_value.time() >= dt.time(15, 0):
+        return point_token
     if abs((point_value - quote_value).total_seconds()) >= 60:
         raise ValueError("Tencent quote window end does not match quote timestamp")
     return point_token
 
 
-def fetch_tencent(tencent_code: str) -> dict[str, Any]:
+def _exchange_session_points(points: list[MinutePoint]) -> list[MinutePoint]:
+    result: list[MinutePoint] = []
+    for point in points:
+        clock = dt.datetime.strptime(point.time, "%H%M%S").time()
+        if dt.time(9, 30) <= clock <= dt.time(11, 30) or dt.time(
+            13, 0
+        ) <= clock <= dt.time(15, 0):
+            result.append(point)
+    return result
+
+
+def fetch_tencent(
+    tencent_code: str, *, raw_path: str | Path | None = None
+) -> dict[str, Any]:
     url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={tencent_code}"
-    payload = http_json(url, curl_fallback=True)
+    payload = http_json(url, curl_fallback=True, raw_path=raw_path)
     branch = payload.get("data", {}).get(tencent_code, {})
     rows = branch.get("data", {}).get("data") or []
     quote = branch.get("qt", {}).get(tencent_code) or []
     if not rows:
         raise RuntimeError("Tencent returned no minute rows")
 
-    points = parse_tencent_rows(rows)
+    points = _exchange_session_points(parse_tencent_rows(rows))
+    if not points:
+        raise RuntimeError("Tencent returned no exchange-session minute rows")
     trade_date = branch.get("data", {}).get("date")
-    provider_quote_time = _normalize_tencent_quote_time(quote[30] if len(quote) > 30 else None, trade_date)
+    provider_quote_time = _normalize_tencent_quote_time(
+        quote[30] if len(quote) > 30 else None, trade_date
+    )
     latest_quote_time = (
         _tencent_quote_window_end(provider_quote_time, points[-1].time)
         if provider_quote_time is not None
@@ -176,10 +226,18 @@ def fetch_tencent(tencent_code: str) -> dict[str, Any]:
         "quote_time": latest_quote_time,
         "points": points,
         "raw_count": len(rows),
-        "last_price": float(quote[3]) if len(quote) > 3 and quote[3] else points[-1].price,
+        "last_price": float(quote[3])
+        if len(quote) > 3 and quote[3]
+        else points[-1].price,
         "prev_close": float(quote[4]) if len(quote) > 4 and quote[4] else None,
-        "high": float(quote[33]) if len(quote) > 33 and quote[33] else max(p.price for p in points),
-        "low": float(quote[34]) if len(quote) > 34 and quote[34] else min(p.price for p in points),
+        "high": float(quote[33])
+        if len(quote) > 33 and quote[33]
+        else max(p.price for p in points),
+        "low": float(quote[34])
+        if len(quote) > 34 and quote[34]
+        else min(p.price for p in points),
+        "endpoint": url,
+        "request": {"code": tencent_code},
     }
 
 
@@ -249,7 +307,13 @@ def _date_from_eastmoney_timestamp(value: str) -> str | None:
     return token if len(token) == 8 and token.isdigit() else None
 
 
-def fetch_eastmoney(eastmoney_code: str, trade_date: str, period: str) -> dict[str, Any]:
+def fetch_eastmoney(
+    eastmoney_code: str,
+    trade_date: str,
+    period: str,
+    *,
+    raw_path: str | Path | None = None,
+) -> dict[str, Any]:
     if period == "1":
         trends_url = (
             "https://push2.eastmoney.com/api/qt/stock/trends2/get"
@@ -258,11 +322,13 @@ def fetch_eastmoney(eastmoney_code: str, trade_date: str, period: str) -> dict[s
             "&fields2=f51,f52,f53,f54,f55,f56,f57,f58"
             "&iscr=0&iscca=0&ndays=1"
         )
-        payload = http_json(trends_url, curl_fallback=True)
+        payload = http_json(trends_url, curl_fallback=True, raw_path=raw_path)
         data = payload.get("data") or {}
         trends = data.get("trends") or []
         if trends:
-            points = parse_eastmoney_trends(trends)
+            points = _exchange_session_points(parse_eastmoney_trends(trends))
+            if not points:
+                raise RuntimeError("Eastmoney returned no exchange-session minute rows")
             actual_date = _date_from_eastmoney_timestamp(trends[0].split(",", 1)[0])
             return {
                 "source": "eastmoney",
@@ -272,8 +338,16 @@ def fetch_eastmoney(eastmoney_code: str, trade_date: str, period: str) -> dict[s
                 "raw_count": len(trends),
                 "last_price": points[-1].price,
                 "prev_close": data.get("preClose"),
-                "high": max((p.high if p.high is not None else p.price) for p in points),
+                "high": max(
+                    (p.high if p.high is not None else p.price) for p in points
+                ),
                 "low": min((p.low if p.low is not None else p.price) for p in points),
+                "endpoint": trends_url,
+                "request": {
+                    "secid": eastmoney_code,
+                    "period": period,
+                    "trade_date": trade_date,
+                },
             }
 
     url = (
@@ -283,12 +357,14 @@ def fetch_eastmoney(eastmoney_code: str, trade_date: str, period: str) -> dict[s
         "&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61"
         f"&klt={period}&fqt=1&beg={trade_date}&end={trade_date}&lmt=600"
     )
-    payload = http_json(url)
+    payload = http_json(url, raw_path=raw_path)
     data = payload.get("data") or {}
     klines = data.get("klines") or []
     if not klines:
         raise RuntimeError("Eastmoney returned no kline rows")
-    points = parse_eastmoney_klines(klines)
+    points = _exchange_session_points(parse_eastmoney_klines(klines))
+    if not points:
+        raise RuntimeError("Eastmoney returned no exchange-session minute rows")
     actual_date = _date_from_eastmoney_timestamp(klines[0].split(",", 1)[0])
     return {
         "source": "eastmoney",
@@ -300,6 +376,101 @@ def fetch_eastmoney(eastmoney_code: str, trade_date: str, period: str) -> dict[s
         "prev_close": data.get("preKPrice"),
         "high": max((p.high if p.high is not None else p.price) for p in points),
         "low": min((p.low if p.low is not None else p.price) for p in points),
+        "endpoint": url,
+        "request": {
+            "secid": eastmoney_code,
+            "period": period,
+            "trade_date": trade_date,
+        },
+    }
+
+
+def fetch_akshare(
+    symbol: str,
+    trade_date: str,
+    period: str,
+    *,
+    raw_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Fetch current-day minute bars through AKShare's Sina-backed adapter.
+
+    `stock_zh_a_minute` is a current-day minute endpoint; it is not treated as
+    a historical replay source. The serialized DataFrame is persisted as the
+    raw provider response for audit and hashing.
+    """
+
+    if period not in {"1", "5", "15", "30", "60"}:
+        raise ValueError("AKShare minute period is unsupported")
+    try:
+        import akshare as ak
+    except ImportError as exc:
+        raise RuntimeError("AKShare is not installed") from exc
+    frame = ak.stock_zh_a_minute(symbol=symbol, period=period, adjust="")
+    if frame is None or frame.empty:
+        raise RuntimeError("AKShare stock_zh_a_minute returned no rows")
+    required = {"day", "open", "high", "low", "close", "volume", "amount"}
+    if not required.issubset(frame.columns):
+        raise RuntimeError("AKShare minute response is missing required columns")
+    all_records = (
+        frame.loc[:, sorted(required)]
+        .where(frame.notna(), None)
+        .to_dict(orient="records")
+    )
+    records = [
+        row
+        for row in all_records
+        if str(row["day"]).split(" ", 1)[0].replace("-", "") == trade_date
+    ]
+    if not records:
+        raise RuntimeError(
+            "AKShare minute response does not contain requested trade date"
+        )
+    raw_bytes = json.dumps(
+        {
+            "provider": "stock_zh_a_minute",
+            "symbol": symbol,
+            "period": period,
+            "records": records,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")
+    if raw_path is not None:
+        _write_raw_response(raw_path, raw_bytes)
+    points: list[MinutePoint] = []
+    for row in records:
+        timestamp = str(row["day"])
+        actual_date, actual_time = timestamp.split(" ", 1)
+        points.append(
+            MinutePoint(
+                time=_normalize_minute_time(actual_time),
+                price=float(row["close"]),
+                volume=int(float(row["volume"])),
+                amount=float(row["amount"]),
+                open=float(row["open"]),
+                high=float(row["high"]),
+                low=float(row["low"]),
+                close=float(row["close"]),
+            )
+        )
+    points = _exchange_session_points(points)
+    if not points:
+        raise RuntimeError("AKShare returned no exchange-session minute rows")
+    actual_date = actual_date.replace("-", "")
+    endpoint = "akshare.stock_zh_a_minute"
+    return {
+        "source": "akshare",
+        "date": actual_date,
+        "period": f"akshare-{period}m",
+        "points": points,
+        "raw_count": len(points),
+        "last_price": points[-1].price,
+        "prev_close": None,
+        "high": max(p.high if p.high is not None else p.price for p in points),
+        "low": min(p.low if p.low is not None else p.price for p in points),
+        "endpoint": endpoint,
+        "request": {"symbol": symbol, "period": period, "trade_date": trade_date},
     }
 
 
@@ -340,7 +511,9 @@ def vwap(points: list[MinutePoint], cumulative: bool) -> float | None:
     return amount / vol
 
 
-def window_minutes(points: list[MinutePoint], minutes: int, cumulative: bool) -> dict[str, Any]:
+def window_minutes(
+    points: list[MinutePoint], minutes: int, cumulative: bool
+) -> dict[str, Any]:
     if len(points) < 2:
         return {"available": False, "reason": "not enough points"}
     window = points[-minutes:] if len(points) >= minutes else points[:]
@@ -349,12 +522,16 @@ def window_minutes(points: list[MinutePoint], minutes: int, cumulative: bool) ->
     last_price = points[-1].price
     day_low = min(p.low if p.low is not None else p.price for p in points)
     day_high = max(p.high if p.high is not None else p.price for p in points)
-    before = points[:-len(window)] if len(points) > len(window) else []
-    prior_low = min((p.low if p.low is not None else p.price) for p in before) if before else math.inf
+    before = points[: -len(window)] if len(points) > len(window) else []
+    prior_low = (
+        min((p.low if p.low is not None else p.price) for p in before)
+        if before
+        else math.inf
+    )
     made_new_low = price_low < prior_low
 
     if cumulative:
-        delta_window = cumulative_to_delta(points)[-len(window):]
+        delta_window = cumulative_to_delta(points)[-len(window) :]
         amount = sum(p.amount for p in delta_window)
         volume = sum(p.volume for p in delta_window) * 100
         window_vwap = amount / volume if volume else None
@@ -369,8 +546,12 @@ def window_minutes(points: list[MinutePoint], minutes: int, cumulative: bool) ->
         "low": round(price_low, 4),
         "high": round(price_high, 4),
         "made_new_low": made_new_low,
-        "last_vs_window_low_pct": round((last_price / price_low - 1) * 100, 3) if price_low else None,
-        "last_vs_day_low_pct": round((last_price / day_low - 1) * 100, 3) if day_low else None,
+        "last_vs_window_low_pct": round((last_price / price_low - 1) * 100, 3)
+        if price_low
+        else None,
+        "last_vs_day_low_pct": round((last_price / day_low - 1) * 100, 3)
+        if day_low
+        else None,
         "day_low": round(day_low, 4),
         "day_high": round(day_high, 4),
         "vwap": round(window_vwap, 4) if window_vwap else None,
@@ -413,7 +594,119 @@ def summarize_source(source: dict[str, Any], cumulative: bool) -> dict[str, Any]
     }
 
 
-def cross_validate(summaries: list[dict[str, Any]], expected_date: str | None = None) -> dict[str, Any]:
+def _summarize_aligned_sources(
+    sources: list[tuple[dict[str, Any], bool]],
+) -> list[dict[str, Any]]:
+    aligned = [(dict(source), cumulative) for source, cumulative in sources]
+    if len(aligned) == 2:
+        first_points = aligned[0][0].get("points")
+        second_points = aligned[1][0].get("points")
+        same_date = aligned[0][0].get("date") == aligned[1][0].get("date")
+        if (
+            same_date
+            and isinstance(first_points, list)
+            and first_points
+            and isinstance(second_points, list)
+            and second_points
+        ):
+            first_end = _normalize_minute_time(first_points[-1].time)
+            second_end = _normalize_minute_time(second_points[-1].time)
+            first_clock = dt.datetime.strptime(first_end, "%H%M%S")
+            second_clock = dt.datetime.strptime(second_end, "%H%M%S")
+            lag_seconds = abs((first_clock - second_clock).total_seconds())
+            if lag_seconds <= 60:
+                common_end = min(first_end, second_end)
+                clipped: list[tuple[dict[str, Any], bool, list[MinutePoint]]] = []
+                for source, cumulative in aligned:
+                    points = [
+                        point
+                        for point in source["points"]
+                        if _normalize_minute_time(point.time) <= common_end
+                    ]
+                    if not points:
+                        clipped = []
+                        break
+                    clipped.append((source, cumulative, points))
+                common_times: set[str] | None = None
+                for _, _, points in clipped:
+                    times = {_normalize_minute_time(point.time) for point in points}
+                    common_times = (
+                        times if common_times is None else common_times & times
+                    )
+                normalized: list[tuple[dict[str, Any], bool]] = []
+                for source, cumulative, points in clipped:
+                    if common_times is not None and len(common_times) >= 2:
+                        shared_start = min(common_times)
+                        selected = [
+                            point
+                            for point in points
+                            if _normalize_minute_time(point.time) in common_times
+                        ]
+                        if cumulative:
+                            anchor = next(
+                                (
+                                    point
+                                    for point in reversed(points)
+                                    if _normalize_minute_time(point.time) < shared_start
+                                ),
+                                None,
+                            )
+                            if anchor is not None:
+                                selected.insert(0, anchor)
+                        points = selected
+                    if not points:
+                        normalized = []
+                        break
+                    full_high = max(
+                        point.high if point.high is not None else point.price
+                        for point in source["points"]
+                        if _normalize_minute_time(point.time) <= common_end
+                    )
+                    full_low = min(
+                        point.low if point.low is not None else point.price
+                        for point in source["points"]
+                        if _normalize_minute_time(point.time) <= common_end
+                    )
+                    source["points"] = points
+                    source["last_price"] = points[-1].price
+                    source["high"] = full_high
+                    source["low"] = full_low
+                    source["quote_time"] = common_end
+                    normalized.append((source, cumulative))
+                if normalized:
+                    aligned = normalized
+    return [
+        summarize_source(source, cumulative=cumulative)
+        for source, cumulative in aligned
+    ]
+
+
+def _summary_window_identity(
+    summary: dict[str, Any],
+) -> tuple[tuple[object, object, object], tuple[object, object, object]]:
+    windows = summary.get("windows")
+    if not isinstance(windows, dict):
+        empty = (None, None, None)
+        return (empty, empty)
+    identities: list[tuple[object, object, object]] = []
+    for key in ("15m", "30m"):
+        window = windows.get(key)
+        if isinstance(window, dict):
+            identities.append(
+                (
+                    window.get("points"),
+                    window.get("start_time"),
+                    window.get("end_time"),
+                )
+            )
+        else:
+            identities.append((None, None, None))
+    return (identities[0], identities[1])
+
+
+def cross_validate(
+    summaries: list[dict[str, Any]], expected_date: str | None = None
+) -> dict[str, Any]:
     candidates = [s for s in summaries if "last" in s]
     usable = []
     for summary in candidates:
@@ -421,9 +714,13 @@ def cross_validate(summaries: list[dict[str, Any]], expected_date: str | None = 
             values = [float(summary[key]) for key in ("last", "high", "low")]
         except (KeyError, TypeError, ValueError):
             continue
-        if all(math.isfinite(value) for value in values) and (expected_date is None or summary.get("date")):
+        if all(math.isfinite(value) for value in values) and (
+            expected_date is None or summary.get("date")
+        ):
             usable.append(summary)
-    if expected_date and any(s.get("date") and str(s["date"]) != expected_date for s in usable):
+    if expected_date and any(
+        s.get("date") and str(s["date"]) != expected_date for s in usable
+    ):
         return {
             "status": "stale",
             "allowed_for_signal": False,
@@ -444,11 +741,23 @@ def cross_validate(summaries: list[dict[str, Any]], expected_date: str | None = 
             "usable_sources": len(usable),
             "note": "only one source available; path is useful but not cross-validated",
         }
+    if len({_summary_window_identity(summary) for summary in usable}) != 1:
+        return {
+            "status": "conflict",
+            "allowed_for_signal": False,
+            "usable_sources": len(usable),
+            "reason": "window_mismatch",
+            "note": "source intraday windows are not aligned",
+        }
 
     last_prices = [s["last"] for s in usable]
     highs = [s["high"] for s in usable]
     lows = [s["low"] for s in usable]
-    last_diff_pct = (max(last_prices) / min(last_prices) - 1) * 100 if min(last_prices) else math.inf
+    last_diff_pct = (
+        (max(last_prices) / min(last_prices) - 1) * 100
+        if min(last_prices)
+        else math.inf
+    )
     high_diff_pct = (max(highs) / min(highs) - 1) * 100 if min(highs) else math.inf
     low_diff_pct = (max(lows) / min(lows) - 1) * 100 if min(lows) else math.inf
 
@@ -490,11 +799,51 @@ def human_report(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def build_probe_artifact(result: dict[str, Any], *, generated_at: dt.datetime) -> dict[str, Any]:
-    if not isinstance(generated_at, dt.datetime) or generated_at.tzinfo is None or generated_at.utcoffset() is None:
+def _raw_provenance_entry(
+    *,
+    source: str,
+    raw_path: Path | None,
+    endpoint: str,
+    request: dict[str, Any],
+    collected_at: dt.datetime,
+    error: str | None = None,
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "source": source,
+        "endpoint": endpoint,
+        "request": request,
+        "collected_at": collected_at.isoformat(),
+    }
+    if raw_path is not None and raw_path.is_file():
+        entry["path"] = (
+            f"raw/{raw_path.parent.name}/{raw_path.name}"
+            if raw_path.parent.parent.name == "raw"
+            else f"{raw_path.parent.name}/{raw_path.name}"
+        )
+        entry["sha256"] = "sha256:" + hashlib.sha256(raw_path.read_bytes()).hexdigest()
+    if error is not None:
+        entry["error"] = error
+    return entry
+
+
+def build_probe_artifact(
+    result: dict[str, Any],
+    *,
+    generated_at: dt.datetime,
+    raw_provenance: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    if (
+        not isinstance(generated_at, dt.datetime)
+        or generated_at.tzinfo is None
+        or generated_at.utcoffset() is None
+    ):
         raise ValueError("generated_at must be timezone-aware")
     artifact = dict(result)
-    artifact["schema_version"] = 1
+    if raw_provenance is None:
+        artifact["schema_version"] = 1
+    else:
+        artifact["schema_version"] = 2
+        artifact["raw_provenance"] = raw_provenance
     artifact["artifact_type"] = "intraday_probe"
     artifact["generated_at"] = generated_at.isoformat()
     return artifact
@@ -502,39 +851,131 @@ def build_probe_artifact(result: dict[str, Any], *, generated_at: dt.datetime) -
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="A-share intraday minute probe")
-    parser.add_argument("code", help="A-share code, e.g. 002837, sz002837, or 002837.SZ")
-    parser.add_argument("--date", default=dt.datetime.now(TZ).strftime("%Y%m%d"), help="trade date YYYYMMDD")
-    parser.add_argument("--period", default="1", choices=["1", "5", "15", "30", "60"], help="Eastmoney kline period")
-    parser.add_argument("--source", default="both", choices=["both", "tencent", "eastmoney"])
-    parser.add_argument("--pretty", action="store_true", help="print human-readable summary")
+    parser.add_argument(
+        "code", help="A-share code, e.g. 002837, sz002837, or 002837.SZ"
+    )
+    parser.add_argument(
+        "--date",
+        default=dt.datetime.now(TZ).strftime("%Y%m%d"),
+        help="trade date YYYYMMDD",
+    )
+    parser.add_argument(
+        "--period",
+        default="1",
+        choices=["1", "5", "15", "30", "60"],
+        help="minute period",
+    )
+    parser.add_argument(
+        "--source",
+        default="both",
+        choices=["both", "tencent", "akshare"],
+    )
+    parser.add_argument(
+        "--raw-dir",
+        default=None,
+        help="directory for immutable provider response bytes",
+    )
+    parser.add_argument(
+        "--pretty", action="store_true", help="print human-readable summary"
+    )
     args = parser.parse_args()
 
     thscode, tencent_code, eastmoney_code = normalize_code(args.code)
-    summaries: list[dict[str, Any]] = []
+    source_results: list[tuple[dict[str, Any], bool] | dict[str, Any]] = []
+    raw_provenance: dict[str, Any] | None = {} if args.raw_dir else None
+    raw_dir = Path(args.raw_dir).resolve() if args.raw_dir else None
+    collected_at = dt.datetime.now(dt.timezone.utc)
+
+    def raw_path_for(source: str) -> Path | None:
+        if raw_dir is None:
+            return None
+        return raw_dir / f"{source}.response.json"
 
     if args.source in ("both", "tencent"):
+        raw_path = raw_path_for("tencent")
         try:
-            summaries.append(summarize_source(fetch_tencent(tencent_code), cumulative=True))
+            source = fetch_tencent(tencent_code, raw_path=raw_path)
+            source_results.append((source, True))
+            if raw_provenance is not None:
+                raw_provenance["tencent"] = _raw_provenance_entry(
+                    source="tencent",
+                    raw_path=raw_path,
+                    endpoint=str(source["endpoint"]),
+                    request=dict(source["request"]),
+                    collected_at=collected_at,
+                )
         except Exception as exc:  # noqa: BLE001 - command-line diagnostic tool
-            summaries.append({"source": "tencent", "error": str(exc)})
+            source_results.append({"source": "tencent", "error": str(exc)})
+            if raw_provenance is not None:
+                raw_provenance["tencent"] = _raw_provenance_entry(
+                    source="tencent",
+                    raw_path=raw_path,
+                    endpoint=f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={tencent_code}",
+                    request={"code": tencent_code},
+                    collected_at=collected_at,
+                    error=str(exc),
+                )
 
-    if args.source in ("both", "eastmoney"):
+    if args.source in ("both", "akshare"):
+        raw_path = raw_path_for("akshare")
         try:
-            summaries.append(summarize_source(fetch_eastmoney(eastmoney_code, args.date, args.period), cumulative=False))
+            source = fetch_akshare(
+                tencent_code,
+                args.date,
+                args.period,
+                raw_path=raw_path,
+            )
+            source_results.append((source, False))
+            if raw_provenance is not None:
+                raw_provenance["akshare"] = _raw_provenance_entry(
+                    source="akshare",
+                    raw_path=raw_path,
+                    endpoint=str(source["endpoint"]),
+                    request=dict(source["request"]),
+                    collected_at=collected_at,
+                )
         except Exception as exc:  # noqa: BLE001 - command-line diagnostic tool
-            summaries.append({"source": "eastmoney", "error": str(exc)})
+            source_results.append({"source": "akshare", "error": str(exc)})
+            if raw_provenance is not None:
+                raw_provenance["akshare"] = _raw_provenance_entry(
+                    source="akshare",
+                    raw_path=raw_path,
+                    endpoint="akshare.stock_zh_a_minute",
+                    request={
+                        "symbol": tencent_code,
+                        "period": args.period,
+                        "trade_date": args.date,
+                    },
+                    collected_at=collected_at,
+                    error=str(exc),
+                )
 
+    aligned_summaries = iter(
+        _summarize_aligned_sources(
+            [item for item in source_results if isinstance(item, tuple)]
+        )
+    )
+    summaries = [
+        next(aligned_summaries) if isinstance(item, tuple) else item
+        for item in source_results
+    ]
     result = {
         "ok": any("error" not in s for s in summaries),
         "thscode": thscode,
         "tencent_code": tencent_code,
         "eastmoney_code": eastmoney_code,
         "trade_date": args.date,
-        "validation": cross_validate([s for s in summaries if "error" not in s], expected_date=args.date),
+        "validation": cross_validate(
+            [s for s in summaries if "error" not in s], expected_date=args.date
+        ),
         "sources": summaries,
     }
     result["signal_ready"] = bool(result["validation"].get("allowed_for_signal"))
-    artifact = build_probe_artifact(result, generated_at=dt.datetime.now(dt.timezone.utc))
+    artifact = build_probe_artifact(
+        result,
+        generated_at=dt.datetime.now(dt.timezone.utc),
+        raw_provenance=raw_provenance,
+    )
 
     if args.pretty:
         print(human_report(result))

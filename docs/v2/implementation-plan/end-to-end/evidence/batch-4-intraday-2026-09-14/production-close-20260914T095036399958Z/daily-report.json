@@ -1,0 +1,3528 @@
+{
+  "data_integrity": {
+    "blocked_sections": [],
+    "failed_ingestions": [],
+    "reason_codes": [],
+    "source_gates": {
+      "market:000001.SH:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:50:37.716889+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:37.716889+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:000426.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:33.205126+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:33.205126+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T01:47:48.215128+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T01:47:48.215128+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:000426.SZ:intraday": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:34.219616+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:34.219616+00:00",
+            "provider": "tencent",
+            "requested_adjust": null,
+            "source": "tencent",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:34.219616+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:34.219616+00:00",
+            "provider": "akshare",
+            "requested_adjust": null,
+            "source": "akshare",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:000603.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:31.889751+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-11",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:31.889751+00:00",
+            "provider": "stock_zh_a_hist_tx",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T01:47:46.422382+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T01:47:46.422382+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:000603.SZ:intraday": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:38.308882+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:38.308882+00:00",
+            "provider": "tencent",
+            "requested_adjust": null,
+            "source": "tencent",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:38.308882+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:38.308882+00:00",
+            "provider": "akshare",
+            "requested_adjust": null,
+            "source": "akshare",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:002156.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:40.739542+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:40.739542+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T01:48:00.577362+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:00.577362+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:002156.SZ:intraday": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:41.356712+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:41.356712+00:00",
+            "provider": "tencent",
+            "requested_adjust": null,
+            "source": "tencent",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:41.356712+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:41.356712+00:00",
+            "provider": "akshare",
+            "requested_adjust": null,
+            "source": "akshare",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:002185.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:36.757828+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:36.757828+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T01:47:53.550882+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T01:47:53.550882+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:002185.SZ:intraday": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:43.907117+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:43.907117+00:00",
+            "provider": "tencent",
+            "requested_adjust": null,
+            "source": "tencent",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:43.907117+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:43.907117+00:00",
+            "provider": "akshare",
+            "requested_adjust": null,
+            "source": "akshare",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:002837.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:41.999419+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:41.999419+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T01:48:03.899017+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:03.899017+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "opportunity_pool:002837.SZ:intraday": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:46.204864+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:46.204864+00:00",
+            "provider": "tencent",
+            "requested_adjust": null,
+            "source": "tencent",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:46.204864+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": null,
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:46.204864+00:00",
+            "provider": "akshare",
+            "requested_adjust": null,
+            "source": "akshare",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:885530.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:03.682152+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:03.682152+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:885552.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:05.096506+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:05.096506+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:885556.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:08.517734+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:08.517734+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:885756.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:06.541645+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:06.541645+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:885921.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:15.490490+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:15.490490+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:885957.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:11.976492+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:11.976492+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:886032.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:16.915513+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:16.915513+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:886044.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:10.451194+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:10.451194+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "sector:886073.TI:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:13.995035+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:13.995035+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:000426.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:33.205126+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:33.205126+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:51.103810+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:51.103810+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:000603.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:31.889751+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-11",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:31.889751+00:00",
+            "provider": "stock_zh_a_hist_tx",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:49.357728+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:49.357728+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:002156.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:40.739542+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:40.739542+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:00.300443+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:00.300443+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:002185.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:36.757828+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:36.757828+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:54.771973+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:54.771973+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:002837.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:41.999419+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:41.999419+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:51:02.091591+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:02.091591+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:159516.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:24.630461+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-11",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:24.630461+00:00",
+            "provider": "fund_etf_hist_sina",
+            "requested_adjust": "none",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:47.543912+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:47.543912+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:159652.SZ:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T09:51:22.952639+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-11",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:51:22.952639+00:00",
+            "provider": "fund_etf_hist_sina",
+            "requested_adjust": "none",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:45.486434+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "none",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:45.486434+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "none",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:600183.SH:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:38.044226+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:38.044226+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:56.637584+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:56.637584+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:600584.SH:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:39.267590+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:39.267590+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:58.520036+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:58.520036+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      },
+      "watchlist:601899.SH:daily": {
+        "allowed": true,
+        "observations": [
+          {
+            "checked_at": "2026-09-14T01:48:34.469177+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "qfq",
+            "error": null,
+            "last_success_at": "2026-09-14T01:48:34.469177+00:00",
+            "provider": "stock_zh_a_hist",
+            "requested_adjust": "qfq",
+            "source": "akshare",
+            "status": "available"
+          },
+          {
+            "checked_at": "2026-09-14T09:50:52.981656+00:00",
+            "content_hash": null,
+            "data_date": "2026-09-14",
+            "effective_adjust": "forward",
+            "error": null,
+            "last_success_at": "2026-09-14T09:50:52.981656+00:00",
+            "provider": "hithink-finance",
+            "requested_adjust": "forward",
+            "source": "hithink",
+            "status": "available"
+          }
+        ],
+        "reason": "required source coverage is available",
+        "status": "available"
+      }
+    },
+    "status": "ready"
+  },
+  "decision_status": "ready",
+  "final_actions": [
+    {
+      "action_type": "no_action",
+      "classification": "no_eligible_action",
+      "code": null,
+      "evidence_refs": [
+        "#/opportunity_pool"
+      ],
+      "executable": false,
+      "rank": 1,
+      "reason_codes": [
+        "no_eligible_action"
+      ],
+      "summary": "今日无可执行买入候选，继续观察。"
+    }
+  ],
+  "fixed_watchlist": [
+    {
+      "asset_type": "etf",
+      "close": 1.572,
+      "code": "159652.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "etfs"
+      ],
+      "name": "159652.SZ",
+      "reason_codes": [
+        "signal_not_evaluated"
+      ],
+      "signal_classification": "not_evaluated",
+      "source": "hithink",
+      "watch_status": "watch"
+    },
+    {
+      "asset_type": "etf",
+      "close": 0.648,
+      "code": "159516.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "etfs"
+      ],
+      "name": "159516.SZ",
+      "reason_codes": [
+        "signal_not_evaluated"
+      ],
+      "signal_classification": "not_evaluated",
+      "source": "hithink",
+      "watch_status": "watch"
+    },
+    {
+      "asset_type": "stock",
+      "close": 33.5,
+      "code": "000603.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "metals"
+      ],
+      "name": "000603.SZ",
+      "reason_codes": [
+        "retreat"
+      ],
+      "signal_classification": "reject",
+      "source": "hithink",
+      "watch_status": "remove"
+    },
+    {
+      "asset_type": "stock",
+      "close": 35.41,
+      "code": "000426.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "metals"
+      ],
+      "name": "000426.SZ",
+      "reason_codes": [
+        "retreat"
+      ],
+      "signal_classification": "reject",
+      "source": "hithink",
+      "watch_status": "remove"
+    },
+    {
+      "asset_type": "stock",
+      "close": 32.25,
+      "code": "601899.SH",
+      "data_date": "2026-09-14",
+      "groups": [
+        "metals"
+      ],
+      "name": "601899.SH",
+      "reason_codes": [
+        "signal_not_evaluated"
+      ],
+      "signal_classification": "not_evaluated",
+      "source": "hithink",
+      "watch_status": "watch"
+    },
+    {
+      "asset_type": "stock",
+      "close": 16.0,
+      "code": "002185.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "technology_holdings"
+      ],
+      "name": "002185.SZ",
+      "reason_codes": [
+        "retreat"
+      ],
+      "signal_classification": "reject",
+      "source": "hithink",
+      "watch_status": "remove"
+    },
+    {
+      "asset_type": "stock",
+      "close": 146.0,
+      "code": "600183.SH",
+      "data_date": "2026-09-14",
+      "groups": [
+        "technology_holdings"
+      ],
+      "name": "600183.SH",
+      "reason_codes": [
+        "signal_not_evaluated"
+      ],
+      "signal_classification": "not_evaluated",
+      "source": "hithink",
+      "watch_status": "watch"
+    },
+    {
+      "asset_type": "stock",
+      "close": 66.33,
+      "code": "600584.SH",
+      "data_date": "2026-09-14",
+      "groups": [
+        "technology_holdings"
+      ],
+      "name": "600584.SH",
+      "reason_codes": [
+        "signal_not_evaluated"
+      ],
+      "signal_classification": "not_evaluated",
+      "source": "hithink",
+      "watch_status": "watch"
+    },
+    {
+      "asset_type": "stock",
+      "close": 56.78,
+      "code": "002156.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "technology_holdings"
+      ],
+      "name": "002156.SZ",
+      "reason_codes": [
+        "retreat"
+      ],
+      "signal_classification": "reject",
+      "source": "hithink",
+      "watch_status": "remove"
+    },
+    {
+      "asset_type": "stock",
+      "close": 60.01,
+      "code": "002837.SZ",
+      "data_date": "2026-09-14",
+      "groups": [
+        "communication_liquid_cooling"
+      ],
+      "name": "002837.SZ",
+      "reason_codes": [
+        "retreat"
+      ],
+      "signal_classification": "reject",
+      "source": "hithink",
+      "watch_status": "remove"
+    }
+  ],
+  "generated_at": "2026-09-14T09:50:36.399958+00:00",
+  "inputs": {
+    "database": {
+      "audit_capability": "read_only",
+      "compatibility": "duckdb",
+      "path": "external/d4a4a9623e71",
+      "schema_version": null,
+      "sha256": "d4a4a9623e7100b8d5bce2f39a0613ac959212bc74a0dada881a79b6775d3463",
+      "status": "present"
+    },
+    "probe_artifacts": [
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "0.000426",
+          "generated_at": "2026-09-14T09:51:34.219616+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:31.689561+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/000426.SZ/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sz000426",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:53c7324df5fa87366914868b9f3278bbd6c85d937a5cd8819dfa7033b8cb3d37",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:31.689561+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz000426",
+              "path": "raw/000426.SZ/tencent.response.json",
+              "request": {
+                "code": "sz000426"
+              },
+              "sha256": "sha256:31628346d150cbb2b37211eac0e6b77b9ede371a05d1a5e8d9732b8328fb31c0",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 35.95,
+              "high_time": "quote",
+              "last": 35.41,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 1.143,
+              "low": 35.01,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 35.97,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 35.522,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 35.9,
+                  "day_low": 35.18,
+                  "end_time": "150000",
+                  "high": 35.44,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 0.654,
+                  "last_vs_window_low_pct": 0.028,
+                  "low": 35.4,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 35.4191
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 35.9,
+                  "day_low": 35.18,
+                  "end_time": "150000",
+                  "high": 35.53,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 0.654,
+                  "last_vs_window_low_pct": 0.141,
+                  "low": 35.36,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 35.4227
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 35.95,
+              "high_time": "095000",
+              "last": 35.41,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 1.143,
+              "low": 35.01,
+              "low_time": "093100",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 35.5188,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 35.95,
+                  "day_low": 35.01,
+                  "end_time": "150000",
+                  "high": 35.46,
+                  "last_above_window_vwap": true,
+                  "last_vs_day_low_pct": 1.143,
+                  "last_vs_window_low_pct": 0.226,
+                  "low": 35.33,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 35.4078
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 35.95,
+                  "day_low": 35.01,
+                  "end_time": "150000",
+                  "high": 35.54,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.143,
+                  "last_vs_window_low_pct": 0.226,
+                  "low": 35.33,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 35.4248
+                }
+              }
+            }
+          ],
+          "tencent_code": "sz000426",
+          "thscode": "000426.SZ",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/000426.SZ.json",
+        "schema_version": 2,
+        "sha256": "b481f5f3373d169ae81a7b9651af50e99da00d01b539a575db2da9f362c39ae8",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "0.000603",
+          "generated_at": "2026-09-14T09:51:38.308882+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:34.477970+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/000603.SZ/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sz000603",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:bafedd762d133d0d1bee2b479c14a3ad1f1cee8ed0deccc18bc163b70326a284",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:34.477970+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz000603",
+              "path": "raw/000603.SZ/tencent.response.json",
+              "request": {
+                "code": "sz000603"
+              },
+              "sha256": "sha256:b9ed0461c408cf17d80423be5bc0b1b9e0e2f74c03b4c802e65aa68ea05e712c",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 34.08,
+              "high_time": "quote",
+              "last": 33.5,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 2.666,
+              "low": 32.63,
+              "low_time": "093000",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 33.61,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 33.5399,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 34.0,
+                  "day_low": 32.63,
+                  "end_time": "150000",
+                  "high": 33.66,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.666,
+                  "last_vs_window_low_pct": 0.0,
+                  "low": 33.5,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 33.5947
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 34.0,
+                  "day_low": 32.63,
+                  "end_time": "150000",
+                  "high": 33.7,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.666,
+                  "last_vs_window_low_pct": 0.0,
+                  "low": 33.5,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 33.6188
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 34.08,
+              "high_time": "095400",
+              "last": 33.5,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 2.666,
+              "low": 32.63,
+              "low_time": "093100",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 33.5388,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 34.08,
+                  "day_low": 32.63,
+                  "end_time": "150000",
+                  "high": 33.66,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.666,
+                  "last_vs_window_low_pct": 0.0,
+                  "low": 33.5,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 33.5963
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 34.08,
+                  "day_low": 32.63,
+                  "end_time": "150000",
+                  "high": 33.72,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.666,
+                  "last_vs_window_low_pct": 0.0,
+                  "low": 33.5,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 33.6201
+                }
+              }
+            }
+          ],
+          "tencent_code": "sz000603",
+          "thscode": "000603.SZ",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/000603.SZ.json",
+        "schema_version": 2,
+        "sha256": "bfdfa3b1cfe5ff53127429b4a12177a8844c77d05099de1601a21fe14ba33874",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "0.002156",
+          "generated_at": "2026-09-14T09:51:41.356712+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:38.563296+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/002156.SZ/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sz002156",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:1034feb0d36e79e5e6313fedb48d0cba5646a95c6fd82619c0f2731e6356e5da",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:38.563296+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz002156",
+              "path": "raw/002156.SZ/tencent.response.json",
+              "request": {
+                "code": "sz002156"
+              },
+              "sha256": "sha256:90dfcfb0c817b672ddeb0828bb120cf292f4d9fe0e948005df99dff576062caa",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 57.88,
+              "high_time": "quote",
+              "last": 56.78,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 0.799,
+              "low": 56.33,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 58.0,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 57.0316,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 57.86,
+                  "day_low": 56.4,
+                  "end_time": "150000",
+                  "high": 56.88,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 0.674,
+                  "last_vs_window_low_pct": 0.053,
+                  "low": 56.75,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 56.7996
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 57.86,
+                  "day_low": 56.4,
+                  "end_time": "150000",
+                  "high": 56.93,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 0.674,
+                  "last_vs_window_low_pct": 0.053,
+                  "low": 56.75,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 56.8121
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 57.88,
+              "high_time": "100200",
+              "last": 56.78,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 0.799,
+              "low": 56.33,
+              "low_time": "093300",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 57.0244,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 57.88,
+                  "day_low": 56.33,
+                  "end_time": "150000",
+                  "high": 56.9,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 0.799,
+                  "last_vs_window_low_pct": 0.141,
+                  "low": 56.7,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 56.8012
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 57.88,
+                  "day_low": 56.33,
+                  "end_time": "150000",
+                  "high": 56.99,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 0.799,
+                  "last_vs_window_low_pct": 0.141,
+                  "low": 56.7,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 56.8167
+                }
+              }
+            }
+          ],
+          "tencent_code": "sz002156",
+          "thscode": "002156.SZ",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/002156.SZ.json",
+        "schema_version": 2,
+        "sha256": "7b147226cc19ec6762e44902fd219ed7b2bfd66c71c6a07360a0c0b52252f1de",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "0.002185",
+          "generated_at": "2026-09-14T09:51:43.907117+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:41.625557+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/002185.SZ/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sz002185",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:9f50b21ad0fa537582e8df6f8f18eda948a9e4d71ac54d4b029b023f6ad18e44",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:41.625557+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz002185",
+              "path": "raw/002185.SZ/tencent.response.json",
+              "request": {
+                "code": "sz002185"
+              },
+              "sha256": "sha256:d71c4854740a6475bd13b66ce58d39ef53347859937669a43064c470a97652b8",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 16.2,
+              "high_time": "102700",
+              "last": 16.0,
+              "last_above_vwap": true,
+              "last_vs_low_pct": 2.236,
+              "low": 15.65,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 16.2,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 15.9521,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 16.2,
+                  "day_low": 15.72,
+                  "end_time": "150000",
+                  "high": 16.02,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.781,
+                  "last_vs_window_low_pct": 0.125,
+                  "low": 15.98,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 16.0017
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 16.2,
+                  "day_low": 15.72,
+                  "end_time": "150000",
+                  "high": 16.02,
+                  "last_above_window_vwap": true,
+                  "last_vs_day_low_pct": 1.781,
+                  "last_vs_window_low_pct": 0.251,
+                  "low": 15.96,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 15.9949
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 16.2,
+              "high_time": "102700",
+              "last": 16.0,
+              "last_above_vwap": true,
+              "last_vs_low_pct": 2.236,
+              "low": 15.65,
+              "low_time": "093600",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 15.9501,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 16.2,
+                  "day_low": 15.65,
+                  "end_time": "150000",
+                  "high": 16.03,
+                  "last_above_window_vwap": true,
+                  "last_vs_day_low_pct": 2.236,
+                  "last_vs_window_low_pct": 0.188,
+                  "low": 15.97,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 15.9996
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 16.2,
+                  "day_low": 15.65,
+                  "end_time": "150000",
+                  "high": 16.03,
+                  "last_above_window_vwap": true,
+                  "last_vs_day_low_pct": 2.236,
+                  "last_vs_window_low_pct": 0.251,
+                  "low": 15.96,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 15.9953
+                }
+              }
+            }
+          ],
+          "tencent_code": "sz002185",
+          "thscode": "002185.SZ",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/002185.SZ.json",
+        "schema_version": 2,
+        "sha256": "dae67a06edd13984ce5a9258bd73c2fde60a88b302ac2a34af2355134609e189",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "0.002837",
+          "generated_at": "2026-09-14T09:51:46.204864+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:44.162493+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/002837.SZ/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sz002837",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:3895006aae75d80dd0ad54b41ae1c98699797d32314ac4e721c20e33b1058757",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:44.162493+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz002837",
+              "path": "raw/002837.SZ/tencent.response.json",
+              "request": {
+                "code": "sz002837"
+              },
+              "sha256": "sha256:6a014ea0ab028e515622e6658006453aeda70215dfcba65be801b25c192491de",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 61.18,
+              "high_time": "quote",
+              "last": 60.01,
+              "last_above_vwap": true,
+              "last_vs_low_pct": 2.267,
+              "low": 58.68,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 60.55,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 59.7854,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 61.07,
+                  "day_low": 58.8,
+                  "end_time": "150000",
+                  "high": 60.15,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.058,
+                  "last_vs_window_low_pct": 0.117,
+                  "low": 59.94,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 60.0369
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 61.07,
+                  "day_low": 58.8,
+                  "end_time": "150000",
+                  "high": 60.15,
+                  "last_above_window_vwap": true,
+                  "last_vs_day_low_pct": 2.058,
+                  "last_vs_window_low_pct": 0.654,
+                  "low": 59.62,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 59.9246
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 61.18,
+              "high_time": "102600",
+              "last": 60.01,
+              "last_above_vwap": true,
+              "last_vs_low_pct": 2.267,
+              "low": 58.68,
+              "low_time": "094600",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 59.7783,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 61.18,
+                  "day_low": 58.68,
+                  "end_time": "150000",
+                  "high": 60.2,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.267,
+                  "last_vs_window_low_pct": 0.469,
+                  "low": 59.73,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 60.022
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 61.18,
+                  "day_low": 58.68,
+                  "end_time": "150000",
+                  "high": 60.2,
+                  "last_above_window_vwap": true,
+                  "last_vs_day_low_pct": 2.267,
+                  "last_vs_window_low_pct": 0.671,
+                  "low": 59.61,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 59.9153
+                }
+              }
+            }
+          ],
+          "tencent_code": "sz002837",
+          "thscode": "002837.SZ",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/002837.SZ.json",
+        "schema_version": 2,
+        "sha256": "c30c1003e9ad8b9a9fce75429ecbb3a50048a47248eb67e93062de0cbef7a1fc",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "0.159516",
+          "generated_at": "2026-09-14T09:51:48.332202+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:46.501488+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/159516.SZ/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sz159516",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:b82a9b08e9712308407855e47734078553300bbfb7a453b31f90db1a3d5abf4c",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:46.501488+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz159516",
+              "path": "raw/159516.SZ/tencent.response.json",
+              "request": {
+                "code": "sz159516"
+              },
+              "sha256": "sha256:28f8c8e8d7ef14fa502781ab537b38bf5108e64b0073bbf79d8b5367dd4c4c3d",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 0.655,
+              "high_time": "102600",
+              "last": 0.648,
+              "last_above_vwap": true,
+              "last_vs_low_pct": 1.887,
+              "low": 0.636,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 0.653,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 0.6458,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 0.655,
+                  "day_low": 0.638,
+                  "end_time": "150000",
+                  "high": 0.65,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.567,
+                  "last_vs_window_low_pct": 0.0,
+                  "low": 0.648,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 0.6492
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 0.655,
+                  "day_low": 0.638,
+                  "end_time": "150000",
+                  "high": 0.65,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.567,
+                  "last_vs_window_low_pct": 0.0,
+                  "low": 0.648,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 0.6491
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 0.655,
+              "high_time": "102600",
+              "last": 0.648,
+              "last_above_vwap": true,
+              "last_vs_low_pct": 1.887,
+              "low": 0.636,
+              "low_time": "093400",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 0.6458,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 0.655,
+                  "day_low": 0.636,
+                  "end_time": "150000",
+                  "high": 0.65,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.887,
+                  "last_vs_window_low_pct": 0.155,
+                  "low": 0.647,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 0.6491
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 0.655,
+                  "day_low": 0.636,
+                  "end_time": "150000",
+                  "high": 0.651,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.887,
+                  "last_vs_window_low_pct": 0.155,
+                  "low": 0.647,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 0.6491
+                }
+              }
+            }
+          ],
+          "tencent_code": "sz159516",
+          "thscode": "159516.SZ",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/159516.SZ.json",
+        "schema_version": 2,
+        "sha256": "f323485c344235c546defc50053f14ef3f81183402c9a3787c3bdf234dadce5d",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "1.600183",
+          "generated_at": "2026-09-14T09:51:50.997876+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:48.630503+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/600183.SH/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sh600183",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:60207eeaac3f5ed1c649ccf0bacf60069c5fd41404c40438c72b233ecefce62c",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:48.630503+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh600183",
+              "path": "raw/600183.SH/tencent.response.json",
+              "request": {
+                "code": "sh600183"
+              },
+              "sha256": "sha256:45f662f27933767a2af40e7631c5e02dbebafec4966ec922844bc5ed6aaab60f",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 149.88,
+              "high_time": "quote",
+              "last": 146.0,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 3.473,
+              "low": 141.1,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 148.43,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 146.2743,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 149.71,
+                  "day_low": 141.79,
+                  "end_time": "150000",
+                  "high": 146.45,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.969,
+                  "last_vs_window_low_pct": 0.075,
+                  "low": 145.89,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 146.1335
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 149.71,
+                  "day_low": 141.79,
+                  "end_time": "150000",
+                  "high": 146.56,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 2.969,
+                  "last_vs_window_low_pct": 0.075,
+                  "low": 145.89,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 146.1764
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 149.88,
+              "high_time": "105600",
+              "last": 146.0,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 3.473,
+              "low": 141.1,
+              "low_time": "093200",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 146.2743,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 149.88,
+                  "day_low": 141.1,
+                  "end_time": "150000",
+                  "high": 146.61,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 3.473,
+                  "last_vs_window_low_pct": 0.137,
+                  "low": 145.8,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 146.1389
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 149.88,
+                  "day_low": 141.1,
+                  "end_time": "150000",
+                  "high": 146.85,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 3.473,
+                  "last_vs_window_low_pct": 0.137,
+                  "low": 145.8,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 146.2025
+                }
+              }
+            }
+          ],
+          "tencent_code": "sh600183",
+          "thscode": "600183.SH",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/600183.SH.json",
+        "schema_version": 2,
+        "sha256": "eccc1eb480cc803f747b3570b80186cd4bfde24907a38c33218292b8d7b03fc6",
+        "status": "present"
+      },
+      {
+        "artifact_type": "intraday_probe",
+        "audit_capability": "complete",
+        "compatibility": "versioned",
+        "content": {
+          "artifact_type": "intraday_probe",
+          "eastmoney_code": "1.600584",
+          "generated_at": "2026-09-14T09:51:53.469958+00:00",
+          "ok": true,
+          "raw_provenance": {
+            "akshare": {
+              "collected_at": "2026-09-14T09:51:51.258249+00:00",
+              "endpoint": "akshare.stock_zh_a_minute",
+              "path": "raw/600584.SH/akshare.response.json",
+              "request": {
+                "period": "1",
+                "symbol": "sh600584",
+                "trade_date": "20260914"
+              },
+              "sha256": "sha256:a3ba8b4f58666ccd0b0b73cbc4d06a8ef21d9cc43dd06cb0d5a9c6373f261fc8",
+              "source": "akshare"
+            },
+            "tencent": {
+              "collected_at": "2026-09-14T09:51:51.258249+00:00",
+              "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh600584",
+              "path": "raw/600584.SH/tencent.response.json",
+              "request": {
+                "code": "sh600584"
+              },
+              "sha256": "sha256:fbab658069e67aac3ebea96edfb83c5c1dd1055a8e528f9d62e6ef49a5734c52",
+              "source": "tencent"
+            }
+          },
+          "schema_version": 2,
+          "signal_ready": true,
+          "sources": [
+            {
+              "date": "20260914",
+              "high": 67.37,
+              "high_time": "quote",
+              "last": 66.33,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 1.159,
+              "low": 65.57,
+              "low_time": "quote",
+              "period": "minute",
+              "points": 242,
+              "prev_close": 67.74,
+              "quote_time": "150000",
+              "source": "tencent",
+              "vwap": 66.4027,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 67.35,
+                  "day_low": 65.62,
+                  "end_time": "150000",
+                  "high": 66.48,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.082,
+                  "last_vs_window_low_pct": 0.03,
+                  "low": 66.31,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144600",
+                  "vwap": 66.3725
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 67.35,
+                  "day_low": 65.62,
+                  "end_time": "150000",
+                  "high": 66.48,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.082,
+                  "last_vs_window_low_pct": 0.045,
+                  "low": 66.3,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "143100",
+                  "vwap": 66.3705
+                }
+              }
+            },
+            {
+              "date": "20260914",
+              "high": 67.37,
+              "high_time": "102600",
+              "last": 66.33,
+              "last_above_vwap": false,
+              "last_vs_low_pct": 1.159,
+              "low": 65.57,
+              "low_time": "093600",
+              "period": "akshare-1m",
+              "points": 238,
+              "prev_close": null,
+              "quote_time": null,
+              "source": "akshare",
+              "vwap": 66.4027,
+              "windows": {
+                "15m": {
+                  "available": true,
+                  "day_high": 67.37,
+                  "day_low": 65.57,
+                  "end_time": "150000",
+                  "high": 66.5,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.159,
+                  "last_vs_window_low_pct": 0.06,
+                  "low": 66.29,
+                  "made_new_low": false,
+                  "points": 15,
+                  "start_time": "144400",
+                  "vwap": 66.3693
+                },
+                "30m": {
+                  "available": true,
+                  "day_high": 67.37,
+                  "day_low": 65.57,
+                  "end_time": "150000",
+                  "high": 66.6,
+                  "last_above_window_vwap": false,
+                  "last_vs_day_low_pct": 1.159,
+                  "last_vs_window_low_pct": 0.106,
+                  "low": 66.26,
+                  "made_new_low": false,
+                  "points": 30,
+                  "start_time": "142900",
+                  "vwap": 66.3777
+                }
+              }
+            }
+          ],
+          "tencent_code": "sh600584",
+          "thscode": "600584.SH",
+          "trade_date": "20260914",
+          "validation": {
+            "allowed_for_signal": true,
+            "high_diff_pct": 0.0,
+            "last_diff_pct": 0.0,
+            "low_diff_pct": 0.0,
+            "status": "available",
+            "usable_sources": 2
+          }
+        },
+        "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/probes/600584.SH.json",
+        "schema_version": 2,
+        "sha256": "194e1e1baa5f2761b8070dd23f56e35a3ca4885d1611525148efbbda2293ac3d",
+        "status": "present"
+      }
+    ],
+    "project_root": "<project>",
+    "signal_artifact": {
+      "artifact_type": "signal_scan",
+      "audit_capability": "complete",
+      "compatibility": "versioned",
+      "content": {
+        "actionable_count": 0,
+        "artifact_type": "signal_scan",
+        "blocked_count": 0,
+        "candidate_count": 5,
+        "candidates": [
+          {
+            "action_strength": "delete",
+            "classification": "reject",
+            "code": "000426.SZ",
+            "entry_band": null,
+            "indicators": {
+              "close": 35.72,
+              "distance_ma20_pct": -8.030588,
+              "distance_ma5_pct": -4.364123,
+              "high_20": 42.18,
+              "low": 35.01,
+              "low_20": 35.72,
+              "ma20": 38.839,
+              "ma5": 37.35,
+              "ma60": 35.527167,
+              "prior_high_20": 42.18,
+              "relative_strength": -6.748326,
+              "rsi14": 43.380158,
+              "rsi6": 29.225748,
+              "volume_5_vs_prev5_ratio": 0.916859,
+              "volume_ratio_5": 0.219948
+            },
+            "invalidation": 35.72,
+            "market_regime": "weak",
+            "name": "000426.SZ",
+            "no_chase": false,
+            "pressure": 42.18,
+            "reason_codes": [
+              "retreat"
+            ],
+            "sector_stage": "retreat",
+            "signal_stage": "retreat",
+            "source_status": {
+              "daily": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T01:48:33.205126+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "qfq",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:33.205126+00:00",
+                    "provider": "stock_zh_a_hist",
+                    "requested_adjust": "qfq",
+                    "source": "akshare",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T01:47:48.215128+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "forward",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:47:48.215128+00:00",
+                    "provider": "hithink-finance",
+                    "requested_adjust": "forward",
+                    "source": "hithink",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              },
+              "intraday": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T09:51:34.219616+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:34.219616+00:00",
+                    "provider": "tencent",
+                    "requested_adjust": null,
+                    "source": "tencent",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T09:51:34.219616+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:34.219616+00:00",
+                    "provider": "akshare",
+                    "requested_adjust": null,
+                    "source": "akshare",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              }
+            },
+            "t1_plan": {
+              "buy_day": "none",
+              "note": "non-executable classification; wait for required confirmation",
+              "sell_earliest": "not_applicable"
+            }
+          },
+          {
+            "action_strength": "delete",
+            "classification": "reject",
+            "code": "000603.SZ",
+            "entry_band": null,
+            "indicators": {
+              "close": 33.59,
+              "distance_ma20_pct": -5.913,
+              "distance_ma5_pct": -2.479387,
+              "high_20": 39.86,
+              "low": 32.63,
+              "low_20": 31.29,
+              "ma20": 35.701,
+              "ma5": 34.444,
+              "ma60": 28.794833,
+              "prior_high_20": 39.86,
+              "relative_strength": 3.636479,
+              "rsi14": 48.661979,
+              "rsi6": 32.885593,
+              "volume_5_vs_prev5_ratio": 0.674291,
+              "volume_ratio_5": 0.155403
+            },
+            "invalidation": 31.29,
+            "market_regime": "weak",
+            "name": "000603.SZ",
+            "no_chase": false,
+            "pressure": 39.86,
+            "reason_codes": [
+              "retreat"
+            ],
+            "sector_stage": "retreat",
+            "signal_stage": "retreat",
+            "source_status": {
+              "daily": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T01:48:31.889751+00:00",
+                    "data_date": "2026-09-11",
+                    "effective_adjust": "qfq",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:31.889751+00:00",
+                    "provider": "stock_zh_a_hist_tx",
+                    "requested_adjust": "qfq",
+                    "source": "akshare",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T01:47:46.422382+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "forward",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:47:46.422382+00:00",
+                    "provider": "hithink-finance",
+                    "requested_adjust": "forward",
+                    "source": "hithink",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              },
+              "intraday": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T09:51:38.308882+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:38.308882+00:00",
+                    "provider": "tencent",
+                    "requested_adjust": null,
+                    "source": "tencent",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T09:51:38.308882+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:38.308882+00:00",
+                    "provider": "akshare",
+                    "requested_adjust": null,
+                    "source": "akshare",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              }
+            },
+            "t1_plan": {
+              "buy_day": "none",
+              "note": "non-executable classification; wait for required confirmation",
+              "sell_earliest": "not_applicable"
+            }
+          },
+          {
+            "action_strength": "delete",
+            "classification": "reject",
+            "code": "002156.SZ",
+            "entry_band": null,
+            "indicators": {
+              "close": 57.19,
+              "distance_ma20_pct": -6.517155,
+              "distance_ma5_pct": -1.464507,
+              "high_20": 70.66,
+              "low": 56.33,
+              "low_20": 56.87,
+              "ma20": 61.177,
+              "ma5": 58.04,
+              "ma60": 65.589167,
+              "prior_high_20": 70.66,
+              "relative_strength": -14.904394,
+              "rsi14": 40.814797,
+              "rsi6": 30.381285,
+              "volume_5_vs_prev5_ratio": 0.650258,
+              "volume_ratio_5": 0.184878
+            },
+            "invalidation": 56.87,
+            "market_regime": "weak",
+            "name": "002156.SZ",
+            "no_chase": false,
+            "pressure": 70.66,
+            "reason_codes": [
+              "retreat"
+            ],
+            "sector_stage": "retreat",
+            "signal_stage": "retreat",
+            "source_status": {
+              "daily": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T01:48:40.739542+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "qfq",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:40.739542+00:00",
+                    "provider": "stock_zh_a_hist",
+                    "requested_adjust": "qfq",
+                    "source": "akshare",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T01:48:00.577362+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "forward",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:00.577362+00:00",
+                    "provider": "hithink-finance",
+                    "requested_adjust": "forward",
+                    "source": "hithink",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              },
+              "intraday": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T09:51:41.356712+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:41.356712+00:00",
+                    "provider": "tencent",
+                    "requested_adjust": null,
+                    "source": "tencent",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T09:51:41.356712+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:41.356712+00:00",
+                    "provider": "akshare",
+                    "requested_adjust": null,
+                    "source": "akshare",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              }
+            },
+            "t1_plan": {
+              "buy_day": "none",
+              "note": "non-executable classification; wait for required confirmation",
+              "sell_earliest": "not_applicable"
+            }
+          },
+          {
+            "action_strength": "delete",
+            "classification": "reject",
+            "code": "002185.SZ",
+            "entry_band": null,
+            "indicators": {
+              "close": 15.9,
+              "distance_ma20_pct": -4.567553,
+              "distance_ma5_pct": -1.389233,
+              "high_20": 18.7,
+              "low": 15.65,
+              "low_20": 15.57,
+              "ma20": 16.661,
+              "ma5": 16.124,
+              "ma60": 18.561333,
+              "prior_high_20": 19.0,
+              "relative_strength": -13.793097,
+              "rsi14": 41.098082,
+              "rsi6": 36.802533,
+              "volume_5_vs_prev5_ratio": 1.138402,
+              "volume_ratio_5": 0.199927
+            },
+            "invalidation": 15.57,
+            "market_regime": "weak",
+            "name": "002185.SZ",
+            "no_chase": false,
+            "pressure": 18.7,
+            "reason_codes": [
+              "retreat"
+            ],
+            "sector_stage": "retreat",
+            "signal_stage": "retreat",
+            "source_status": {
+              "daily": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T01:48:36.757828+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "qfq",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:36.757828+00:00",
+                    "provider": "stock_zh_a_hist",
+                    "requested_adjust": "qfq",
+                    "source": "akshare",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T01:47:53.550882+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "forward",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:47:53.550882+00:00",
+                    "provider": "hithink-finance",
+                    "requested_adjust": "forward",
+                    "source": "hithink",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              },
+              "intraday": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T09:51:43.907117+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:43.907117+00:00",
+                    "provider": "tencent",
+                    "requested_adjust": null,
+                    "source": "tencent",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T09:51:43.907117+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:43.907117+00:00",
+                    "provider": "akshare",
+                    "requested_adjust": null,
+                    "source": "akshare",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              }
+            },
+            "t1_plan": {
+              "buy_day": "none",
+              "note": "non-executable classification; wait for required confirmation",
+              "sell_earliest": "not_applicable"
+            }
+          },
+          {
+            "action_strength": "delete",
+            "classification": "reject",
+            "code": "002837.SZ",
+            "entry_band": null,
+            "indicators": {
+              "close": 59.62,
+              "distance_ma20_pct": -2.946443,
+              "distance_ma5_pct": -2.797704,
+              "high_20": 68.49,
+              "low": 58.68,
+              "low_20": 52.59,
+              "ma20": 61.43,
+              "ma5": 61.336,
+              "ma60": 63.1805,
+              "prior_high_20": 68.49,
+              "relative_strength": 4.107289,
+              "rsi14": 46.459151,
+              "rsi6": 32.949278,
+              "volume_5_vs_prev5_ratio": 0.475267,
+              "volume_ratio_5": 0.253602
+            },
+            "invalidation": 52.59,
+            "market_regime": "weak",
+            "name": "002837.SZ",
+            "no_chase": false,
+            "pressure": 68.49,
+            "reason_codes": [
+              "retreat"
+            ],
+            "sector_stage": "retreat",
+            "signal_stage": "retreat",
+            "source_status": {
+              "daily": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T01:48:41.999419+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "qfq",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:41.999419+00:00",
+                    "provider": "stock_zh_a_hist",
+                    "requested_adjust": "qfq",
+                    "source": "akshare",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T01:48:03.899017+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": "forward",
+                    "error": null,
+                    "last_success_at": "2026-09-14T01:48:03.899017+00:00",
+                    "provider": "hithink-finance",
+                    "requested_adjust": "forward",
+                    "source": "hithink",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              },
+              "intraday": {
+                "allowed": true,
+                "observations": [
+                  {
+                    "checked_at": "2026-09-14T09:51:46.204864+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:46.204864+00:00",
+                    "provider": "tencent",
+                    "requested_adjust": null,
+                    "source": "tencent",
+                    "status": "available"
+                  },
+                  {
+                    "checked_at": "2026-09-14T09:51:46.204864+00:00",
+                    "data_date": "2026-09-14",
+                    "effective_adjust": null,
+                    "error": null,
+                    "last_success_at": "2026-09-14T09:51:46.204864+00:00",
+                    "provider": "akshare",
+                    "requested_adjust": null,
+                    "source": "akshare",
+                    "status": "available"
+                  }
+                ],
+                "reason": "required source coverage is available",
+                "status": "available"
+              }
+            },
+            "t1_plan": {
+              "buy_day": "none",
+              "note": "non-executable classification; wait for required confirmation",
+              "sell_earliest": "not_applicable"
+            }
+          }
+        ],
+        "schema_version": 1,
+        "trade_date": "2026-09-14"
+      },
+      "path": "data/reports/automation/2026-09-14/2026-09-14-close-20260914T095036399958Z/signal-scan.json",
+      "schema_version": 1,
+      "sha256": "43a2e61483df51e010f926d4ba402100b1b32ace845601afb4c5d9608837a254",
+      "status": "present"
+    },
+    "symbols": [
+      "000426.SZ",
+      "000603.SZ",
+      "002156.SZ",
+      "002185.SZ",
+      "002837.SZ",
+      "159516.SZ",
+      "159652.SZ",
+      "600183.SH",
+      "600584.SH",
+      "601899.SH"
+    ],
+    "watchlist": {
+      "communication_liquid_cooling": [
+        "002837.SZ"
+      ],
+      "etfs": [
+        "159652.SZ",
+        "159516.SZ"
+      ],
+      "indices": [
+        "000001.SH",
+        "399001.SZ",
+        "399006.SZ",
+        "000688.SH"
+      ],
+      "metals": [
+        "000603.SZ",
+        "000426.SZ",
+        "601899.SH"
+      ],
+      "sector_indices": [
+        "885530.TI",
+        "885552.TI",
+        "885756.TI",
+        "885556.TI",
+        "886044.TI",
+        "885957.TI",
+        "886073.TI",
+        "885921.TI",
+        "886032.TI"
+      ],
+      "technology_holdings": [
+        "002185.SZ",
+        "600183.SH",
+        "600584.SH",
+        "002156.SZ"
+      ]
+    },
+    "watchlist_path": {
+      "audit_capability": "complete",
+      "compatibility": "yaml",
+      "content": {
+        "communication_liquid_cooling": [
+          "002837.SZ"
+        ],
+        "etfs": [
+          "159652.SZ",
+          "159516.SZ"
+        ],
+        "indices": [
+          "000001.SH",
+          "399001.SZ",
+          "399006.SZ",
+          "000688.SH"
+        ],
+        "metals": [
+          "000603.SZ",
+          "000426.SZ",
+          "601899.SH"
+        ],
+        "sector_indices": [
+          "885530.TI",
+          "885552.TI",
+          "885756.TI",
+          "885556.TI",
+          "886044.TI",
+          "885957.TI",
+          "886073.TI",
+          "885921.TI",
+          "886032.TI"
+        ],
+        "technology_holdings": [
+          "002185.SZ",
+          "600183.SH",
+          "600584.SH",
+          "002156.SZ"
+        ]
+      },
+      "kind": "watchlist_path",
+      "path": "configs/watchlist.yaml",
+      "schema_version": null,
+      "sha256": "d70e8bceafa67e467238e3d9e06714787f89f668b4ef9c768a6cf798b85ea8dd",
+      "status": "present"
+    }
+  },
+  "market_state": {
+    "checked_at": "2026-09-14T09:50:37.716889+00:00",
+    "data_date": "2026-09-14",
+    "indicators": {
+      "close": 3882.18,
+      "ma20": 3924.4814999999994,
+      "ma60": 3933.338166666667
+    },
+    "last_success_at": "2026-09-14T09:50:37.716889+00:00",
+    "name": "000001.SH",
+    "reason_codes": [],
+    "source": "hithink",
+    "state": "weak",
+    "symbol": "000001.SH",
+    "verified": true
+  },
+  "offline": true,
+  "opportunity_pool": {
+    "actionable_count": 0,
+    "blocked_count": 0,
+    "candidate_count": 5,
+    "candidates": [
+      {
+        "action_strength": "delete",
+        "classification": "reject",
+        "code": "000426.SZ",
+        "entry_band": null,
+        "indicators": {
+          "close": 35.72,
+          "distance_ma20_pct": -8.030588,
+          "distance_ma5_pct": -4.364123,
+          "high_20": 42.18,
+          "low": 35.01,
+          "low_20": 35.72,
+          "ma20": 38.839,
+          "ma5": 37.35,
+          "ma60": 35.527167,
+          "prior_high_20": 42.18,
+          "relative_strength": -6.748326,
+          "rsi14": 43.380158,
+          "rsi6": 29.225748,
+          "volume_5_vs_prev5_ratio": 0.916859,
+          "volume_ratio_5": 0.219948
+        },
+        "invalidation": 35.72,
+        "market_regime": "weak",
+        "name": "000426.SZ",
+        "no_chase": false,
+        "pressure": 42.18,
+        "reason_codes": [
+          "retreat"
+        ],
+        "sector_stage": "retreat",
+        "signal_stage": "retreat",
+        "source_status": {
+          "daily": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T01:48:33.205126+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "qfq",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:33.205126+00:00",
+                "provider": "stock_zh_a_hist",
+                "requested_adjust": "qfq",
+                "source": "akshare",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T01:47:48.215128+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "forward",
+                "error": null,
+                "last_success_at": "2026-09-14T01:47:48.215128+00:00",
+                "provider": "hithink-finance",
+                "requested_adjust": "forward",
+                "source": "hithink",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          },
+          "intraday": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T09:51:34.219616+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:34.219616+00:00",
+                "provider": "tencent",
+                "requested_adjust": null,
+                "source": "tencent",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T09:51:34.219616+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:34.219616+00:00",
+                "provider": "akshare",
+                "requested_adjust": null,
+                "source": "akshare",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          }
+        },
+        "t1_plan": {
+          "buy_day": "none",
+          "note": "non-executable classification; wait for required confirmation",
+          "sell_earliest": "not_applicable"
+        }
+      },
+      {
+        "action_strength": "delete",
+        "classification": "reject",
+        "code": "000603.SZ",
+        "entry_band": null,
+        "indicators": {
+          "close": 33.59,
+          "distance_ma20_pct": -5.913,
+          "distance_ma5_pct": -2.479387,
+          "high_20": 39.86,
+          "low": 32.63,
+          "low_20": 31.29,
+          "ma20": 35.701,
+          "ma5": 34.444,
+          "ma60": 28.794833,
+          "prior_high_20": 39.86,
+          "relative_strength": 3.636479,
+          "rsi14": 48.661979,
+          "rsi6": 32.885593,
+          "volume_5_vs_prev5_ratio": 0.674291,
+          "volume_ratio_5": 0.155403
+        },
+        "invalidation": 31.29,
+        "market_regime": "weak",
+        "name": "000603.SZ",
+        "no_chase": false,
+        "pressure": 39.86,
+        "reason_codes": [
+          "retreat"
+        ],
+        "sector_stage": "retreat",
+        "signal_stage": "retreat",
+        "source_status": {
+          "daily": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T01:48:31.889751+00:00",
+                "data_date": "2026-09-11",
+                "effective_adjust": "qfq",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:31.889751+00:00",
+                "provider": "stock_zh_a_hist_tx",
+                "requested_adjust": "qfq",
+                "source": "akshare",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T01:47:46.422382+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "forward",
+                "error": null,
+                "last_success_at": "2026-09-14T01:47:46.422382+00:00",
+                "provider": "hithink-finance",
+                "requested_adjust": "forward",
+                "source": "hithink",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          },
+          "intraday": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T09:51:38.308882+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:38.308882+00:00",
+                "provider": "tencent",
+                "requested_adjust": null,
+                "source": "tencent",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T09:51:38.308882+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:38.308882+00:00",
+                "provider": "akshare",
+                "requested_adjust": null,
+                "source": "akshare",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          }
+        },
+        "t1_plan": {
+          "buy_day": "none",
+          "note": "non-executable classification; wait for required confirmation",
+          "sell_earliest": "not_applicable"
+        }
+      },
+      {
+        "action_strength": "delete",
+        "classification": "reject",
+        "code": "002156.SZ",
+        "entry_band": null,
+        "indicators": {
+          "close": 57.19,
+          "distance_ma20_pct": -6.517155,
+          "distance_ma5_pct": -1.464507,
+          "high_20": 70.66,
+          "low": 56.33,
+          "low_20": 56.87,
+          "ma20": 61.177,
+          "ma5": 58.04,
+          "ma60": 65.589167,
+          "prior_high_20": 70.66,
+          "relative_strength": -14.904394,
+          "rsi14": 40.814797,
+          "rsi6": 30.381285,
+          "volume_5_vs_prev5_ratio": 0.650258,
+          "volume_ratio_5": 0.184878
+        },
+        "invalidation": 56.87,
+        "market_regime": "weak",
+        "name": "002156.SZ",
+        "no_chase": false,
+        "pressure": 70.66,
+        "reason_codes": [
+          "retreat"
+        ],
+        "sector_stage": "retreat",
+        "signal_stage": "retreat",
+        "source_status": {
+          "daily": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T01:48:40.739542+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "qfq",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:40.739542+00:00",
+                "provider": "stock_zh_a_hist",
+                "requested_adjust": "qfq",
+                "source": "akshare",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T01:48:00.577362+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "forward",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:00.577362+00:00",
+                "provider": "hithink-finance",
+                "requested_adjust": "forward",
+                "source": "hithink",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          },
+          "intraday": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T09:51:41.356712+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:41.356712+00:00",
+                "provider": "tencent",
+                "requested_adjust": null,
+                "source": "tencent",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T09:51:41.356712+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:41.356712+00:00",
+                "provider": "akshare",
+                "requested_adjust": null,
+                "source": "akshare",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          }
+        },
+        "t1_plan": {
+          "buy_day": "none",
+          "note": "non-executable classification; wait for required confirmation",
+          "sell_earliest": "not_applicable"
+        }
+      },
+      {
+        "action_strength": "delete",
+        "classification": "reject",
+        "code": "002185.SZ",
+        "entry_band": null,
+        "indicators": {
+          "close": 15.9,
+          "distance_ma20_pct": -4.567553,
+          "distance_ma5_pct": -1.389233,
+          "high_20": 18.7,
+          "low": 15.65,
+          "low_20": 15.57,
+          "ma20": 16.661,
+          "ma5": 16.124,
+          "ma60": 18.561333,
+          "prior_high_20": 19.0,
+          "relative_strength": -13.793097,
+          "rsi14": 41.098082,
+          "rsi6": 36.802533,
+          "volume_5_vs_prev5_ratio": 1.138402,
+          "volume_ratio_5": 0.199927
+        },
+        "invalidation": 15.57,
+        "market_regime": "weak",
+        "name": "002185.SZ",
+        "no_chase": false,
+        "pressure": 18.7,
+        "reason_codes": [
+          "retreat"
+        ],
+        "sector_stage": "retreat",
+        "signal_stage": "retreat",
+        "source_status": {
+          "daily": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T01:48:36.757828+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "qfq",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:36.757828+00:00",
+                "provider": "stock_zh_a_hist",
+                "requested_adjust": "qfq",
+                "source": "akshare",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T01:47:53.550882+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "forward",
+                "error": null,
+                "last_success_at": "2026-09-14T01:47:53.550882+00:00",
+                "provider": "hithink-finance",
+                "requested_adjust": "forward",
+                "source": "hithink",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          },
+          "intraday": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T09:51:43.907117+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:43.907117+00:00",
+                "provider": "tencent",
+                "requested_adjust": null,
+                "source": "tencent",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T09:51:43.907117+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:43.907117+00:00",
+                "provider": "akshare",
+                "requested_adjust": null,
+                "source": "akshare",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          }
+        },
+        "t1_plan": {
+          "buy_day": "none",
+          "note": "non-executable classification; wait for required confirmation",
+          "sell_earliest": "not_applicable"
+        }
+      },
+      {
+        "action_strength": "delete",
+        "classification": "reject",
+        "code": "002837.SZ",
+        "entry_band": null,
+        "indicators": {
+          "close": 59.62,
+          "distance_ma20_pct": -2.946443,
+          "distance_ma5_pct": -2.797704,
+          "high_20": 68.49,
+          "low": 58.68,
+          "low_20": 52.59,
+          "ma20": 61.43,
+          "ma5": 61.336,
+          "ma60": 63.1805,
+          "prior_high_20": 68.49,
+          "relative_strength": 4.107289,
+          "rsi14": 46.459151,
+          "rsi6": 32.949278,
+          "volume_5_vs_prev5_ratio": 0.475267,
+          "volume_ratio_5": 0.253602
+        },
+        "invalidation": 52.59,
+        "market_regime": "weak",
+        "name": "002837.SZ",
+        "no_chase": false,
+        "pressure": 68.49,
+        "reason_codes": [
+          "retreat"
+        ],
+        "sector_stage": "retreat",
+        "signal_stage": "retreat",
+        "source_status": {
+          "daily": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T01:48:41.999419+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "qfq",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:41.999419+00:00",
+                "provider": "stock_zh_a_hist",
+                "requested_adjust": "qfq",
+                "source": "akshare",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T01:48:03.899017+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": "forward",
+                "error": null,
+                "last_success_at": "2026-09-14T01:48:03.899017+00:00",
+                "provider": "hithink-finance",
+                "requested_adjust": "forward",
+                "source": "hithink",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          },
+          "intraday": {
+            "allowed": true,
+            "observations": [
+              {
+                "checked_at": "2026-09-14T09:51:46.204864+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:46.204864+00:00",
+                "provider": "tencent",
+                "requested_adjust": null,
+                "source": "tencent",
+                "status": "available"
+              },
+              {
+                "checked_at": "2026-09-14T09:51:46.204864+00:00",
+                "data_date": "2026-09-14",
+                "effective_adjust": null,
+                "error": null,
+                "last_success_at": "2026-09-14T09:51:46.204864+00:00",
+                "provider": "akshare",
+                "requested_adjust": null,
+                "source": "akshare",
+                "status": "available"
+              }
+            ],
+            "reason": "required source coverage is available",
+            "status": "available"
+          }
+        },
+        "t1_plan": {
+          "buy_day": "none",
+          "note": "non-executable classification; wait for required confirmation",
+          "sell_earliest": "not_applicable"
+        }
+      }
+    ]
+  },
+  "report_id": "2026-09-14-close-20260914T095036399958Z",
+  "report_type": "daily_decision_report",
+  "research_only": true,
+  "review": {
+    "evaluation_horizon_trading_days": 1,
+    "false_positives": [],
+    "missed_signals": [],
+    "reason_codes": [],
+    "review_date": "2026-08-31",
+    "review_id": "2026-08-28-close-20260828T073019929880Z-review-2026-08-31-h1-20260831T080220386551Z",
+    "status": "available",
+    "summary": {
+      "ambiguous_count": 0,
+      "blocked_count": 0,
+      "confirmed_count": 0,
+      "execution_error_count": 0,
+      "false_positive_count": 0,
+      "missed_count": 0,
+      "not_missed_count": 5,
+      "pending_count": 0,
+      "total_count": 5
+    }
+  },
+  "schema_version": 1,
+  "sector_rotation": {
+    "leading": [
+      {
+        "checked_at": "2026-09-14T09:51:13.995035+00:00",
+        "code": "886073.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 3039.913,
+          "ma20": 2992.9211,
+          "ma5": 3057.4922,
+          "ma60": 3007.671116666667,
+          "relative_strength": 1.2302037092191354
+        },
+        "last_success_at": "2026-09-14T09:51:13.995035+00:00",
+        "name": "886073.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "right_side_confirmed",
+        "verified": true
+      }
+    ],
+    "overheated": [],
+    "retreating": [
+      {
+        "checked_at": "2026-09-14T09:51:03.682152+00:00",
+        "code": "885530.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 3666.292,
+          "ma20": 3811.38215,
+          "ma5": 3776.72,
+          "ma60": 3616.441233333333,
+          "relative_strength": -0.85876649888037
+        },
+        "last_success_at": "2026-09-14T09:51:03.682152+00:00",
+        "name": "885530.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:05.096506+00:00",
+        "code": "885552.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 3408.339,
+          "ma20": 3552.5199999999995,
+          "ma5": 3491.5464,
+          "ma60": 3501.1501166666667,
+          "relative_strength": -3.9076082124883893
+        },
+        "last_success_at": "2026-09-14T09:51:05.096506+00:00",
+        "name": "885552.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:06.541645+00:00",
+        "code": "885756.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 4718.181,
+          "ma20": 4859.652700000001,
+          "ma5": 4802.1162,
+          "ma60": 4968.4877,
+          "relative_strength": -5.208828189706816
+        },
+        "last_success_at": "2026-09-14T09:51:06.541645+00:00",
+        "name": "885756.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:08.517734+00:00",
+        "code": "885556.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 6342.811,
+          "ma20": 6343.45355,
+          "ma5": 6407.256600000001,
+          "ma60": 6309.876883333333,
+          "relative_strength": -0.46718378122543314
+        },
+        "last_success_at": "2026-09-14T09:51:08.517734+00:00",
+        "name": "885556.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:10.451194+00:00",
+        "code": "886044.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 2162.643,
+          "ma20": 2208.62515,
+          "ma5": 2209.8844,
+          "ma60": 2207.6403,
+          "relative_strength": -2.16272880760211
+        },
+        "last_success_at": "2026-09-14T09:51:10.451194+00:00",
+        "name": "886044.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:11.976492+00:00",
+        "code": "885957.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 2133.324,
+          "ma20": 2157.00825,
+          "ma5": 2160.34,
+          "ma60": 2150.5317333333337,
+          "relative_strength": -2.516034386432797
+        },
+        "last_success_at": "2026-09-14T09:51:11.976492+00:00",
+        "name": "885957.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:15.490490+00:00",
+        "code": "885921.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 2384.36,
+          "ma20": 2423.61385,
+          "ma5": 2417.4844,
+          "ma60": 2412.0456666666664,
+          "relative_strength": -1.6039444905551536
+        },
+        "last_success_at": "2026-09-14T09:51:15.490490+00:00",
+        "name": "885921.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      },
+      {
+        "checked_at": "2026-09-14T09:51:16.915513+00:00",
+        "code": "886032.TI",
+        "data_date": "2026-09-14",
+        "indicators": {
+          "close": 1349.027,
+          "ma20": 1391.4524000000001,
+          "ma5": 1369.2594,
+          "ma60": 1419.1177666666667,
+          "relative_strength": -4.591246236805324
+        },
+        "last_success_at": "2026-09-14T09:51:16.915513+00:00",
+        "name": "886032.TI",
+        "reason_codes": [],
+        "source": "hithink",
+        "stage": "retreat",
+        "verified": true
+      }
+    ],
+    "unavailable": []
+  },
+  "session": "close",
+  "trade_date": "2026-09-14",
+  "warnings": []
+}

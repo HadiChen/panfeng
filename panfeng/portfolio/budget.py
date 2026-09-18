@@ -88,7 +88,10 @@ def propose_budget(
                     0,
                     reason_codes=("position_symbol_mismatch",),
                 )
-            live_sellable = request.position.sellable_quantity
+            live_sellable = request.position.sellable_quantity_for(
+                role=request.role,
+                strategy_id=request.strategy_id,
+            )
             if sellable != live_sellable:
                 return BudgetDecision(
                     "rejected",
@@ -168,8 +171,10 @@ def allocate_budget(
     ordered = sorted(
         enumerate(requests),
         key=lambda item: (
-            not item[1].core_maintenance,
-            item[1].action_plan.classification.value,
+            _budget_priority(item[1]),
+            item[1].symbol,
+            item[1].strategy_id,
+            item[1].action_plan.action_plan_id or "",
         ),
     )
     remaining = context.available_cash
@@ -195,18 +200,34 @@ def allocate_budget(
         remaining += decision.cash_delta
         if decision.exposure_delta:
             exposure_delta = decision.exposure_delta
-            symbol_exposure[request.symbol] = (
-                symbol_exposure.get(request.symbol, Decimal("0")) + exposure_delta
+            symbol_exposure[request.symbol] = max(
+                Decimal("0"),
+                symbol_exposure.get(request.symbol, Decimal("0")) + exposure_delta,
             )
-            strategy_exposure[request.strategy_id] = (
+            strategy_exposure[request.strategy_id] = max(
+                Decimal("0"),
                 strategy_exposure.get(request.strategy_id, Decimal("0"))
-                + exposure_delta
+                + exposure_delta,
             )
-            sector_exposure[request.sector_id] = (
-                sector_exposure.get(request.sector_id, Decimal("0")) + exposure_delta
+            sector_exposure[request.sector_id] = max(
+                Decimal("0"),
+                sector_exposure.get(request.sector_id, Decimal("0")) + exposure_delta,
             )
-            correlation_exposure[request.correlation_id] = (
+            correlation_exposure[request.correlation_id] = max(
+                Decimal("0"),
                 correlation_exposure.get(request.correlation_id, Decimal("0"))
-                + exposure_delta
+                + exposure_delta,
             )
     return tuple(item for item in decisions if item is not None)
+
+
+def _budget_priority(request: BudgetRequest) -> int:
+    if request.action_plan.action_type in {ActionType.EXIT, ActionType.REDUCE}:
+        return 0
+    if request.core_maintenance:
+        return 1
+    if request.action_plan.classification.value == "confirmed_entry":
+        return 2
+    if request.action_plan.classification.value == "starter_only":
+        return 3
+    return 4

@@ -43,7 +43,9 @@ REVIEW_REASON_CODES = frozenset(
     }
 )
 NON_ACTIONABLE_CLASSIFICATIONS = frozenset({"tomorrow_confirm", "watch_only", "reject"})
-SOURCE_BLOCKING_CODES = frozenset({"daily_source_blocked", "intraday_confirmation_missing"})
+SOURCE_BLOCKING_CODES = frozenset(
+    {"daily_source_blocked", "intraday_confirmation_missing"}
+)
 FIXED_WATCHLIST_ASSET_TYPES = frozenset({"stock", "etf", "index", "sector_index"})
 
 
@@ -61,20 +63,30 @@ def build_signal_review(
     """Evaluate persisted signal candidates on a real trading-day window."""
     report_map = _mapping(report, field="report")
     report_id = _string(report_map.get("report_id"), field="report report_id")
-    signal_trade_date = _date_value(report_map.get("trade_date"), field="report trade_date")
+    signal_trade_date = _date_value(
+        report_map.get("trade_date"), field="report trade_date"
+    )
     review_date_value = _plain_date(review_date, field="review_date")
     generated_at_value = _aware_datetime(generated_at, field="generated_at")
     review_id_value = _string(review_id, field="review_id")
-    horizon = _positive_int(evaluation_horizon_trading_days, field="evaluation_horizon_trading_days")
+    horizon = _positive_int(
+        evaluation_horizon_trading_days, field="evaluation_horizon_trading_days"
+    )
     calendar = _trading_calendar(trading_dates)
     if signal_trade_date not in calendar:
         raise ValueError("trading_dates must contain the signal trade date")
     if review_date_value < signal_trade_date:
         raise ValueError("review_date must not be before the signal trade date")
 
-    opportunity_pool = _mapping(report_map.get("opportunity_pool"), field="report opportunity_pool")
-    candidates = _mapping_sequence(opportunity_pool.get("candidates"), field="report opportunity_pool candidates")
-    final_actions = _mapping_sequence(report_map.get("final_actions"), field="report final_actions")
+    opportunity_pool = _mapping(
+        report_map.get("opportunity_pool"), field="report opportunity_pool"
+    )
+    candidates = _mapping_sequence(
+        opportunity_pool.get("candidates"), field="report opportunity_pool candidates"
+    )
+    final_actions = _mapping_sequence(
+        report_map.get("final_actions"), field="report final_actions"
+    )
     fixed_watchlist_asset_types = build_fixed_watchlist_asset_type_index(report_map)
     final_codes = {
         _string(action.get("code"), field="final_action code")
@@ -127,10 +139,22 @@ def build_signal_review(
         "window_start": window_start.isoformat() if window_start is not None else None,
         "window_end": window_end.isoformat() if window_end is not None else None,
         "reviewed_signals": reviewed_signals,
-        "missed_signals": [row["code"] for row in reviewed_signals if row["review_result"] == "missed"],
-        "false_positives": [row["code"] for row in reviewed_signals if row["review_result"] == "false_positive"],
-        "ambiguous": [row["code"] for row in reviewed_signals if row["review_result"] == "ambiguous"],
-        "pending": [row["code"] for row in reviewed_signals if row["review_result"] == "pending"],
+        "missed_signals": [
+            row["code"] for row in reviewed_signals if row["review_result"] == "missed"
+        ],
+        "false_positives": [
+            row["code"]
+            for row in reviewed_signals
+            if row["review_result"] == "false_positive"
+        ],
+        "ambiguous": [
+            row["code"]
+            for row in reviewed_signals
+            if row["review_result"] == "ambiguous"
+        ],
+        "pending": [
+            row["code"] for row in reviewed_signals if row["review_result"] == "pending"
+        ],
         "summary": summary,
     }
 
@@ -153,7 +177,9 @@ def _review_candidate(
     candidate_map = _mapping(candidate, field=f"candidate[{index}]")
     code = _string(candidate_map.get("code"), field=f"candidate[{index}] code")
     name = _string(candidate_map.get("name"), field=f"candidate[{index}] name")
-    classification = _string(candidate_map.get("classification"), field=f"candidate[{index}] classification")
+    classification = _string(
+        candidate_map.get("classification"), field=f"candidate[{index}] classification"
+    )
     signal_reason_codes = _validated_reason_list(
         candidate_map.get("reason_codes", ()),
         field=f"candidate[{index}] reason_codes",
@@ -177,7 +203,9 @@ def _review_candidate(
     evaluation_window = {
         "start_date": window_start.isoformat() if window_start is not None else None,
         "target_end_date": window_end.isoformat() if window_end is not None else None,
-        "observed_through_date": window_end.isoformat() if window_complete and window_end is not None else None,
+        "observed_through_date": window_end.isoformat()
+        if window_complete and window_end is not None
+        else None,
         "complete": window_complete,
     }
 
@@ -193,17 +221,34 @@ def _review_candidate(
             evaluation_window=evaluation_window,
             outcome_date=None,
             outcome_close=None,
-            pressure=_optional_number(candidate_map.get("pressure"), field=f"candidate[{index}] pressure"),
-            invalidation=_optional_number(candidate_map.get("invalidation"), field=f"candidate[{index}] invalidation"),
+            pressure=_optional_number(
+                candidate_map.get("pressure"), field=f"candidate[{index}] pressure"
+            ),
+            invalidation=_optional_number(
+                candidate_map.get("invalidation"),
+                field=f"candidate[{index}] invalidation",
+            ),
             signal_reason_codes=signal_reason_codes,
             review_reason_codes=review_reason_codes,
             evidence_refs=evidence_refs,
         )
 
-    pressure = _optional_number(candidate_map.get("pressure"), field=f"candidate[{index}] pressure")
-    invalidation = _optional_number(candidate_map.get("invalidation"), field=f"candidate[{index}] invalidation")
-    entry_band = _entry_band(candidate_map.get("entry_band"), field=f"candidate[{index}] entry_band")
-    if pressure is None or invalidation is None or pressure <= 0 or invalidation <= 0 or pressure <= invalidation:
+    pressure = _optional_number(
+        candidate_map.get("pressure"), field=f"candidate[{index}] pressure"
+    )
+    invalidation = _optional_number(
+        candidate_map.get("invalidation"), field=f"candidate[{index}] invalidation"
+    )
+    entry_band = _entry_band(
+        candidate_map.get("entry_band"), field=f"candidate[{index}] entry_band"
+    )
+    if (
+        pressure is None
+        or invalidation is None
+        or pressure <= 0
+        or invalidation <= 0
+        or pressure <= invalidation
+    ):
         review_reason_codes.append("review_missing_signal_artifact")
         return _review_row(
             code=code,
@@ -230,7 +275,11 @@ def _review_candidate(
     )
     if bars_by_date is None:
         review_reason_codes.append(bars_issue or "review_missing_realized_bar")
-        result = "pending" if bars_issue == "review_missing_realized_bar" else "review_blocked"
+        result = (
+            "pending"
+            if bars_issue == "review_missing_realized_bar"
+            else "review_blocked"
+        )
         return _review_row(
             code=code,
             name=name,
@@ -248,8 +297,14 @@ def _review_candidate(
             evidence_refs=evidence_refs,
         )
 
-    window_bars = {current_date: bar for current_date, bar in bars_by_date.items() if current_date in window_dates}
-    entry_context = _entry_context(entry_band=entry_band, window_dates=window_dates, bars_by_date=window_bars)
+    window_bars = {
+        current_date: bar
+        for current_date, bar in bars_by_date.items()
+        if current_date in window_dates
+    }
+    entry_context = _entry_context(
+        entry_band=entry_band, window_dates=window_dates, bars_by_date=window_bars
+    )
     review_reason_codes.extend(entry_context["pre_result_codes"])
 
     for current_date in window_dates:
@@ -293,7 +348,10 @@ def _review_candidate(
                     invalidation=invalidation,
                     signal_reason_codes=signal_reason_codes,
                     review_reason_codes=review_reason_codes,
-                    evidence_refs=[*evidence_refs, f"probe:{code}:{current_date.isoformat()}"],
+                    evidence_refs=[
+                        *evidence_refs,
+                        f"probe:{code}:{current_date.isoformat()}",
+                    ],
                 )
             if order == "invalidation_first":
                 result = "false_positive" if was_final_action else "not_missed"
@@ -313,9 +371,14 @@ def _review_candidate(
                     invalidation=invalidation,
                     signal_reason_codes=signal_reason_codes,
                     review_reason_codes=review_reason_codes,
-                    evidence_refs=[*evidence_refs, f"probe:{code}:{current_date.isoformat()}"],
+                    evidence_refs=[
+                        *evidence_refs,
+                        f"probe:{code}:{current_date.isoformat()}",
+                    ],
                 )
-            review_reason_codes.extend(_probe_reason_codes(code, current_date, probe_index, probe_problems))
+            review_reason_codes.extend(
+                _probe_reason_codes(code, current_date, probe_index, probe_problems)
+            )
             review_reason_codes.append("review_ohlc_path_ambiguous")
             review_reason_codes.extend(entry_context["post_result_codes"])
             return _review_row(
@@ -437,7 +500,9 @@ def _review_row(
         "invalidation": invalidation,
         "signal_reason_codes": list(signal_reason_codes),
         "review_reason_codes": normalized_review_reason_codes,
-        "evidence_refs": list(dict.fromkeys(_string(item, field="evidence_ref") for item in evidence_refs)),
+        "evidence_refs": list(
+            dict.fromkeys(_string(item, field="evidence_ref") for item in evidence_refs)
+        ),
         "note": None,
     }
 
@@ -473,7 +538,11 @@ def _entry_context(
     bars_by_date: Mapping[date, Mapping[str, Any]],
 ) -> dict[str, list[str]]:
     if entry_band is None or len(window_dates) == 0:
-        return {"pre_result_codes": [], "missing_result_codes": [], "post_result_codes": []}
+        return {
+            "pre_result_codes": [],
+            "missing_result_codes": [],
+            "post_result_codes": [],
+        }
     entry_low, entry_high = entry_band
     ordered_dates = sorted(bars_by_date)
     first_bar = bars_by_date[ordered_dates[0]]
@@ -484,7 +553,10 @@ def _entry_context(
     if first_bar["open"] > entry_high and first_bar["low"] > entry_high:
         pre_result_codes.append("review_gap_above_entry")
 
-    touched = any(bar["high"] >= entry_low and bar["low"] <= entry_high for bar in bars_by_date.values())
+    touched = any(
+        bar["high"] >= entry_low and bar["low"] <= entry_high
+        for bar in bars_by_date.values()
+    )
     if touched:
         pre_result_codes.append("review_touched_entry")
     else:
@@ -519,19 +591,35 @@ def _bars_by_date(
     normalized: dict[date, dict[str, Any]] = {}
     for index, item in enumerate(bars):
         bar = _mapping(item, field=f"realized_bars[{code}][{index}]")
-        trade_date = _date_value(bar.get("trade_date"), field=f"realized_bars[{code}][{index}] trade_date")
+        trade_date = _date_value(
+            bar.get("trade_date"), field=f"realized_bars[{code}][{index}] trade_date"
+        )
         if trade_date in normalized:
             return None, "review_missing_realized_bar"
-        open_price = _positive_number(bar.get("open"), field=f"realized_bars[{code}][{index}] open")
-        high = _positive_number(bar.get("high"), field=f"realized_bars[{code}][{index}] high")
-        low = _positive_number(bar.get("low"), field=f"realized_bars[{code}][{index}] low")
-        close = _positive_number(bar.get("close"), field=f"realized_bars[{code}][{index}] close")
-        source = _string(bar.get("source"), field=f"realized_bars[{code}][{index}] source")
-        adjust = _string(bar.get("adjust"), field=f"realized_bars[{code}][{index}] adjust")
+        open_price = _positive_number(
+            bar.get("open"), field=f"realized_bars[{code}][{index}] open"
+        )
+        high = _positive_number(
+            bar.get("high"), field=f"realized_bars[{code}][{index}] high"
+        )
+        low = _positive_number(
+            bar.get("low"), field=f"realized_bars[{code}][{index}] low"
+        )
+        close = _positive_number(
+            bar.get("close"), field=f"realized_bars[{code}][{index}] close"
+        )
+        source = _string(
+            bar.get("source"), field=f"realized_bars[{code}][{index}] source"
+        )
+        adjust = _string(
+            bar.get("adjust"), field=f"realized_bars[{code}][{index}] adjust"
+        )
         if source != "hithink" or not adjust:
             return None, "review_missing_realized_bar"
         provenance = bar.get("provenance")
-        if not _bar_provenance_matches(provenance, expected_trade_date=trade_date, expected_prefix=expected_prefix):
+        if not _bar_provenance_matches(
+            provenance, expected_trade_date=trade_date, expected_prefix=expected_prefix
+        ):
             return None, "review_missing_realized_bar"
         if low > high:
             return None, "review_missing_realized_bar"
@@ -544,7 +632,9 @@ def _bars_by_date(
     return normalized, None
 
 
-def _bar_provenance_matches(provenance: Any, *, expected_trade_date: date, expected_prefix: str) -> bool:
+def _bar_provenance_matches(
+    provenance: Any, *, expected_trade_date: date, expected_prefix: str
+) -> bool:
     if not isinstance(provenance, str) or not provenance.strip():
         return False
     return provenance == f"{expected_prefix}:{expected_trade_date.isoformat()}"
@@ -560,8 +650,13 @@ def build_fixed_watchlist_asset_type_index(report: Mapping[str, Any]) -> dict[st
         row = _mapping(raw_row, field=f"report fixed_watchlist[{index}]")
         code = _string(row.get("code"), field=f"report fixed_watchlist[{index}] code")
         asset_type = row.get("asset_type")
-        if not isinstance(asset_type, str) or asset_type not in FIXED_WATCHLIST_ASSET_TYPES:
-            raise ValueError("fixed_watchlist asset_type must be stock, etf, index, or sector_index")
+        if (
+            not isinstance(asset_type, str)
+            or asset_type not in FIXED_WATCHLIST_ASSET_TYPES
+        ):
+            raise ValueError(
+                "fixed_watchlist asset_type must be stock, etf, index, or sector_index"
+            )
         previous = result.get(code)
         if previous is not None:
             if previous != asset_type:
@@ -599,7 +694,11 @@ def _expected_provenance_prefix(
 
 def _index_probes(
     probes: Sequence[Any],
-) -> tuple[dict[tuple[str, date], list[dict[str, Any]]], dict[str, Any], dict[tuple[str, date], str]]:
+) -> tuple[
+    dict[tuple[str, date], list[dict[str, Any]]],
+    dict[str, Any],
+    dict[tuple[str, date], str],
+]:
     indexed: dict[tuple[str, date], list[dict[str, Any]]] = {}
     problems: dict[tuple[str, date], str] = {}
     status = {"usable": False, "reason": "missing"}
@@ -642,7 +741,10 @@ def _index_probes(
             continue
         if content.get("signal_ready") is not True:
             continue
-        if validation.get("status") != "available" or validation.get("allowed_for_signal") is not True:
+        if (
+            validation.get("status") != "available"
+            or validation.get("allowed_for_signal") is not True
+        ):
             continue
         try:
             probe_date = _compact_date_value(trade_date_value, field="probe trade_date")
@@ -691,13 +793,18 @@ def _probe_order(
     return None
 
 
-def _canonical_probe_order(content: Mapping[str, Any], *, current_date: date) -> str | None:
+def _canonical_probe_order(
+    content: Mapping[str, Any], *, current_date: date
+) -> str | None:
     if content.get("signal_ready") is not True:
         return None
     validation = content.get("validation")
     if not isinstance(validation, Mapping):
         return None
-    if validation.get("status") != "available" or validation.get("allowed_for_signal") is not True:
+    if (
+        validation.get("status") != "available"
+        or validation.get("allowed_for_signal") is not True
+    ):
         return None
     trade_date_text = content.get("trade_date")
     if not isinstance(trade_date_text, str):
@@ -719,39 +826,42 @@ def _canonical_probe_order(content: Mapping[str, Any], *, current_date: date) ->
         if not isinstance(source_name, str):
             return None
         normalized_name = source_name.strip().lower()
-        if normalized_name not in {"tencent", "eastmoney"}:
+        if normalized_name not in {"tencent", "akshare"}:
             return None
         source_date = source.get("date")
         if not isinstance(source_date, str):
             return None
         try:
-            if _compact_date_value(source_date, field="probe source date") != current_date:
+            if (
+                _compact_date_value(source_date, field="probe source date")
+                != current_date
+            ):
                 return None
         except ValueError:
             return None
         if normalized_name in by_source:
             return None
         by_source[normalized_name] = source
-    if set(by_source) != {"tencent", "eastmoney"}:
+    if set(by_source) != {"tencent", "akshare"}:
         return None
-    order = _source_order(by_source["tencent"], by_source["eastmoney"])
+    order = _source_order(by_source["tencent"], by_source["akshare"])
     if order is None:
         return None
     return order
 
 
-def _source_order(tencent: Mapping[str, Any], eastmoney: Mapping[str, Any]) -> str | None:
+def _source_order(tencent: Mapping[str, Any], akshare: Mapping[str, Any]) -> str | None:
     tencent_high = _probe_time(tencent.get("high_time"))
     tencent_low = _probe_time(tencent.get("low_time"))
-    eastmoney_high = _probe_time(eastmoney.get("high_time"))
-    eastmoney_low = _probe_time(eastmoney.get("low_time"))
-    if None in {tencent_high, tencent_low, eastmoney_high, eastmoney_low}:
+    akshare_high = _probe_time(akshare.get("high_time"))
+    akshare_low = _probe_time(akshare.get("low_time"))
+    if None in {tencent_high, tencent_low, akshare_high, akshare_low}:
         return None
     assert tencent_high is not None
     assert tencent_low is not None
-    assert eastmoney_high is not None
-    assert eastmoney_low is not None
-    if tencent_high != eastmoney_high or tencent_low != eastmoney_low:
+    assert akshare_high is not None
+    assert akshare_low is not None
+    if tencent_high != akshare_high or tencent_low != akshare_low:
         return None
     if tencent_high == tencent_low:
         return None
@@ -789,7 +899,10 @@ def _summary(reviewed_signals: Sequence[Mapping[str, Any]]) -> dict[str, int]:
             counts["ambiguous_count"] += 1
         elif result == "review_blocked":
             counts["blocked_count"] += 1
-        if result in {"missed", "false_positive"} and row.get("counterfactual_only") is False:
+        if (
+            result in {"missed", "false_positive"}
+            and row.get("counterfactual_only") is False
+        ):
             counts["execution_error_count"] += 1
     return counts
 
@@ -869,7 +982,9 @@ def _trading_calendar(values: Sequence[date] | Any) -> tuple[date, ...]:
         raise ValueError("trading_dates must not be empty")
     if len(set(normalized)) != len(normalized):
         raise ValueError("trading_dates must not contain duplicates")
-    if any(left >= right for left, right in zip(normalized, normalized[1:], strict=False)):
+    if any(
+        left >= right for left, right in zip(normalized, normalized[1:], strict=False)
+    ):
         raise ValueError("trading_dates must be strictly increasing")
     return normalized
 
@@ -928,7 +1043,11 @@ def _compact_date_value(value: Any, *, field: str) -> date:
 
 
 def _aware_datetime(value: Any, *, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+    if (
+        not isinstance(value, datetime)
+        or value.tzinfo is None
+        or value.utcoffset() is None
+    ):
         raise ValueError(f"{field} must be timezone-aware")
     return value
 

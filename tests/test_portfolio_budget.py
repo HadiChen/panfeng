@@ -404,3 +404,195 @@ def test_sell_budget_with_zero_sellable_quantity_is_explicitly_rejected():
     assert decision.status == "rejected"
     assert decision.proposed_quantity == 0
     assert decision.reason_codes == ("insufficient_sellable_quantity",)
+
+
+def test_sell_budget_only_uses_matching_role_and_strategy_sellability():
+    ledger = LotLedger(starting_cash=Decimal("20000"))
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-core",
+            symbol="600000.SH",
+            side="buy",
+            quantity=500,
+            price=Decimal("10"),
+            executed_at=ts(1, 10),
+            role="core",
+            strategy_id="trend_core",
+            reconciliation_source="broker_import",
+        )
+    )
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-trading",
+            symbol="600000.SH",
+            side="buy",
+            quantity=100,
+            price=Decimal("11"),
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="swing_trade",
+            reconciliation_source="broker_import",
+        )
+    )
+    position = ledger.snapshot_at(ts(2, 14)).position("600000.SH")
+    assert position is not None
+    sell_plan = replace(
+        action_plan(
+            action_type=ActionType.REDUCE,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+        ),
+        sellable_quantity=100,
+    )
+    budget_request = replace(
+        request(
+            action_type=ActionType.REDUCE,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+            desired_quantity=200,
+            price="11",
+            role="trading",
+            strategy_id="swing_trade",
+            position=position,
+        ),
+        action_plan=sell_plan,
+    )
+
+    decision = propose_budget(
+        budget_request,
+        BudgetContext(as_of=ts(2, 14), available_cash=Decimal("0")),
+        BudgetPolicy(
+            symbol_cap=Decimal("10000"),
+            strategy_cap=Decimal("10000"),
+            sector_cap=Decimal("10000"),
+            correlation_cap=Decimal("10000"),
+        ),
+    )
+
+    assert decision.status == "proposed"
+    assert decision.proposed_quantity == 100
+    assert decision.cash_delta == Decimal("1100")
+    assert decision.exposure_delta == Decimal("-1100")
+    assert decision.reason_codes == ("capped_by_sellable_quantity",)
+
+
+def test_batch_budget_allocation_is_independent_of_request_input_order():
+    first = request(
+        symbol="600010.SH",
+        desired_quantity=300,
+        strategy_id="strategy_a",
+    )
+    second = request(
+        symbol="600020.SH",
+        desired_quantity=300,
+        strategy_id="strategy_b",
+    )
+    context = BudgetContext(as_of=ts(2, 15), available_cash=Decimal("3000"))
+    policy = BudgetPolicy(
+        symbol_cap=Decimal("10000"),
+        strategy_cap=Decimal("10000"),
+        sector_cap=Decimal("10000"),
+        correlation_cap=Decimal("10000"),
+    )
+
+    forward = allocate_budget((first, second), context, policy)
+    reverse = allocate_budget((second, first), context, policy)
+
+    forward_by_symbol = {
+        item.symbol: decision.proposed_quantity
+        for item, decision in zip((first, second), forward, strict=True)
+    }
+    reverse_by_symbol = {
+        item.symbol: decision.proposed_quantity
+        for item, decision in zip((second, first), reverse, strict=True)
+    }
+    assert forward_by_symbol == reverse_by_symbol
+
+
+def test_batch_budget_processes_hard_risk_sell_before_core_and_new_buys():
+    core = request(
+        symbol="600010.SH",
+        action_type=ActionType.ADD,
+        desired_quantity=300,
+        role="core",
+        strategy_id="core_add",
+        core_maintenance=True,
+    )
+    confirmed = request(
+        symbol="600020.SH",
+        desired_quantity=300,
+        strategy_id="confirmed",
+    )
+    sell_plan = replace(
+        action_plan(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+        ),
+        sellable_quantity=300,
+    )
+    exit_request = replace(
+        request(
+            symbol="600030.SH",
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+            desired_quantity=300,
+            strategy_id="de_risk",
+        ),
+        action_plan=sell_plan,
+    )
+
+    decisions = allocate_budget(
+        (core, confirmed, exit_request),
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("0")),
+        BudgetPolicy(
+            symbol_cap=Decimal("10000"),
+            strategy_cap=Decimal("10000"),
+            sector_cap=Decimal("10000"),
+            correlation_cap=Decimal("10000"),
+        ),
+    )
+
+    assert decisions[2].status == "proposed"
+    assert decisions[2].cash_delta == Decimal("3000")
+    assert decisions[0].status == "proposed"
+    assert decisions[0].proposed_quantity == 300
+    assert decisions[1].status == "rejected"
+
+
+def test_sell_cannot_create_negative_exposure_that_inflates_later_budget():
+    sell_plan = replace(
+        action_plan(
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+        ),
+        sellable_quantity=300,
+    )
+    exit_request = replace(
+        request(
+            symbol="600030.SH",
+            action_type=ActionType.EXIT,
+            classification=Classification.TEMPORARY_EXIT_WATCH,
+            desired_quantity=300,
+            strategy_id="de_risk",
+        ),
+        action_plan=sell_plan,
+    )
+    buy_request = request(
+        symbol="600010.SH",
+        desired_quantity=300,
+        strategy_id="new_entry",
+    )
+
+    decisions = allocate_budget(
+        (buy_request, exit_request),
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("0")),
+        BudgetPolicy(
+            symbol_cap=Decimal("10000"),
+            strategy_cap=Decimal("10000"),
+            sector_cap=Decimal("1000"),
+            correlation_cap=Decimal("1000"),
+        ),
+    )
+
+    assert decisions[1].status == "proposed"
+    assert decisions[0].status == "proposed"
+    assert decisions[0].proposed_quantity == 100
+    assert decisions[0].binding_cap in {"symbol", "strategy", "sector", "correlation"}

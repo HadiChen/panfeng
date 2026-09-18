@@ -9,15 +9,21 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 import hashlib
 import json
 
 from panfeng.contracts import (
+    ActionPlan,
+    ActionType,
     Classification,
+    ConflictClassification,
     DecisionStatus,
     EvidenceStatus,
+    RiskAssessment,
+    RiskDecisionStatus,
     RiskOverlay,
     SetupType,
     SourceGate,
@@ -35,12 +41,32 @@ from panfeng.data.facts import (
 from panfeng.data.fact_provenance import validate_daily_bar_fact_raw
 from panfeng.data.source_status import SourceObservation, source_observation_from_dict
 from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.portfolio.budget import (
+    BudgetContext,
+    BudgetDecision,
+    BudgetPolicy,
+    BudgetRequest,
+    allocate_budget,
+)
+from panfeng.portfolio.ledger import (
+    PortfolioSnapshot,
+    Position,
+    canonical_position_role,
+)
 from panfeng.reports.decision_bundle import (
     DecisionBundle,
     build_decision_bundle,
     write_decision_bundle,
 )
 from panfeng.risk.action_plan import build_action_plan
+from panfeng.risk.conflicts import (
+    ConflictDecision,
+    ProposedAction,
+    resolve_conflicts,
+)
+from panfeng.risk.overlay import apply_risk_overlay
+from panfeng.regime.structure import classify_structure
+from panfeng.strategies.setup_evaluator import evaluate_setup
 
 
 _MODES = frozenset({"offline", "preopen", "intraday", "close", "review"})
@@ -63,6 +89,124 @@ class MinimalV2PipelineResult:
     markdown_path: Path
     report_sha256: str
     markdown_sha256: str
+
+
+def build_v2_candidates_from_signal_input(
+    payload: Mapping[str, object],
+    *,
+    t1_context: Mapping[str, object] | None = None,
+) -> tuple[dict[str, object], ...]:
+    """Project frozen signal-input rows into structure/setup candidates."""
+
+    rows = payload.get("rows")
+    if not isinstance(rows, list):
+        raise ValueError("signal input rows are missing")
+    candidates: list[dict[str, object]] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("signal input row is invalid")
+        if "ma5_slope_pct_5d" not in row or "ma_convergence_score" not in row:
+            # Older signal-input artifacts remain valid but do not claim the
+            # batch-4 structure/setup capability.
+            continue
+        decision = classify_structure(row)
+        stage = decision.stage.value
+        setup = _setup_for_stage(stage)
+        candidate_evidence = _candidate_evidence_refs(row)
+        features = dict(row)
+        features["structure_stage"] = stage
+        features["evidence_refs"] = candidate_evidence
+        features["trigger_price"] = row.get("structure_trigger_price")
+        features["market_context_direction"] = (
+            "tailwind" if row.get("market_regime") == "trend" else "headwind"
+        )
+        evaluation = evaluate_setup(
+            setup, features, t1_context=t1_context or {"sellable_quantity": 0}
+        )
+        candidate: dict[str, object] = {
+            "candidate_id": f"{row.get('code', 'unknown')}:{row.get('trade_date', 'unknown')}:{setup.value}",
+            "code": row.get("code"),
+            "name": row.get("name"),
+            "structure_stage": stage,
+            "structure_transition": decision.transition,
+            "structure_rule": decision.winning_rule,
+            "trigger_price": row.get("structure_trigger_price"),
+            "invalidation_price": row.get("invalidation_price"),
+            "setup_type": setup.value,
+            "setup_status": evaluation.status,
+            "setup_evaluation": evaluation.to_dict(),
+            "classification": (
+                "starter_only"
+                if evaluation.status == "signal" and setup is SetupType.REVERSAL_STARTER
+                else "confirmed_entry"
+                if evaluation.status == "signal"
+                else "watch_only"
+            ),
+            "reason_codes": list(evaluation.reason_codes),
+            "evidence_refs": list(candidate_evidence),
+        }
+        for field in _RISK_INPUT_FIELDS:
+            if field in row:
+                candidate[field] = row[field]
+        candidates.append(candidate)
+    return tuple(candidates)
+
+
+_RISK_INPUT_FIELDS = (
+    "action_type",
+    "has_position",
+    "source_conflict",
+    "intraday_diverged",
+    "hard_invalidation",
+    "invalidation_breached",
+    "failed_breakout",
+    "high_position",
+    "ma20_break",
+    "ma20_reclaim_failure",
+    "platform_neckline_break",
+    "platform_reclaim_failure",
+    "structure_damage",
+    "momentum_failure",
+    "bearish_divergence",
+    "divergence_grade",
+    "volume_price_failure",
+    "high_volume_stalling",
+    "vwap_lost",
+    "vwap_reclaim_failed",
+    "closed_below_vwap",
+    "intraday_weakness",
+    "sector_retreat",
+    "relative_sector_weakness",
+    "confirmed_intraday_escape",
+    "confirmed_swing_escape",
+    "capital_escape_state",
+    "suspected_capital_escape",
+    "loss_driven_averaging",
+)
+
+
+def _setup_for_stage(stage: str) -> SetupType:
+    return {
+        "compression_turn": SetupType.REVERSAL_STARTER,
+        "prelaunch_turn": SetupType.REVERSAL_STARTER,
+        "trend_extension": SetupType.BREAKOUT_FOLLOW,
+        "trend_reclaim": SetupType.TREND_RECLAIM_VWAP,
+        "base_building": SetupType.WATCH_OR_REJECT,
+        "downtrend": SetupType.WATCH_OR_REJECT,
+        "breakdown": SetupType.WATCH_OR_REJECT,
+    }.get(stage, SetupType.WATCH_OR_REJECT)
+
+
+def _candidate_evidence_refs(row: Mapping[str, object]) -> tuple[str, ...]:
+    values: list[str] = []
+    for field in ("structure_provenance", "intraday_provenance"):
+        refs = row.get(field)
+        if not isinstance(refs, list):
+            continue
+        for ref in refs:
+            if isinstance(ref, str) and ref and ref not in values:
+                values.append(ref)
+    return tuple(values)
 
 
 def freeze_v2_fact_input(
@@ -472,6 +616,9 @@ def run_minimal_v2_pipeline(
     mode: str = "close",
     facts_integrity: Mapping[str, object] | None = None,
     additional_evidence_refs: Sequence[str] = (),
+    portfolio_snapshot: PortfolioSnapshot | None = None,
+    budget_context: BudgetContext | None = None,
+    budget_policy: BudgetPolicy | None = None,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -485,12 +632,38 @@ def run_minimal_v2_pipeline(
         raise ValueError("mode must be offline, preopen, intraday, close, or review")
     if facts_integrity is not None and not isinstance(facts_integrity, Mapping):
         raise ValueError("facts_integrity must be a mapping")
+    portfolio_inputs = (portfolio_snapshot, budget_context, budget_policy)
+    if any(item is not None for item in portfolio_inputs) and not all(
+        item is not None for item in portfolio_inputs
+    ):
+        raise ValueError(
+            "portfolio_snapshot, budget_context and budget_policy must be provided together"
+        )
+    if portfolio_snapshot is not None and not isinstance(
+        portfolio_snapshot, PortfolioSnapshot
+    ):
+        raise ValueError("portfolio_snapshot must be a PortfolioSnapshot")
+    if budget_context is not None and not isinstance(budget_context, BudgetContext):
+        raise ValueError("budget_context must be a BudgetContext")
+    if budget_policy is not None and not isinstance(budget_policy, BudgetPolicy):
+        raise ValueError("budget_policy must be a BudgetPolicy")
+    if (
+        portfolio_snapshot is not None
+        and budget_context is not None
+        and portfolio_snapshot.cash_balance != budget_context.available_cash
+    ):
+        raise ValueError("budget context cash does not match portfolio snapshot")
 
     transitions: list[dict[str, str]] = []
     stage = "created"
     stage = _advance(transitions, stage, "data_checked", timestamp)
     candidates: list[dict[str, Any]] = []
+    conflict_resolutions: list[dict[str, object]] = []
+    position_actions: list[dict[str, object]] = []
+    account_constraints: dict[str, object] | None = None
     reason_codes: tuple[str, ...] = ()
+    selected_stage = StructureStage.UNKNOWN
+    selected_setup = SetupType.UNKNOWN
 
     if source_gate.status is not EvidenceStatus.AVAILABLE:
         status = DecisionStatus.BLOCKED
@@ -506,8 +679,41 @@ def run_minimal_v2_pipeline(
         else:
             stage = _advance(transitions, stage, "candidates_generated", timestamp)
             if candidates:
-                status = DecisionStatus.PARTIAL
-                reason_codes = ("candidate_action_processing_not_implemented",)
+                try:
+                    (
+                        candidates,
+                        position_actions,
+                        conflict_resolutions,
+                        account_constraints,
+                    ) = _cover_and_resolve_candidates(
+                        candidates=candidates,
+                        source_gate=source_gate,
+                        generated_at=timestamp,
+                        run_id=identity,
+                        trade_date=data_date,
+                        portfolio_snapshot=portfolio_snapshot,
+                        budget_context=budget_context,
+                        budget_policy=budget_policy,
+                    )
+                except (TypeError, ValueError):
+                    status = DecisionStatus.PARTIAL
+                    reason_codes = ("risk_resolution_failed",)
+                else:
+                    stage = _advance(transitions, stage, "risk_covered", timestamp)
+                    if portfolio_snapshot is not None:
+                        stage = _advance(
+                            transitions, stage, "portfolio_resolved", timestamp
+                        )
+                    elif not any(
+                        item["action_type"] != ActionType.NO_ACTION.value
+                        for item in position_actions
+                    ):
+                        for target in (
+                            "portfolio_resolved",
+                            "plan_published",
+                            "review_pending",
+                        ):
+                            stage = _advance(transitions, stage, target, timestamp)
             else:
                 for target in (
                     "risk_covered",
@@ -517,42 +723,44 @@ def run_minimal_v2_pipeline(
                 ):
                     stage = _advance(transitions, stage, target, timestamp)
 
-    action = build_action_plan(
-        action_plan_id=f"{identity}:no-action",
-        candidate_id=None,
-        action="no_action",
-        classification=(
-            Classification.WATCH_ONLY.value
-            if status is DecisionStatus.READY
-            else Classification.REJECT.value
-        ),
-        decision_status=status,
-        structure_stage=StructureStage.UNKNOWN,
-        setup_type=SetupType.UNKNOWN,
-        risk_overlay=(
-            RiskOverlay.NONE
-            if status is DecisionStatus.READY
-            else RiskOverlay.RISK_VETO
-            if status is DecisionStatus.BLOCKED
-            else RiskOverlay.UNKNOWN
-        ),
-        evidence_status=source_gate.status,
-        generated_at=timestamp,
-        as_of=timestamp,
-        source="v2_minimal_pipeline",
-        data_date=data_date,
-        confidence=1.0 if status is DecisionStatus.READY else 0.0,
-        is_hard_constraint=status is DecisionStatus.BLOCKED,
-        entry_band=None,
-        no_chase=False,
-        pressure=None,
-        invalidation=None,
-        position_precondition="none",
-        sellable_quantity=0,
-        locked_quantity=0,
-        evidence_refs=source_gate.evidence_refs,
-        blocking_reasons=reason_codes,
-    )
+    if not position_actions:
+        fallback_action = build_action_plan(
+            action_plan_id=f"{identity}:no-action",
+            candidate_id=None,
+            action="no_action",
+            classification=(
+                Classification.WATCH_ONLY.value
+                if status is DecisionStatus.READY
+                else Classification.REJECT.value
+            ),
+            decision_status=status,
+            structure_stage=selected_stage,
+            setup_type=selected_setup,
+            risk_overlay=(
+                RiskOverlay.NONE
+                if status is DecisionStatus.READY
+                else RiskOverlay.RISK_VETO
+                if status is DecisionStatus.BLOCKED
+                else RiskOverlay.UNKNOWN
+            ),
+            evidence_status=source_gate.status,
+            generated_at=timestamp,
+            as_of=timestamp,
+            source="v2_minimal_pipeline",
+            data_date=data_date,
+            confidence=1.0 if status is DecisionStatus.READY else 0.0,
+            is_hard_constraint=status is DecisionStatus.BLOCKED,
+            entry_band=None,
+            no_chase=False,
+            pressure=None,
+            invalidation=None,
+            position_precondition="none",
+            sellable_quantity=0,
+            locked_quantity=0,
+            evidence_refs=source_gate.evidence_refs,
+            blocking_reasons=reason_codes,
+        )
+        position_actions = [fallback_action.to_dict()]
     payload = _payload(
         run_id=identity,
         trade_date=data_date,
@@ -561,11 +769,13 @@ def run_minimal_v2_pipeline(
         stage=stage,
         source_gate=source_gate,
         candidates=candidates,
-        action=action.to_dict(),
+        position_actions=position_actions,
+        conflict_resolutions=conflict_resolutions,
         transitions=transitions,
         reason_codes=reason_codes,
         facts_integrity=facts_integrity,
         additional_evidence_refs=additional_evidence_refs,
+        account_constraints=account_constraints,
     )
     bundle = build_decision_bundle(
         report_id=identity,
@@ -584,6 +794,486 @@ def run_minimal_v2_pipeline(
     )
 
 
+def _cover_and_resolve_candidates(
+    *,
+    candidates: list[dict[str, Any]],
+    source_gate: SourceGate,
+    generated_at: datetime,
+    run_id: str,
+    trade_date: str,
+    portfolio_snapshot: PortfolioSnapshot | None,
+    budget_context: BudgetContext | None,
+    budget_policy: BudgetPolicy | None,
+) -> tuple[
+    list[dict[str, Any]],
+    list[dict[str, object]],
+    list[dict[str, object]],
+    dict[str, object] | None,
+]:
+    processed: list[dict[str, Any]] = []
+    proposals_by_symbol: dict[str, list[ProposedAction]] = {}
+    proposal_context: dict[int, tuple[dict[str, Any], RiskAssessment]] = {}
+    for candidate in sorted(
+        candidates, key=lambda item: str(item.get("candidate_id", ""))
+    ):
+        symbol = _candidate_symbol(candidate)
+        assessment = apply_risk_overlay(
+            candidate,
+            source_gate=source_gate,
+            generated_at=generated_at,
+        )
+        classification = _resolved_classification(candidate, assessment)
+        action = assessment.action_after or ActionType.NO_ACTION
+        conflict_classification = _conflict_classification(
+            assessment=assessment,
+            action=action,
+            classification=classification,
+        )
+        reasons = tuple(
+            dict.fromkeys(
+                (
+                    *_candidate_strings(candidate.get("reason_codes")),
+                    *assessment.reason_codes,
+                )
+            )
+        )
+        evidence_refs = tuple(
+            dict.fromkeys(
+                (
+                    *_candidate_strings(candidate.get("evidence_refs")),
+                    *assessment.evidence_refs,
+                )
+            )
+        )
+        proposal = ProposedAction(
+            symbol=symbol,
+            action=action,
+            classification=conflict_classification,
+            reason_codes=reasons,
+            evidence_refs=evidence_refs,
+        )
+        normalized = dict(candidate)
+        normalized["risk_overlay"] = assessment.to_dict()
+        normalized["resolved_action_type"] = action.value
+        normalized["resolved_classification"] = classification.value
+        processed.append(normalized)
+        proposals_by_symbol.setdefault(symbol, []).append(proposal)
+        proposal_context[id(proposal)] = (normalized, assessment)
+
+    resolved_items: list[dict[str, Any]] = []
+    for symbol in sorted(proposals_by_symbol):
+        decision = resolve_conflicts(tuple(proposals_by_symbol[symbol]))
+        winner_candidate, assessment = proposal_context[id(decision.action)]
+        classification = _resolved_classification(winner_candidate, assessment)
+        action = decision.action.canonical_action
+        base_blocking_reasons = tuple(dict.fromkeys((*assessment.reason_codes,)))
+        role = canonical_position_role(
+            _candidate_text(winner_candidate, "role", default="trading")
+        )
+        strategy_id = _candidate_text(
+            winner_candidate, "strategy_id", default="unassigned"
+        )
+        position = (
+            None if portfolio_snapshot is None else portfolio_snapshot.position(symbol)
+        )
+        sellable_quantity = (
+            0
+            if position is None
+            else position.sellable_quantity_for(
+                role=role,
+                strategy_id=strategy_id,
+            )
+        )
+        locked_quantity = (
+            0
+            if position is None
+            else position.locked_quantity_for(
+                role=role,
+                strategy_id=strategy_id,
+            )
+        )
+        plan_arguments = {
+            "action_plan_id": f"{run_id}:{symbol}:risk-resolved",
+            "candidate_id": _optional_text(winner_candidate.get("candidate_id")),
+            "action": action.value,
+            "classification": classification.value,
+            "decision_status": DecisionStatus.READY,
+            "structure_stage": _structure_stage(winner_candidate),
+            "setup_type": _setup_type(winner_candidate),
+            "risk_overlay": assessment.overlay,
+            "evidence_status": source_gate.status,
+            "generated_at": generated_at,
+            "as_of": generated_at,
+            "source": "v2_risk_conflict_pipeline",
+            "data_date": trade_date,
+            "confidence": 1.0,
+            "is_hard_constraint": assessment.hard_veto,
+            "entry_band": _entry_band(winner_candidate.get("entry_band")),
+            "no_chase": winner_candidate.get("no_chase") is True,
+            "current_price": _optional_number(winner_candidate.get("current_price")),
+            "chase_forbidden_above": _optional_number(
+                winner_candidate.get("chase_forbidden_above")
+            ),
+            "pressure": _optional_number(winner_candidate.get("pressure")),
+            "invalidation": _optional_number(
+                winner_candidate.get(
+                    "invalidation", winner_candidate.get("invalidation_price")
+                )
+            ),
+            "position_precondition": (
+                "existing_position"
+                if winner_candidate.get("has_position") is True
+                else "flat_or_budget_confirmed"
+            ),
+            "sellable_quantity": sellable_quantity,
+            "locked_quantity": locked_quantity,
+            "evidence_refs": decision.winner_evidence_refs,
+        }
+        resolved_items.append(
+            {
+                "symbol": symbol,
+                "candidate": winner_candidate,
+                "decision": decision,
+                "assessment": assessment,
+                "action": action,
+                "role": role,
+                "strategy_id": strategy_id,
+                "position": position,
+                "sellable_quantity": sellable_quantity,
+                "locked_quantity": locked_quantity,
+                "plan_arguments": plan_arguments,
+                "base_blocking_reasons": base_blocking_reasons,
+            }
+        )
+
+    decisions_by_index: dict[int, BudgetDecision] = {}
+    allocatable: list[tuple[int, BudgetRequest]] = []
+    if (
+        portfolio_snapshot is not None
+        and budget_context is not None
+        and budget_policy is not None
+    ):
+        for index, item in enumerate(resolved_items):
+            provisional_plan = build_action_plan(
+                **item["plan_arguments"],
+                blocking_reasons=item["base_blocking_reasons"],
+            )
+            budget_value = _budget_request_or_decision(
+                candidate=item["candidate"],
+                symbol=item["symbol"],
+                role=item["role"],
+                strategy_id=item["strategy_id"],
+                action_plan=provisional_plan,
+                position=item["position"],
+            )
+            if isinstance(budget_value, BudgetRequest):
+                allocatable.append((index, budget_value))
+            else:
+                decisions_by_index[index] = budget_value
+        allocated = allocate_budget(
+            tuple(request for _, request in allocatable),
+            budget_context,
+            budget_policy,
+        )
+        for (index, _), budget_decision in zip(allocatable, allocated, strict=True):
+            decisions_by_index[index] = budget_decision
+
+    position_actions: list[dict[str, object]] = []
+    conflict_resolutions: list[dict[str, object]] = []
+    budget_decisions: list[dict[str, object]] = []
+    position_constraints: list[dict[str, object]] = []
+    for index, item in enumerate(resolved_items):
+        action = item["action"]
+        blocking_reasons = item["base_blocking_reasons"]
+        if (
+            portfolio_snapshot is None
+            or budget_context is None
+            or budget_policy is None
+        ):
+            if action is not ActionType.NO_ACTION:
+                blocking_reasons = tuple(
+                    dict.fromkeys((*blocking_reasons, "portfolio_resolution_pending"))
+                )
+        else:
+            budget_decision = decisions_by_index[index]
+            budget_decisions.append(
+                _budget_decision_payload(item["symbol"], budget_decision)
+            )
+            position_constraints.append(
+                {
+                    "symbol": item["symbol"],
+                    "role": item["role"],
+                    "strategy_id": item["strategy_id"],
+                    "total_quantity": (
+                        0
+                        if item["position"] is None
+                        else item["position"].quantity_for(
+                            role=item["role"],
+                            strategy_id=item["strategy_id"],
+                        )
+                    ),
+                    "sellable_quantity": item["sellable_quantity"],
+                    "locked_quantity": item["locked_quantity"],
+                }
+            )
+            blocking_reasons = tuple(
+                dict.fromkeys(
+                    (
+                        *item["base_blocking_reasons"],
+                        *(
+                            ("execution_plan_pending",)
+                            if budget_decision.status == "proposed"
+                            else tuple(
+                                f"budget_{reason}"
+                                for reason in budget_decision.reason_codes
+                            )
+                            or ("budget_rejected",)
+                        ),
+                    )
+                )
+            )
+        plan = build_action_plan(
+            **item["plan_arguments"],
+            blocking_reasons=blocking_reasons,
+        )
+        position_actions.append(plan.to_dict())
+        conflict_resolutions.append(_conflict_payload(item["symbol"], item["decision"]))
+    account_constraints: dict[str, object] | None = None
+    if (
+        portfolio_snapshot is not None
+        and budget_context is not None
+        and budget_policy is not None
+    ):
+        account_constraints = {
+            "cash_available": str(portfolio_snapshot.cash_balance),
+            "cash_reserved": str(budget_policy.hard_risk_cash_reserve),
+            "positions": position_constraints,
+            "budget_decisions": budget_decisions,
+        }
+    return processed, position_actions, conflict_resolutions, account_constraints
+
+
+def _resolved_classification(
+    candidate: Mapping[str, object],
+    assessment: RiskAssessment,
+) -> Classification:
+    original = Classification(str(candidate.get("classification", "watch_only")))
+    action = assessment.action_after or ActionType.NO_ACTION
+    if assessment.status is RiskDecisionStatus.VETO:
+        return (
+            Classification.TEMPORARY_EXIT_WATCH
+            if action
+            in {
+                ActionType.TEMPORARY_EXIT_WATCH,
+                ActionType.REDUCE,
+                ActionType.EXIT,
+            }
+            else Classification.REJECT
+        )
+    if assessment.status is RiskDecisionStatus.DOWNGRADE:
+        if candidate.get("has_position") is True:
+            return (
+                Classification.TEMPORARY_EXIT_WATCH
+                if action is ActionType.TEMPORARY_EXIT_WATCH
+                else Classification.HOLD_MANAGE
+            )
+        if action is ActionType.NO_ACTION:
+            return Classification.WATCH_ONLY
+        if original is Classification.CONFIRMED_ENTRY:
+            return Classification.STARTER_ONLY
+    return original
+
+
+def _conflict_classification(
+    *,
+    assessment: RiskAssessment,
+    action: ActionType,
+    classification: Classification,
+) -> ConflictClassification:
+    reasons = set(assessment.reason_codes)
+    if reasons.intersection({"source_conflict", "intraday_diverged"}):
+        return ConflictClassification.DATA_INTEGRITY
+    if reasons.intersection(
+        {
+            "hard_invalidation",
+            "confirmed_swing_escape",
+            "volume_ma20_reclaim_failure",
+            "platform_neckline_invalidated",
+            "high_position_failed_breakout",
+        }
+    ):
+        return ConflictClassification.HARD_INVALIDATION
+    if action in {
+        ActionType.EXIT,
+        ActionType.REDUCE,
+        ActionType.TEMPORARY_EXIT_WATCH,
+    }:
+        return ConflictClassification.EXIT
+    if assessment.status is RiskDecisionStatus.VETO:
+        return ConflictClassification.RISK_VETO
+    return {
+        Classification.HOLD_MANAGE: ConflictClassification.HOLD_MANAGE,
+        Classification.CONFIRMED_ENTRY: ConflictClassification.CONFIRMED_ENTRY,
+        Classification.STARTER_ONLY: ConflictClassification.STARTER_ONLY,
+        Classification.TEMPORARY_EXIT_WATCH: ConflictClassification.EXIT,
+        Classification.REJECT: ConflictClassification.RISK_VETO,
+        Classification.WATCH_ONLY: ConflictClassification.WATCH_ONLY,
+    }[classification]
+
+
+def _conflict_payload(symbol: str, decision: ConflictDecision) -> dict[str, object]:
+    winner = decision.action
+    rejected = decision.rejected
+    return {
+        "symbol": symbol,
+        "winner": _proposed_action_payload(winner),
+        "suppressed": [_proposed_action_payload(item) for item in rejected],
+        "resolution_rule": decision.resolution_rule,
+        "reconfirmation_conditions": list(decision.reconfirmation_conditions),
+    }
+
+
+def _proposed_action_payload(action: ProposedAction) -> dict[str, object]:
+    return {
+        "action_type": action.canonical_action.value,
+        "classification": action.canonical_classification.value,
+        "evidence_refs": list(action.evidence_refs),
+        "reason_codes": list(dict.fromkeys(action.reason_codes)),
+    }
+
+
+def _candidate_symbol(candidate: Mapping[str, object]) -> str:
+    value = candidate.get("code", candidate.get("symbol"))
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("candidate symbol is required for conflict resolution")
+    return value.strip().upper()
+
+
+def _candidate_strings(value: object) -> tuple[str, ...]:
+    if not isinstance(value, (list, tuple)):
+        return ()
+    return tuple(item for item in value if isinstance(item, str) and item.strip())
+
+
+def _structure_stage(candidate: Mapping[str, object]) -> StructureStage:
+    try:
+        return StructureStage(str(candidate.get("structure_stage", "unknown")))
+    except ValueError:
+        return StructureStage.UNKNOWN
+
+
+def _setup_type(candidate: Mapping[str, object]) -> SetupType:
+    try:
+        return SetupType(str(candidate.get("setup_type", "unknown")))
+    except ValueError:
+        return SetupType.UNKNOWN
+
+
+def _entry_band(value: object) -> tuple[float, float] | None:
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != 2
+        or any(
+            isinstance(item, bool) or not isinstance(item, (int, float))
+            for item in value
+        )
+    ):
+        return None
+    return float(value[0]), float(value[1])
+
+
+def _optional_number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _optional_text(value: object) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _candidate_text(
+    candidate: Mapping[str, object],
+    field: str,
+    *,
+    default: str,
+) -> str:
+    value = candidate.get(field, default)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"candidate {field} must be a non-empty string")
+    return value.strip()
+
+
+def _budget_request_or_decision(
+    *,
+    candidate: Mapping[str, object],
+    symbol: str,
+    role: str,
+    strategy_id: str,
+    action_plan: ActionPlan,
+    position: Position | None,
+) -> BudgetRequest | BudgetDecision:
+    if action_plan.action_type in {
+        ActionType.HOLD,
+        ActionType.NO_ACTION,
+        ActionType.TEMPORARY_EXIT_WATCH,
+    }:
+        return BudgetDecision(
+            "rejected",
+            0,
+            reason_codes=("action_has_no_budget_leg",),
+        )
+    desired_quantity = candidate.get("desired_quantity")
+    if (
+        isinstance(desired_quantity, bool)
+        or not isinstance(desired_quantity, int)
+        or desired_quantity < 1
+    ):
+        return BudgetDecision(
+            "rejected",
+            0,
+            reason_codes=("desired_quantity_missing",),
+        )
+    price_value = candidate.get("current_price")
+    if (
+        isinstance(price_value, bool)
+        or not isinstance(price_value, (int, float))
+        or price_value <= 0
+    ):
+        return BudgetDecision(
+            "rejected",
+            0,
+            reason_codes=("current_price_missing",),
+        )
+    return BudgetRequest(
+        symbol=symbol,
+        action_plan=action_plan,
+        desired_quantity=desired_quantity,
+        price=Decimal(str(price_value)),
+        role=role,
+        strategy_id=strategy_id,
+        sector_id=_candidate_text(candidate, "sector_id", default="unknown"),
+        correlation_id=_candidate_text(candidate, "correlation_id", default=symbol),
+        has_fresh_setup=candidate.get("has_fresh_setup") is True,
+        core_maintenance=candidate.get("core_maintenance") is True,
+        position=position,
+    )
+
+
+def _budget_decision_payload(
+    symbol: str, decision: BudgetDecision
+) -> dict[str, object]:
+    return {
+        "symbol": symbol,
+        "status": decision.status,
+        "proposed_quantity": decision.proposed_quantity,
+        "binding_cap": decision.binding_cap,
+        "reason_codes": list(decision.reason_codes),
+        "cash_delta": str(decision.cash_delta),
+        "exposure_delta": str(decision.exposure_delta),
+    }
+
+
 def _payload(
     *,
     run_id: str,
@@ -593,11 +1283,13 @@ def _payload(
     stage: str,
     source_gate: SourceGate,
     candidates: list[dict[str, Any]],
-    action: dict[str, object],
+    position_actions: list[dict[str, object]],
+    conflict_resolutions: list[dict[str, object]],
     transitions: list[dict[str, str]],
     reason_codes: tuple[str, ...],
     facts_integrity: Mapping[str, object] | None = None,
     additional_evidence_refs: Sequence[str] = (),
+    account_constraints: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     evidence_refs = _unique_strings(
         (*source_gate.evidence_refs, *additional_evidence_refs),
@@ -618,12 +1310,20 @@ def _payload(
         "market_state": {"status": "unknown", "trade_date": trade_date},
         "sector_state": {"status": "unknown", "trade_date": trade_date},
         "strategy_candidates": candidates,
-        "position_actions": [action],
+        "position_actions": position_actions,
+        "conflict_resolutions": conflict_resolutions,
         "execution_plan": {
             "action_type": "no_action",
             "entry_band": None,
             "executable": False,
-            "reason_codes": list(reason_codes or ("no_candidate",)),
+            "reason_codes": list(
+                reason_codes
+                or (
+                    ("portfolio_resolution_pending",)
+                    if stage == "risk_covered"
+                    else ("no_candidate",)
+                )
+            ),
             "research_only": True,
         },
         "t1_plan": {
@@ -643,15 +1343,20 @@ def _payload(
                 "object_id": action["action_plan_id"],
                 "version": 2,
             }
+            for action in position_actions
         ],
         "source_dates": {"facts": trade_date, "signal": trade_date},
         "evidence_refs": list(evidence_refs),
         "transition_history": transitions,
-        "account_constraints": {
-            "cash_available": 0,
-            "sellable_quantity": 0,
-            "locked_quantity": 0,
-        },
+        "account_constraints": (
+            dict(account_constraints)
+            if account_constraints is not None
+            else {
+                "cash_available": 0,
+                "sellable_quantity": 0,
+                "locked_quantity": 0,
+            }
+        ),
     }
 
 
@@ -1201,6 +1906,7 @@ def _raise_invalid_source_observation_payload() -> Mapping[str, object]:
 
 
 __all__ = [
+    "build_v2_candidates_from_signal_input",
     "freeze_v2_fact_input",
     "frozen_v2_fact_input_from_payload",
     "MinimalV2PipelineResult",

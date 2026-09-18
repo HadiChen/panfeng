@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from panfeng.contracts import SetupType
 
@@ -29,48 +29,111 @@ class SetupEvaluation:
     supporting: tuple[str, ...]
     veto: tuple[str, ...]
     t1_required: bool
+    conditions: tuple[dict[str, object], ...] = ()
 
     @property
     def has_signal(self) -> bool:
         return self.status == "signal"
 
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "setup_type": self.setup.value,
+            "status": self.status,
+            "trigger_price": self.trigger_price,
+            "invalidation_price": self.invalidation_price,
+            "no_chase": self.no_chase,
+            "reason_codes": list(self.reason_codes),
+            "required": list(self.required),
+            "supporting": list(self.supporting),
+            "veto": list(self.veto),
+            "t1_required": self.t1_required,
+            "conditions": [dict(item) for item in self.conditions],
+        }
+
 
 SETUP_SPECS = {
     SetupType.REVERSAL_STARTER: SetupSpec(
         SetupType.REVERSAL_STARTER,
-        ("close", "ma20", "structure_stage"),
-        ("relative_strength",),
-        ("risk_veto",),
+        (
+            "close",
+            "ma20",
+            "structure_stage",
+            "ma5_slope_pct_5d",
+            "ma20_slope_pct_5d",
+            "ma60_slope_pct_5d",
+            "invalidation_price",
+        ),
+        ("relative_strength", "new_low_15m", "new_low_30m", "intraday_vwap"),
+        ("risk_veto", "sector_retreat", "price_below_invalidation"),
     ),
     SetupType.MA_PULLBACK_CONFIRM: SetupSpec(
         SetupType.MA_PULLBACK_CONFIRM,
-        ("close", "ma5", "ma20"),
-        ("intraday_vwap",),
-        ("failed_reclaim",),
+        (
+            "close",
+            "ma5",
+            "ma20",
+            "ma5_slope_pct_5d",
+            "intraday_vwap",
+            "last_above_intraday_vwap",
+            "new_low_15m",
+            "new_low_30m",
+            "invalidation_price",
+            "pressure",
+        ),
+        ("volume_price_state", "sector_sync", "macd_histogram"),
+        ("failed_reclaim", "ma20_break", "sector_retreat"),
     ),
     SetupType.MA20_SUPPORT_RECLAIM: SetupSpec(
         SetupType.MA20_SUPPORT_RECLAIM,
-        ("close", "ma20", "ma60"),
-        ("market_context_direction",),
-        ("ma20_break",),
+        (
+            "close",
+            "ma20",
+            "ma60",
+            "ma20_slope_pct_5d",
+            "intraday_vwap",
+            "last_above_intraday_vwap",
+            "new_low_15m",
+            "new_low_30m",
+            "invalidation_price",
+        ),
+        ("volume_price_state", "sector_sync", "macd_divergence_state"),
+        ("ma20_break", "sector_retreat"),
     ),
     SetupType.TREND_RECLAIM_VWAP: SetupSpec(
         SetupType.TREND_RECLAIM_VWAP,
-        ("close", "intraday_vwap", "market_context_direction"),
-        ("volume_ratio_5",),
-        ("vwap_failure",),
+        (
+            "close",
+            "intraday_vwap",
+            "market_context_direction",
+            "ma5_slope_pct_5d",
+            "ma20_slope_pct_5d",
+            "ma60_slope_pct_5d",
+            "new_low_15m",
+            "new_low_30m",
+            "invalidation_price",
+        ),
+        ("volume_ratio_5", "anchored_vwap", "sector_sync"),
+        ("vwap_failure", "sector_retreat"),
     ),
     SetupType.BREAKOUT_FOLLOW: SetupSpec(
         SetupType.BREAKOUT_FOLLOW,
-        ("close", "prior_high_20", "volume_ratio_5"),
-        ("market_context_direction",),
-        ("failed_breakout",),
+        (
+            "close",
+            "prior_high_20",
+            "volume_ratio_5",
+            "intraday_vwap",
+            "market_context_direction",
+            "sector_sync",
+            "invalidation_price",
+        ),
+        ("relative_strength", "probe_validation", "volume_price_state"),
+        ("failed_breakout", "sector_retreat", "risk_veto"),
     ),
     SetupType.TEMPORARY_EXIT_WATCH: SetupSpec(
         SetupType.TEMPORARY_EXIT_WATCH,
-        ("close", "ma5", "ma20"),
-        ("intraday_vwap",),
-        ("confirmed_swing_escape",),
+        ("close", "ma5", "ma20", "invalidation_price"),
+        ("intraday_vwap", "sector_stage"),
+        ("confirmed_swing_escape", "ma20_break"),
     ),
     SetupType.WATCH_OR_REJECT: SetupSpec(
         SetupType.WATCH_OR_REJECT, (), (), ("source_conflict", "missing_core_evidence")
@@ -87,6 +150,29 @@ def evaluate_setup(
     resolved = setup if isinstance(setup, SetupType) else SetupType(setup)
     spec = SETUP_SPECS[resolved]
     reasons: list[str] = []
+    conditions: list[dict[str, object]] = []
+    evidence_refs = features.get("evidence_refs", ())
+    if not isinstance(evidence_refs, (list, tuple)):
+        evidence_refs = ()
+
+    def condition(name: str, passed: bool | None, *, required: bool) -> None:
+        state = "unknown" if passed is None else ("passed" if passed else "failed")
+        conditions.append(
+            {
+                "name": name,
+                "state": state,
+                "required": required,
+                "evidence_refs": list(evidence_refs),
+                "reason_code": (
+                    None if state == "passed" else f"condition_{state}:{name}"
+                ),
+            }
+        )
+        if required and passed is False:
+            reasons.append(f"condition_failed:{name}")
+        elif required and passed is None:
+            reasons.append(f"condition_unknown:{name}")
+
     missing = [field for field in spec.required if _missing(features.get(field))]
     if missing:
         reasons.append("missing_required:" + ",".join(missing))
@@ -110,6 +196,20 @@ def evaluate_setup(
     if close is not None and trigger is not None and close > trigger * 1.03:
         reasons.append("price_extended_no_chase")
         no_chase = True
+
+    _evaluate_semantics(resolved, features, condition)
+    if (
+        resolved is SetupType.REVERSAL_STARTER
+        and close is not None
+        and invalidation is not None
+        and close <= invalidation
+    ):
+        reasons.append("veto:price_below_invalidation")
+    if (
+        resolved is SetupType.REVERSAL_STARTER
+        and features.get("sector_stage") == "retreat"
+    ):
+        reasons.append("veto:sector_retreat")
     if invalidation is None and resolved is not SetupType.WATCH_OR_REJECT:
         reasons.append("invalidation_missing")
     status = (
@@ -119,12 +219,15 @@ def evaluate_setup(
             "reject"
             if any(
                 item.startswith("veto:")
+                or item.startswith("condition_failed:")
                 or item in {"t1_context_missing", "price_extended_no_chase"}
                 for item in reasons
             )
             else "watch"
         )
     )
+    if resolved is SetupType.WATCH_OR_REJECT:
+        status = "watch"
     return SetupEvaluation(
         resolved,
         status,
@@ -136,7 +239,246 @@ def evaluate_setup(
         spec.supporting,
         spec.veto,
         t1_required,
+        tuple(conditions),
     )
+
+
+def _evaluate_semantics(
+    setup: SetupType,
+    features: Mapping[str, object],
+    condition: Callable[..., None],
+) -> None:
+    check = condition
+    stage = features.get("structure_stage")
+    sector = features.get("sector_stage")
+    slope5 = _number(features.get("ma5_slope_pct_5d"))
+    slope20 = _number(features.get("ma20_slope_pct_5d"))
+    slope60 = _number(features.get("ma60_slope_pct_5d"))
+    close = _number(features.get("close"))
+    ma5 = _number(features.get("ma5"))
+    ma20 = _number(features.get("ma20"))
+    ma60 = _number(features.get("ma60"))
+    pressure = _number(features.get("pressure"))
+    above_vwap = _bool_or_unknown(features.get("last_above_intraday_vwap"))
+    new_low_15m = _bool_or_unknown(features.get("new_low_15m"))
+    new_low_30m = _bool_or_unknown(features.get("new_low_30m"))
+
+    if setup is SetupType.REVERSAL_STARTER:
+        check(
+            "stage_is_turn",
+            stage in {"compression_turn", "prelaunch_turn"}
+            if stage is not None
+            else None,
+            required=True,
+        )
+        check(
+            "ma60_slope_not_accelerating_down",
+            None if slope60 is None else slope60 > -0.25,
+            required=True,
+        )
+        check(
+            "ma20_flat_or_up",
+            None if slope20 is None else slope20 >= -0.10,
+            required=True,
+        )
+        check("ma5_turning_up", None if slope5 is None else slope5 > 0.0, required=True)
+        cluster_ok = (
+            None
+            if close is None or ma5 is None or ma20 is None or ma60 is None
+            else close >= min(ma5, ma20, ma60)
+        )
+        check("price_in_ma_cluster", cluster_ok, required=True)
+        check(
+            "sector_not_retreat",
+            sector != "retreat" if sector is not None else None,
+            required=True,
+        )
+        check(
+            "intraday_not_making_new_low",
+            None
+            if new_low_15m is None and new_low_30m is None
+            else not (new_low_15m is True or new_low_30m is True),
+            required=False,
+        )
+    elif setup is SetupType.MA_PULLBACK_CONFIRM:
+        check(
+            "ma5_not_down", None if slope5 is None else slope5 >= -0.10, required=True
+        )
+        check(
+            "pullback_near_ma5",
+            None
+            if close is None or ma5 is None
+            else abs(close / ma5 - 1.0) <= 0.02
+            or features.get("pullback_confirmed") is True,
+            required=True,
+        )
+        check(
+            "intraday_not_making_new_low",
+            None
+            if new_low_15m is None and new_low_30m is None
+            else not (new_low_15m is True or new_low_30m is True),
+            required=True,
+        )
+        check(
+            "reclaimed_vwap",
+            above_vwap if isinstance(above_vwap, bool) else None,
+            required=True,
+        )
+        check(
+            "volume_price_support",
+            features.get("volume_price_state")
+            in {"pullback_volume_ok", "reclaim_volume_ok"}
+            if features.get("volume_price_state") is not None
+            else None,
+            required=True,
+        )
+        check(
+            "pressure_space",
+            None if close is None or pressure is None else pressure > close,
+            required=True,
+        )
+        check(
+            "sector_not_retreat",
+            sector != "retreat" if sector is not None else None,
+            required=False,
+        )
+    elif setup is SetupType.MA20_SUPPORT_RECLAIM:
+        check(
+            "ma20_not_down",
+            None if slope20 is None else slope20 >= -0.10,
+            required=True,
+        )
+        check(
+            "price_near_ma20",
+            None if close is None or ma20 is None else close >= ma20 * 0.98,
+            required=True,
+        )
+        check(
+            "intraday_not_making_new_low",
+            None
+            if new_low_15m is None and new_low_30m is None
+            else not (new_low_15m is True or new_low_30m is True),
+            required=True,
+        )
+        check(
+            "reclaimed_vwap",
+            above_vwap if isinstance(above_vwap, bool) else None,
+            required=True,
+        )
+        check(
+            "sector_not_retreat",
+            sector != "retreat" if sector is not None else None,
+            required=True,
+        )
+        check(
+            "support_volume_not_distribution",
+            features.get("volume_price_state") != "distribution"
+            if features.get("volume_price_state") is not None
+            else None,
+            required=True,
+        )
+        if features.get("ma20_break") is True:
+            condition("ma20_break_veto", False, required=True)
+    elif setup is SetupType.TREND_RECLAIM_VWAP:
+        check(
+            "trend_structure",
+            stage in {"trend_reclaim", "trend_extension"}
+            if stage is not None
+            else None,
+            required=True,
+        )
+        check(
+            "ma5_and_ma20_turn_up",
+            None if slope5 is None or slope20 is None else slope5 > 0 and slope20 > 0,
+            required=True,
+        )
+        check(
+            "price_at_ma60",
+            None if close is None or ma60 is None else close >= ma60,
+            required=True,
+        )
+        check(
+            "reclaimed_vwap",
+            above_vwap if isinstance(above_vwap, bool) else None,
+            required=True,
+        )
+        check(
+            "intraday_not_making_new_low",
+            None
+            if new_low_15m is None and new_low_30m is None
+            else not (new_low_15m is True or new_low_30m is True),
+            required=True,
+        )
+        check(
+            "market_tailwind",
+            features.get("market_context_direction") == "tailwind"
+            if features.get("market_context_direction") is not None
+            else None,
+            required=True,
+        )
+        check(
+            "sector_sync",
+            features.get("sector_sync")
+            if isinstance(features.get("sector_sync"), bool)
+            else None,
+            required=True,
+        )
+    elif setup is SetupType.BREAKOUT_FOLLOW:
+        prior = _number(features.get("prior_high_20"))
+        volume = _number(features.get("volume_ratio_5"))
+        check(
+            "trend_extension_structure",
+            stage == "trend_extension" if stage is not None else None,
+            required=True,
+        )
+        check(
+            "breakout_holds",
+            None if close is None or prior is None else close > prior,
+            required=True,
+        )
+        check(
+            "volume_confirms", None if volume is None else volume >= 1.0, required=True
+        )
+        check(
+            "reclaimed_vwap",
+            above_vwap if isinstance(above_vwap, bool) else None,
+            required=True,
+        )
+        check(
+            "market_tailwind",
+            features.get("market_context_direction") == "tailwind"
+            if features.get("market_context_direction") is not None
+            else None,
+            required=True,
+        )
+        check(
+            "sector_sync",
+            features.get("sector_sync")
+            if isinstance(features.get("sector_sync"), bool)
+            else None,
+            required=True,
+        )
+        check(
+            "not_overextended",
+            None if volume is None else volume <= 3.0,
+            required=False,
+        )
+    elif setup is SetupType.TEMPORARY_EXIT_WATCH:
+        distance = _number(features.get("distance_ma5_pct"))
+        check(
+            "overextended_or_vwap_lost",
+            None
+            if distance is None and not isinstance(above_vwap, bool)
+            else ((distance is not None and distance >= 5.0) or above_vwap is False),
+            required=True,
+        )
+        check(
+            "longer_term_not_broken",
+            features.get("ma20_break") is not True,
+            required=True,
+        )
+    elif setup is SetupType.WATCH_OR_REJECT:
+        check("core_setup_unconfirmed", False, required=False)
 
 
 def _number(value: object) -> float | None:
@@ -147,6 +489,10 @@ def _number(value: object) -> float | None:
     ):
         return None
     return float(value)
+
+
+def _bool_or_unknown(value: object) -> bool | None:
+    return value if isinstance(value, bool) else None
 
 
 def _missing(value: object) -> bool:

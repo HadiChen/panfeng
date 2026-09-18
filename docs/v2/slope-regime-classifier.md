@@ -922,11 +922,11 @@ down:  slope_pct_5d <= -0.10%
 - 是否离开日内低点。
 - 是否站上当日 VWAP。
 - 是否站上窗口 VWAP。
-- 腾讯和东方财富是否一致。
+- 腾讯和 AKShare 是否一致。
 
 规则：
 
-- `validation=ok`：双源确认，可作为执行证据。
+- `validation=ok`：腾讯与 AKShare 双源确认，可作为执行证据。
 - `single_source`：单源分时，仅辅助。
 - `diverged`：分时源冲突，不能给买点。
 

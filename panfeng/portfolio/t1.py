@@ -64,6 +64,8 @@ def propose_trade(
     reasons: list[str] = []
     if side == "sell":
         quantity = min(desired_quantity, state.sellable_quantity)
+        if quantity == 0:
+            return TradeDecision("rejected", 0, ("insufficient_sellable_quantity",))
         if quantity < desired_quantity:
             reasons.append("sellable_quantity_cap")
         if (

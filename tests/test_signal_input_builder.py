@@ -14,6 +14,7 @@ import pytest
 from panfeng.config import load_watchlist
 from panfeng.automation.signal_input import (
     AutomationConfig,
+    _fact_time_context,
     build_signal_input,
     load_automation_config,
 )
@@ -350,6 +351,22 @@ def _build_fixture_signal_input(
     return _build_signal_input_from_db(db_path, probe_paths=probe_paths)
 
 
+def test_intraday_lunch_audit_uses_morning_close_as_market_as_of(tmp_path: Path):
+    generated_at = datetime.combine(
+        TARGET_DATE,
+        datetime.min.time(),
+        tzinfo=timezone(timedelta(hours=8)),
+    ).replace(hour=12, minute=18)
+    context = _fact_time_context(
+        requested_date=TARGET_DATE,
+        mode="intraday",
+        generated_at=generated_at,
+        benchmark_history=pd.DataFrame({"trade_date": [TARGET_DATE]}),
+    )
+    assert context.as_of.isoformat().endswith("11:30:00+08:00")
+    assert context.checked_at.isoformat().endswith("12:18:00+08:00")
+
+
 def _write_json_artifact(path: Path, payload: object) -> Path:
     path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
@@ -439,6 +456,8 @@ def test_load_automation_config_reads_shipped_defaults_and_is_immutable():
     assert config.history_lookback_calendar_days == 400
     assert config.max_probe_candidates >= 0
     assert config.sector_by_symbol["002185.SZ"] == "885756.TI"
+    assert config.sector_proxy_by_index["885756.TI"] == "159516.SZ"
+    assert "600183.SH" in config.core_symbols_by_sector["885756.TI"]
     assert config.output_directory.is_absolute()
     assert config.output_directory.is_relative_to(ROOT)
 
@@ -446,6 +465,148 @@ def test_load_automation_config_reads_shipped_defaults_and_is_immutable():
         config.max_probe_candidates = 99  # type: ignore[misc]
     with pytest.raises(TypeError):
         config.sector_by_symbol["002185.SZ"] = "885552.TI"  # type: ignore[index]
+
+
+def test_shipped_automation_config_covers_every_sector_with_independent_confirmation():
+    watchlist = load_watchlist(root=ROOT)
+    config = load_automation_config(
+        ROOT / "configs" / "automation.yaml",
+        watchlist=watchlist,
+        project_root=ROOT,
+    )
+
+    mapped_sectors = set(config.sector_by_symbol.values())
+    assert set(config.sector_proxy_by_index) == mapped_sectors
+    assert set(config.core_symbols_by_sector) == mapped_sectors
+    for code, sector_code in config.sector_by_symbol.items():
+        assert any(
+            core_code != code
+            for core_code in config.core_symbols_by_sector[sector_code]
+        )
+
+
+def test_confirmation_symbols_are_typed_and_independent_of_trading_watchlist(
+    tmp_path: Path,
+):
+    watchlist = _test_watchlist()
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        sector_proxy_by_index:
+          885756.TI:
+            symbol: 159511.SZ
+            asset_type: etf
+        core_symbols_by_sector:
+          885756.TI:
+            - symbol: 301018.SZ
+              asset_type: stock
+        """,
+    )
+
+    config = load_automation_config(
+        config_path,
+        watchlist=watchlist,
+        project_root=tmp_path,
+    )
+
+    assert config.sector_proxy_by_index == {"885756.TI": "159511.SZ"}
+    assert config.core_symbols_by_sector == {"885756.TI": ("301018.SZ",)}
+    assert "159511.SZ" not in {item for values in watchlist.values() for item in values}
+    assert "301018.SZ" not in {item for values in watchlist.values() for item in values}
+
+
+@pytest.mark.parametrize(
+    ("field", "body", "message"),
+    [
+        (
+            "sector_proxy_by_index",
+            """
+            885756.TI:
+              symbol: 159511.SZ
+              asset_type: stock
+            """,
+            "ETF",
+        ),
+        (
+            "core_symbols_by_sector",
+            """
+            885756.TI:
+              - symbol: 301018.SZ
+                asset_type: etf
+            """,
+            "stock",
+        ),
+        (
+            "core_symbols_by_sector",
+            """
+            885756.TI:
+              - symbol: 301018.HK
+                asset_type: stock
+            """,
+            "unsupported",
+        ),
+    ],
+)
+def test_confirmation_symbols_reject_wrong_asset_type_or_market(
+    tmp_path: Path,
+    field: str,
+    body: str,
+    message: str,
+):
+    config_path = _write_automation_yaml(
+        tmp_path,
+        f"""
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        {field}:
+        {body}
+        """,
+    )
+
+    with pytest.raises(ValueError, match=message):
+        load_automation_config(
+            config_path,
+            watchlist=_test_watchlist(),
+            project_root=tmp_path,
+        )
+
+
+def test_confirmation_symbols_do_not_expand_signal_candidate_rows(tmp_path: Path):
+    db_path = _seed_signal_input_db(tmp_path)
+    base = _test_config(tmp_path / "automation-output")
+    config = AutomationConfig(
+        history_lookback_calendar_days=base.history_lookback_calendar_days,
+        max_probe_candidates=base.max_probe_candidates,
+        sector_by_symbol=base.sector_by_symbol,
+        output_directory=base.output_directory,
+        sector_proxy_by_index=MappingProxyType(
+            {
+                "885756.TI": "159511.SZ",
+                "885552.TI": "159652.SZ",
+            }
+        ),
+        core_symbols_by_sector=MappingProxyType(
+            {
+                "885756.TI": ("301018.SZ",),
+                "885552.TI": ("000426.SZ",),
+            }
+        ),
+    )
+
+    payload = _build_signal_input_from_db(db_path, config=config)
+
+    assert {row["code"] for row in payload["rows"]} == {
+        "002185.SZ",
+        "159652.SZ",
+    }
 
 
 def test_load_automation_config_rejects_missing_mapped_watchlist_symbol(tmp_path: Path):
@@ -748,10 +909,17 @@ def test_build_signal_input_enables_intraday_probe_gate_only_for_complete_v1_pro
     intraday_gate = next(row for row in payload["rows"] if row["code"] == "002185.SZ")[
         "gates"
     ]["intraday"]
+    row = next(row for row in payload["rows"] if row["code"] == "002185.SZ")
 
     assert intraday_gate["status"] == "available"
     assert intraday_gate["allowed"] is True
     assert intraday_gate["observations"]
+    assert row["probe_validation"] == "available"
+    assert row["intraday_vwap"] == 9.95
+    assert row["last_above_intraday_vwap"] is True
+    assert row["new_low_15m"] is False
+    assert row["new_low_30m"] is False
+    assert row["intraday_provenance"]
     assert payload["gates"]["intraday"]["allowed"] is False
 
 
@@ -770,6 +938,18 @@ def test_build_signal_input_blocks_unreadable_probe_file_with_reason(tmp_path: P
     )
     assert str(tmp_path) not in intraday_gate["reason"]
     assert str(probe_path) not in intraday_gate["reason"]
+
+
+def test_build_signal_input_rejects_cross_source_window_mismatch(tmp_path: Path):
+    probe = _target_probe_payload(make_probe_v1())
+    probe["sources"][1]["windows"]["30m"]["end_time"] = "145900"
+    probe_path = _write_json_artifact(tmp_path / "probe-window-mismatch.json", probe)
+
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    row = next(item for item in payload["rows"] if item["code"] == "002185.SZ")
+
+    assert row["gates"]["intraday"]["allowed"] is False
+    assert row["probe_validation"] == "unknown"
 
 
 @pytest.mark.parametrize(

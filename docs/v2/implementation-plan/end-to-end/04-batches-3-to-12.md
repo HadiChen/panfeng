@@ -77,27 +77,33 @@
 
 **红灯：**
 
-- [ ] 写入下行 MA5、分时继续创新低、板块退潮时 `reversal_starter` 必须拒绝的测试。
-- [ ] 写入 `structure_stage` 不被 VWAP、15/30 分钟路径或市场顺风改写的测试。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_structure_features.py tests/test_structure.py tests/test_setup_evaluator.py tests/test_v2_setup_integration.py`。
-- [ ] 预期失败：evaluator 只验证字段存在，或生产 pipeline 未调用结构/setup。
+- [x] 写入下行 MA5、分时继续创新低、板块退潮时 `reversal_starter` 必须拒绝的测试。
+- [x] 写入 `structure_stage` 不被 VWAP、15/30 分钟路径或市场顺风改写的测试。
+- [x] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_structure_features.py tests/test_structure.py tests/test_setup_evaluator.py tests/test_v2_setup_integration.py`，定向回归 `19 passed`。
+- [x] 预期缺口已通过条件级 evaluator 和生产 pipeline 接入修复。
 
 **最小实现：**
 
-- [ ] 计算 MA5/20/60、五日线性回归斜率、均线黏合和价格距离；预热不足为 unknown。
-- [ ] 按 breakdown 优先的固定顺序生成唯一结构阶段。
-- [ ] 为 reversal、MA 回踩、MA20 承接、趋势收复、突破跟随、暂时撤离和观察拒绝分别实现 required/supporting/veto。
-- [ ] 候选只表达机会，不产生账户动作。
+- [x] 计算 MA5/20/60、五日线性回归斜率、均线黏合和价格距离；预热不足为 unknown。
+- [x] 按 breakdown 优先的固定顺序生成唯一结构阶段；分时事实和市场顺风不改写日线阶段。
+- [x] 为 reversal、MA 回踩、MA20 承接、趋势收复、突破跟随、暂时撤离和观察拒绝分别实现 required/supporting/veto 与条件状态。
+- [x] 候选只表达机会，不产生账户动作。
 
 **绿灯和真实工件：**
 
-- [ ] 定向测试全部通过。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python tools/heartbeat.py --date <最新完整交易日> --session close --refresh none --format json`。
-- [ ] 在 `evidence/batch-4-real-data/` 保存至少一个真实结构/setup 候选和一个明确拒绝样本；记录输入切片及摘要。
+- [x] 定向测试全部通过，全量回归 `1172 passed`。
+- [x] 运行 `conda run --no-capture-output -n panfeng python tools/heartbeat.py --date 2026-09-10 --session close --refresh none --generated-at 2026-09-10T20:03:00+08:00 --run-id 2026-09-10-close-20260910T120300000000Z`。
+- [x] 在 `evidence/batch-4-real-data/` 保存真实结构/setup 候选、拒绝结果、输入工件及 SHA-256 摘要。
 
 **完成门槛：** 所有核心 setup 真实判断条件并接入生产链；辅助指标缺失不阻断核心结构。
 
+**批次 4 阶段性记录（2026-09-14）：** 结构特征、唯一阶段分类、七类 setup 和配置化 `sector_sync` 已接入冻结 signal input 与 v2 heartbeat；核心必需条件未知时降为观察，盘中资料缺失不会生成可执行动作。生产盘中双源已统一为腾讯 + AKShare，真实运行保存 raw/provenance、VWAP、15/30 分钟路径并通过拒绝结果验收；东方财富不再参与新采集或信号放行，旧东方财富工件仅保留历史审计兼容。当前板块退潮，板块代理 ETF/核心股尚无真实 `synchronized` 与 setup 成立正例。工程门禁需以当前代码重新计算，详见 `evidence/batch-4-acceptance.md` 和 `evidence/batch-4-intraday-2026-09-14/README.md`。
+
+**批次 4 收口记录（2026-09-15）：** 已恢复官方 Hithink CLI 的稳定启动路径，并以真实 Hithink 日线、腾讯 + AKShare 盘中双源重新运行 `intraday` primary/no-refresh heartbeat；两次运行均 `status=completed`、`decision_status=ready`、无失败层，最终 `no_action / executable=false`。复核发现 `159652.SZ` 两源虽共同结束于 11:30，但原始窗口起点不同；已修复为按共同时间戳裁剪，并将窗口身份校验扩展为点数、起点、终点三者一致。修复后 8 个盘中 probe 的 15m/30m 窗口边界全部一致，其中 4 个通过双源校验、4 个因高低点差异进入 `conflict` 且未放行；板块代理 ETF/核心股已进入 `sector_sync_evidence_refs`，确认标的未进入交易候选。全量测试 `1202 passed`，Ruff、mypy、compileall、`git diff --check` 均通过，批次 4 的工程门禁已关闭。当天没有满足完整 required 条件的真实 setup 正例，该经验验收项保持未勾选并继续追加，不得将其表述为已验证；下一阶段进入批次 5。证据见 `evidence/batch-4-intraday-2026-09-15/README.md`。
+
 ## 批次 5：风险覆盖、证据族去重和冲突裁决
+
+**当前状态（2026-09-17）：** 批次 5 的风险覆盖、证据族去重、确定性冲突裁决和生产 pipeline 接入已完成；批次 4 的真实 setup 正例仍作为持续追加的独立经验验收项，不得用当前拒绝样本替代。
 
 **文件：**
 
@@ -109,21 +115,25 @@
 
 **红灯：**
 
-- [ ] 写 canonical `starter_only`、`watch_only`、`hold_manage` 的识别测试。
-- [ ] 写同一证据族多指标只能降级一次、五个弱看多不能覆盖硬失效、正 T/反 T 互斥的测试。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_risk_overlay.py tests/test_conflict_resolution.py tests/test_task4_complete.py`；预期失败为自由字符串分类或重复证据影响。
+- [x] 写 canonical `starter_only`、`watch_only`、`hold_manage` 的识别测试。
+- [x] 写同一证据族多指标只能降级一次、五个弱看多不能覆盖硬失效、正 T/反 T 互斥的测试。
+- [x] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_risk_overlay.py tests/test_conflict_resolution.py tests/test_task4_complete.py`；红灯精确暴露硬失效、同义 VWAP、持仓态动作、优先级和审计字段缺口。
 
 **最小实现：**
 
-- [ ] 风险只输出 `none/downgrade/veto`，包含风险类型、原因码、证据族/引用、来源闸门、覆盖前后动作和硬否决标志。
-- [ ] 冲突裁决按数据完整性、硬失效、退出、风险否决、持仓维护、确认入场、试仓、观察排序。
-- [ ] 同源/同义证据先归入证据族再裁决。
+- [x] 风险只输出 `none/downgrade/veto`，包含风险类型、原因码、证据族/引用、来源闸门、覆盖前后动作和硬否决标志。
+- [x] 冲突裁决按数据完整性、硬失效、退出、风险否决、持仓维护、确认入场、试仓、观察排序。
+- [x] 同源/同义证据先归入证据族再裁决。
 
 **绿灯和真实工件：**
 
-- [ ] 定向测试全部通过。
-- [ ] 将一个多策略同标的真实候选集合离线送入 pipeline，保存赢家、拒绝项和证据族于 `evidence/batch-5-real-data/`。
-- [ ] 相同输入重放逐字一致。
+- [x] 定向测试全部通过；风险、冲突和 v2 pipeline 定向集合 `59 passed`。
+- [x] 将一个多策略同标的真实候选集合离线送入 pipeline，保存赢家、拒绝项和证据族于 `evidence/batch-5-real-data/`。
+- [x] 相同输入重放逐字一致。
+
+**批次 5 收口记录（2026-09-17）：** 风险层按六个证据族每族最多影响一次，先处理来源冲突和价格硬失效，再处理跨族软降级；`confirmed_intraday` 必须由至少两个不同证据族转弱且尾盘未修复确认，`confirmed_swing` 必须延伸到日线结构破坏。冲突层按规范优先级稳定排序，正 T/反 T 同时出现时失败即关闭，其余同级动作按更保守执行腿确定性裁决。v2 pipeline 为每个候选保存规范风险对象、赢家、被压制项、裁决规则、重新确认条件和不可执行的批次 6 组合门禁。真实重放使用 2026-09-15 冻结输入和 `600183.SH` 两个真实观察，结论保持 `watch_only / no_action / executable=false`，二次运行逐字幂等；证据见 `evidence/batch-5-real-data/README.md`。
+
+**批次 5 工程门禁（2026-09-17）：** 计划指定的三文件专项测试 `38 passed`，风险/冲突/v2 pipeline 扩展定向测试 `59 passed`，全量回归 `1227 passed, 1 warning`；全仓 Ruff、compileall、`git diff --check` 和本批 3 个生产文件 mypy 均通过。仓库级 mypy 仍有 52 个既有错误，全部位于本批未修改的 `reports/render.py`、`reports/artifacts.py` 和 `backtesting/*`，因此未将“全仓 mypy 通过”记为本批验收事实。
 
 ## 批次 6：账户、批次账本、组合预算和 T+1
 
@@ -142,22 +152,24 @@
 
 **红灯：**
 
-- [ ] 写卖 trading 消费 core、指定 strategy 跨策略消费、同 transaction_id 异内容静默忽略、无可卖数量返回 proposed=0、当日买入可卖等攻击测试。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_account.py tests/test_lot_ledger.py tests/test_portfolio_budget.py tests/test_t1_constraints.py tests/test_portfolio_persistence.py`。
-- [ ] 预期失败必须精确对应批次筛选、交易冲突或现金/暴露方向。
+- [x] 写卖 trading 消费 core、指定 strategy 跨策略消费、同 transaction_id 异内容静默忽略、无可卖数量返回 proposed=0、当日买入可卖等攻击测试。
+- [x] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_account.py tests/test_lot_ledger.py tests/test_portfolio_budget.py tests/test_t1_constraints.py tests/test_portfolio_persistence.py`。
+- [x] 预期失败必须精确对应批次筛选、交易冲突或现金/暴露方向。
 
 **最小实现：**
 
-- [ ] lot 按 symbol、role、strategy_id、买入日和来源保存并精确消费。
-- [ ] 同 ID 同内容幂等，不同内容拒绝并审计。
-- [ ] 买入扣现金增暴露；reduce/exit 相反；无可卖数量直接 rejected。
-- [ ] 当日买入锁定，下一交易日按交易日历解锁。
+- [x] lot 按 symbol、role、strategy_id、买入日和来源保存并精确消费。
+- [x] 同 ID 同内容幂等，不同内容拒绝并审计。
+- [x] 买入扣现金增暴露；reduce/exit 相反；无可卖数量直接 rejected。
+- [x] 当日买入锁定，下一交易日按交易日历解锁。
 
 **绿灯和真实工件：**
 
-- [ ] 定向测试全部通过。
+- [x] 定向测试全部通过。
 - [ ] 使用一个脱敏真实账户快照运行导入 -> 动作 -> 账本 -> 重启恢复，保存于 `evidence/batch-6-real-account/`。
-- [ ] 对同一 transaction 重放两次，数据库与工件摘要不变。
+- [x] 对同一 transaction 重放两次，数据库与工件摘要不变。
+
+**批次 6 工程收口记录（2026-09-18）：** 已完成账户导入和现金对账、canonical `core_position / trading_position` 角色、持仓周期、显式可卖性、T+1 可卖日、按角色/策略/来源动作精确消费、消费审计、同 transaction_id 同内容幂等/异内容冲突审计、账户版本冲突、旧表摘要回填、完整交易历史保护、DuckDB 重启恢复、买入现金校验、现金与暴露方向、硬风险优先、共享组合预算和稳定批量顺序，以及 v2 pipeline 的账户/预算解析。攻击测试精确复现并修复 core/机动仓误消费、跨策略/来源动作消费、零可卖伪成功、自然日错误解锁、重复 ID 冲突吞掉、现金透支、负暴露虚增预算、多个候选重复使用同一现金、旧迁移误报冲突和高版本遗漏旧交易等问题；批次 6 相关测试 58 项通过。当前仍缺用户提供或项目内已有的脱敏真实账户快照，因此 `evidence/batch-6-real-account/`、逐标的停牌解锁和真实 heartbeat 账户读取不得勾选；构造测试数据不作为真实验收替代。
 
 ## 批次 7：正 T、反 T、执行计划和次日三场景
 

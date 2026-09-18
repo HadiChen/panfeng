@@ -11,7 +11,6 @@ from panfeng.reports.action_plan import build_action_plan
         "failed_breakout",
         "ma20_break",
         "ma20_reclaim_failure",
-        "confirmed_swing_escape",
         "sector_retreat",
         "structure_damage",
         "loss_driven_averaging",
@@ -21,6 +20,13 @@ def test_all_required_risk_scenarios_downgrade_without_creating_buy(field):
     result = apply_risk_overlay({field: True})
     assert result.status == "downgrade"
     assert result.overlay != "buy"
+
+
+def test_confirmed_swing_escape_is_a_hard_veto():
+    result = apply_risk_overlay({"confirmed_swing_escape": True})
+
+    assert result.status == "veto"
+    assert result.hard_veto is True
 
 
 def test_intraday_divergence_is_hard_veto():
@@ -71,6 +77,26 @@ def test_data_integrity_precedes_risk_veto_and_retains_human_override():
     )
     assert result.action.classification == "data_integrity"
     assert result.human_override == "review-1"
+
+
+def test_hard_invalidation_precedes_exit_and_soft_bullish_actions():
+    result = resolve_conflicts(
+        (
+            ProposedAction("000001.SZ", "open", "confirmed_entry"),
+            ProposedAction("000001.SZ", "open", "starter_only"),
+            ProposedAction("000001.SZ", "exit", "exit"),
+            ProposedAction(
+                "000001.SZ",
+                "exit",
+                "hard_invalidation",
+                reason_codes=("hard_invalidation",),
+            ),
+        )
+    )
+
+    assert result.action.classification == "hard_invalidation"
+    assert result.action.action == "exit"
+    assert result.reason_codes == ("hard_invalidation",)
 
 
 def test_action_plan_contains_complete_fields_and_blocks_without_evidence():

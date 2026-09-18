@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from panfeng.data.time_context import TradingCalendar
 from panfeng.portfolio.ledger import LotLedger, PortfolioTransaction
 
 
@@ -133,6 +134,8 @@ def test_lot_ledger_uses_fifo_cost_basis_for_partial_sells():
             quantity=200,
             price="13",
             executed_at=ts(3, 10),
+            role="core",
+            strategy_id="trend_core",
         )
     )
 
@@ -143,8 +146,8 @@ def test_lot_ledger_uses_fifo_cost_basis_for_partial_sells():
     assert position.total_quantity == 300
     assert position.realized_cost_basis == Decimal("2000")
     assert [(lot.quantity, lot.cost_basis, lot.role) for lot in position.lots] == [
-        (100, Decimal("10"), "core"),
-        (200, Decimal("12"), "trading"),
+        (100, Decimal("10"), "core_position"),
+        (200, Decimal("12"), "trading_position"),
     ]
     assert position.quantity_for_strategy("trend_core") == 100
     assert position.quantity_for_strategy("swing_trade") == 200
@@ -233,6 +236,24 @@ def test_lot_ledger_rejects_non_round_lot_transactions():
         )
 
 
+def test_lot_ledger_rejects_buy_that_would_overdraw_cash():
+    ledger = LotLedger(starting_cash=Decimal("1000"))
+
+    with pytest.raises(ValueError, match="insufficient cash"):
+        ledger.record(
+            buy(
+                "tx-overdraw",
+                quantity=200,
+                price="10",
+                executed_at=ts(1, 10),
+                role="trading",
+                strategy_id="swing_trade",
+            )
+        )
+
+    assert ledger.snapshot_at(ts(1, 15)).cash_balance == Decimal("1000")
+
+
 def test_lot_ledger_applies_fifo_by_execution_time_for_out_of_order_imports():
     ledger = LotLedger(starting_cash=Decimal("50000"))
     ledger.record(
@@ -261,6 +282,8 @@ def test_lot_ledger_applies_fifo_by_execution_time_for_out_of_order_imports():
             quantity=100,
             price="13",
             executed_at=ts(3, 10),
+            role="core",
+            strategy_id="early",
         )
     )
 
@@ -270,3 +293,293 @@ def test_lot_ledger_applies_fifo_by_execution_time_for_out_of_order_imports():
     assert [(lot.quantity, lot.cost_basis) for lot in position.lots] == [
         (100, Decimal("12"))
     ]
+
+
+def test_sell_trading_lot_does_not_consume_core_lot():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        buy(
+            "tx-core",
+            quantity=300,
+            price="10",
+            executed_at=ts(1, 10),
+            role="core",
+            strategy_id="trend_core",
+        )
+    )
+    ledger.record(
+        buy(
+            "tx-trading",
+            quantity=200,
+            price="12",
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="swing_trade",
+        )
+    )
+
+    ledger.record(
+        sell(
+            "tx-sell-trading",
+            quantity=200,
+            price="13",
+            executed_at=ts(2, 10),
+            role="trading",
+            strategy_id="swing_trade",
+        )
+    )
+
+    position = ledger.snapshot_at(ts(2, 15)).position("600000.SH")
+    assert position is not None
+    assert position.core_quantity == 300
+    assert position.trading_quantity == 0
+    assert position.quantity_for_strategy("trend_core") == 300
+    assert position.quantity_for_strategy("swing_trade") == 0
+    assert position.realized_cost_basis == Decimal("2400")
+
+
+def test_sell_for_strategy_does_not_consume_other_strategy_lot():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        buy(
+            "tx-strategy-a",
+            quantity=100,
+            price="10",
+            executed_at=ts(1, 10),
+            role="trading",
+            strategy_id="strategy_a",
+        )
+    )
+    ledger.record(
+        buy(
+            "tx-strategy-b",
+            quantity=200,
+            price="12",
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="strategy_b",
+        )
+    )
+
+    ledger.record(
+        sell(
+            "tx-sell-b",
+            quantity=200,
+            price="13",
+            executed_at=ts(2, 10),
+            role="trading",
+            strategy_id="strategy_b",
+        )
+    )
+
+    position = ledger.snapshot_at(ts(2, 15)).position("600000.SH")
+    assert position is not None
+    assert position.quantity_for_strategy("strategy_a") == 100
+    assert position.quantity_for_strategy("strategy_b") == 0
+    assert position.realized_cost_basis == Decimal("2400")
+
+
+def test_sell_for_source_action_does_not_consume_other_source_action_lot():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-action-a",
+            symbol="600000.SH",
+            side="buy",
+            quantity=100,
+            price=Decimal("10"),
+            executed_at=ts(1, 10),
+            role="trading",
+            strategy_id="swing_trade",
+            reconciliation_source="broker_import",
+            source_action_id="action:a",
+        )
+    )
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-action-b",
+            symbol="600000.SH",
+            side="buy",
+            quantity=200,
+            price=Decimal("12"),
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="swing_trade",
+            reconciliation_source="broker_import",
+            source_action_id="action:b",
+        )
+    )
+    ledger.record(
+        PortfolioTransaction(
+            transaction_id="tx-sell-b",
+            symbol="600000.SH",
+            side="sell",
+            quantity=200,
+            price=Decimal("13"),
+            executed_at=ts(2, 10),
+            role="trading",
+            strategy_id="swing_trade",
+            reconciliation_source="broker_import",
+            source_action_id="action:b",
+        )
+    )
+
+    position = ledger.snapshot_at(ts(2, 15)).position("600000.SH")
+    assert position is not None
+    assert (
+        position.quantity_for(
+            strategy_id="swing_trade",
+            source_action_id="action:a",
+        )
+        == 100
+    )
+    assert (
+        position.quantity_for(
+            strategy_id="swing_trade",
+            source_action_id="action:b",
+        )
+        == 0
+    )
+
+
+def test_sell_rejects_when_matching_role_and_strategy_are_insufficient():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        buy(
+            "tx-core",
+            quantity=500,
+            price="10",
+            executed_at=ts(1, 10),
+            role="core",
+            strategy_id="trend_core",
+        )
+    )
+    ledger.record(
+        buy(
+            "tx-trading",
+            quantity=100,
+            price="11",
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="swing_trade",
+        )
+    )
+
+    with pytest.raises(ValueError, match="matching sellable lots"):
+        ledger.record(
+            sell(
+                "tx-oversell-trading",
+                quantity=200,
+                price="12",
+                executed_at=ts(2, 10),
+                role="trading",
+                strategy_id="swing_trade",
+            )
+        )
+
+
+def test_duplicate_transaction_id_is_idempotent_only_for_identical_content():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    original = buy(
+        "tx-duplicate",
+        quantity=100,
+        price="10",
+        executed_at=ts(1, 10),
+        role="trading",
+        strategy_id="swing_trade",
+    )
+    ledger.record(original)
+    ledger.record(original)
+
+    conflicting = buy(
+        "tx-duplicate",
+        quantity=200,
+        price="10",
+        executed_at=ts(1, 10),
+        role="trading",
+        strategy_id="swing_trade",
+    )
+    with pytest.raises(ValueError, match="transaction_id conflict"):
+        ledger.record(conflicting)
+
+    position = ledger.snapshot_at(ts(1, 15)).position("600000.SH")
+    assert position is not None
+    assert position.total_quantity == 100
+    assert len(ledger.conflicts) == 1
+    assert ledger.conflicts[0].transaction_id == "tx-duplicate"
+
+
+def test_weekend_does_not_unlock_lot_before_next_configured_trade_date():
+    calendar = TradingCalendar(
+        {
+            "2026-09-11": ("close",),
+            "2026-09-14": ("preopen", "intraday", "close"),
+        }
+    )
+    ledger = LotLedger(starting_cash=Decimal("50000"), calendar=calendar)
+    ledger.record(
+        buy(
+            "tx-friday",
+            quantity=100,
+            price="10",
+            executed_at=ts(11, 10),
+            role="trading",
+            strategy_id="swing_trade",
+        )
+    )
+
+    weekend = ledger.snapshot_at(ts(12, 10)).position("600000.SH")
+    next_trade_date = ledger.snapshot_at(ts(14, 9, 31)).position("600000.SH")
+
+    assert weekend is not None
+    assert next_trade_date is not None
+    assert weekend.sellable_quantity == 0
+    assert weekend.locked_quantity == 100
+    assert next_trade_date.sellable_quantity == 100
+    assert next_trade_date.locked_quantity == 0
+
+
+def test_sell_records_exact_lot_consumption_audit():
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        buy(
+            "tx-core",
+            quantity=300,
+            price="10",
+            executed_at=ts(1, 10),
+            role="core",
+            strategy_id="trend_core",
+        )
+    )
+    ledger.record(
+        buy(
+            "tx-trading",
+            quantity=300,
+            price="12",
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="swing_trade",
+        )
+    )
+    ledger.record(
+        sell(
+            "tx-sell-trading",
+            quantity=200,
+            price="13",
+            executed_at=ts(2, 10),
+            role="trading",
+            strategy_id="swing_trade",
+        )
+    )
+
+    snapshot = ledger.snapshot_at(ts(2, 15))
+
+    assert len(snapshot.consumptions) == 1
+    consumption = snapshot.consumptions[0]
+    assert consumption.consumption_id == "tx-sell-trading:tx-trading:lot:1"
+    assert consumption.sell_transaction_id == "tx-sell-trading"
+    assert consumption.lot_id == "tx-trading:lot"
+    assert consumption.quantity == 200
+    assert consumption.cost_basis == Decimal("12")
+    assert consumption.role == "trading_position"
+    assert consumption.strategy_id == "swing_trade"
