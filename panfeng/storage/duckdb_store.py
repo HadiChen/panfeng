@@ -8,13 +8,19 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 import pandas as pd
 
 from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.source_status import SourceObservation, evaluate, observation_issue
+
+if TYPE_CHECKING:
+    # Imported for the annotation only.  ``panfeng.portfolio`` re-exports
+    # ``account``, which imports this module, so importing it at module level
+    # here would be circular.
+    from panfeng.portfolio.suspension import SuspensionCalendar
 
 
 SCHEMA_SQL = """
@@ -643,6 +649,39 @@ def _migrate_daily_bar_copy_table(
         raise
 
 
+def load_suspension_calendar(
+    connection: duckdb.DuckDBPyConnection,
+) -> SuspensionCalendar:
+    """Every suspension window persisted in ``connection``.
+
+    Takes a bare connection rather than a store so the portfolio layer can
+    load it from the same handle it replays the account with - no second
+    connection, and no chance of reading a different database.
+    """
+    from panfeng.portfolio.suspension import SuspensionCalendar, SuspensionWindow
+
+    rows = connection.execute(
+        """
+        SELECT symbol, start_date, end_date, expected_resume_date,
+               duration_kind, reason
+        FROM suspension_events
+        """
+    ).fetchall()
+    return SuspensionCalendar(
+        windows=tuple(
+            SuspensionWindow(
+                symbol=str(row[0]),
+                start_date=row[1],
+                end_date=row[2],
+                expected_resume_date=row[3],
+                duration_kind=str(row[4] or ""),
+                reason=str(row[5] or ""),
+            )
+            for row in rows
+        )
+    )
+
+
 class DuckDBStore:
     def __init__(self, path: str | Path, *, read_only: bool = False):
         self.path = Path(path)
@@ -685,6 +724,9 @@ class DuckDBStore:
         )
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "004_portfolio_fee.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "005_suspension.sql"
         )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
@@ -778,6 +820,68 @@ class DuckDBStore:
         self.connection.execute(
             "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?)",
             [raw_path, source, command, datetime.now(), ok, error_message],
+        )
+
+    def upsert_suspension_events(self, events: Iterable[Mapping[str, Any]]) -> int:
+        """Record suspension windows, closing open ones as evidence arrives.
+
+        A window may be *closed* by a later observation (``end_date`` goes from
+        NULL to a date) but is never reopened: resuming is one-way, and a row
+        that flipped back to open would silently re-lock lots that had already
+        unlocked.  That is why an existing ``end_date`` wins over a new one.
+        """
+        rows = [self._suspension_row(event) for event in events]
+        if not rows:
+            return 0
+        self.connection.executemany(
+            """
+            INSERT INTO suspension_events (
+                symbol, start_date, end_date, expected_resume_date,
+                duration_kind, reason, source, observed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (symbol, start_date) DO UPDATE SET
+                end_date = COALESCE(suspension_events.end_date, excluded.end_date),
+                expected_resume_date = COALESCE(
+                    excluded.expected_resume_date,
+                    suspension_events.expected_resume_date
+                ),
+                duration_kind = excluded.duration_kind,
+                reason = excluded.reason,
+                source = excluded.source,
+                observed_at = excluded.observed_at
+            """,
+            rows,
+        )
+        return len(rows)
+
+    def load_suspension_calendar(self) -> SuspensionCalendar:
+        """Every persisted suspension window, as a per-symbol calendar."""
+        return load_suspension_calendar(self.connection)
+
+    @staticmethod
+    def _suspension_row(event: Mapping[str, Any]) -> tuple[Any, ...]:
+        if not isinstance(event, Mapping):
+            raise ValueError("suspension event must be an object")
+        start = _iso_date(event.get("start_date"), field="start_date")
+        raw_end = event.get("end_date")
+        end = None if raw_end is None else _iso_date(raw_end, field="end_date")
+        if end is not None and end < start:
+            raise ValueError("suspension event ends before it starts")
+        raw_resume = event.get("expected_resume_date")
+        resume = (
+            None
+            if raw_resume is None
+            else _iso_date(raw_resume, field="expected_resume_date")
+        )
+        return (
+            _symbol(event.get("symbol"), field="symbol"),
+            start,
+            end,
+            resume,
+            str(event.get("duration_kind") or ""),
+            str(event.get("reason") or ""),
+            str(event.get("source") or ""),
+            _aware_timestamp(event.get("observed_at"), field="observed_at"),
         )
 
     def write_source_status(

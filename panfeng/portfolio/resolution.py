@@ -25,6 +25,7 @@ from types import MappingProxyType
 from typing import Any
 
 from panfeng.data.time_context import MARKET_TZ, TradingCalendar
+from panfeng.storage.duckdb_store import load_suspension_calendar
 
 from .account import (
     ImportedAccountSnapshot,
@@ -293,8 +294,13 @@ def resolve_portfolio(
     )
     warnings = tuple(calendar_coverage_warnings(calendar, start=start, end=end))
 
+    # Suspensions come from the same database the account was replayed from.
+    # An empty table means "no suspension evidence yet" and keeps the previous
+    # market-calendar-only behaviour - the ledger has to work before the first
+    # fetch has ever run.
+    suspensions = load_suspension_calendar(connection)
     imported: ImportedAccountSnapshot = import_account_snapshot(
-        payload, calendar=calendar
+        payload, calendar=calendar, suspensions=suspensions
     )
     if as_of < imported.account.snapshot_at:
         raise ValueError(
@@ -302,7 +308,11 @@ def resolve_portfolio(
             "import an account snapshot that is not from the future"
         )
 
-    ledger = LotLedger(starting_cash=imported.account.starting_cash, calendar=calendar)
+    ledger = LotLedger(
+        starting_cash=imported.account.starting_cash,
+        calendar=calendar,
+        suspensions=suspensions,
+    )
     for transaction in imported.portfolio.transactions:
         ledger.record(transaction)
     snapshot = ledger.snapshot_at(local_as_of)

@@ -19,6 +19,7 @@ from .ledger import (
     PortfolioTransaction,
     canonical_position_role,
 )
+from .suspension import SuspensionCalendar
 
 
 _POSITION_ROLES = frozenset({"core", "trading", "core_position", "trading_position"})
@@ -88,6 +89,7 @@ def import_account_snapshot(
     payload: Mapping[str, object],
     *,
     calendar: TradingCalendar,
+    suspensions: SuspensionCalendar | None = None,
 ) -> ImportedAccountSnapshot:
     if not isinstance(payload, Mapping):
         raise ValueError("account snapshot must be an object")
@@ -100,7 +102,11 @@ def import_account_snapshot(
     ):
         raise ValueError("account snapshot transactions are missing")
     account = _holding_account_from_dict(raw_account)
-    ledger = LotLedger(starting_cash=account.starting_cash, calendar=calendar)
+    ledger = LotLedger(
+        starting_cash=account.starting_cash,
+        calendar=calendar,
+        suspensions=suspensions,
+    )
     transactions: list[PortfolioTransaction] = []
     for raw_transaction in raw_transactions:
         if not isinstance(raw_transaction, Mapping):
