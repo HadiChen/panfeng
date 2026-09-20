@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import date, datetime, timezone
+import json
 import sys
 from typing import Any
 
@@ -161,9 +162,21 @@ def main(argv: list[str] | None = None) -> int:
         events, skipped = suspension_events(frame, observed_at=observed_at)
         written = store.upsert_suspension_events(events)
 
+    # JSON, like the other refresh scripts: the heartbeat reads this to fill the
+    # step summary, and anything not on its allowlist never leaves the machine.
     print(
-        f"suspension calendar {query_date.isoformat()}: "
-        f"rows={len(records)} written={written} skipped={skipped} raw={raw_path}"
+        json.dumps(
+            {
+                "artifact_type": "suspension_calendar",
+                "trade_date": query_date.isoformat(),
+                "rows": len(records),
+                "rows_written": written,
+                "skipped": skipped,
+                "status": "ok",
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
     )
     return 0
 

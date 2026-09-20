@@ -276,17 +276,64 @@ def test_primary_refresh_runs_hithink_then_etf_fallback_before_signal_input(
         runner=runner,
     )
 
-    assert [call[1] for call in runner.calls[:3]] == [
+    assert [call[1] for call in runner.calls[:4]] == [
         "tools/fetch_hithink.py",
         "tools/fetch_akshare.py",
+        "tools/fetch_suspension.py",
         "tools/build_signal_input.py",
     ]
     assert runner.calls[1][runner.calls[1].index("--asset-type") + 1] == "etf"
-    assert [step["layer"] for step in result["steps"][:3]] == [
+    assert [step["layer"] for step in result["steps"][:4]] == [
+        "data_refresh",
         "data_refresh",
         "data_refresh",
         "signal_input",
     ]
+
+
+def test_a_failed_suspension_fetch_degrades_without_blocking_the_decision(
+    tmp_path: Path,
+):
+    """抓不到停牌日历就降级，但决策照常 —— 停牌是增强，不是前提。
+
+    降级而不是静默：一份陈旧的停牌日历会让停牌标的读成可卖，而那个错误
+    不会自己暴露出来。
+    """
+    run_dir = (
+        tmp_path
+        / "automation"
+        / "2026-08-27"
+        / "2026-08-27-close-20260827T030000000000Z"
+    )
+    runner = _HeartbeatRunner(run_dir, suspension_failure=True)
+
+    result = run_heartbeat(
+        trade_date="2026-08-27",
+        session="close",
+        refresh="primary",
+        root=tmp_path,
+        db=tmp_path / "db.duckdb",
+        watchlist=tmp_path / "watchlist.yaml",
+        automation_config=tmp_path / "automation.yaml",
+        run_dir=run_dir,
+        generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
+        max_probe_candidates=0,
+        runner=runner,
+    )
+
+    assert result["status"] == "degraded"
+    assert result["failed_layer"] == "data_refresh"
+    assert "data_refresh_failed" in result["errors"]
+    assert result["decision_status"] == "ready"
+
+
+def test_no_refresh_means_no_suspension_fetch(tmp_path: Path):
+    """refresh=none 是完全离线的：不能顺手去联网抓停牌。"""
+    _, runner = _run_with_fake(tmp_path)
+    joined = [" ".join(call) for call in runner.calls]
+
+    assert not any("fetch_suspension.py" in item for item in joined)
+    assert not any("fetch_hithink.py" in item for item in joined)
 
 
 def test_refresh_uses_post_refresh_cutoff_without_changing_run_identity(
@@ -330,6 +377,20 @@ def test_refresh_uses_post_refresh_cutoff_without_changing_run_identity(
         for call in signal_input_calls
     )
     assert result["generated_at"] == run_started_at.isoformat()
+
+
+def _suspension_stdout() -> bytes:
+    """The fetch script's JSON summary, shaped as the heartbeat allowlist reads it."""
+    return json.dumps(
+        {
+            "artifact_type": "suspension_calendar",
+            "trade_date": "2026-08-27",
+            "rows": 3,
+            "rows_written": 3,
+            "skipped": 0,
+            "status": "ok",
+        }
+    ).encode("utf-8")
 
 
 def _probe_stdout(*, quote_time: str = "132900", trade_date: str = "20260827") -> bytes:
@@ -398,11 +459,13 @@ class _HeartbeatRunner:
         *,
         pre_scan_failure: bool = False,
         probe_failure: bool = False,
+        suspension_failure: bool = False,
     ):
         self.calls: list[list[str]] = []
         self.run_dir = run_dir
         self.pre_scan_failure = pre_scan_failure
         self.probe_failure = probe_failure
+        self.suspension_failure = suspension_failure
 
     def run(self, argv, *, cwd):
         argv = list(argv)
@@ -544,6 +607,10 @@ class _HeartbeatRunner:
                 ),
                 encoding="utf-8",
             )
+        elif "fetch_suspension.py" in joined:
+            if self.suspension_failure:
+                return CommandResult(5, stderr=b"suspension fetch failed")
+            return CommandResult(0, stdout=_suspension_stdout())
         elif "a_share_intraday_probe.py" in joined:
             if self.probe_failure:
                 return CommandResult(4, stderr=b"probe failed")

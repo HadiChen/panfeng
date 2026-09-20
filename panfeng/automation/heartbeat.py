@@ -369,7 +369,15 @@ class SubprocessRunner:
 
 
 _OUTPUT_ALLOWLISTS: dict[str, tuple[str, ...]] = {
-    "data_refresh": ("coverage", "symbols", "rows_written", "errors", "status"),
+    "data_refresh": (
+        "coverage",
+        "symbols",
+        "rows",
+        "rows_written",
+        "skipped",
+        "errors",
+        "status",
+    ),
     "signal_input": ("artifact_type", "trade_date", "row_count", "output_json"),
     "pre_scan": (
         "artifact_type",
@@ -415,6 +423,75 @@ def _argv_artifact_paths(argv: Sequence[str], *, project_root: Path) -> list[str
     return paths
 
 
+def build_refresh_commands(
+    *,
+    trade_date: str,
+    refresh: str,
+    root: Path,
+    watchlist: Path,
+    history_lookback_calendar_days: int = 400,
+    adjust: str = "qfq",
+) -> list[list[str]]:
+    """The data-refresh commands, in order; empty when ``refresh`` is "none".
+
+    Split out of ``build_command_plan`` so the caller can run exactly these and
+    then move on.  It used to slice the combined plan by a hard-coded position
+    count, which meant every new refresh command silently had to update a
+    number somewhere else in the file.
+    """
+    from datetime import date, timedelta
+
+    if refresh not in {"primary", "all"}:
+        return []
+    target = date.fromisoformat(trade_date)
+    start = (target - timedelta(days=history_lookback_calendar_days)).isoformat()
+    py = sys.executable
+    commands: list[list[str]] = [
+        [
+            py,
+            "tools/fetch_hithink.py",
+            "--date",
+            trade_date,
+            "--start-date",
+            start,
+            "--watchlist",
+            str(watchlist),
+            "--root",
+            str(root),
+        ]
+    ]
+    akshare = [
+        py,
+        "tools/fetch_akshare.py",
+        "--start",
+        start,
+        "--end",
+        trade_date,
+        "--watchlist",
+        str(watchlist),
+        "--root",
+        str(root),
+        "--adjust",
+        adjust,
+    ]
+    if refresh == "primary":
+        akshare.extend(["--asset-type", "etf"])
+    commands.append(akshare)
+    # Suspensions belong to the refresh stage: a stale calendar would report a
+    # suspended lot as sellable, and nothing downstream would catch it.
+    commands.append(
+        [
+            py,
+            "tools/fetch_suspension.py",
+            "--date",
+            trade_date,
+            "--root",
+            str(root),
+        ]
+    )
+    return commands
+
+
 def build_command_plan(
     *,
     trade_date: str,
@@ -430,45 +507,18 @@ def build_command_plan(
     adjust: str = "qfq",
     probe_codes: Sequence[str] = (),
 ) -> list[list[str]]:
-    from datetime import date, timedelta
+    from datetime import date
 
     target = date.fromisoformat(trade_date)
-    start = (target - timedelta(days=history_lookback_calendar_days)).isoformat()
     py = sys.executable
-    commands: list[list[str]] = []
-    if refresh in {"primary", "all"}:
-        commands.append(
-            [
-                py,
-                "tools/fetch_hithink.py",
-                "--date",
-                trade_date,
-                "--start-date",
-                start,
-                "--watchlist",
-                str(watchlist),
-                "--root",
-                str(root),
-            ]
-        )
-    if refresh in {"primary", "all"}:
-        akshare = [
-            py,
-            "tools/fetch_akshare.py",
-            "--start",
-            start,
-            "--end",
-            trade_date,
-            "--watchlist",
-            str(watchlist),
-            "--root",
-            str(root),
-            "--adjust",
-            adjust,
-        ]
-        if refresh == "primary":
-            akshare.extend(["--asset-type", "etf"])
-        commands.append(akshare)
+    commands: list[list[str]] = build_refresh_commands(
+        trade_date=trade_date,
+        refresh=refresh,
+        root=root,
+        watchlist=watchlist,
+        history_lookback_calendar_days=history_lookback_calendar_days,
+        adjust=adjust,
+    )
     pre = run_dir / "signal-input-pre.json"
     pre_scan = run_dir / "signal-scan-pre.json"
     commands.append(
@@ -716,26 +766,19 @@ def run_heartbeat(
         return result
 
     # Refresh is optional; all later commands consume local artifacts.
-    refresh_plan = build_command_plan(
+    refresh_plan = build_refresh_commands(
         trade_date=trade_date,
-        session=session,
         refresh=refresh,
         root=root,
-        db=db,
         watchlist=watchlist,
-        automation_config=automation_config,
-        run_dir=run_dir,
-        generated_at=generated_at,
         history_lookback_calendar_days=history_lookback_calendar_days,
         adjust=adjust,
-        probe_codes=(),
     )
-    refresh_count = 2 if refresh in {"primary", "all"} else 0
-    for argv in refresh_plan[:refresh_count]:
+    for argv in refresh_plan:
         execute(argv, "data_refresh")
 
     decision_generated_at = generated_at
-    if refresh_count:
+    if refresh_plan:
         refreshed_at = clock() if clock is not None else datetime.now(timezone.utc)
         if refreshed_at.tzinfo is None or refreshed_at.utcoffset() is None:
             raise ValueError("clock must return a timezone-aware datetime")
