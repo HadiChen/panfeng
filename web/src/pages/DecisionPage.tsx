@@ -39,6 +39,23 @@ function statusLabel(value: string): string {
   );
 }
 
+function sessionLabel(value: string | null | undefined): string {
+  if (!value) return "";
+  return { preopen: "盘前", intraday: "盘中", close: "收盘" }[value] ?? value;
+}
+
+function decisionHeading(decision: {
+  trade_date?: string | null;
+  session?: string | null;
+}): string {
+  // v2 的 market_state 只有 status 和 trade_date，没有 regime：标题原先读
+  // `market_state.regime`，而那个字段在 v2 工件里从来不存在，所以永远显示
+  // 兜底文本。改用报告身份 —— 它由 report_id 解析而来，一定有值。
+  const parts = [decision.trade_date ?? "", sessionLabel(decision.session)];
+  const heading = parts.filter(Boolean).join(" · ");
+  return heading || "决策包";
+}
+
 export function DecisionPage() {
   const routeReportId = useParams().reportId ?? "";
   const query = useQuery(
@@ -115,7 +132,7 @@ export function DecisionPage() {
           <div>
             <span className="eyebrow">IMMUTABLE V2 DECISION BUNDLE</span>
             <Typography.Title heading={1}>
-              {textValue(decision.market_state?.regime, "市场状态未提供")}
+              {decisionHeading(decision)}
             </Typography.Title>
             <Typography.Text>
               报告 {decision.report_id} · 输入 {decision.input_manifest_hash}

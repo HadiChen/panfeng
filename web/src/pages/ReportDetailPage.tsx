@@ -29,6 +29,7 @@ import {
   PageFrame,
   stringList,
   textValue,
+  V1ArchiveNotice,
 } from "./shared";
 
 const candidateSideSheetTitleId = "candidate-side-sheet-title";
@@ -257,6 +258,7 @@ export function ReportDetailPage() {
       }
     >
       <Space vertical align="start" spacing="medium" className="page-stack">
+        <V1ArchiveNotice />
         <Card>
           <Space wrap>
             <Typography.Text strong>{report.report_id}</Typography.Text>

@@ -16,7 +16,9 @@ describe("DecisionPage", () => {
       element: <DecisionPage />,
     });
 
-    expect(await screen.findByText("risk_on")).toBeInTheDocument();
+    // 标题来自报告身份（report_id 解析出的 trade_date + session），
+    // 不再读 v2 里不存在的 market_state.regime。
+    expect(await screen.findByText("2026-09-04 · 收盘")).toBeInTheDocument();
     expect(screen.getByLabelText("决策状态 部分可用")).toBeInTheDocument();
     expect(screen.getAllByText("不可执行")).not.toHaveLength(0);
     expect(screen.getByText("500 股")).toBeInTheDocument();

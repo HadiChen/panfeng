@@ -35,6 +35,8 @@ from panfeng.reports.decision_bundle import DecisionBundle, build_decision_bundl
 
 DECISION_ARTIFACT_ROOT = Path("data/reports/v2")
 DECISION_ARTIFACT_NAME = "report.json"
+DEFAULT_DECISION_LIMIT = 50
+MAX_DECISION_LIMIT = 500
 
 
 class DecisionProjectionError(Exception):
@@ -213,15 +215,47 @@ class DecisionProjectionService:
         self.store = store
 
     def list_decisions(
-        self, filters: DecisionFilters | None = None
+        self,
+        filters: DecisionFilters | None = None,
+        *,
+        limit: int = DEFAULT_DECISION_LIMIT,
+        cursor: str | None = None,
     ) -> DecisionListResponse:
+        """One page of the v2 decision list, newest first.
+
+        ``cursor`` is the ``report_id`` of the previous page's last item.  The
+        order is ``(trade_date, generated_at, session)`` descending, which can
+        tie; ``report_id`` is unique, so paging on it cannot skip or repeat a
+        row at a tie.  Filtering happens *before* paging, otherwise a page
+        could come back short or mix in rows the caller asked to exclude.
+        An unknown cursor is rejected rather than guessed at.
+        """
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= MAX_DECISION_LIMIT
+        ):
+            raise DecisionFilterError(
+                f"decision limit must be between 1 and {MAX_DECISION_LIMIT}"
+            )
         items = [
             _summary(self.store.load(report_id))
             for report_id in self.store.list_report_ids()
         ]
         if filters is not None:
             items = [item for item in items if filters.matches(item)]
-        return DecisionListResponse(items=items)
+        if cursor is not None:
+            if not isinstance(cursor, str):
+                raise DecisionFilterError("decision cursor must be a string")
+            identifiers = [item.report_id for item in items]
+            if cursor not in identifiers:
+                raise DecisionFilterError("decision cursor is not in the result set")
+            items = items[identifiers.index(cursor) + 1 :]
+        # The cursor is this page's *last* item, and the next page resumes
+        # strictly after it.  Pointing at the next page's first item instead
+        # would drop that item on the floor.
+        next_cursor = items[limit - 1].report_id if len(items) > limit else None
+        return DecisionListResponse(items=items[:limit], next_cursor=next_cursor)
 
     def latest(self) -> DecisionDetail:
         return _detail(self.store.latest())

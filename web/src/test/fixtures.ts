@@ -258,7 +258,10 @@ export const decisionDetail: DecisionDetail = {
     },
     reason_codes: ["intraday_confirmation_missing"],
   },
-  market_state: { regime: "risk_on" },
+  // v2 的 market_state 只有 status 和 trade_date。这里曾经写着 regime:
+  // "risk_on"，一个 v2 工件里从来不存在的字段 —— 它让 DecisionPage 读
+  // 空值的问题在测试里看不出来。
+  market_state: { status: "unknown", trade_date: "2026-09-04" },
   sector_state: { stage: "rotation" },
   strategy_candidates: [
     {

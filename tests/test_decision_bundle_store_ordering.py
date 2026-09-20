@@ -20,7 +20,7 @@ VALIDATION_ARTIFACT = "2026-09-14-intraday-batch4-validation-v4"
 def _payload() -> dict[str, object]:
     return {
         "data_integrity": {"status": "partial", "reason_codes": []},
-        "market_state": {"regime": "risk_on"},
+        "market_state": {"status": "unknown", "trade_date": "2026-09-14"},
         "sector_state": {"stage": "rotation"},
         "strategy_candidates": [],
         "position_actions": [],

@@ -24,6 +24,19 @@ export function PageFrame({
   );
 }
 
+export function V1ArchiveNotice() {
+  // 这些页面读的是 v1 数据库索引，而 v1 日报已于 2026-09-18 停产：内容只会
+  // 停在停产那天，永不再增长。不加这句提示，用户会把一成不变的旧数据当成
+  // 最新数据 —— 而最新决策其实在「决策」页（v2 工件）。
+  return (
+    <Banner
+      type="info"
+      closeIcon={null}
+      description="v1 日报已于 2026-09-18 停产，本页只展示停产前的历史归档，不会有新增。最新决策请查看「决策」页。"
+    />
+  );
+}
+
 export function QueryPanel({
   children,
   actions,

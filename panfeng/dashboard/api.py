@@ -16,6 +16,8 @@ from pydantic import ValidationError
 
 from panfeng.dashboard.config import DashboardConfig, load_dashboard_config
 from panfeng.dashboard.decision_api import (
+    DEFAULT_DECISION_LIMIT,
+    MAX_DECISION_LIMIT,
     DecisionAccountSnapshot,
     CandidateDetail,
     DecisionArtifactConflictError,
@@ -210,6 +212,8 @@ def create_app(
         trade_date_to: date | None = Query(default=None),
         session: str | None = Query(default=None),
         status: DecisionStatus | None = Query(default=None),
+        limit: int = Query(default=DEFAULT_DECISION_LIMIT, ge=1, le=MAX_DECISION_LIMIT),
+        cursor: str | None = Query(default=None),
         decision_service: DecisionProjectionService = Depends(get_decision_service),
     ) -> DecisionListResponse:
         return decision_service.list_decisions(
@@ -219,7 +223,9 @@ def create_app(
                 trade_date_to=trade_date_to,
                 session=session,
                 status=status,
-            )
+            ),
+            limit=limit,
+            cursor=cursor,
         )
 
     @app.get("/api/v1/decisions/latest", response_model=DecisionDetail)

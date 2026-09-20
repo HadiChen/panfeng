@@ -93,6 +93,7 @@ export interface components {
     };
     DecisionListResponse: {
       items?: Array<components["schemas"]["DecisionSummary"]>;
+      next_cursor?: string | null;
       [key: string]: unknown;
     };
     DecisionQualityObservation: {

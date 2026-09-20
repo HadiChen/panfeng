@@ -48,6 +48,8 @@ class DecisionDetail(DecisionSummary):
 
 class DecisionListResponse(DashboardModel):
     items: list[DecisionSummary] = Field(default_factory=list)
+    # ``report_id`` of the previous page's last item, or None on the last page.
+    next_cursor: str | None = None
 
 
 class CandidateDetail(DashboardModel):

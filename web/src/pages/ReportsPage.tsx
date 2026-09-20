@@ -19,6 +19,7 @@ import {
   PageFrame,
   QueryPanel,
   ReportLink,
+  V1ArchiveNotice,
 } from "./shared";
 
 const cursorHistoryKey = "_cursor_history";
@@ -140,6 +141,7 @@ export function ReportsPage() {
         </Button>
       }
     >
+      <V1ArchiveNotice />
       <QueryPanel
         ariaLabel="日报筛选"
         actions={
