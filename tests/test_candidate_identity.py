@@ -9,11 +9,16 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 import pytest
 
 from panfeng.automation.v2_pipeline import build_v2_candidates_from_signal_input
+from panfeng.data.time_context import MARKET_TZ
+from panfeng.portfolio.ledger import Lot, PortfolioSnapshot, Position
+from panfeng.portfolio.resolution import _exposures
 
 
 def row(**overrides: object) -> dict[str, Any]:
@@ -81,3 +86,53 @@ def test_rows_without_structure_features_are_still_skipped():
 def test_a_non_mapping_row_is_rejected():
     with pytest.raises(ValueError, match="signal input row"):
         build_v2_candidates_from_signal_input({"rows": ["not-a-row"]})
+
+
+def test_the_candidate_sector_matches_the_exposure_bucket_key():
+    """候选的 sector_id 必须能查到既有持仓的板块敞口。
+
+    这是板块上限有没有约束力的全部关键：预算层用
+    ``sector_exposure.get(request.sector_id)`` 减掉既有敞口，而这个 bucket 的
+    key 来自 ``PortfolioBinding.sector_by_symbol``。只要两边不是同一个映射，
+    既有持仓就永远查不到，板块上限形同虚设 —— 而且不报错，只是悄悄不生效。
+
+    所以这里钉的是"同一个 binding 喂给两边，key 必须一致"，而不是"字段存在"。
+    """
+
+    sectors = {"000426.SZ": "有色金属"}
+    built = candidates(row(), sector_by_symbol=sectors)
+
+    assert built[0]["sector_id"] == "有色金属"
+
+    snapshot = _snapshot_with_one_lot("000426.SZ")
+    buckets = _exposures(snapshot, sector_by_symbol=sectors)
+
+    # 候选报的板块，正好是既有敞口所在的那个 key。
+    assert buckets["sector_exposure"].get(built[0]["sector_id"]) is not None
+    # 对照：口径若不一致，这里会拿到 unknown 桶而不是持仓成本。
+    assert buckets["sector_exposure"] == {"有色金属": Decimal("1000")}
+
+
+def _snapshot_with_one_lot(symbol: str) -> PortfolioSnapshot:
+    """一个持仓：100 股 @ 10 元，成本 1000。"""
+    return PortfolioSnapshot(
+        cash_balance=Decimal("0"),
+        transactions=(),
+        positions=(
+            Position(
+                symbol=symbol,
+                snapshot_at=datetime(2026, 9, 15, 15, tzinfo=MARKET_TZ),
+                lots=(
+                    Lot(
+                        quantity=100,
+                        price=Decimal("10"),
+                        executed_at=datetime(2026, 9, 1, 10, tzinfo=MARKET_TZ),
+                        available_on=date(2026, 9, 2),
+                        role="trading",
+                        strategy_id="unassigned",
+                        reconciliation_source="imported",
+                    ),
+                ),
+            ),
+        ),
+    )

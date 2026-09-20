@@ -327,8 +327,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] `inverse_t` 卖出腿和 `positive_t` 买入腿进入批次 7 两腿状态机后，再验证现金、暴露和失败腿补偿语义。
 - [ ] 正 T 买入腿受现金和新增暴露约束，后续卖出腿只消费历史可卖批次。
 - [x] 预算结果与输入顺序无关，可重放并输出裁减和拒绝原因。
-- [ ] 组合预算的既有暴露基线目前是「成交价 × 数量」的成本代理（不含费用），且 `correlation_exposure` 直接镜像 `symbol_exposure`、`sector_exposure` 使用板块指数代码；候选侧产出真实 `sector_id` / `correlation_id` 后必须重新决策口径。在此之前板块上限对既有持仓没有约束力，相关性上限退化为单票上限。
-- [ ] 账户 `role` / `strategy_id` 标注必须与候选侧一致；候选侧目前不产出这两个字段（默认 `trading` / `unassigned`），因此标注为 `core` 或具体策略的批次对候选读成可卖 0。属 fail-closed，但需在批次 7 让候选携带角色与策略后重新验证。
+- [ ] 组合预算的既有暴露基线仍是「成交价 × 数量」的成本代理（不含费用），且 `correlation_exposure` 直接镜像 `symbol_exposure`：候选侧已产出真实 `sector_id`（来自 `PortfolioBinding.sector_by_symbol`，与 `sector_exposure` 的 key 同一来源，见 `tests/test_candidate_identity.py::test_the_candidate_sector_matches_the_exposure_bucket_key`），**板块上限已对既有持仓生效**；但 `correlation_id` 仍无真实来源（回退成 symbol），相关性上限仍退化为单票上限。费用口径待定。
+- [x] 账户 `role` / `strategy_id` 与候选侧的口径已对齐（`d8441d3`）：候选现在携带这两个字段，且语义是**"这笔动作属于哪个策略的敞口"** —— 有持仓时申报**该仓位自己的** `(role, strategy_id)`（卖出是减少它原属策略的敞口，不是把仓位挪到今天的信号下），新开仓才用候选自己的。`sellable` / `locked` 改为标的级读取（它们是标的级事实，不该按发信号方的策略过滤）。**保留的边界**：持仓 role 与候选 role 不同时仍读成 0，core 与 trading 不可互相动用 —— 这是刻意的 fail-closed，有专门测试钉着（`test_a_lot_does_not_match_a_candidate_with_a_different_role`）。
 
 验收标准：
 
