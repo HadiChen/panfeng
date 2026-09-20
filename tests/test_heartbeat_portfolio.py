@@ -232,9 +232,10 @@ def test_t1_sellability_reaches_the_position_action(tmp_path: Path):
 
 
 def test_a_lot_does_not_match_a_candidate_with_a_different_role(tmp_path: Path):
-    # Documented boundary: the candidate projection emits neither role nor
-    # strategy_id, so a core/strategy-tagged lot reads as zero sellable.  That is
-    # fail-closed, but it must stay a deliberate decision rather than a surprise.
+    # Documented boundary: a lot bought under a different role stays zero
+    # sellable for this candidate.  The candidate now states its own role
+    # (trading) and its strategy, so this is a deliberate boundary between
+    # roles - not a field nobody filled in.
     database_with_account(tmp_path, role="core")
 
     result = run(tmp_path, configured=binding())

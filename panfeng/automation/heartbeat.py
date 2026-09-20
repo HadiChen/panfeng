@@ -957,7 +957,12 @@ def run_heartbeat(
             generated_at=decision_generated_at,
             output_dir=root / "data" / "reports" / "v2" / run_dir.name,
             candidate_provider=lambda: build_v2_candidates_from_signal_input(
-                signal_input_payload
+                signal_input_payload,
+                sector_by_symbol=(
+                    portfolio_binding.sector_by_symbol
+                    if portfolio_binding is not None
+                    else None
+                ),
             ),
             portfolio_snapshot=portfolio_snapshot,
             budget_context=budget_context,

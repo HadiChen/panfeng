@@ -95,8 +95,15 @@ def build_v2_candidates_from_signal_input(
     payload: Mapping[str, object],
     *,
     t1_context: Mapping[str, object] | None = None,
+    sector_by_symbol: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, object], ...]:
-    """Project frozen signal-input rows into structure/setup candidates."""
+    """Project frozen signal-input rows into structure/setup candidates.
+
+    ``sector_by_symbol`` comes from the portfolio binding.  Without it a
+    candidate cannot say which sector it belongs to, and the sector cap has
+    nothing to compare against - it is left unset rather than guessed, so the
+    budget layer falls back to its own "unknown".
+    """
 
     rows = payload.get("rows")
     if not isinstance(rows, list):
@@ -148,18 +155,24 @@ def build_v2_candidates_from_signal_input(
             # trading lot: core is a long-held account-side claim, not
             # something one signal can assert.
             #
-            # strategy_id is deliberately NOT set to the setup here.  The
-            # ledger looks up sellable quantity by (role, strategy_id), and a
-            # lot carries the strategy it was *bought under* - naming the
-            # current setup instead makes every existing lot read as 0
-            # sellable.  What a candidate's strategy_id should mean is its own
-            # question; see the note in the batch-7 evidence record.
+            # strategy_id names the strategy this signal came from - the setup
+            # *is* the strategy family (ma_pullback_confirm and friends), so no
+            # registry is needed to say it.  It decides which strategy's
+            # exposure this action belongs to.  It deliberately does NOT decide
+            # how much of an existing position is sellable: see _cover_and_
+            # resolve_candidates for why that is read per symbol instead.
             "current_price": row.get("close"),
+            "strategy_id": setup.value,
             "role": "trading",
         }
         for field in _RISK_INPUT_FIELDS:
             if field in row:
                 candidate[field] = row[field]
+        code = row.get("code")
+        if sector_by_symbol and isinstance(code, str):
+            mapped = sector_by_symbol.get(code)
+            if mapped:
+                candidate["sector_id"] = mapped
         candidates.append(candidate)
     return tuple(candidates)
 
@@ -816,6 +829,21 @@ def run_minimal_v2_pipeline(
     )
 
 
+def _held_strategy(position: Position, *, default: str) -> str:
+    """The strategy a held position was bought under.
+
+    A position can hold lots from more than one strategy; this takes the first
+    lot's strategy, which is a simplification and is named as one.  It is only
+    used to state which strategy's exposure an action against existing lots
+    belongs to.
+    """
+    for lot in position.lots:
+        value = getattr(lot, "strategy_id", None)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return default
+
+
 def _size_candidate(
     candidate: dict[str, Any],
     *,
@@ -932,6 +960,19 @@ def _cover_and_resolve_candidates(
         position = (
             None if portfolio_snapshot is None else portfolio_snapshot.position(symbol)
         )
+        # Touching an existing position means declaring *that position's*
+        # strategy: selling reduces the exposure of the strategy that bought
+        # it, it does not move the lot into today's signal's strategy.  Only a
+        # fresh entry - no position yet - belongs to the candidate's own
+        # strategy.  Mixing the two up makes every lot bought under another
+        # strategy read as zero sellable, which looks like a constraint but is
+        # only a mismatch.
+        if position is None:
+            strategy_id = _candidate_text(
+                winner_candidate, "strategy_id", default="unassigned"
+            )
+        else:
+            strategy_id = _held_strategy(position, default=strategy_id)
         sellable_quantity = (
             0
             if position is None
