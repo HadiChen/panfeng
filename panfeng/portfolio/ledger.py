@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from panfeng.data.time_context import TradingCalendar
+from panfeng.portfolio.suspension import SuspensionCalendar
 
 ROUND_LOT_SIZE = 100
 _POSITION_ROLE_ALIASES = {
@@ -211,9 +212,11 @@ class LotLedger:
         *,
         starting_cash: Decimal,
         calendar: TradingCalendar | None = None,
+        suspensions: SuspensionCalendar | None = None,
     ) -> None:
         self.starting_cash = starting_cash
         self.calendar = calendar
+        self.suspensions = suspensions
         self._transactions: list[PortfolioTransaction] = []
         self._transactions_by_id: dict[str, PortfolioTransaction] = {}
         self._conflicts: list[TransactionConflict] = []
@@ -291,7 +294,9 @@ class LotLedger:
                         tx.strategy_id,
                         tx.reconciliation_source,
                         lot_id=f"{tx.transaction_id}:lot",
-                        available_on=self._available_on(tx.executed_at.date()),
+                        available_on=self._available_on(
+                            tx.executed_at.date(), tx.symbol
+                        ),
                         opened_quantity=tx.quantity,
                         account_id=tx.account_id,
                         holding_horizon=tx.holding_horizon,
@@ -346,7 +351,17 @@ class LotLedger:
         )
         return PortfolioSnapshot(cash, txs, positions, tuple(consumptions))
 
-    def _available_on(self, opened_on: date) -> date:
+    def _available_on(self, opened_on: date, symbol: str) -> date:
+        """The first market trading day on which ``symbol`` can actually trade.
+
+        A market trading day is not the same thing as a day this symbol can be
+        sold on: a suspended symbol stays locked no matter how many sessions
+        the exchange has held.  Walking forward past its suspension is the
+        difference between "T+1" and "T+1, once it trades again".
+
+        With no suspension calendar the market calendar decides, which is the
+        previous behaviour — the caller opts in by supplying one.
+        """
         if self.calendar is None:
             return opened_on + timedelta(days=1)
         future_trade_dates = sorted(
@@ -354,4 +369,13 @@ class LotLedger:
             for raw_date, sessions in self.calendar.sessions_by_date.items()
             if sessions and date.fromisoformat(raw_date) > opened_on
         )
-        return future_trade_dates[0] if future_trade_dates else date.max
+        for candidate in future_trade_dates:
+            if self.suspensions is not None and self.suspensions.is_suspended(
+                symbol, candidate
+            ):
+                continue
+            return candidate
+        # Either the calendar runs out, or the symbol is suspended for every
+        # remaining session.  Both mean "no knowable unlock date"; date.max
+        # keeps the lot locked rather than inventing one.
+        return date.max
