@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -13,11 +13,15 @@ import subprocess
 import sys
 from typing import Any
 
+from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
+from panfeng.portfolio.ledger import PortfolioSnapshot
+from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.reports.artifacts import (
     _bundle_lock,
     atomic_write_immutable,
     project_relative_path,
 )
+from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.automation.signal_input import load_automation_config
 from panfeng.automation.v2_pipeline import (
@@ -26,6 +30,7 @@ from panfeng.automation.v2_pipeline import (
     run_frozen_v2_pipeline,
 )
 from panfeng.config import load_watchlist
+from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.symbols import normalize_thscode
 
 
@@ -347,14 +352,6 @@ _OUTPUT_ALLOWLISTS: dict[str, tuple[str, ...]] = {
         "blocked_count",
         "output_json",
     ),
-    "final_scan": (
-        "artifact_type",
-        "trade_date",
-        "candidate_count",
-        "actionable_count",
-        "blocked_count",
-        "output_json",
-    ),
     "probe": (
         "ok",
         "thscode",
@@ -400,13 +397,11 @@ def build_command_plan(
     db: Path,
     watchlist: Path,
     automation_config: Path,
-    output_root: Path,
     run_dir: Path,
     generated_at: datetime,
     history_lookback_calendar_days: int = 400,
     adjust: str = "qfq",
     probe_codes: Sequence[str] = (),
-    include_signal: bool = False,
 ) -> list[list[str]]:
     from datetime import date, timedelta
 
@@ -522,47 +517,8 @@ def build_command_plan(
         ["--output-json", str(final), "--generated-at", generated_at.isoformat()]
     )
     commands.append(final_cmd)
-    commands.append(
-        [
-            py,
-            "tools/signal_scan.py",
-            "--input",
-            str(final),
-            "--output-json",
-            str(run_dir / "signal-scan.json"),
-            "--output-markdown",
-            str(run_dir / "signal-scan.md"),
-        ]
-    )
-    report = output_root
-    report_cmd = [
-        py,
-        "tools/daily_report.py",
-        "--root",
-        str(root),
-        "--db",
-        str(db),
-        "--watchlist",
-        str(watchlist),
-        "--output-root",
-        str(report),
-        "--date",
-        trade_date,
-        "--session",
-        session,
-        "--generated-at",
-        generated_at.isoformat(),
-        "--report-id",
-        run_dir.name,
-    ]
-    if include_signal:
-        report_cmd.extend(["--signal-json", str(run_dir / "signal-scan.json")])
-    if probe_codes:
-        for code in probe_codes:
-            report_cmd.extend(
-                ["--probe-json", str(run_dir / "probes" / f"{code}.json")]
-            )
-    commands.append(report_cmd)
+    # The v1 final scan is gone with the daily report: its output only fed that
+    # report, and the v2 pipeline reads ``signal-input-final.json`` directly.
     return commands
 
 
@@ -669,7 +625,6 @@ def run_heartbeat(
     db: Path,
     watchlist: Path,
     automation_config: Path,
-    output_root: Path,
     run_dir: Path,
     generated_at: datetime,
     max_probe_candidates: int = 0,
@@ -677,6 +632,7 @@ def run_heartbeat(
     adjust: str = "qfq",
     runner: Any | None = None,
     clock: Callable[[], datetime] | None = None,
+    portfolio_binding: PortfolioBinding | None = None,
 ) -> dict[str, Any]:
     """Run the safe child-command flow, degrading to an offline report when possible."""
     persisted_path = run_dir / "heartbeat.json"
@@ -741,7 +697,6 @@ def run_heartbeat(
         db=db,
         watchlist=watchlist,
         automation_config=automation_config,
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=generated_at,
         history_lookback_calendar_days=history_lookback_calendar_days,
@@ -768,7 +723,6 @@ def run_heartbeat(
         db=db,
         watchlist=watchlist,
         automation_config=automation_config,
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=decision_generated_at,
         history_lookback_calendar_days=history_lookback_calendar_days,
@@ -838,15 +792,30 @@ def run_heartbeat(
             continue
         try:
             json.loads(result.stdout.decode("utf-8"))
-            _write_probe_immutable(probe_path, result.stdout)
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        except (UnicodeDecodeError, json.JSONDecodeError):
             errors.append("probe_invalid_output")
+            failed_layer = failed_layer or "probe"
+            continue
+        # This is the only time gate between a raw quote and a real decision:
+        # ``tools/build_signal_input.py`` forwards ``--probe-json`` into the v2
+        # fact input verbatim, so once a bad probe is persisted nothing else
+        # re-checks it.  Validate before anyone can consume it.
+        try:
+            _write_probe_immutable(probe_path, result.stdout)
+            _validate_probe_artifact(
+                probe_path, trade_date=date.fromisoformat(trade_date)
+            )
+        except ValueError:
+            # Not applicable to this run (wrong date, out-of-session quote,
+            # inconsistent validation block).  Never leave it on disk: a later
+            # consumer would trust the file blindly.
+            probe_path.unlink(missing_ok=True)
+            errors.append("probe_artifact_rejected")
             failed_layer = failed_layer or "probe"
             continue
         persisted_probe_codes.append(code)
 
     can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
-    final_result = CommandResult(1)
     if can_finalize:
         final_builder = build_command_plan(
             trade_date=trade_date,
@@ -856,126 +825,44 @@ def run_heartbeat(
             db=db,
             watchlist=watchlist,
             automation_config=automation_config,
-            output_root=output_root,
             run_dir=run_dir,
             generated_at=decision_generated_at,
             history_lookback_calendar_days=history_lookback_calendar_days,
             adjust=adjust,
             probe_codes=persisted_probe_codes,
-        )[-3]
-        final_result = execute(final_builder, "final_input")
-    final_scan_ok = False
-    if final_result.returncode == 0:
-        final_scan_result = execute(
-            build_command_plan(
-                trade_date=trade_date,
-                session=session,
-                refresh="none",
-                root=root,
-                db=db,
-                watchlist=watchlist,
-                automation_config=automation_config,
-                output_root=output_root,
-                run_dir=run_dir,
-                generated_at=decision_generated_at,
-                history_lookback_calendar_days=history_lookback_calendar_days,
-                adjust=adjust,
-                probe_codes=persisted_probe_codes,
-            )[-2],
-            "final_scan",
-        )
-        final_scan_ok = final_scan_result.returncode == 0
-    report_plan = build_command_plan(
-        trade_date=trade_date,
-        session=session,
-        refresh="none",
-        root=root,
-        db=db,
-        watchlist=watchlist,
-        automation_config=automation_config,
-        output_root=output_root,
-        run_dir=run_dir,
-        generated_at=decision_generated_at,
-        history_lookback_calendar_days=history_lookback_calendar_days,
-        adjust=adjust,
-        probe_codes=persisted_probe_codes if final_scan_ok else (),
-        include_signal=final_scan_ok,
-    )
-    report_argv = report_plan[-1]
-    report_result = execute(report_argv, "daily_report")
+        )[-1]
+        execute(final_builder, "final_input")
+    # The v1 final scan only fed the retired daily report; the v2 decision reads
+    # ``signal-input-final.json`` directly, so running it would be a no-op step.
 
     # A provider can return a syntactically valid probe whose timestamp falls
-    # outside the exchange session (for example, Tencent's post-close 15:15
-    # marker).  Probe evidence is optional and must not prevent the daily
-    # report from recording a fail-closed decision, so retry once without it.
-    if (
-        report_result.returncode != 0
-        and persisted_probe_codes
-        and _is_probe_rejection(report_result)
-    ):
-        fallback_plan = build_command_plan(
-            trade_date=trade_date,
-            session=session,
-            refresh="none",
-            root=root,
-            db=db,
-            watchlist=watchlist,
-            automation_config=automation_config,
-            output_root=output_root,
-            run_dir=run_dir,
-            generated_at=decision_generated_at,
-            history_lookback_calendar_days=history_lookback_calendar_days,
-            adjust=adjust,
-            probe_codes=(),
-            include_signal=final_scan_ok,
-        )
-        fallback_result = execute(fallback_plan[-1], "daily_report")
-        if fallback_result.returncode == 0:
-            report_result = fallback_result
-            # The first failure is an optional-evidence rejection, not a
-            # report-generation failure; preserve the degraded probe signal.
-            errors = [error for error in errors if error != "daily_report_failed"]
-            errors.append("probe_artifact_rejected")
-            if failed_layer == "daily_report":
-                failed_layer = "probe"
-
-    report_path = output_root / trade_date / run_dir.name / "report.json"
     report_actions: list[Any] = []
     decision_status = "unavailable"
     data_integrity: Mapping[str, Any] = {}
-    report_artifacts: dict[str, Any] = {
+    run_artifacts: dict[str, Any] = {
         "run_dir": project_relative_path(run_dir, project_root=root)
     }
-    if report_result.returncode == 0 and report_path.exists():
-        try:
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            if not isinstance(report, Mapping):
-                raise ValueError("report artifact must be an object")
-            actions = report.get("final_actions", [])
-            if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
-                raise ValueError("report final_actions exceed bounded limit")
-            decision_value = report.get("decision_status", "blocked")
-            if decision_value not in DECISION_STATUSES - {"unavailable"}:
-                raise ValueError("invalid report decision_status")
-            integrity = report.get("data_integrity", {})
-            if not isinstance(integrity, Mapping):
-                raise ValueError("report data_integrity must be an object")
-            report_actions = actions
-            decision_status = str(decision_value)
-            data_integrity = integrity
-            report_artifacts["report"] = project_relative_path(
-                report_path, project_root=root
-            )
-        except Exception:
-            errors.append("daily_report_invalid_artifact")
-            failed_layer = failed_layer or "daily_report"
-            report_result = CommandResult(1)
-    else:
-        errors.append("daily_report_missing")
-        failed_layer = failed_layer or "daily_report"
-        report_result = CommandResult(1)
 
     final_input_path = run_dir / "signal-input-final.json"
+    portfolio_snapshot: PortfolioSnapshot | None = None
+    budget_context: BudgetContext | None = None
+    budget_policy: BudgetPolicy | None = None
+    if portfolio_binding is not None:
+        try:
+            portfolio_snapshot, budget_context, budget_policy = resolve_run_portfolio(
+                database=db,
+                binding=portfolio_binding,
+                trade_date=date.fromisoformat(trade_date),
+                as_of=decision_generated_at,
+            )
+        except Exception as exc:
+            # Bound but unreadable is a loud degradation, never a silent fallback
+            # to an unbound run: every action stays blocked behind the portfolio.
+            # A raw storage error must not kill the heartbeat either, so the whole
+            # read is contained here and reported as a bounded reason.
+            errors.append(f"portfolio_resolution_failed: {_portfolio_reason(exc)}")
+            failed_layer = failed_layer or "portfolio"
+            portfolio_snapshot = budget_context = budget_policy = None
     v2_decision_available = False
     try:
         signal_input_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
@@ -995,6 +882,9 @@ def run_heartbeat(
             candidate_provider=lambda: build_v2_candidates_from_signal_input(
                 signal_input_payload
             ),
+            portfolio_snapshot=portfolio_snapshot,
+            budget_context=budget_context,
+            budget_policy=budget_policy,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])
@@ -1004,7 +894,7 @@ def run_heartbeat(
         report_actions = position_actions
         decision_status = v2_result.bundle.status
         data_integrity = integrity
-        report_artifacts["v2_decision"] = project_relative_path(
+        run_artifacts["v2_decision"] = project_relative_path(
             v2_result.json_path, project_root=root
         )
         v2_decision_available = True
@@ -1015,7 +905,7 @@ def run_heartbeat(
             root / "data" / "reports" / "v2" / run_dir.name / "report.json"
         )
         if conflicting_v2_path.exists():
-            report_artifacts["v2_decision_conflict"] = project_relative_path(
+            run_artifacts["v2_decision_conflict"] = project_relative_path(
                 conflicting_v2_path, project_root=root
             )
         report_actions = []
@@ -1024,9 +914,12 @@ def run_heartbeat(
             "status": "blocked",
             "reason_codes": ["v2_decision_failed"],
         }
+    # The v2 decision is the only decision source, so its absence is fatal:
+    # reporting "completed" without a v2 bundle would publish a run whose
+    # actions never existed.
     status = (
         "failed"
-        if report_result.returncode != 0 and not v2_decision_available
+        if not v2_decision_available
         else ("degraded" if failed_layer else "completed")
     )
     return make_heartbeat_result(
@@ -1038,7 +931,7 @@ def run_heartbeat(
         decision_status=decision_status if status != "failed" else "unavailable",
         failed_layer=failed_layer if status != "completed" else None,
         steps=steps,
-        artifacts=report_artifacts,
+        artifacts=run_artifacts,
         data_integrity=data_integrity,
         final_actions=report_actions if status != "failed" else [],
         errors=errors,
@@ -1050,6 +943,58 @@ def _write_immutable(path: Path, content: bytes) -> None:
     if path.exists():
         return
     atomic_write_immutable(path, content)
+
+
+_PORTFOLIO_PATH_TOKEN_RE = re.compile(r"\S*[/\\]\S*")
+
+
+def _portfolio_reason(exc: Exception) -> str:
+    """Bounded, path-free reason text: heartbeat errors may not carry paths."""
+
+    text = _PORTFOLIO_PATH_TOKEN_RE.sub("<path>", str(exc).strip())
+    return (text or exc.__class__.__name__)[:200]
+
+
+def _has_portfolio_schema(connection: Any) -> bool:
+    row = connection.execute(
+        """SELECT COUNT(*) FROM information_schema.tables
+           WHERE table_name IN ('holding_accounts', 'portfolio_transactions')"""
+    ).fetchone()
+    return bool(row and row[0] == 2)
+
+
+def resolve_run_portfolio(
+    *,
+    database: str | Path,
+    binding: PortfolioBinding,
+    trade_date: date,
+    as_of: datetime,
+) -> tuple[PortfolioSnapshot, BudgetContext, BudgetPolicy]:
+    """Read the persisted real account and return the pipeline's portfolio triple."""
+
+    if not isinstance(binding, PortfolioBinding):
+        raise ValueError("binding must be a PortfolioBinding")
+    path = Path(database)
+    if not path.is_file():
+        raise ValueError(
+            "portfolio database is missing; import an account snapshot before binding it"
+        )
+    with DuckDBStore(path, read_only=True) as store:
+        if not _has_portfolio_schema(store.connection):
+            raise ValueError(
+                "portfolio schema is missing; run the account import entry point once"
+            )
+        resolution = resolve_portfolio(
+            connection=store.connection,
+            binding=binding,
+            trade_date=trade_date,
+            as_of=as_of,
+        )
+    return (
+        resolution.snapshot,
+        resolution.budget_context,
+        resolution.budget_policy,
+    )
 
 
 def _validate_persisted_v2_decision(
@@ -1095,9 +1040,13 @@ def _validate_persisted_v2_decision(
         raise ValueError("persisted heartbeat v2 decision is invalid") from exc
 
 
-def _is_probe_rejection(result: CommandResult) -> bool:
-    """Identify report failures caused by optional probe validation only."""
-    return b"probe artifact" in result.stderr.lower()
+def _validate_probe_artifact(path: Path, *, trade_date: date) -> None:
+    """Re-apply the production probe contract to a freshly persisted probe.
+
+    The probe is validated by the same production loader the retired v1 daily
+    report used, so the two paths cannot drift apart.
+    """
+    load_probe_artifact(path, trade_date=trade_date)
 
 
 def _write_probe_immutable(path: Path, content: bytes) -> None:

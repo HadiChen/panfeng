@@ -26,7 +26,7 @@ describe("AppShell", () => {
     expect(getSelectedNavigationKey("/reports/abc")).toBe("/reports");
     expect(getSelectedNavigationKey("/reports/abc/reviews")).toBe("/reviews");
     expect(getSelectedNavigationKey("/reviews/abc")).toBe("/reviews");
-    expect(getSelectedNavigationKey("/reports/abc/data-quality")).toBe(
+    expect(getSelectedNavigationKey("/decisions/abc/data-quality")).toBe(
       "/data-quality",
     );
   });

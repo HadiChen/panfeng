@@ -683,6 +683,9 @@ class DuckDBStore:
             / "migrations"
             / "003_point_in_time_inputs.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "004_portfolio_fee.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(

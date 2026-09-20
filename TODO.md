@@ -25,9 +25,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 最终完成必须同时满足：
 
-- [ ] 真实生产入口 `scripts/panfeng-heartbeat.sh -> tools/heartbeat.py -> panfeng/automation/heartbeat.py` 已经调用统一的 v2 生产链，不再以 v1 的 `panfeng.strategies.rules.scan_records` 作为最终决策实现。
+- [x] 真实生产入口 `scripts/panfeng-heartbeat.sh -> tools/heartbeat.py -> panfeng/automation/heartbeat.py` 已经调用统一的 v2 生产链，不再以 v1 的 `panfeng.strategies.rules.scan_records` 作为最终决策实现。（v1 `signal_scan.py` 仍用于 `pre_scan` 的探针候选筛选，不参与最终决策；验收依据 `docs/v2/implementation-plan/end-to-end/evidence/batch-7c-v1-retirement/README.md`）
 - [ ] 真实行情、原始响应、标准化数据、指标、结构、交易设定、风险、冲突、账户、批次、预算、T+1、执行计划、`DecisionBundle`、日报、复盘、模拟交易、结算、样本外验证和生命周期可以沿同一运行标识完整追溯。
-- [ ] 最新真实生产日报使用 v2 的 `schema_version=2`，并在 `data/reports/v2` 或等价的唯一规范 v2 路径持久化。
+- [ ] 最新真实生产日报使用 v2 的 `schema_version=2`，并在 `data/reports/v2` 或等价的唯一规范 v2 路径持久化。（阻塞：v1 日报已停产，但停产后尚无一次成功运行刷新"最新日报"——v2 对 8 个举出 8 个动作，超过 heartbeat 信封 `MAX_ACTIONS=3`。已确认非停产引入：同一份历史冻结输入在 HEAD 上也产出 8 个。详见 `batch-7c-v1-retirement/README.md`）
 - [ ] 至少一个有候选或动作的真实交易日、一个明确无动作的真实交易日、一个数据阻断的真实交易日完成全链路验收。
 - [ ] 全部交易语义对抗测试通过，且真实工件证明测试不是只复述当前实现。
 - [ ] 所有报告保持本地、离线、`research_only=true`，不连接券商、不创建真实订单、不自动下单。
@@ -36,8 +36,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 下面二十项不得遗漏，每项都必须有生产代码修复、回归测试和真实工件验收：
 
-- [ ] 心跳任务不再使用 v1 的 `strategies.rules.scan_records` 作为最终扫描和动作来源。
-- [ ] 最新真实日报不再停留在 `schema_version=1`。
+- [x] 心跳任务不再使用 v1 的 `strategies.rules.scan_records` 作为最终扫描和动作来源。（`final_scan` 已随 v1 日报删除，仅 `pre_scan` 保留做探针候选筛选）
+- [ ] 最新真实日报不再停留在 `schema_version=1`。（阻塞原因同上：需要一次停产后的成功真实运行）
 - [x] `data/reports/v2` 存在由真实行情和真实生产入口生成的决策报告。
 - [x] `evaluate_setup` 已判断具体交易条件，并逐条件输出状态；各 setup 的真实正例和更细交易语义仍需继续补齐。
 - [x] 下行均线、分时继续创新低、板块退潮时，`reversal_starter` 不得返回可执行信号。
@@ -327,6 +327,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] `inverse_t` 卖出腿和 `positive_t` 买入腿进入批次 7 两腿状态机后，再验证现金、暴露和失败腿补偿语义。
 - [ ] 正 T 买入腿受现金和新增暴露约束，后续卖出腿只消费历史可卖批次。
 - [x] 预算结果与输入顺序无关，可重放并输出裁减和拒绝原因。
+- [ ] 组合预算的既有暴露基线目前是「成交价 × 数量」的成本代理（不含费用），且 `correlation_exposure` 直接镜像 `symbol_exposure`、`sector_exposure` 使用板块指数代码；候选侧产出真实 `sector_id` / `correlation_id` 后必须重新决策口径。在此之前板块上限对既有持仓没有约束力，相关性上限退化为单票上限。
+- [ ] 账户 `role` / `strategy_id` 标注必须与候选侧一致；候选侧目前不产出这两个字段（默认 `trading` / `unassigned`），因此标注为 `core` 或具体策略的批次对候选读成可卖 0。属 fail-closed，但需在批次 7 让候选携带角色与策略后重新验证。
 
 验收标准：
 

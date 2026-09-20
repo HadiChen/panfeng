@@ -3,39 +3,57 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { server } from "../test/server";
 import { OverviewPage } from "./OverviewPage";
-import { reportDetail } from "./pageTestFixtures";
+import { decisionDetail } from "./pageTestFixtures";
 import { renderPage, setupPageServer } from "./pageTestUtils";
 
 setupPageServer();
 
 describe("OverviewPage", () => {
-  it("shows the latest frozen decision, market state, final action and non-executable text", async () => {
+  it("shows the latest frozen decision bundle, market state and execution plan", async () => {
     server.use(
-      http.get("*/api/v1/reports/latest", () =>
-        HttpResponse.json(reportDetail),
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json(decisionDetail),
       ),
     );
     renderPage({ route: "/", path: "/", element: <OverviewPage /> });
 
-    expect(await screen.findByText("指数趋势延续")).toBeInTheDocument();
+    expect(await screen.findByText("风险偏好")).toBeInTheDocument();
     expect(screen.getByLabelText("决策状态 部分可用")).toBeInTheDocument();
-    expect(screen.getByText("等待盘中确认")).toBeInTheDocument();
+    expect(screen.getByText("2026-09-04")).toBeInTheDocument();
+    expect(screen.getByText("no_action")).toBeInTheDocument();
     expect(screen.getByText("不可执行")).toBeInTheDocument();
     expect(
       screen.getAllByText("intraday_confirmation_missing").length,
     ).toBeGreaterThan(0);
   });
 
-  it("refreshes the immutable report using GET only", async () => {
+  it("renders frozen gates with an available-only allowed flag", async () => {
+    server.use(
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json(decisionDetail),
+      ),
+    );
+    renderPage({ route: "/", path: "/", element: <OverviewPage /> });
+
+    expect(await screen.findByText("风险偏好")).toBeInTheDocument();
+    expect(
+      screen.getByText("v2-point-in-time-source:2026-09-04:close"),
+    ).toBeInTheDocument();
+    // The v2 gate carries no ``allowed`` field; a non-available gate must not
+    // be advertised as usable evidence.
+    expect(screen.getByText("不允许作为动作依据")).toBeInTheDocument();
+  });
+
+  it("refreshes the immutable bundle using GET only", async () => {
     const methods: string[] = [];
     server.use(
-      http.all("*/api/v1/reports/latest", ({ request }) => {
+      http.all("*/api/v1/decisions/latest", ({ request }) => {
         methods.push(request.method);
-        return HttpResponse.json(reportDetail);
+        return HttpResponse.json(decisionDetail);
       }),
     );
     renderPage({ route: "/", path: "/", element: <OverviewPage /> });
-    await screen.findByText("指数趋势延续");
+    await screen.findByText("风险偏好");
 
     fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
     await waitFor(() => expect(methods).toHaveLength(2));

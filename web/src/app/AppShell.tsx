@@ -20,6 +20,14 @@ const navigation = [
 
 export function getSelectedNavigationKey(pathname: string) {
   if (pathname === "/") return "/";
+  // `/decisions/:reportId/data-quality` is a data-quality page, not a decision page.
+  if (
+    pathname === "/data-quality" ||
+    pathname.startsWith("/data-quality/") ||
+    pathname.endsWith("/data-quality")
+  ) {
+    return "/data-quality";
+  }
   if (pathname === "/decisions" || pathname.startsWith("/decisions/")) {
     return "/decisions";
   }
@@ -28,12 +36,6 @@ export function getSelectedNavigationKey(pathname: string) {
   }
   if (pathname.endsWith("/reviews")) {
     return "/reviews";
-  }
-  if (pathname === "/data-quality" || pathname.startsWith("/data-quality/")) {
-    return "/data-quality";
-  }
-  if (pathname.endsWith("/data-quality")) {
-    return "/data-quality";
   }
   if (pathname === "/reports" || pathname.startsWith("/reports/")) {
     return "/reports";

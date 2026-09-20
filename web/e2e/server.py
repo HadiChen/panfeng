@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 import sys
@@ -22,6 +23,7 @@ from panfeng.dashboard.decision_api import (  # noqa: E402
     DecisionBundleStore,
     DecisionProjectionService,
 )
+from panfeng.reports.artifacts import make_report_id  # noqa: E402
 from panfeng.reports.decision_bundle import build_decision_bundle  # noqa: E402
 from tests.dashboard_fixtures import (  # noqa: E402
     build_dashboard_artifacts,
@@ -35,6 +37,51 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _position_action(
+    *, trade_date: str, decision_status: str, reason_codes: list[str]
+) -> dict[str, Any]:
+    """A canonical ActionPlan.
+
+    ``build_decision_bundle`` normalizes every position action through
+    ``ActionPlan.from_dict`` and then requires its ``action_plan_id`` to be one
+    of the ``canonical_objects`` ids, so the fixture cannot use ad-hoc keys
+    (an unknown key such as ``code`` is rejected outright).
+    """
+    stamp = f"{trade_date}T01:00:00+00:00"
+    return {
+        "object_type": "action_plan",
+        "action_plan_id": "action-600460",
+        "candidate_id": "candidate-600460",
+        "account_id": None,
+        "action_type": "no_action",
+        "classification": "watch_only",
+        "decision_status": decision_status,
+        "structure_stage": "downtrend",
+        "setup_type": "watch_or_reject",
+        "risk_overlay": "none",
+        "evidence_status": "single_source",
+        "generated_at": stamp,
+        "as_of": stamp,
+        "source": "v2_minimal_pipeline",
+        "data_date": trade_date,
+        "confidence": 1.0,
+        "is_hard_constraint": False,
+        "executable": False,
+        "entry_band": None,
+        "no_chase": True,
+        "current_price": None,
+        "chase_forbidden_above": None,
+        "pressure": None,
+        "invalidation": None,
+        "position_precondition": "none",
+        "sellable_quantity": 500,
+        "locked_quantity": 100,
+        "reason_codes": reason_codes,
+        "research_only": True,
+        "evidence_refs": ["#/canonical_objects/0"],
+    }
+
+
 def build_decision_artifacts(root: Path) -> None:
     payload: dict[str, Any] = {
         "data_integrity": {
@@ -42,8 +89,11 @@ def build_decision_artifacts(root: Path) -> None:
             "source_gates": {"intraday": {"status": "single_source", "allowed": False}},
             "reason_codes": ["intraday_confirmation_missing"],
         },
-        "market_state": {"regime": "risk_on"},
-        "sector_state": {"stage": "rotation"},
+        # ``regime``/``stage`` are kept because DecisionPage still renders them;
+        # ``status``/``trade_date`` are what the pipeline actually writes and
+        # what the v2 overview reads.
+        "market_state": {"regime": "risk_on", "status": "risk_on"},
+        "sector_state": {"stage": "rotation", "status": "rotation"},
         "strategy_candidates": [
             {
                 "candidate_id": "candidate-600460",
@@ -58,12 +108,11 @@ def build_decision_artifacts(root: Path) -> None:
             }
         ],
         "position_actions": [
-            {
-                "action_type": "hold",
-                "code": "600460.SH",
-                "executable": False,
-                "reason_codes": ["intraday_confirmation_missing"],
-            }
+            _position_action(
+                trade_date="2026-09-04",
+                decision_status="partial",
+                reason_codes=["intraday_confirmation_missing"],
+            )
         ],
         "execution_plan": {
             "action_type": "no_action",
@@ -105,14 +154,30 @@ def build_decision_artifacts(root: Path) -> None:
             "locked_quantity": 100,
         },
     }
-    for report_id, status, reason in (
-        ("decision-2026-09-04-close", "partial", "intraday_confirmation_missing"),
-        ("decision-2026-09-03-close", "blocked", "source_conflict"),
+    # `latest` only honors ids built by make_report_id; the E2E fixture must use
+    # the production naming contract or /decisions would have nothing to show.
+    for trade_date, status, reason in (
+        ("2026-09-04", "partial", "intraday_confirmation_missing"),
+        ("2026-09-03", "blocked", "source_conflict"),
     ):
-        artifact_payload = payload
+        report_id = make_report_id(
+            date.fromisoformat(trade_date),
+            "close",
+            datetime(2026, 9, int(trade_date[-2:]), 1, 0, tzinfo=timezone.utc),
+        )
+        artifact_payload = {
+            **payload,
+            "position_actions": [
+                _position_action(
+                    trade_date=trade_date,
+                    decision_status=status,
+                    reason_codes=[reason],
+                )
+            ],
+        }
         if status == "blocked":
             artifact_payload = {
-                **payload,
+                **artifact_payload,
                 "data_integrity": {
                     **payload["data_integrity"],
                     "status": "blocked",

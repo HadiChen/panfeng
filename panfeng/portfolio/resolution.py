@@ -1,0 +1,362 @@
+"""Resolve a persisted real account into the inputs the v2 pipeline consumes.
+
+The ledger already replayed a real broker account; what was missing was the
+bridge that turns it into ``portfolio_snapshot`` + ``budget_context`` +
+``budget_policy`` at *decision* time.  Three properties are deliberate:
+
+* T+1 is evaluated at the decision time, not at the account's ``snapshot_at``.
+  A lot bought on the snapshot session is locked when the snapshot was taken and
+  sellable on the next session, and only the decision time knows that.
+* The calendar date comes from Asia/Shanghai.  A preopen run is frequently the
+  previous UTC day, so reading ``as_of.date()`` directly would hold lots locked
+  for one extra session.
+* The budget baseline is gross cost (``price * quantity``), which is what the
+  ledger stores.  It is a proxy for market exposure, never a mark-to-market
+  valuation, and it deliberately excludes fees just like ``cost_basis`` does.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
+from typing import Any
+
+from panfeng.data.time_context import MARKET_TZ, TradingCalendar
+
+from .account import (
+    ImportedAccountSnapshot,
+    import_account_snapshot,
+    load_account_payload,
+)
+from .budget import BudgetContext, BudgetPolicy
+from .ledger import LotLedger, PortfolioSnapshot
+
+_UNKNOWN_SECTOR = "unknown"
+_SESSIONS = ("preopen", "intraday", "close")
+_ZERO = Decimal("0")
+_REQUIRED_POLICY_KEYS = ("symbol_cap", "strategy_cap", "sector_cap", "correlation_cap")
+_OPTIONAL_POLICY_KEYS = ("hard_risk_cash_reserve",)
+_BINDING_KEYS = ("account_id", "budget_policy")
+
+
+@dataclass(frozen=True)
+class PortfolioBinding:
+    """The configured real-account binding for an automation run."""
+
+    account_id: str
+    budget_policy: BudgetPolicy
+    sector_by_symbol: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        _validate_account_id(self.account_id)
+        if not isinstance(self.budget_policy, BudgetPolicy):
+            raise ValueError("budget_policy must be a BudgetPolicy")
+        if not isinstance(self.sector_by_symbol, Mapping):
+            raise ValueError("sector_by_symbol must be a mapping")
+        for symbol, sector in self.sector_by_symbol.items():
+            if not isinstance(symbol, str) or not isinstance(sector, str):
+                raise ValueError("sector_by_symbol must map strings to strings")
+        object.__setattr__(
+            self, "sector_by_symbol", MappingProxyType(dict(self.sector_by_symbol))
+        )
+
+
+@dataclass(frozen=True)
+class PortfolioResolution:
+    """A replayed account plus the budget inputs derived from it."""
+
+    account_id: str
+    as_of: datetime
+    snapshot_at: datetime
+    snapshot: PortfolioSnapshot
+    budget_context: BudgetContext
+    budget_policy: BudgetPolicy
+    warnings: tuple[str, ...] = ()
+
+
+def _validate_account_id(value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or value != value.strip()
+        or "/" in value
+        or "\\" in value
+    ):
+        raise ValueError("portfolio account_id must be a safe non-empty string")
+    return value
+
+
+def _cap(value: object, field: str) -> Decimal:
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f"portfolio budget_policy {field} must be a decimal amount")
+    if not isinstance(value, (int, float, str, Decimal)):
+        raise ValueError(f"portfolio budget_policy {field} must be a decimal amount")
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(
+            f"portfolio budget_policy {field} must be a decimal amount"
+        ) from exc
+    if not amount.is_finite():
+        raise ValueError(f"portfolio budget_policy {field} must be finite")
+    if amount < 0:
+        raise ValueError(f"portfolio budget_policy {field} must be non-negative")
+    return amount
+
+
+def _parse_policy(raw: object) -> BudgetPolicy:
+    if not isinstance(raw, Mapping):
+        raise ValueError("portfolio budget_policy must be a mapping")
+    unknown = sorted(set(raw) - set(_REQUIRED_POLICY_KEYS) - set(_OPTIONAL_POLICY_KEYS))
+    if unknown:
+        raise ValueError(
+            "portfolio budget_policy has unsupported keys: " + ", ".join(unknown)
+        )
+    missing = sorted(set(_REQUIRED_POLICY_KEYS) - set(raw))
+    if missing:
+        raise ValueError(
+            "portfolio budget_policy is missing keys: " + ", ".join(missing)
+        )
+    return BudgetPolicy(
+        symbol_cap=_cap(raw["symbol_cap"], "symbol_cap"),
+        strategy_cap=_cap(raw["strategy_cap"], "strategy_cap"),
+        sector_cap=_cap(raw["sector_cap"], "sector_cap"),
+        correlation_cap=_cap(raw["correlation_cap"], "correlation_cap"),
+        hard_risk_cash_reserve=_cap(
+            raw.get("hard_risk_cash_reserve", 0), "hard_risk_cash_reserve"
+        ),
+    )
+
+
+def parse_portfolio_binding(
+    raw: object,
+    *,
+    sector_by_symbol: Mapping[str, str],
+) -> PortfolioBinding | None:
+    """Parse the optional ``portfolio`` automation section.  Absent means unbound."""
+
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise ValueError("automation config portfolio section must be a mapping")
+    unknown = sorted(set(raw) - set(_BINDING_KEYS))
+    if unknown:
+        raise ValueError(
+            "automation config portfolio has unsupported keys: " + ", ".join(unknown)
+        )
+    missing = sorted(set(_BINDING_KEYS) - set(raw))
+    if missing:
+        raise ValueError(
+            "automation config portfolio is missing keys: " + ", ".join(missing)
+        )
+    return PortfolioBinding(
+        account_id=_validate_account_id(raw["account_id"]),
+        budget_policy=_parse_policy(raw["budget_policy"]),
+        sector_by_symbol=dict(sector_by_symbol),
+    )
+
+
+def trading_calendar_from_bars(
+    connection: Any,
+    *,
+    start: date,
+    end: date,
+) -> TradingCalendar:
+    """Build the trading calendar from local stock and fund bars only."""
+
+    rows = connection.execute(
+        """
+        SELECT DISTINCT trade_date
+        FROM (
+          SELECT trade_date FROM daily_bars WHERE trade_date BETWEEN ? AND ?
+          UNION
+          SELECT trade_date FROM fund_daily_bars WHERE trade_date BETWEEN ? AND ?
+        )
+        ORDER BY trade_date
+        """,
+        [start, end, start, end],
+    ).fetchall()
+    if not rows:
+        raise ValueError(
+            "no local trading calendar covers the snapshot window; "
+            "refresh local bars before resolving an account snapshot"
+        )
+    return TradingCalendar({str(row[0]): _SESSIONS for row in rows})
+
+
+def calendar_coverage_warnings(
+    calendar: TradingCalendar,
+    *,
+    start: date,
+    end: date,
+) -> list[str]:
+    known = sorted(calendar.sessions_by_date)
+    if not known:
+        return []
+    warnings: list[str] = []
+    first = date.fromisoformat(known[0])
+    last = date.fromisoformat(known[-1])
+    if start < first:
+        warnings.append(
+            "transaction history starts before local calendar coverage "
+            f"({start.isoformat()} < {first.isoformat()}): "
+            "T+1 availability may be overstated"
+        )
+    if end > last:
+        warnings.append(
+            "the run date is later than local calendar coverage "
+            f"({end.isoformat()} > {last.isoformat()}): same-day buys stay locked"
+        )
+    return warnings
+
+
+def _with_run_session(calendar: TradingCalendar, trade_date: date) -> TradingCalendar:
+    """Guarantee the run date is a session, even before its bars are fetched.
+
+    A preopen run legitimately happens before the session's bars exist.  Without
+    the run date in the calendar, the previous session's buys would fall back to
+    ``date.max`` and never unlock.
+    """
+
+    if calendar.has_session(trade_date, "close"):
+        return calendar
+    merged = dict(calendar.sessions_by_date)
+    merged[trade_date.isoformat()] = _SESSIONS
+    return TradingCalendar(merged)
+
+
+def _exposures(
+    snapshot: PortfolioSnapshot,
+    *,
+    sector_by_symbol: Mapping[str, str],
+) -> dict[str, dict[str, Decimal]]:
+    """Gross-cost exposure buckets, keyed the way budget requests are keyed.
+
+    ``correlation_id`` mirrors the symbol bucket because
+    ``build_v2_candidates_from_signal_input`` never emits a real correlation
+    bucket; the request side therefore defaults it to the symbol.  Revisit this
+    when candidates start carrying real correlation groups.
+    """
+
+    symbol_exposure: dict[str, Decimal] = {}
+    strategy_exposure: dict[str, Decimal] = {}
+    sector_exposure: dict[str, Decimal] = {}
+    for position in snapshot.positions:
+        for lot in position.lots:
+            cost = lot.price * lot.quantity
+            symbol_exposure[position.symbol] = (
+                symbol_exposure.get(position.symbol, _ZERO) + cost
+            )
+            strategy_exposure[lot.strategy_id] = (
+                strategy_exposure.get(lot.strategy_id, _ZERO) + cost
+            )
+            sector = sector_by_symbol.get(position.symbol, _UNKNOWN_SECTOR)
+            sector_exposure[sector] = sector_exposure.get(sector, _ZERO) + cost
+    return {
+        "symbol_exposure": symbol_exposure,
+        "strategy_exposure": strategy_exposure,
+        "sector_exposure": sector_exposure,
+        "correlation_exposure": dict(symbol_exposure),
+    }
+
+
+def resolve_portfolio(
+    *,
+    connection: Any,
+    binding: PortfolioBinding,
+    trade_date: date,
+    as_of: datetime,
+) -> PortfolioResolution:
+    """Replay the persisted account and derive the decision-time budget inputs."""
+
+    if not isinstance(binding, PortfolioBinding):
+        raise ValueError("binding must be a PortfolioBinding")
+    if as_of.tzinfo is None or as_of.utcoffset() is None:
+        raise ValueError("as_of must be a timezone-aware datetime")
+    local_as_of = as_of.astimezone(MARKET_TZ)
+
+    payload = load_account_payload(connection, binding.account_id)
+    raw_account = payload.get("account")
+    if not isinstance(raw_account, Mapping):
+        raise ValueError("holding account not found")
+    snapshot_at = _timestamp(raw_account.get("snapshot_at"))
+    executed = _executed_dates(payload)
+
+    start = min([snapshot_at.date(), *executed])
+    end = max(snapshot_at.date(), local_as_of.date(), trade_date)
+    calendar = _with_run_session(
+        trading_calendar_from_bars(connection, start=start, end=end),
+        trade_date,
+    )
+    warnings = tuple(calendar_coverage_warnings(calendar, start=start, end=end))
+
+    imported: ImportedAccountSnapshot = import_account_snapshot(
+        payload, calendar=calendar
+    )
+    if as_of < imported.account.snapshot_at:
+        raise ValueError(
+            "account snapshot is later than the decision time; "
+            "import an account snapshot that is not from the future"
+        )
+
+    ledger = LotLedger(starting_cash=imported.account.starting_cash, calendar=calendar)
+    for transaction in imported.portfolio.transactions:
+        ledger.record(transaction)
+    snapshot = ledger.snapshot_at(local_as_of)
+
+    buckets = _exposures(snapshot, sector_by_symbol=binding.sector_by_symbol)
+    budget_context = BudgetContext(
+        as_of=local_as_of,
+        available_cash=snapshot.cash_balance,
+        symbol_exposure=buckets["symbol_exposure"],
+        strategy_exposure=buckets["strategy_exposure"],
+        sector_exposure=buckets["sector_exposure"],
+        correlation_exposure=buckets["correlation_exposure"],
+    )
+    return PortfolioResolution(
+        account_id=imported.account.account_id,
+        as_of=local_as_of,
+        snapshot_at=imported.account.snapshot_at,
+        snapshot=snapshot,
+        budget_context=budget_context,
+        budget_policy=binding.budget_policy,
+        warnings=warnings,
+    )
+
+
+def _timestamp(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("holding account snapshot_at is missing")
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("holding account snapshot_at is invalid") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("holding account snapshot_at must be timezone-aware")
+    return parsed
+
+
+def _executed_dates(payload: Mapping[str, object]) -> list[date]:
+    raw_transactions = payload.get("transactions")
+    if not isinstance(raw_transactions, Sequence) or isinstance(
+        raw_transactions, (str, bytes)
+    ):
+        return []
+    dates: list[date] = []
+    for entry in raw_transactions:
+        if isinstance(entry, Mapping):
+            dates.append(_timestamp(entry.get("executed_at")).date())
+    return dates
+
+
+__all__ = [
+    "PortfolioBinding",
+    "PortfolioResolution",
+    "calendar_coverage_warnings",
+    "parse_portfolio_binding",
+    "resolve_portfolio",
+    "trading_calendar_from_bars",
+]

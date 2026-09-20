@@ -2,8 +2,10 @@ import type {
   CandidateDetail,
   DataQualityResponse,
   DecisionAccountSnapshot,
+  DecisionDataQualityResponse,
   DecisionDetail,
   DecisionEvidence,
+  DecisionFilters,
   DecisionListResponse,
   DecisionReviewHooks,
   HealthResponse,
@@ -134,6 +136,22 @@ function isDecisionDetail(value: unknown): boolean {
   );
 }
 
+function isDecisionDataQuality(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.report_id) &&
+    isString(value.status) &&
+    isArrayOf(
+      value.rows ?? [],
+      (row) =>
+        isRecord(row) &&
+        isString(row.gate_key) &&
+        isString(row.status) &&
+        isBoolean(row.allowed),
+    )
+  );
+}
+
 function isArrayOf(
   value: unknown,
   validator: (item: unknown) => boolean,
@@ -249,15 +267,20 @@ export const dashboardApi = {
       signal,
       isReviewDetail,
     ),
-  decisions: (signal?: AbortSignal) =>
-    getJson<DecisionListResponse>(
-      "/api/v1/decisions",
+  decisions: (filters: DecisionFilters = {}, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters))
+      if (value !== undefined && value !== "") params.set(key, String(value));
+    const query = params.toString();
+    return getJson<DecisionListResponse>(
+      `/api/v1/decisions${query ? `?${query}` : ""}`,
       signal,
       (body) =>
         isRecord(body) &&
         hasArrayField(body, "items") &&
         isArrayOf(body.items, isDecisionSummary),
-    ),
+    );
+  },
   latestDecision: (signal?: AbortSignal) =>
     getJson<DecisionDetail>(
       "/api/v1/decisions/latest",
@@ -306,6 +329,12 @@ export const dashboardApi = {
         isRecord(body.account_constraints) &&
         Array.isArray(body.position_actions) &&
         isRecord(body.t1_plan),
+    ),
+  decisionDataQuality: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionDataQualityResponse>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/data-quality`,
+      signal,
+      isDecisionDataQuality,
     ),
   decisionReview: (reportId: string, signal?: AbortSignal) =>
     getJson<DecisionReviewHooks>(

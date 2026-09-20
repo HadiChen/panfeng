@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -12,11 +13,16 @@ from panfeng.dashboard.decision_api import (
     DecisionBundleStore,
     DecisionProjectionService,
 )
+from panfeng.reports.artifacts import make_report_id
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.risk.action_plan import build_action_plan
 
 
-REPORT_ID = "decision-2026-09-04-close"
+# `latest` only considers ids produced by make_report_id; a hand-written name
+# has no ordering information and must never be picked as the newest decision.
+REPORT_ID = make_report_id(
+    date(2026, 9, 4), "close", datetime(2026, 9, 4, 1, 0, tzinfo=timezone.utc)
+)
 
 
 def _payload() -> dict[str, object]:

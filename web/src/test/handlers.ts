@@ -4,6 +4,7 @@ import {
   dataQualityResponse,
   decisionAccount,
   decisionCandidate,
+  decisionDataQuality,
   decisionDetail,
   decisionEvidence,
   decisionListResponse,
@@ -35,6 +36,9 @@ export const handlers = [
   ),
   http.get("*/api/v1/decisions/:reportId/review", () =>
     HttpResponse.json(decisionReview),
+  ),
+  http.get("*/api/v1/decisions/:reportId/data-quality", () =>
+    HttpResponse.json(decisionDataQuality),
   ),
   http.get("*/api/v1/decisions/:reportId", () =>
     HttpResponse.json(decisionDetail),

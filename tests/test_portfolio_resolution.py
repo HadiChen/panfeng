@@ -1,0 +1,524 @@
+"""Bridge from a persisted real account to the decision-time v2 inputs.
+
+The gap this file pins: the ledger could already hold a replayed real account,
+but nothing turned that account into the ``portfolio_snapshot`` +
+``budget_context`` + ``budget_policy`` triple the v2 pipeline consumes.  Two
+properties matter most here and neither is cosmetic:
+
+* T+1 must be evaluated at the *decision* time, not at the account's own
+  ``snapshot_at``.  A share bought on the snapshot day is locked when the
+  snapshot was taken but sellable on the next session.
+* the Shanghai calendar date decides that, never the UTC date of the run
+  timestamp (a preopen run is often the previous UTC day).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from panfeng.automation.v2_pipeline import run_minimal_v2_pipeline
+from panfeng.contracts import EvidenceStatus, SourceGate
+from panfeng.data.time_context import TradingCalendar
+from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
+from panfeng.portfolio.budget import BudgetPolicy
+from panfeng.portfolio.resolution import (
+    PortfolioBinding,
+    parse_portfolio_binding,
+    resolve_portfolio,
+)
+from panfeng.storage.duckdb_store import DuckDBStore
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+ACCOUNT_ID = "broker-account-001"
+SNAPSHOT_AT = "2026-09-15T15:00:00+08:00"
+BAR_DATES = ("2026-09-14", "2026-09-15")
+
+
+def account_payload() -> dict[str, Any]:
+    """A two-lot account: one bought on the snapshot day, one the session before."""
+
+    return {
+        "account": {
+            "account_id": ACCOUNT_ID,
+            "starting_cash": "20000",
+            "cash_available": "9000",
+            "cash_reserved": "0",
+            "total_equity": "20000",
+            "risk_budget": "4000",
+            "used_risk_budget": "0",
+            "snapshot_at": SNAPSHOT_AT,
+            "version": 1,
+            "reconciliation_status": "reconciled",
+        },
+        "transactions": [
+            {
+                "transaction_id": "deal-0002",
+                "symbol": "600000.SH",
+                "side": "buy",
+                "quantity": 500,
+                "price": "10",
+                "executed_at": "2026-09-15T10:00:00+08:00",
+                "role": "core",
+                "strategy_id": "trend_core",
+                "reconciliation_source": "broker_statement",
+                "holding_horizon": "cycle_position",
+                "fee": "0",
+            },
+            {
+                "transaction_id": "deal-0001",
+                "symbol": "600183.SH",
+                "side": "buy",
+                "quantity": 300,
+                "price": "20",
+                "executed_at": "2026-09-14T10:00:00+08:00",
+                "role": "trading",
+                "strategy_id": "trend_tech",
+                "reconciliation_source": "broker_statement",
+                "holding_horizon": "swing_position",
+                "fee": "0",
+            },
+        ],
+    }
+
+
+def policy(**overrides: object) -> BudgetPolicy:
+    values: dict[str, object] = {
+        "symbol_cap": Decimal("30000"),
+        "strategy_cap": Decimal("60000"),
+        "sector_cap": Decimal("80000"),
+        "correlation_cap": Decimal("30000"),
+        "hard_risk_cash_reserve": Decimal("1000"),
+    }
+    values.update(overrides)
+    return BudgetPolicy(**values)  # type: ignore[arg-type]
+
+
+def binding(**overrides: object) -> PortfolioBinding:
+    values: dict[str, object] = {
+        "account_id": ACCOUNT_ID,
+        "budget_policy": policy(),
+        "sector_by_symbol": {"600000.SH": "885530.TI", "600183.SH": "885756.TI"},
+    }
+    values.update(overrides)
+    return PortfolioBinding(**values)  # type: ignore[arg-type]
+
+
+def persisted_project(tmp_path: Path) -> Path:
+    """Persist the account and leave the local calendar short of the run date."""
+
+    database = tmp_path / "panfeng.duckdb"
+    with DuckDBStore(database) as store:
+        for trade_date in BAR_DATES:
+            store.connection.execute(
+                """INSERT INTO daily_bars
+                (thscode, trade_date, open, high, low, close, volume, turnover,
+                 source, adjust, ingested_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
+                [
+                    "600000.SH",
+                    trade_date,
+                    10.0,
+                    10.0,
+                    10.0,
+                    10.0,
+                    100,
+                    1000.0,
+                    "hithink",
+                    "none",
+                ],
+            )
+        calendar = TradingCalendar(
+            {trade_date: ("preopen", "intraday", "close") for trade_date in BAR_DATES}
+        )
+        PortfolioRepository(store).save(
+            import_account_snapshot(account_payload(), calendar=calendar)
+        )
+    return database
+
+
+def resolve(
+    database: Path,
+    *,
+    trade_date: date = date(2026, 9, 16),
+    as_of: datetime | None = None,
+    configured: PortfolioBinding | None = None,
+) -> Any:
+    moment = as_of or datetime(2026, 9, 16, 15, 0, tzinfo=SHANGHAI)
+    with DuckDBStore(database, read_only=True) as store:
+        return resolve_portfolio(
+            connection=store.connection,
+            binding=configured if configured is not None else binding(),
+            trade_date=trade_date,
+            as_of=moment,
+        )
+
+
+def position(resolution: Any, symbol: str) -> Any:
+    return next(item for item in resolution.snapshot.positions if item.symbol == symbol)
+
+
+# --------------------------------------------------------------------------- #
+# T+1 is a property of the decision time, not of the snapshot time
+# --------------------------------------------------------------------------- #
+
+
+def test_snapshot_day_buy_is_locked_when_evaluated_at_the_snapshot(tmp_path: Path):
+    resolution = resolve(
+        persisted_project(tmp_path),
+        trade_date=date(2026, 9, 15),
+        as_of=datetime(2026, 9, 15, 15, 0, tzinfo=SHANGHAI),
+    )
+
+    same_day = position(resolution, "600000.SH")
+    assert same_day.total_quantity == 500
+    assert same_day.sellable_quantity == 0
+    assert same_day.locked_quantity == 500
+
+
+def test_snapshot_day_buy_becomes_sellable_on_the_next_session(tmp_path: Path):
+    # BAR_DATES stops at 2026-09-15, so the only session that can unlock the
+    # snapshot-day lot is the run date itself.  If the run date were missing from
+    # the calendar, availability would fall back to date.max and the lot would
+    # stay locked forever.
+    resolution = resolve(persisted_project(tmp_path))
+
+    same_day = position(resolution, "600000.SH")
+    assert same_day.sellable_quantity == 500
+    assert same_day.locked_quantity == 0
+    assert position(resolution, "600183.SH").sellable_quantity == 300
+
+
+def test_t1_uses_the_shanghai_calendar_date_not_the_utc_date(tmp_path: Path):
+    # 2026-09-15T23:00Z is 07:00 on 2026-09-16 in Shanghai; a UTC-date reading
+    # would keep the snapshot-day lot locked for one more session.
+    resolution = resolve(
+        persisted_project(tmp_path),
+        as_of=datetime(2026, 9, 15, 23, 0, tzinfo=timezone.utc),
+    )
+
+    assert resolution.as_of.astimezone(SHANGHAI).date() == date(2026, 9, 16)
+    assert position(resolution, "600000.SH").sellable_quantity == 500
+
+
+def test_calendar_reaches_every_session_the_run_needs(tmp_path: Path):
+    resolution = resolve(persisted_project(tmp_path))
+
+    assert resolution.snapshot.position("600000.SH") is not None
+    assert resolution.warnings == ()
+
+
+# --------------------------------------------------------------------------- #
+# Budget inputs
+# --------------------------------------------------------------------------- #
+
+
+def test_available_cash_matches_the_replayed_ledger(tmp_path: Path):
+    resolution = resolve(persisted_project(tmp_path))
+
+    assert resolution.snapshot.cash_balance == Decimal("9000")
+    assert resolution.budget_context.available_cash == Decimal("9000")
+    assert resolution.budget_context.as_of == datetime(
+        2026, 9, 16, 15, 0, tzinfo=SHANGHAI
+    )
+
+
+def test_exposures_are_cost_basis_buckets_per_bucket_kind(tmp_path: Path):
+    resolution = resolve(persisted_project(tmp_path))
+    context = resolution.budget_context
+
+    assert context.symbol_exposure == {
+        "600000.SH": Decimal("5000"),
+        "600183.SH": Decimal("6000"),
+    }
+    assert context.strategy_exposure == {
+        "trend_core": Decimal("5000"),
+        "trend_tech": Decimal("6000"),
+    }
+    assert context.sector_exposure == {
+        "885530.TI": Decimal("5000"),
+        "885756.TI": Decimal("6000"),
+    }
+
+
+def test_exposure_mirrors_symbol_bucket_when_no_correlation_mapping_exists(
+    tmp_path: Path,
+):
+    # build_v2_candidates_from_signal_input never emits correlation_id, so the
+    # request side defaults it to the symbol; the exposure baseline must agree.
+    resolution = resolve(persisted_project(tmp_path))
+
+    assert (
+        resolution.budget_context.correlation_exposure
+        == resolution.budget_context.symbol_exposure
+    )
+
+
+def test_unmapped_symbols_fall_into_the_unknown_sector_bucket(tmp_path: Path):
+    resolution = resolve(
+        persisted_project(tmp_path),
+        configured=binding(sector_by_symbol={}),
+    )
+
+    assert resolution.budget_context.sector_exposure == {"unknown": Decimal("11000")}
+
+
+def test_policy_is_carried_through_unchanged(tmp_path: Path):
+    configured = binding()
+    resolution = resolve(persisted_project(tmp_path), configured=configured)
+
+    assert resolution.budget_policy is configured.budget_policy
+
+
+# --------------------------------------------------------------------------- #
+# Fail-closed refusals
+# --------------------------------------------------------------------------- #
+
+
+def test_rejects_a_snapshot_that_is_later_than_the_decision_time(tmp_path: Path):
+    with pytest.raises(ValueError, match="later than the decision time"):
+        resolve(
+            persisted_project(tmp_path),
+            as_of=datetime(2026, 9, 15, 9, 0, tzinfo=SHANGHAI),
+        )
+
+
+def test_rejects_a_naive_decision_time(tmp_path: Path):
+    with pytest.raises(ValueError, match="timezone-aware"):
+        resolve(persisted_project(tmp_path), as_of=datetime(2026, 9, 16, 15, 0))
+
+
+def test_rejects_an_account_that_was_never_persisted(tmp_path: Path):
+    with pytest.raises(ValueError, match="holding account not found"):
+        resolve(persisted_project(tmp_path), configured=binding(account_id="missing"))
+
+
+def test_rejects_a_window_without_a_local_trading_calendar(tmp_path: Path):
+    # The account is persisted but no bars exist, so the ledger cannot decide
+    # T+1 and must refuse rather than guess a calendar.
+    database = tmp_path / "no-bars.duckdb"
+    with DuckDBStore(database) as store:
+        calendar = TradingCalendar(
+            {trade_date: ("preopen", "intraday", "close") for trade_date in BAR_DATES}
+        )
+        PortfolioRepository(store).save(
+            import_account_snapshot(account_payload(), calendar=calendar)
+        )
+
+    with pytest.raises(ValueError, match="no local trading calendar"):
+        resolve(database)
+
+
+# --------------------------------------------------------------------------- #
+# Configuration binding
+# --------------------------------------------------------------------------- #
+
+
+def test_absent_portfolio_section_disables_the_binding():
+    assert parse_portfolio_binding(None, sector_by_symbol={}) is None
+
+
+def test_binding_parses_decimal_caps_from_strings():
+    parsed = parse_portfolio_binding(
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "30000",
+                "strategy_cap": 60000,
+                "sector_cap": "80000",
+                "correlation_cap": "30000",
+                "hard_risk_cash_reserve": "1000",
+            },
+        },
+        sector_by_symbol={"600000.SH": "885530.TI"},
+    )
+
+    assert isinstance(parsed, PortfolioBinding)
+    assert parsed.account_id == ACCOUNT_ID
+    assert parsed.budget_policy.symbol_cap == Decimal("30000")
+    assert parsed.budget_policy.strategy_cap == Decimal("60000")
+    assert parsed.budget_policy.hard_risk_cash_reserve == Decimal("1000")
+    assert parsed.sector_by_symbol == {"600000.SH": "885530.TI"}
+
+
+def test_binding_defaults_the_hard_risk_reserve_to_zero():
+    parsed = parse_portfolio_binding(
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            },
+        },
+        sector_by_symbol={},
+    )
+
+    assert parsed is not None
+    assert parsed.budget_policy.hard_risk_cash_reserve == Decimal("0")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {
+            "budget_policy": {
+                "symbol_cap": "1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            }
+        },
+        {"account_id": ACCOUNT_ID},
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+            },
+        },
+        {
+            "account_id": "",
+            "budget_policy": {
+                "symbol_cap": "1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            },
+        },
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+                "extra": "1",
+            },
+        },
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "-1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            },
+        },
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": True,
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            },
+        },
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "nope",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            },
+        },
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap": "1",
+                "strategy_cap": "1",
+                "sector_cap": "1",
+                "correlation_cap": "1",
+            },
+            "extra": 1,
+        },
+        "not-a-mapping",
+    ],
+)
+def test_binding_rejects_unsupported_shapes(body: object):
+    with pytest.raises(ValueError):
+        parse_portfolio_binding(body, sector_by_symbol={})
+
+
+# --------------------------------------------------------------------------- #
+# End to end: the resolved trio actually drives the pipeline
+# --------------------------------------------------------------------------- #
+
+
+def candidate(symbol: str) -> dict[str, object]:
+    return {
+        "candidate_id": f"{symbol}:confirmed",
+        "code": symbol,
+        "structure_stage": "trend_reclaim",
+        "setup_type": "trend_reclaim_vwap",
+        "setup_status": "signal",
+        "classification": "confirmed_entry",
+        "action_type": "open",
+        "entry_band": [9.8, 10.0],
+        "pressure": 11.0,
+        "invalidation": 9.5,
+        "desired_quantity": 300,
+        "current_price": 10.0,
+        "role": "core",
+        "strategy_id": "trend_core",
+        "sector_id": "885530.TI",
+        "correlation_id": symbol,
+        "has_fresh_setup": True,
+        "has_position": True,
+        "evidence_refs": [f"evidence:{symbol}"],
+    }
+
+
+def test_resolved_portfolio_reaches_the_pipeline_account_constraints(tmp_path: Path):
+    resolution = resolve(persisted_project(tmp_path))
+    gate = SourceGate(
+        gate_id="gate",
+        status=EvidenceStatus.AVAILABLE,
+        reason="ok",
+        evidence_refs=("source:sample",),
+        data_date="2026-09-16",
+    )
+
+    result = run_minimal_v2_pipeline(
+        run_id="run-real-account",
+        trade_date="2026-09-16",
+        generated_at=datetime(2026, 9, 16, 7, 0, tzinfo=timezone.utc),
+        input_manifest_hash="sha256:" + "1" * 64,
+        source_gate=gate,
+        output_dir=tmp_path,
+        candidate_provider=lambda: (candidate("600000.SH"),),
+        portfolio_snapshot=resolution.snapshot,
+        budget_context=resolution.budget_context,
+        budget_policy=resolution.budget_policy,
+    )
+
+    payload = result.bundle.to_dict()["payload"]
+    assert payload["pipeline_stage"] == "portfolio_resolved"
+    assert [item["to"] for item in payload["transition_history"]].count(
+        "portfolio_resolved"
+    ) == 1
+
+    constraints = payload["account_constraints"]
+    assert Decimal(constraints["cash_available"]) == Decimal("9000")
+    assert constraints["cash_reserved"] == "1000"
+    assert constraints["positions"] == [
+        {
+            "symbol": "600000.SH",
+            "role": "core_position",
+            "strategy_id": "trend_core",
+            "total_quantity": 500,
+            "sellable_quantity": 500,
+            "locked_quantity": 0,
+        }
+    ]
+    action = payload["position_actions"][0]
+    assert action["sellable_quantity"] == 500
+    assert action["locked_quantity"] == 0

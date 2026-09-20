@@ -199,7 +199,6 @@ def test_command_plan_refresh_modes_and_lookback_are_exact(tmp_path: Path):
         "db": tmp_path / "db.duckdb",
         "watchlist": tmp_path / "watchlist.yaml",
         "automation_config": tmp_path / "automation.yaml",
-        "output_root": tmp_path / "reports",
         "run_dir": tmp_path / "run",
         "generated_at": datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         "history_lookback_calendar_days": 400,
@@ -233,8 +232,7 @@ def test_run_heartbeat_passes_custom_lookback_to_refresh_plan(tmp_path: Path):
         / "2026-08-27"
         / "2026-08-27-close-20260827T030000000000Z"
     )
-    output_root = tmp_path / "reports" / "daily"
-    runner = _HeartbeatRunner(run_dir, output_root)
+    runner = _HeartbeatRunner(run_dir)
     run_heartbeat(
         trade_date="2026-08-27",
         session="close",
@@ -243,7 +241,6 @@ def test_run_heartbeat_passes_custom_lookback_to_refresh_plan(tmp_path: Path):
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         max_probe_candidates=0,
@@ -263,8 +260,7 @@ def test_primary_refresh_runs_hithink_then_etf_fallback_before_signal_input(
         / "2026-08-27"
         / "2026-08-27-close-20260827T030000000000Z"
     )
-    output_root = tmp_path / "reports" / "daily"
-    runner = _HeartbeatRunner(run_dir, output_root)
+    runner = _HeartbeatRunner(run_dir)
 
     result = run_heartbeat(
         trade_date="2026-08-27",
@@ -274,7 +270,6 @@ def test_primary_refresh_runs_hithink_then_etf_fallback_before_signal_input(
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         max_probe_candidates=0,
@@ -305,8 +300,7 @@ def test_refresh_uses_post_refresh_cutoff_without_changing_run_identity(
         / "2026-08-27"
         / "2026-08-27-close-20260827T030000000000Z"
     )
-    output_root = tmp_path / "reports" / "daily"
-    runner = _HeartbeatRunner(run_dir, output_root)
+    runner = _HeartbeatRunner(run_dir)
 
     result = run_heartbeat(
         trade_date="2026-08-27",
@@ -316,7 +310,6 @@ def test_refresh_uses_post_refresh_cutoff_without_changing_run_identity(
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=run_started_at,
         max_probe_candidates=0,
@@ -329,33 +322,85 @@ def test_refresh_uses_post_refresh_cutoff_without_changing_run_identity(
         for call in runner.calls
         if any("build_signal_input.py" in item for item in call)
     ]
-    report_call = next(
-        call for call in runner.calls if any("daily_report.py" in item for item in call)
-    )
     assert signal_input_calls
+    # Every producer of the v2 input -- including the one that decides the
+    # published actions -- must be stamped with the post-refresh cutoff.
     assert all(
         call[call.index("--generated-at") + 1] == refresh_finished_at.isoformat()
         for call in signal_input_calls
     )
-    assert (
-        report_call[report_call.index("--generated-at") + 1]
-        == refresh_finished_at.isoformat()
-    )
     assert result["generated_at"] == run_started_at.isoformat()
 
 
+def _probe_stdout(*, quote_time: str = "132900", trade_date: str = "20260827") -> bytes:
+    """A structurally valid single-source probe, shaped like real artifacts.
+
+    The heartbeat now runs every probe through the production loader before
+    persisting it, so a partial stub is no longer an acceptable fixture.
+    Window end times must equal ``quote_time``.
+    """
+    window = {
+        "15m": {"available": True, "points": 15, "start_time": "131500"},
+        "30m": {"available": True, "points": 30, "start_time": "130000"},
+    }
+    for spec in window.values():
+        spec["end_time"] = quote_time
+    payload = {
+        "ok": True,
+        "thscode": "000426.SZ",
+        "tencent_code": "sz000426",
+        "eastmoney_code": "0.000426",
+        "trade_date": trade_date,
+        "signal_ready": False,
+        "schema_version": 1,
+        "artifact_type": "intraday_probe",
+        "generated_at": "2026-08-27T05:28:21.760937+00:00",
+        "validation": {
+            "status": "single_source",
+            "allowed_for_signal": False,
+            "usable_sources": 1,
+            "note": "only one source available",
+        },
+        "sources": [
+            {
+                "source": "tencent",
+                "date": trade_date,
+                "quote_time": quote_time,
+                "period": "minute",
+                "points": 151,
+                "last": 41.27,
+                "prev_close": 40.69,
+                "high": 42.11,
+                "high_time": "quote",
+                "low": 40.18,
+                "low_time": "quote",
+                "vwap": 41.0341,
+                "last_above_vwap": True,
+                "last_vs_low_pct": 2.713,
+                "windows": window,
+            }
+        ],
+    }
+    return json.dumps(payload).encode("utf-8")
+
+
 class _HeartbeatRunner:
+    """Fake child-process runner.
+
+    Note the probe branch returns a structurally complete ``schema_version=1``
+    probe, because the heartbeat now validates probes before persisting them.
+    A stub like ``{"ok": true}`` would be rejected by that gate.
+    """
+
     def __init__(
         self,
         run_dir: Path,
-        output_root: Path,
         *,
         pre_scan_failure: bool = False,
         probe_failure: bool = False,
     ):
         self.calls: list[list[str]] = []
         self.run_dir = run_dir
-        self.output_root = output_root
         self.pre_scan_failure = pre_scan_failure
         self.probe_failure = probe_failure
 
@@ -502,28 +547,7 @@ class _HeartbeatRunner:
         elif "a_share_intraday_probe.py" in joined:
             if self.probe_failure:
                 return CommandResult(4, stderr=b"probe failed")
-            return CommandResult(0, stdout=b'{"ok":true,"thscode":"000426.SZ"}\n')
-        elif "daily_report.py" in joined:
-            report_path = (
-                self.output_root / "2026-08-27" / self.run_dir.name / "report.json"
-            )
-            report_path.parent.mkdir(parents=True, exist_ok=True)
-            report_path.write_text(
-                json.dumps(
-                    {
-                        "decision_status": "blocked",
-                        "data_integrity": {"status": "blocked"},
-                        "final_actions": [
-                            {
-                                "action_type": "no_action",
-                                "executable": False,
-                                "text": "无动作",
-                            }
-                        ],
-                    }
-                ),
-                encoding="utf-8",
-            )
+            return CommandResult(0, stdout=_probe_stdout())
         return CommandResult(0)
 
 
@@ -553,10 +577,7 @@ def test_same_run_id_reuses_persisted_heartbeat_without_rerunning_commands(
     )
     write_heartbeat_artifacts(run_dir, first, project_root=tmp_path)
     rejecting_runner = _HeartbeatRunner(
-        run_dir,
-        tmp_path / "reports" / "daily",
-        pre_scan_failure=True,
-        probe_failure=True,
+        run_dir, pre_scan_failure=True, probe_failure=True
     )
 
     second = run_heartbeat(
@@ -567,7 +588,6 @@ def test_same_run_id_reuses_persisted_heartbeat_without_rerunning_commands(
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=tmp_path / "reports" / "daily",
         run_dir=run_dir,
         generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         max_probe_candidates=1,
@@ -599,10 +619,7 @@ def test_persisted_heartbeat_rejects_missing_v2_decision_without_rerun(
     )
     v2_path.unlink()
     rejecting_runner = _HeartbeatRunner(
-        run_dir,
-        tmp_path / "reports" / "daily",
-        pre_scan_failure=True,
-        probe_failure=True,
+        run_dir, pre_scan_failure=True, probe_failure=True
     )
 
     with pytest.raises(ValueError, match="persisted heartbeat v2 decision is invalid"):
@@ -614,7 +631,6 @@ def test_persisted_heartbeat_rejects_missing_v2_decision_without_rerun(
             db=tmp_path / "db.duckdb",
             watchlist=tmp_path / "watchlist.yaml",
             automation_config=tmp_path / "automation.yaml",
-            output_root=tmp_path / "reports" / "daily",
             run_dir=run_dir,
             generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
             max_probe_candidates=1,
@@ -634,7 +650,10 @@ def test_v2_publication_conflict_is_referenced_and_never_falls_back_to_v1_action
 
     result, _ = _run_with_fake(tmp_path)
 
-    assert result["decision_status"] == "blocked"
+    # Without a v2 bundle there is no decision to publish, so the envelope must
+    # say "unavailable" rather than reporting a blocked-but-real decision.
+    assert result["status"] == "failed"
+    assert result["decision_status"] == "unavailable"
     assert result["final_actions"] == []
     assert "v2_decision_failed" in result["errors"]
     assert result["artifacts"]["v2_decision_conflict"] == (
@@ -642,16 +661,21 @@ def test_v2_publication_conflict_is_referenced_and_never_falls_back_to_v1_action
     )
 
 
-def test_simultaneous_v1_and_v2_failures_return_fail_closed_heartbeat(
+def test_final_input_failure_and_v2_conflict_return_fail_closed_heartbeat(
     tmp_path: Path,
 ):
+    """A broken v2 input plus a conflicting bundle must not yield any decision.
+
+    Previously this also asserted a v1 failure was preserved alongside; the v1
+    report no longer exists, so what remains is the invariant that actually
+    matters -- never invent a decision when the v2 source cannot be trusted.
+    """
     run_id = "2026-08-27-close-20260827T030000000000Z"
     conflict_path = tmp_path / "data" / "reports" / "v2" / run_id / "report.json"
     conflict_path.parent.mkdir(parents=True)
     conflict_path.write_text('{"conflicting":true}\n', encoding="utf-8")
     run_dir = tmp_path / "automation" / "2026-08-27" / run_id
-    output_root = tmp_path / "reports" / "daily"
-    runner = _GenericReportFailureRunner(run_dir, output_root)
+    runner = _FinalInputFailureRunner(run_dir)
 
     result = run_heartbeat(
         trade_date="2026-08-27",
@@ -661,7 +685,6 @@ def test_simultaneous_v1_and_v2_failures_return_fail_closed_heartbeat(
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         max_probe_candidates=1,
@@ -671,30 +694,16 @@ def test_simultaneous_v1_and_v2_failures_return_fail_closed_heartbeat(
     assert result["status"] == "failed"
     assert result["decision_status"] == "unavailable"
     assert result["final_actions"] == []
-    assert "daily_report_failed" in result["errors"]
+    assert "final_input_failed" in result["errors"]
     assert "v2_decision_failed" in result["errors"]
 
 
-class _ProbeRejectingReportRunner(_HeartbeatRunner):
-    """Simulate strict report validation rejecting an optional probe."""
+class _FinalInputFailureRunner(_HeartbeatRunner):
+    """Keep a genuine input failure fatal even when probes were collected."""
 
     def run(self, argv, *, cwd):
         joined = " ".join(argv)
-        if "daily_report.py" in joined and "--probe-json" in joined:
-            self.calls.append(list(argv))
-            return CommandResult(
-                2,
-                stderr=b"probe artifact source[0] quote_time must be within a trading session time",
-            )
-        return super().run(argv, cwd=cwd)
-
-
-class _GenericReportFailureRunner(_HeartbeatRunner):
-    """Keep unrelated report failures fatal even when probes were collected."""
-
-    def run(self, argv, *, cwd):
-        joined = " ".join(argv)
-        if "daily_report.py" in joined:
+        if "signal-input-final.json" in joined:
             self.calls.append(list(argv))
             return CommandResult(2, stderr=b"database is locked")
         return super().run(argv, cwd=cwd)
@@ -707,10 +716,8 @@ def _run_with_fake(tmp_path: Path, *, pre_scan_failure=False, probe_failure=Fals
         / "2026-08-27"
         / "2026-08-27-close-20260827T030000000000Z"
     )
-    output_root = tmp_path / "reports" / "daily"
     runner = _HeartbeatRunner(
         run_dir,
-        output_root,
         pre_scan_failure=pre_scan_failure,
         probe_failure=probe_failure,
     )
@@ -722,7 +729,6 @@ def _run_with_fake(tmp_path: Path, *, pre_scan_failure=False, probe_failure=Fals
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         max_probe_candidates=1,
@@ -731,19 +737,19 @@ def _run_with_fake(tmp_path: Path, *, pre_scan_failure=False, probe_failure=Fals
     return result, runner
 
 
-def test_pre_scan_failure_skips_final_scan_and_reports_without_optional_signal(
-    tmp_path: Path,
-):
+def test_pre_scan_failure_skips_the_final_input_builder(tmp_path: Path):
     result, runner = _run_with_fake(tmp_path, pre_scan_failure=True)
     joined = [" ".join(call) for call in runner.calls]
-    assert result["status"] == "degraded"
+    # No pre-scan means no v2 input, and without a v2 bundle there is no
+    # decision: the run is failed rather than degraded-with-a-guess.
+    assert result["status"] == "failed"
+    assert result["decision_status"] == "unavailable"
+    assert result["final_actions"] == []
     assert result["failed_layer"] == "pre_scan"
+    # Without a usable pre-scan there is no probe selection, so the run must
+    # stop before building the v2 input rather than producing half evidence.
     assert not any("signal-input-final.json" in call for call in joined)
     assert not any("signal-scan.json" in call for call in joined)
-    report_call = next(
-        call for call in runner.calls if any("daily_report.py" in item for item in call)
-    )
-    assert "--signal-json" not in report_call
     assert result["data_integrity"]["status"] == "blocked"
     assert "v2_decision_failed" in result["data_integrity"]["reason_codes"]
 
@@ -760,15 +766,33 @@ def test_failed_probe_is_not_passed_to_final_builder(tmp_path: Path):
     assert result["failed_layer"] == "probe"
 
 
-def test_invalid_optional_probe_retries_report_without_probe(tmp_path: Path):
+class _OutOfSessionProbeRunner(_HeartbeatRunner):
+    """Emit a probe whose quote_time falls outside the trading session."""
+
+    def run(self, argv, *, cwd):
+        joined = " ".join(argv)
+        if "a_share_intraday_probe.py" in joined:
+            self.calls.append(list(argv))
+            return CommandResult(0, stdout=_probe_stdout(quote_time="151500"))
+        return super().run(argv, cwd=cwd)
+
+
+def test_out_of_session_probe_is_dropped_and_still_yields_a_decision(
+    tmp_path: Path,
+):
+    """Optional probe evidence must degrade the run, never block the decision.
+
+    The old version of this test proved the property by retrying the v1 report
+    without the probe.  The retry is gone with the v1 report, so this now pins
+    the same outcome on the gate itself.
+    """
     run_dir = (
         tmp_path
         / "automation"
         / "2026-08-27"
         / "2026-08-27-close-20260827T030000000000Z"
     )
-    output_root = tmp_path / "reports" / "daily"
-    runner = _ProbeRejectingReportRunner(run_dir, output_root)
+    runner = _OutOfSessionProbeRunner(run_dir)
     result = run_heartbeat(
         trade_date="2026-08-27",
         session="close",
@@ -777,61 +801,21 @@ def test_invalid_optional_probe_retries_report_without_probe(tmp_path: Path):
         db=tmp_path / "db.duckdb",
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
         run_dir=run_dir,
         generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
         max_probe_candidates=1,
         runner=runner,
     )
-    report_calls = [
-        " ".join(call)
+    final_call = next(
+        call
         for call in runner.calls
-        if any("daily_report.py" in item for item in call)
-    ]
-    assert len(report_calls) == 2
-    assert "--probe-json" in report_calls[0]
-    assert "--probe-json" not in report_calls[1]
-    assert result["status"] == "degraded"
+        if any("signal-input-final.json" in item for item in call)
+    )
+    assert "--probe-json" not in final_call
     assert result["failed_layer"] == "probe"
     assert result["errors"] == ["probe_artifact_rejected"]
     assert result["data_integrity"]["status"] == "ready"
     assert result["final_actions"][0]["action_type"] == "no_action"
-
-
-def test_generic_report_failure_is_not_masked_by_probe_fallback(tmp_path: Path):
-    run_dir = (
-        tmp_path
-        / "automation"
-        / "2026-08-27"
-        / "2026-08-27-close-20260827T030000000000Z"
-    )
-    output_root = tmp_path / "reports" / "daily"
-    runner = _GenericReportFailureRunner(run_dir, output_root)
-    result = run_heartbeat(
-        trade_date="2026-08-27",
-        session="close",
-        refresh="none",
-        root=tmp_path,
-        db=tmp_path / "db.duckdb",
-        watchlist=tmp_path / "watchlist.yaml",
-        automation_config=tmp_path / "automation.yaml",
-        output_root=output_root,
-        run_dir=run_dir,
-        generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
-        max_probe_candidates=1,
-        runner=runner,
-    )
-    report_calls = [
-        " ".join(call)
-        for call in runner.calls
-        if any("daily_report.py" in item for item in call)
-    ]
-    assert len(report_calls) == 1
-    assert result["status"] == "degraded"
-    assert result["failed_layer"] == "daily_report"
-    assert result["decision_status"] == "ready"
-    assert result["final_actions"][0]["action_type"] == "no_action"
-    assert result["final_actions"][0]["executable"] is False
 
 
 def test_heartbeat_bundle_concurrent_conflict_keeps_one_payload(tmp_path: Path):

@@ -18,6 +18,16 @@ export type DecisionEvidence = components["schemas"]["DecisionEvidence"];
 export type DecisionAccountSnapshot =
   components["schemas"]["DecisionAccountSnapshot"];
 export type DecisionReviewHooks = components["schemas"]["DecisionReviewHooks"];
+export type DecisionDataQualityResponse =
+  components["schemas"]["DecisionDataQualityResponse"];
+
+export type DecisionFilters = {
+  trade_date?: string;
+  trade_date_from?: string;
+  trade_date_to?: string;
+  session?: string;
+  status?: string;
+};
 
 export type ReportFilters = {
   trade_date?: string;

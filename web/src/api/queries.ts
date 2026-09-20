@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { dashboardApi } from "./client";
-import type { ReportFilters } from "./models";
+import type { DecisionFilters, ReportFilters } from "./models";
 
 const manualRefreshOptions = {
   refetchInterval: false as const,
@@ -48,6 +48,12 @@ export const dashboardQueries = {
       enabled: Boolean(reportId),
       ...manualRefreshOptions,
     }),
+  decisions: (filters: DecisionFilters = {}) =>
+    queryOptions({
+      queryKey: ["dashboard", "decisions", filters],
+      queryFn: ({ signal }) => dashboardApi.decisions(filters, signal),
+      ...manualRefreshOptions,
+    }),
   latestDecision: () =>
     queryOptions({
       queryKey: ["dashboard", "decisions", "latest"],
@@ -87,6 +93,14 @@ export const dashboardQueries = {
     queryOptions({
       queryKey: ["dashboard", "decision-review", reportId],
       queryFn: ({ signal }) => dashboardApi.decisionReview(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionDataQuality: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-data-quality", reportId],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionDataQuality(reportId, signal),
       enabled: Boolean(reportId),
       ...manualRefreshOptions,
     }),

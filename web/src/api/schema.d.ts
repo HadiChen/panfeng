@@ -38,12 +38,34 @@ export interface components {
       t1_plan: { [key: string]: unknown };
       [key: string]: unknown;
     };
+    DecisionDataQualityResponse: {
+      observations?: Array<components["schemas"]["DecisionQualityObservation"]>;
+      reason_codes?: Array<string>;
+      report_id: string;
+      rows?: Array<components["schemas"]["DecisionDataQualityRow"]>;
+      status: string;
+      [key: string]: unknown;
+    };
+    DecisionDataQualityRow: {
+      allowed: boolean;
+      data_date?: string | null;
+      error_count?: number;
+      evidence_count?: number;
+      gate_key: string;
+      last_success_at?: string | null;
+      reason?: string | null;
+      reason_codes?: Array<string>;
+      source_identity?: Array<string>;
+      status: string;
+      [key: string]: unknown;
+    };
     DecisionDetail: {
       account_constraints: { [key: string]: unknown };
       canonical_objects: Array<{ [key: string]: unknown }>;
       data_integrity: { [key: string]: unknown };
       evidence_refs: Array<string>;
       execution_plan: { [key: string]: unknown };
+      generated_at?: string | null;
       input_manifest_hash: string;
       market_state: { [key: string]: unknown };
       offline: boolean;
@@ -53,10 +75,12 @@ export interface components {
       review_hooks: { [key: string]: unknown } | Array<unknown>;
       schema_version: number;
       sector_state: { [key: string]: unknown };
+      session?: string | null;
       source_dates: { [key: string]: unknown };
       status: components["schemas"]["DecisionStatus"];
       strategy_candidates: Array<{ [key: string]: unknown }>;
       t1_plan: { [key: string]: unknown };
+      trade_date?: string | null;
       transition_history: Array<{ [key: string]: unknown }>;
       [key: string]: unknown;
     };
@@ -71,6 +95,17 @@ export interface components {
       items?: Array<components["schemas"]["DecisionSummary"]>;
       [key: string]: unknown;
     };
+    DecisionQualityObservation: {
+      adjustment?: string | null;
+      checked_at?: string | null;
+      data_date?: string | null;
+      data_kind?: string | null;
+      fact_key?: string | null;
+      reason_codes?: Array<string>;
+      source: string;
+      thscode?: string | null;
+      [key: string]: unknown;
+    };
     DecisionReviewHooks: {
       report_id: string;
       review_hooks: { [key: string]: unknown } | Array<unknown>;
@@ -79,12 +114,15 @@ export interface components {
     };
     DecisionStatus: "ready" | "partial" | "blocked";
     DecisionSummary: {
+      generated_at?: string | null;
       input_manifest_hash: string;
       offline: boolean;
       report_id: string;
       research_only: boolean;
       schema_version: number;
+      session?: string | null;
       status: components["schemas"]["DecisionStatus"];
+      trade_date?: string | null;
       [key: string]: unknown;
     };
     FinalAction: {
@@ -268,6 +306,7 @@ export interface paths {
   "/api/v1/decisions/{report_id}": { get: unknown };
   "/api/v1/decisions/{report_id}/account": { get: unknown };
   "/api/v1/decisions/{report_id}/candidates/{candidate_id}": { get: unknown };
+  "/api/v1/decisions/{report_id}/data-quality": { get: unknown };
   "/api/v1/decisions/{report_id}/evidence": { get: unknown };
   "/api/v1/decisions/{report_id}/review": { get: unknown };
   "/api/v1/health": { get: unknown };

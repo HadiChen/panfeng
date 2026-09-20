@@ -61,17 +61,73 @@
 
 结果：`58 passed`。
 
+扩展到真实账户接线与费用契约后（2026-09-18 下午）：
+
+```bash
+/Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng \
+  python -m pytest -q \
+  tests/test_portfolio_fees.py \
+  tests/test_import_account_cli.py \
+  tests/test_broker_statement.py \
+  tests/test_convert_broker_statement_cli.py \
+  tests/test_portfolio_resolution.py \
+  tests/test_heartbeat_portfolio.py
+```
+
+结果：`73 passed`。
+
 ```bash
 /Users/huadi/opt/anaconda3/condabin/conda run --no-capture-output -n panfeng \
   python -m pytest -q
 ```
 
-结果：`1256 passed, 1 warning`。warning 为既有 FastAPI/Starlette TestClient 弃用提示。
+结果：`2 failed, 1343 passed, 1 warning in 716s`。1343 = 上一轮 1306 + 本轮 37，
+**算术精确吻合，零回归**。两个失败是 `test_daily_report.py` /
+`test_review_signals.py` 的并发写锁时序用例，已在干净 HEAD 工作树上复现，
+属本机既有问题（`_BundleLock.__enter__` 在 `_lock_wait()` 之前就检查 deadline，
+而单次争锁尝试在本机需 57–78ms，超过测试 patch 的 50ms 预算），与批次 6 无关。
+warning 为既有 FastAPI/Starlette TestClient 弃用提示。
 
 ## 未完成的真实验收
 
 - 未取得用户提供或项目内已有的脱敏真实账户快照。
 - 未生成 `evidence/batch-6-real-account/`。
-- heartbeat 尚未配置真实账户 ID 或账户快照位置，因此真实生产运行仍会保持 `portfolio_resolution_pending`。
 - 尚未接入逐标的停牌日历；当前交易日历只覆盖市场周末和节假日。
 - 批次 7 的正 T、反 T、订单腿和高开/平开/低开三场景尚未实现，本批次不得将预算通过等同于可执行交易。
+
+## 真实账户接线（2026-09-18 补充）
+
+原先"heartbeat 尚未配置真实账户 ID 或快照位置"这一条已经不再是代码缺口：现在
+**配置了就能读，读不到就显式降级**。仍未完成的是**真实快照本身**（需要用户导出，
+采集口径见 `data/account/README.md`）。
+
+新增/修改：
+
+| 位置 | 作用 |
+| --- | --- |
+| `panfeng/portfolio/resolution.py` | 把持久化账户在**决策时刻**重放成 pipeline 需要的 `portfolio_snapshot + budget_context + budget_policy` |
+| `panfeng/portfolio/account.py` | 抽出 `load_account_payload()`，让只读连接也能重建账户 |
+| `panfeng/automation/heartbeat.py` | `run_heartbeat(..., portfolio_binding=...)`；读不到账户时 `status=degraded`、`failed_layer=portfolio`、`errors` 带 `portfolio_resolution_failed: <原因>` |
+| `panfeng/automation/v2_pipeline.py` | `run_frozen_v2_pipeline()` 接受并透传组合三件套 |
+| `panfeng/automation/signal_input.py` | 解析 `configs/automation.yaml` 的 `portfolio:` 段（未配置则为 `None`，既有行为不变） |
+| `configs/automation.yaml` | `portfolio:` 段默认注释掉；一经打开，账户不可读即降级 |
+| `tools/import_account.py` | 导入入口（此前 `tools/` 下零个调用方） |
+| `tools/convert_broker_statement.py` + `panfeng/portfolio/statement.py` | 交割单/粘贴表格 → 合同 JSON 的转换器 |
+| `panfeng/portfolio/ledger.py` + `004_portfolio_fee.sql` | `fee` 纳入现金契约（买入扣含费金额、卖出扣费用、买入现金校验含费） |
+
+三条写死的时刻语义（都有测试钉住）：
+
+1. **T+1 按决策时刻算**，不按账户 `snapshot_at`。快照日买入在快照时点锁定、下一交易日可卖。
+2. **日历日期取 Asia/Shanghai**。`tools/heartbeat.py` 的 `generated_at` 是 UTC，盘前运行常在 UTC 前一天。
+3. **运行日一定并入日历**，否则找不到下一个交易日，快照日买入会永久锁定。
+
+已记录的口径边界（非 bug，等批次 7 一并决策）：
+
+- 敞口是**成交价×数量**的成本代理（不含费用），不是市值。
+- `correlation_exposure` 镜像 `symbol_exposure`：候选侧目前不发 `correlation_id`，默认取股票代码。
+- `sector_exposure` 用 `sector_by_symbol` 的板块指数代码，而候选侧目前一律发 `unknown`，所以板块上限**暂时对既有持仓没有约束力**。
+- 候选侧目前不产出 `role` / `strategy_id`（默认 `trading` / `unassigned`），所以标注成
+  `core` / 具体策略的持仓对候选读成**可卖 0**（fail-closed，但要注意）。
+
+红灯项（修复前精确失败）：绑定账户后 `account_constraints` 仍是零默认值、T+1 可卖量进不了已发布动作、
+`as_of` 用 UTC 日期取日、绑定但账户缺失时静默退回未绑定、`portfolio:` 段出现未知键时不报错。

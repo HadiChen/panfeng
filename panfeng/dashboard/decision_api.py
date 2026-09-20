@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime
 import json
 import math
 from pathlib import Path
@@ -12,13 +14,22 @@ from typing import Any
 from panfeng.dashboard.decision_schemas import (
     CandidateDetail,
     DecisionAccountSnapshot,
+    DecisionDataQualityResponse,
+    DecisionDataQualityRow,
     DecisionDetail,
     DecisionEvidence,
     DecisionListResponse,
+    DecisionQualityObservation,
     DecisionReviewHooks,
     DecisionSummary,
 )
 from panfeng.dashboard.schemas import DecisionStatus
+from panfeng.reports.artifacts import (
+    REPORT_SESSIONS,
+    REPORT_SESSION_ORDER,
+    ReportIdentity,
+    parse_report_id,
+)
 from panfeng.reports.decision_bundle import DecisionBundle, build_decision_bundle
 
 
@@ -46,6 +57,10 @@ class DecisionArtifactConflictError(DecisionProjectionError):
     """Raised when duplicated or requested v2 identity does not match."""
 
 
+class DecisionFilterError(DecisionProjectionError):
+    """Raised when a v2 decision filter cannot be applied as asked."""
+
+
 class DecisionBundleStore:
     """Load v2 bundles from one configured, root-confined artifact directory."""
 
@@ -53,6 +68,16 @@ class DecisionBundleStore:
         self.root = Path(root).resolve()
 
     def list_report_ids(self) -> tuple[str, ...]:
+        """List decision directories, newest canonical decision first.
+
+        Canonical ids (``make_report_id`` output) are ordered by
+        ``(trade_date, generated_at, session)`` — not by directory name. Sorting
+        the raw names makes ``intraday`` outrank ``close`` and lets hand-made
+        validation directories such as ``...-batch4-validation-v4`` win, because
+        ``b`` > ``2`` lexicographically. Ids that cannot be parsed carry no
+        ordering information, so they are appended at the end, still readable by
+        id but never competing for recency.
+        """
         try:
             entries = tuple(self.root.iterdir())
         except FileNotFoundError:
@@ -61,11 +86,18 @@ class DecisionBundleStore:
             raise DecisionArtifactInvalidError(
                 "decision artifact root unavailable"
             ) from exc
-        report_ids = []
+        canonical: list[tuple[str, ReportIdentity]] = []
+        unparsed: list[str] = []
         for entry in entries:
             if entry.is_dir() and _safe_identifier(entry.name):
-                report_ids.append(entry.name)
-        return tuple(sorted(report_ids, reverse=True))
+                identity = parse_report_id(entry.name)
+                if identity is None:
+                    unparsed.append(entry.name)
+                else:
+                    canonical.append((entry.name, identity))
+        canonical.sort(key=_recency_key, reverse=True)
+        unparsed.sort(reverse=True)
+        return tuple(report_id for report_id, _ in canonical) + tuple(unparsed)
 
     def load(self, report_id: str) -> DecisionBundle:
         if not _safe_identifier(report_id):
@@ -90,10 +122,15 @@ class DecisionBundleStore:
         return _bundle_from_json(value, report_id=report_id)
 
     def latest(self) -> DecisionBundle:
-        report_ids = self.list_report_ids()
-        if not report_ids:
-            raise DecisionNotFoundError("decision report not found")
-        return self.load(report_ids[0])
+        """Load the newest canonical decision.
+
+        Fail-closed: when every directory is non-canonical the recency is
+        unknowable, so this raises instead of returning an arbitrary directory.
+        """
+        for report_id in self.list_report_ids():
+            if parse_report_id(report_id) is not None:
+                return self.load(report_id)
+        raise DecisionNotFoundError("decision report not found")
 
     def _confined_path(self, report_id: str) -> Path:
         candidate = self.root / report_id / DECISION_ARTIFACT_NAME
@@ -107,17 +144,84 @@ class DecisionBundleStore:
         return candidate
 
 
+@dataclass(frozen=True)
+class DecisionFilters:
+    """Identity filters for the v2 decision list.
+
+    Mirrors the v1 ``ReportFilters`` surface (date / range / session / status).
+    An artifact with no parseable identity never matches an identity filter —
+    it is not "a decision of some day", so returning it would be a guess.
+    """
+
+    trade_date: date | None = None
+    trade_date_from: date | None = None
+    trade_date_to: date | None = None
+    session: str | None = None
+    # Accepts the raw query string: ``__post_init__`` normalises it to a
+    # ``DecisionStatus`` or rejects it, so callers never see the string form.
+    status: str | DecisionStatus | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            self.trade_date_from is not None
+            and self.trade_date_to is not None
+            and self.trade_date_from > self.trade_date_to
+        ):
+            raise DecisionFilterError(
+                "trade_date_from must be on or before trade_date_to"
+            )
+        if self.session is not None and self.session not in REPORT_SESSIONS:
+            raise DecisionFilterError("decision session filter is invalid")
+        if self.status is not None:
+            try:
+                object.__setattr__(self, "status", DecisionStatus(self.status))
+            except ValueError as exc:
+                raise DecisionFilterError("decision status filter is invalid") from exc
+
+    def has_identity_filter(self) -> bool:
+        return any(
+            value is not None
+            for value in (
+                self.trade_date,
+                self.trade_date_from,
+                self.trade_date_to,
+                self.session,
+            )
+        )
+
+    def matches(self, summary: DecisionSummary) -> bool:
+        if self.status is not None and summary.status != self.status:
+            return False
+        if not self.has_identity_filter():
+            return True
+        trade_date = summary.trade_date
+        if trade_date is None:
+            return False
+        if self.trade_date is not None and trade_date != self.trade_date:
+            return False
+        if self.trade_date_from is not None and trade_date < self.trade_date_from:
+            return False
+        if self.trade_date_to is not None and trade_date > self.trade_date_to:
+            return False
+        if self.session is not None and summary.session != self.session:
+            return False
+        return True
+
+
 class DecisionProjectionService:
     def __init__(self, store: DecisionBundleStore) -> None:
         self.store = store
 
-    def list_decisions(self) -> DecisionListResponse:
-        return DecisionListResponse(
-            items=[
-                _summary(self.store.load(report_id))
-                for report_id in self.store.list_report_ids()
-            ]
-        )
+    def list_decisions(
+        self, filters: DecisionFilters | None = None
+    ) -> DecisionListResponse:
+        items = [
+            _summary(self.store.load(report_id))
+            for report_id in self.store.list_report_ids()
+        ]
+        if filters is not None:
+            items = [item for item in items if filters.matches(item)]
+        return DecisionListResponse(items=items)
 
     def latest(self) -> DecisionDetail:
         return _detail(self.store.latest())
@@ -161,6 +265,18 @@ class DecisionProjectionService:
             t1_plan=_object_dict(bundle.payload.get("t1_plan")),
         )
 
+    def data_quality(self, report_id: str) -> DecisionDataQualityResponse:
+        bundle = self.store.load(report_id)
+        data_integrity = _mapping(bundle.payload.get("data_integrity"))
+        status = data_integrity.get("status")
+        return DecisionDataQualityResponse(
+            report_id=bundle.report_id,
+            status=status if isinstance(status, str) and status else "unknown",
+            reason_codes=_string_list(data_integrity.get("reason_codes")),
+            rows=_quality_rows(data_integrity),
+            observations=_quality_observations(data_integrity),
+        )
+
     def review(self, report_id: str) -> DecisionReviewHooks:
         bundle = self.store.load(report_id)
         return DecisionReviewHooks(
@@ -171,6 +287,103 @@ class DecisionProjectionService:
                 for item in _mapping_sequence(bundle.payload.get("transition_history"))
             ],
         )
+
+
+def _quality_rows(data_integrity: Mapping[str, Any]) -> list[DecisionDataQualityRow]:
+    gates = data_integrity.get("source_gates")
+    if not isinstance(gates, Mapping):
+        return []
+    rows = []
+    for gate_key, gate in gates.items():
+        if not isinstance(gate, Mapping):
+            continue
+        status = gate.get("status")
+        status_text = status if isinstance(status, str) and status else "unknown"
+        rows.append(
+            DecisionDataQualityRow(
+                gate_key=str(gate.get("gate_id") or gate_key),
+                status=status_text,
+                allowed=status_text == "available",
+                reason=_text_or_none(gate.get("reason")),
+                reason_codes=_string_list(gate.get("reason_codes")),
+                data_date=_parse_date(gate.get("data_date")),
+                last_success_at=_parse_datetime(gate.get("last_success_at")),
+                source_identity=_string_list(gate.get("source_identity")),
+                evidence_count=_sequence_length(gate.get("evidence_refs")),
+                error_count=_sequence_length(gate.get("error_refs")),
+            )
+        )
+    rows.sort(key=lambda row: row.gate_key)
+    return rows
+
+
+def _quality_observations(
+    data_integrity: Mapping[str, Any],
+) -> list[DecisionQualityObservation]:
+    """Project point-in-time facts through an allowlist.
+
+    Facts keep ``raw_path`` (an absolute local path) and ``raw_content_hash``,
+    so the projection copies named fields only instead of dumping the mapping.
+    """
+    facts = data_integrity.get("facts")
+    items = facts.get("items") if isinstance(facts, Mapping) else None
+    if not isinstance(items, (list, tuple)):
+        return []
+    observations = []
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        source = item.get("source")
+        if not isinstance(source, str) or not source:
+            continue
+        observations.append(
+            DecisionQualityObservation(
+                source=source,
+                thscode=_text_or_none(item.get("thscode")),
+                data_kind=_text_or_none(item.get("data_kind")),
+                data_date=_parse_date(item.get("data_date")),
+                checked_at=_parse_datetime(item.get("checked_at")),
+                adjustment=_text_or_none(item.get("effective_adjust")),
+                fact_key=_text_or_none(item.get("fact_key")),
+                reason_codes=_string_list(item.get("reason_codes")),
+            )
+        )
+    return observations
+
+
+def _text_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _parse_date(value: object) -> date | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _parse_datetime(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _sequence_length(value: object) -> int:
+    return len(value) if isinstance(value, (list, tuple)) else 0
+
+
+def _recency_key(item: tuple[str, ReportIdentity]) -> tuple[Any, ...]:
+    _, identity = item
+    return (
+        identity.trade_date,
+        identity.generated_at,
+        REPORT_SESSION_ORDER[identity.session],
+    )
 
 
 def _bundle_from_json(value: dict[str, Any], *, report_id: str) -> DecisionBundle:
@@ -215,6 +428,7 @@ def _bundle_from_json(value: dict[str, Any], *, report_id: str) -> DecisionBundl
 
 
 def _summary(bundle: DecisionBundle) -> DecisionSummary:
+    identity = parse_report_id(bundle.report_id)
     return DecisionSummary(
         report_id=bundle.report_id,
         schema_version=bundle.schema_version,
@@ -222,6 +436,9 @@ def _summary(bundle: DecisionBundle) -> DecisionSummary:
         status=DecisionStatus(bundle.status),
         research_only=bundle.research_only,
         offline=bundle.offline,
+        trade_date=identity.trade_date if identity is not None else None,
+        session=identity.session if identity is not None else None,
+        generated_at=identity.generated_at if identity is not None else None,
     )
 
 
@@ -357,6 +574,8 @@ __all__ = [
     "DecisionBundleStore",
     "DecisionDetail",
     "DecisionEvidence",
+    "DecisionFilterError",
+    "DecisionFilters",
     "DecisionListResponse",
     "DecisionNotFoundError",
     "DecisionProjectionError",

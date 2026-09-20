@@ -38,9 +38,16 @@ class PortfolioTransaction:
     account_id: str = "default"
     holding_horizon: str = "swing_position"
     source_action_id: str | None = None
+    fee: Decimal = Decimal("0")
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "role", canonical_position_role(self.role))
+        fee = self.fee if isinstance(self.fee, Decimal) else Decimal(str(self.fee))
+        if not fee.is_finite():
+            raise ValueError("fee must be finite")
+        if fee < 0:
+            raise ValueError("fee must be non-negative")
+        object.__setattr__(self, "fee", fee)
 
 
 @dataclass
@@ -235,7 +242,10 @@ class LotLedger:
             raise ValueError("executed_at must be timezone-aware")
         if transaction.side == "buy":
             available_cash = self.snapshot_at(transaction.executed_at).cash_balance
-            if transaction.price * transaction.quantity > available_cash:
+            if (
+                transaction.price * transaction.quantity + transaction.fee
+                > available_cash
+            ):
                 raise ValueError("insufficient cash for buy transaction")
         else:
             position = self.snapshot_at(transaction.executed_at).position(
@@ -270,7 +280,7 @@ class LotLedger:
         consumptions: list[LotConsumption] = []
         for tx in txs:
             amount = tx.price * tx.quantity
-            cash += -amount if tx.side == "buy" else amount
+            cash += -(amount + tx.fee) if tx.side == "buy" else (amount - tx.fee)
             if tx.side == "buy":
                 lots.setdefault(tx.symbol, []).append(
                     Lot(

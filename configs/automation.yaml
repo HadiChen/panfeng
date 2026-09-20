@@ -50,3 +50,18 @@ core_symbols_by_sector:
       asset_type: stock
     - symbol: 300499.SZ
       asset_type: stock
+
+# Bind the heartbeat to a persisted real account.  The section is intentionally
+# commented out: once it is live, every run must be able to read the account, and
+# a missing or unreconciled account degrades the run instead of falling back to an
+# unbound decision.  Uncomment only after `tools/import_account.py` has stored the
+# account, and keep the caps in the same currency as the ledger.
+#
+# portfolio:
+#   account_id: broker-account-001
+#   budget_policy:
+#     symbol_cap: "30000"
+#     strategy_cap: "60000"
+#     sector_cap: "80000"
+#     correlation_cap: "30000"
+#     hard_risk_cash_reserve: "5000"

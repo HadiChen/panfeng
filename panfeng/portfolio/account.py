@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
+from typing import Any
 
 from panfeng.data.time_context import TradingCalendar
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -120,6 +121,66 @@ def import_account_snapshot(
     if portfolio.cash_balance != account.cash_available:
         raise ValueError("cash reconciliation mismatch")
     return ImportedAccountSnapshot(account=account, portfolio=portfolio)
+
+
+def load_account_payload(connection: Any, account_id: str) -> dict[str, object]:
+    """Read a persisted account into the JSON payload shape the importer accepts.
+
+    Kept module level so read-only callers (the heartbeat account bridge) can
+    rebuild an account without constructing a writable repository.
+    """
+    row = connection.execute(
+        """SELECT account_id, starting_cash, cash_available, cash_reserved,
+                  total_equity, risk_budget, used_risk_budget,
+                  CAST(snapshot_at AS VARCHAR),
+                  version, reconciliation_status
+           FROM holding_accounts WHERE account_id = ?""",
+        [account_id],
+    ).fetchone()
+    if row is None:
+        raise ValueError("holding account not found")
+    transaction_rows = connection.execute(
+        """SELECT transaction_id, symbol, side, quantity, price,
+                  CAST(executed_at AS VARCHAR),
+                  role, strategy_id, reconciliation_source, account_id,
+                  holding_horizon, source_action_id, fee
+           FROM portfolio_transactions
+           WHERE account_id = ?
+           ORDER BY executed_at, transaction_id""",
+        [account_id],
+    ).fetchall()
+    return {
+        "account": {
+            "account_id": row[0],
+            "starting_cash": str(row[1]),
+            "cash_available": str(row[2]),
+            "cash_reserved": str(row[3]),
+            "total_equity": str(row[4]),
+            "risk_budget": str(row[5]),
+            "used_risk_budget": str(row[6]),
+            "snapshot_at": _timestamp_text(row[7]),
+            "version": row[8],
+            "reconciliation_status": row[9],
+        },
+        "transactions": [
+            {
+                "transaction_id": item[0],
+                "symbol": item[1],
+                "side": item[2],
+                "quantity": item[3],
+                "price": str(item[4]),
+                "executed_at": _timestamp_text(item[5]),
+                "role": item[6],
+                "strategy_id": item[7],
+                "reconciliation_source": item[8],
+                "account_id": item[9],
+                "holding_horizon": item[10],
+                "source_action_id": item[11],
+                "fee": str(item[12] if item[12] is not None else 0),
+            }
+            for item in transaction_rows
+        ],
+    }
 
 
 class PortfolioRepository:
@@ -243,58 +304,10 @@ class PortfolioRepository:
         *,
         calendar: TradingCalendar,
     ) -> ImportedAccountSnapshot:
-        row = self.store.connection.execute(
-            """SELECT account_id, starting_cash, cash_available, cash_reserved,
-                      total_equity, risk_budget, used_risk_budget,
-                      CAST(snapshot_at AS VARCHAR),
-                      version, reconciliation_status
-               FROM holding_accounts WHERE account_id = ?""",
-            [account_id],
-        ).fetchone()
-        if row is None:
-            raise ValueError("holding account not found")
-        transaction_rows = self.store.connection.execute(
-            """SELECT transaction_id, symbol, side, quantity, price,
-                      CAST(executed_at AS VARCHAR),
-                      role, strategy_id, reconciliation_source, account_id,
-                      holding_horizon, source_action_id
-               FROM portfolio_transactions
-               WHERE account_id = ?
-               ORDER BY executed_at, transaction_id""",
-            [account_id],
-        ).fetchall()
-        payload = {
-            "account": {
-                "account_id": row[0],
-                "starting_cash": str(row[1]),
-                "cash_available": str(row[2]),
-                "cash_reserved": str(row[3]),
-                "total_equity": str(row[4]),
-                "risk_budget": str(row[5]),
-                "used_risk_budget": str(row[6]),
-                "snapshot_at": _timestamp_text(row[7]),
-                "version": row[8],
-                "reconciliation_status": row[9],
-            },
-            "transactions": [
-                {
-                    "transaction_id": item[0],
-                    "symbol": item[1],
-                    "side": item[2],
-                    "quantity": item[3],
-                    "price": str(item[4]),
-                    "executed_at": _timestamp_text(item[5]),
-                    "role": item[6],
-                    "strategy_id": item[7],
-                    "reconciliation_source": item[8],
-                    "account_id": item[9],
-                    "holding_horizon": item[10],
-                    "source_action_id": item[11],
-                }
-                for item in transaction_rows
-            ],
-        }
-        return import_account_snapshot(payload, calendar=calendar)
+        return import_account_snapshot(
+            load_account_payload(self.store.connection, account_id),
+            calendar=calendar,
+        )
 
     def digest(self, account_id: str) -> str:
         payload = {
@@ -310,7 +323,7 @@ class PortfolioRepository:
                 """SELECT transaction_id, symbol, side, quantity, price,
                           CAST(executed_at AS VARCHAR),
                           role, strategy_id, reconciliation_source, account_id,
-                          holding_horizon, source_action_id, content_hash
+                          holding_horizon, source_action_id, fee, content_hash
                    FROM portfolio_transactions WHERE account_id = ?
                    ORDER BY executed_at, transaction_id""",
                 [account_id],
@@ -380,7 +393,7 @@ class PortfolioRepository:
             """SELECT transaction_id, symbol, side, quantity, price,
                       CAST(executed_at AS VARCHAR), role, strategy_id,
                       reconciliation_source, account_id, holding_horizon,
-                      source_action_id, content_hash
+                      source_action_id, fee, content_hash
                FROM portfolio_transactions WHERE transaction_id = ?""",
             [transaction.transaction_id],
         ).fetchone()
@@ -388,7 +401,7 @@ class PortfolioRepository:
             return
         incoming_payload = _transaction_payload(transaction)
         incoming_digest = _digest(incoming_payload)
-        existing_digest = existing[12]
+        existing_digest = existing[13]
         if existing_digest == incoming_digest:
             return
         existing_transaction = PortfolioTransaction(
@@ -404,6 +417,7 @@ class PortfolioRepository:
             account_id=existing[9] or "default",
             holding_horizon=existing[10] or "swing_position",
             source_action_id=existing[11],
+            fee=existing[12] if existing[12] is not None else Decimal("0"),
         )
         derived_existing_digest = _digest(_transaction_payload(existing_transaction))
         if derived_existing_digest == incoming_digest:
@@ -511,8 +525,8 @@ class PortfolioRepository:
             """INSERT OR IGNORE INTO portfolio_transactions
             (transaction_id, symbol, side, quantity, price, executed_at,
              role, strategy_id, reconciliation_source, account_id,
-             holding_horizon, source_action_id, content_hash, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
+             holding_horizon, source_action_id, fee, content_hash, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
             [
                 transaction.transaction_id,
                 transaction.symbol,
@@ -526,6 +540,7 @@ class PortfolioRepository:
                 transaction.account_id,
                 transaction.holding_horizon,
                 transaction.source_action_id,
+                transaction.fee,
                 _digest(payload),
             ],
         )
@@ -576,6 +591,9 @@ def _portfolio_transaction_from_dict(
     declared_account_id = value.get("account_id", account_id)
     if declared_account_id != account_id:
         raise ValueError("transaction account_id mismatch")
+    fee = _decimal(value.get("fee", "0"), "fee")
+    if fee < 0:
+        raise ValueError("fee must be non-negative")
     return PortfolioTransaction(
         transaction_id=_text(value.get("transaction_id"), "transaction_id"),
         symbol=_text(value.get("symbol"), "symbol").upper(),
@@ -591,6 +609,7 @@ def _portfolio_transaction_from_dict(
         account_id=account_id,
         holding_horizon=holding_horizon,
         source_action_id=_optional_text(value.get("source_action_id")),
+        fee=fee,
     )
 
 
@@ -608,6 +627,7 @@ def _transaction_payload(transaction: PortfolioTransaction) -> dict[str, object]
         "account_id": transaction.account_id,
         "holding_horizon": transaction.holding_horizon,
         "source_action_id": transaction.source_action_id,
+        "fee": _decimal_text(transaction.fee),
     }
 
 

@@ -8,6 +8,8 @@ import {
 } from "@playwright/test";
 
 const latestReportId = "2026-08-29-close-20260829T070000000000Z";
+// The v2 fixture writes two bundles; ``latest`` must resolve the newer one.
+const latestDecisionId = "2026-09-04-close-20260904T010000000000Z";
 const latestReviewId =
   "2026-08-29-close-20260829T070000000000Z-review-2026-09-02-h3-20260902T073000000000Z";
 const forbiddenPrivateFacts = [
@@ -87,22 +89,35 @@ async function expectNoSeriousAccessibilityViolations(page: Page) {
   ).toEqual([]);
 }
 
-test("reads the latest report and its frozen candidate evidence", async ({
+test("reads the latest v2 decision bundle from the overview", async ({
   page,
 }) => {
   const audit = watchNetwork(page);
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "概览" })).toBeVisible();
-  await expect(page.getByText("2026-08-29", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("决策状态 就绪")).toBeVisible();
+  await expect(page.getByText("2026-09-04", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("决策状态 部分可用")).toBeVisible();
+  await expect(page.getByText("no_action", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("002185.SZ", { exact: true }).first(),
+    page.getByText("不可执行", { exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByText("可执行", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("600460.SH", { exact: true }).first(),
+  ).toBeVisible();
 
-  await page.getByRole("link", { name: "查看完整日报" }).click();
-  await expect(page).toHaveURL(`/reports/${latestReportId}`);
+  await page.getByRole("link", { name: "查看完整决策包" }).click();
+  await expect(page).toHaveURL(`/decisions/${latestDecisionId}`);
+
+  await expectNoSeriousAccessibilityViolations(page);
+  await audit.assertReadOnlyAndPrivate();
+});
+
+test("reads the latest v1 report and its frozen candidate evidence", async ({
+  page,
+}) => {
+  const audit = watchNetwork(page);
+  await page.goto(`/reports/${latestReportId}`);
   await page.getByRole("tab", { name: "候选" }).click();
   await page.getByLabel("查看候选 002185.SZ").click();
   await expect(
@@ -187,28 +202,28 @@ test("keeps pending and review-blocked outcomes distinct", async ({ page }) => {
   await audit.assertReadOnlyAndPrivate();
 });
 
-test("filters only the selected report's frozen source gates", async ({
+test("filters only the selected decision's frozen source gates", async ({
   page,
 }) => {
   const audit = watchNetwork(page);
-  await page.goto(`/data-quality?report_id=${latestReportId}`);
+  await page.goto(`/data-quality?report_id=${latestDecisionId}`);
 
   await expect(
-    page.getByText("仅展示选中日报的冻结证据", { exact: true }),
+    page.getByText("仅展示选中决策包的冻结证据", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("intraday", { exact: true })).toBeVisible();
+
   await page
     .locator('section[aria-label="冻结数据质量筛选"]')
     .getByRole("combobox")
     .last()
     .click();
-  await page.getByRole("option", { name: /单源|single_source/i }).click();
-  await expect(
-    page.getByText("market:000001.SH:daily", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("watchlist:002185.SZ:daily", { exact: true }),
-  ).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`report_id=${latestReportId}`));
+  await page.getByRole("option", { name: /冲突|conflict/i }).click();
+  await page.getByRole("button", { name: "应用筛选" }).click();
+
+  await expect(page.getByText("intraday", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("暂无匹配闸门")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`report_id=${latestDecisionId}`));
 
   await audit.assertReadOnlyAndPrivate();
 });

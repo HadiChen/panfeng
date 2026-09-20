@@ -26,6 +26,7 @@ from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.time_context import MARKET_TZ, TimeContext, TradingCalendar
 from panfeng.indicators import build_features
 from panfeng.indicators.structure_features import build_structure_feature_snapshot
+from panfeng.portfolio.resolution import PortfolioBinding, parse_portfolio_binding
 from panfeng.regime import market_regime, sector_stage
 from panfeng.regime.sector_sync import evaluate_sector_sync
 from panfeng.reports.snapshot import load_probe_artifact
@@ -83,6 +84,7 @@ class AutomationConfig:
     core_symbols_by_sector: Mapping[str, tuple[str, ...]] = dataclass_field(
         default_factory=dict
     )
+    portfolio: PortfolioBinding | None = None
 
 
 def load_automation_config(
@@ -102,7 +104,11 @@ def load_automation_config(
         "output_directory",
         "sector_by_symbol",
     }
-    optional_keys = {"sector_proxy_by_index", "core_symbols_by_sector"}
+    optional_keys = {
+        "sector_proxy_by_index",
+        "core_symbols_by_sector",
+        "portfolio",
+    }
     missing = sorted(required_keys - data.keys())
     if missing:
         raise ValueError(
@@ -151,6 +157,9 @@ def load_automation_config(
         ),
         sector_proxy_by_index=MappingProxyType(dict(sector_proxy_by_index)),
         core_symbols_by_sector=MappingProxyType(dict(core_symbols_by_sector)),
+        portfolio=parse_portfolio_binding(
+            data.get("portfolio"), sector_by_symbol=sector_by_symbol
+        ),
     )
 
 

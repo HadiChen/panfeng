@@ -7,6 +7,7 @@ import {
   Space,
   Table,
   Tag,
+  Typography,
 } from "@douyinfe/semi-ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -14,15 +15,24 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import {
-  asRecords,
   EmptyState,
   ErrorState,
   isNotFound,
   LoadingState,
   PageFrame,
   QueryPanel,
+  stringList,
   textValue,
 } from "./shared";
+
+/** v2 gate statuses are the EvidenceStatus members the pipeline can emit. */
+const STATUS_OPTIONS = [
+  { label: "可用", value: "available" },
+  { label: "冲突", value: "conflict" },
+  { label: "单源", value: "single_source" },
+  { label: "过期", value: "stale" },
+  { label: "不可用", value: "unavailable" },
+];
 
 type QualityFilters = {
   gate: string;
@@ -42,24 +52,14 @@ function filtersFrom(params: URLSearchParams): QualityFilters {
   };
 }
 
-function matches(row: Record<string, unknown>, filters: QualityFilters) {
-  const gateKey = textValue(row.gate_key, "");
-  const observations = asRecords(row.observations);
-  const lower = (value: string) => value.toLowerCase();
-  if (filters.gate && !lower(gateKey).includes(lower(filters.gate)))
-    return false;
-  if (filters.symbol && !lower(gateKey).includes(lower(filters.symbol)))
-    return false;
-  if (filters.kind && !lower(gateKey).includes(lower(filters.kind)))
-    return false;
-  if (
-    filters.source &&
-    !observations.some((item) => textValue(item.source, "") === filters.source)
-  )
-    return false;
-  if (filters.status && textValue(row.status, "") !== filters.status)
-    return false;
-  return true;
+function containsText(value: unknown, needle: string): boolean {
+  if (!needle) return true;
+  return textValue(value, "").toLowerCase().includes(needle.toLowerCase());
+}
+
+function equalsText(value: unknown, expected: string): boolean {
+  if (!expected) return true;
+  return textValue(value, "") === expected;
 }
 
 export function DataQualityPage() {
@@ -67,11 +67,11 @@ export function DataQualityPage() {
   const routeReportId = useParams().reportId ?? "";
   const explicitReportId = params.get("report_id") ?? routeReportId;
   const latestQuery = useQuery({
-    ...dashboardQueries.latest(),
+    ...dashboardQueries.latestDecision(),
     enabled: !explicitReportId,
   });
   const reportId = explicitReportId || latestQuery.data?.report_id || "";
-  const query = useQuery(dashboardQueries.dataQuality(reportId));
+  const query = useQuery(dashboardQueries.decisionDataQuality(reportId));
   const [draft, setDraft] = useState(() => filtersFrom(params));
   const paramsKey = params.toString();
   useEffect(() => {
@@ -85,14 +85,24 @@ export function DataQualityPage() {
     }
   }, [explicitReportId, latestQuery.data?.report_id, params, setParams]);
 
-  const rows = useMemo(
-    () =>
-      (query.data?.rows ?? []).map(
-        (row) => row as unknown as Record<string, unknown>,
-      ),
-    [query.data?.rows],
+  // Gate rows carry identity fields; observations (facts) carry symbol/kind/source.
+  // The two are filtered independently because v2 does not nest facts under a gate.
+  const rows = useMemo(() => query.data?.rows ?? [], [query.data?.rows]);
+  const observations = useMemo(
+    () => query.data?.observations ?? [],
+    [query.data?.observations],
   );
-  const visibleRows = rows.filter((row) => matches(row, draft));
+  const visibleRows = rows.filter(
+    (row) =>
+      containsText(row.gate_key, draft.gate) &&
+      equalsText(row.status, draft.status),
+  );
+  const visibleObservations = observations.filter(
+    (item) =>
+      equalsText(item.source, draft.source) &&
+      containsText(item.thscode, draft.symbol) &&
+      containsText(item.data_kind, draft.kind),
+  );
   const applyFilters = () => {
     const next = new URLSearchParams(params);
     for (const [key, value] of [
@@ -117,11 +127,15 @@ export function DataQualityPage() {
         onRetry={() => void latestQuery.refetch()}
       />
     );
-  if (query.isError && isNotFound(query.error, "report_not_found"))
+  if (
+    query.isError &&
+    (isNotFound(query.error, "decision_not_found") ||
+      isNotFound(query.error, "decision_artifact_missing"))
+  )
     return (
       <EmptyState
-        title="日报不存在"
-        description="无法读取该日报的数据质量证据。"
+        title="决策包不存在"
+        description="无法读取该决策包的数据质量证据。"
       />
     );
   if (query.isError)
@@ -140,13 +154,13 @@ export function DataQualityPage() {
     >
       <Card>
         <Space wrap>
-          <span>仅展示选中日报的冻结证据</span>
+          <span>仅展示选中决策包的冻结证据</span>
           <Tag color="blue">只读</Tag>
-          <Link to={`/reports/${encodeURIComponent(reportId)}`}>
+          <Link to={`/decisions/${encodeURIComponent(reportId)}`}>
             {reportId}
           </Link>
         </Space>
-        <p>仅筛选当前报告的冻结行，不查询可变状态。</p>
+        <p>仅筛选当前决策包的冻结行，不查询可变状态。</p>
       </Card>
       <QueryPanel
         ariaLabel="冻结数据质量筛选"
@@ -203,7 +217,7 @@ export function DataQualityPage() {
         ))}
         <label className="query-field" htmlFor="quality-filter-status">
           <span className="query-field-label" id="quality-filter-status-label">
-            状态
+            闸门状态
           </span>
           <Select
             aria-labelledby="quality-filter-status-label"
@@ -213,13 +227,7 @@ export function DataQualityPage() {
             value={draft.status || undefined}
             placeholder="全部状态"
             showClear
-            optionList={[
-              { label: "可用", value: "available" },
-              { label: "不可用", value: "unavailable" },
-              { label: "过期", value: "stale" },
-              { label: "冲突", value: "conflict" },
-              { label: "单源", value: "single_source" },
-            ]}
+            optionList={STATUS_OPTIONS}
             onChange={(value) =>
               setDraft((current) => ({
                 ...current,
@@ -229,60 +237,103 @@ export function DataQualityPage() {
           />
         </label>
       </QueryPanel>
-      {visibleRows.length ? (
-        <Table
-          rowKey="gate_key"
-          dataSource={visibleRows}
-          pagination={false}
-          columns={[
-            { title: "Gate", dataIndex: "gate_key" },
-            {
-              title: "状态",
-              dataIndex: "status",
-              render: (value: string) => <SourceGateBadge value={value} />,
-            },
-            {
-              title: "允许",
-              dataIndex: "allowed",
-              render: (value: boolean) => (
-                <Tag color={value ? "green" : "grey"}>
-                  {value ? "允许" : "不允许"}
-                </Tag>
-              ),
-            },
-            { title: "说明", dataIndex: "reason" },
-            {
-              title: "观察与冻结时间",
-              dataIndex: "observations",
-              render: (value: unknown) =>
-                asRecords(value).length ? (
-                  <Space vertical align="start">
-                    {asRecords(value).map((item) => (
-                      <div
-                        key={`${textValue(item.source)}-${textValue(item.status)}-${textValue(item.checked_at)}`}
-                      >
-                        <div>
-                          {textValue(item.source)}:{textValue(item.status)}
-                        </div>
-                        {item.checked_at ? (
-                          <div>{textValue(item.checked_at)}</div>
-                        ) : null}
-                        {item.error ? <div>{textValue(item.error)}</div> : null}
-                      </div>
-                    ))}
-                  </Space>
-                ) : (
-                  "-"
+
+      <Card title="数据门">
+        {visibleRows.length ? (
+          <Table
+            rowKey="gate_key"
+            dataSource={visibleRows}
+            pagination={false}
+            columns={[
+              { title: "Gate", dataIndex: "gate_key" },
+              {
+                title: "状态",
+                dataIndex: "status",
+                render: (value: string) => <SourceGateBadge value={value} />,
+              },
+              {
+                title: "允许",
+                dataIndex: "allowed",
+                render: (value: boolean) => (
+                  <Tag color={value ? "green" : "grey"}>
+                    {value ? "允许" : "不允许"}
+                  </Tag>
                 ),
-            },
-          ]}
-        />
-      ) : (
-        <Empty
-          title="暂无匹配证据"
-          description="该日报没有符合当前筛选条件的冻结行。"
-        />
-      )}
+              },
+              { title: "说明", dataIndex: "reason" },
+              {
+                title: "来源标识",
+                dataIndex: "source_identity",
+                render: (value: unknown) =>
+                  stringList(value).length ? (
+                    <Space vertical align="start">
+                      {stringList(value).map((item) => (
+                        <Typography.Text key={item}>{item}</Typography.Text>
+                      ))}
+                    </Space>
+                  ) : (
+                    "-"
+                  ),
+              },
+              { title: "数据日期", dataIndex: "data_date" },
+              { title: "最后成功", dataIndex: "last_success_at" },
+              {
+                title: "证据 / 错误",
+                dataIndex: "evidence_count",
+                render: (_value: unknown, row: Record<string, unknown>) =>
+                  `${textValue(row.evidence_count, "0")} / ${textValue(row.error_count, "0")}`,
+              },
+              {
+                title: "原因",
+                dataIndex: "reason_codes",
+                render: (value: unknown) =>
+                  stringList(value).join(" · ") || "-",
+              },
+            ]}
+          />
+        ) : (
+          <Empty
+            title="暂无匹配闸门"
+            description="该决策包没有符合当前筛选条件的冻结闸门。"
+          />
+        )}
+      </Card>
+
+      <Card title="时点事实">
+        {visibleObservations.length ? (
+          <Table
+            rowKey={(row) =>
+              `${String(row?.fact_key ?? "")}-${String(row?.source ?? "")}`
+            }
+            dataSource={visibleObservations}
+            pagination={false}
+            columns={[
+              { title: "来源", dataIndex: "source" },
+              { title: "标的", dataIndex: "thscode" },
+              { title: "数据类型", dataIndex: "data_kind" },
+              { title: "数据日期", dataIndex: "data_date" },
+              { title: "检查时间", dataIndex: "checked_at" },
+              { title: "复权", dataIndex: "adjustment" },
+              {
+                title: "Fact Key",
+                dataIndex: "fact_key",
+                render: (value: unknown) => <code>{textValue(value)}</code>,
+              },
+              {
+                title: "原因",
+                dataIndex: "reason_codes",
+                render: (value: unknown) =>
+                  stringList(value).join(" · ") || "-",
+              },
+            ]}
+          />
+        ) : (
+          <Empty
+            title="暂无匹配事实"
+            description="该决策包没有符合当前筛选条件的时点事实。"
+          />
+        )}
+      </Card>
     </PageFrame>
   );
 }

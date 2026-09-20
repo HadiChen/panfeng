@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const partialReportId = "decision-2026-09-04-close";
-const blockedReportId = "decision-2026-09-03-close";
+const partialReportId = "2026-09-04-close-20260904T010000000000Z";
+const blockedReportId = "2026-09-03-close-20260903T010000000000Z";
 
 function watchMutations(page: import("@playwright/test").Page) {
   const mutations: string[] = [];
@@ -78,7 +78,8 @@ test("keeps blocked decision status and action state fail-closed", async ({
 
   await expect(page.getByLabel("决策状态 阻断")).toBeVisible();
   await expect(
-    page.getByText("source_conflict", { exact: true }),
+    // The reason appears both in the blocked banner and in the action reason column.
+    page.getByText("source_conflict", { exact: true }).first(),
   ).toBeVisible();
   await expect(
     page.getByText("当前决策不可执行", { exact: true }),

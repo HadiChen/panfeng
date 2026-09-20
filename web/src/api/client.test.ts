@@ -10,6 +10,9 @@ import { delay, HttpResponse, http } from "msw";
 import {
   cursorReportListResponse,
   dataQualityResponse,
+  decisionDataQuality,
+  decisionDetail,
+  decisionListResponse,
   healthResponse,
   metaResponse,
   readyReport,
@@ -45,6 +48,31 @@ describe("dashboardApi", () => {
     await expect(dashboardApi.review(reviewDetail.review_id)).resolves.toEqual(
       reviewDetail,
     );
+    await expect(dashboardApi.decisions()).resolves.toEqual(
+      decisionListResponse,
+    );
+    await expect(
+      dashboardApi.decisionDataQuality(decisionDetail.report_id),
+    ).resolves.toEqual(decisionDataQuality);
+  });
+
+  it("sends v2 decision filters as query parameters and drops empty values", async () => {
+    let requestUrl: URL | undefined;
+    server.use(
+      http.get("*/api/v1/decisions", ({ request }) => {
+        requestUrl = new URL(request.url);
+        return HttpResponse.json(decisionListResponse);
+      }),
+    );
+    await dashboardApi.decisions({
+      trade_date: "2026-09-14",
+      session: "close",
+      status: "",
+    });
+    expect(requestUrl?.pathname).toBe("/api/v1/decisions");
+    expect(requestUrl?.searchParams.get("trade_date")).toBe("2026-09-14");
+    expect(requestUrl?.searchParams.get("session")).toBe("close");
+    expect(requestUrl?.searchParams.has("status")).toBe(false);
   });
 
   it.each([
@@ -213,5 +241,12 @@ describe("dashboardQueries", () => {
     expect(detail.refetchInterval).toBe(false);
     expect(detail.refetchOnWindowFocus).toBe(false);
     expect(dashboardQueries.report("").enabled).toBe(false);
+    const decisions = dashboardQueries.decisions({ trade_date: "2026-09-14" });
+    expect(decisions.queryKey).toEqual([
+      "dashboard",
+      "decisions",
+      { trade_date: "2026-09-14" },
+    ]);
+    expect(dashboardQueries.decisionDataQuality("").enabled).toBe(false);
   });
 });

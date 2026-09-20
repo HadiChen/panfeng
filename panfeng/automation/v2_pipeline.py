@@ -416,6 +416,9 @@ def run_frozen_v2_pipeline(
     generated_at: datetime,
     output_dir: str | Path,
     candidate_provider: Callable[[], Sequence[object]],
+    portfolio_snapshot: PortfolioSnapshot | None = None,
+    budget_context: BudgetContext | None = None,
+    budget_policy: BudgetPolicy | None = None,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -440,6 +443,9 @@ def run_frozen_v2_pipeline(
         mode=frozen_input.mode,
         facts_integrity=facts_integrity,
         additional_evidence_refs=frozen_input.evidence_refs,
+        portfolio_snapshot=portfolio_snapshot,
+        budget_context=budget_context,
+        budget_policy=budget_policy,
     )
 
 

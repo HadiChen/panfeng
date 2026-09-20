@@ -20,7 +20,7 @@ export function DashboardRouter() {
         <Route path="/reports/:reportId/reviews" element={<ReviewsPage />} />
         <Route path="/reviews" element={<ReviewsPage />} />
         <Route
-          path="/reports/:reportId/data-quality"
+          path="/decisions/:reportId/data-quality"
           element={<DataQualityPage />}
         />
         <Route path="/data-quality" element={<DataQualityPage />} />

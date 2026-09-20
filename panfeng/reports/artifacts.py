@@ -12,12 +12,15 @@ import re
 import socket
 import threading
 import time
-from typing import Any
+from typing import Any, Literal, NamedTuple
 import uuid
 
 
 REPORT_SESSIONS = {"preopen", "intraday", "close"}
-_REPORT_ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-(?:preopen|intraday|close)-\d{8}T\d{6}\d{6}Z$")
+REPORT_SESSION_ORDER = {"preopen": 0, "intraday": 1, "close": 2}
+_REPORT_ID_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}-(?:preopen|intraday|close)-\d{8}T\d{6}\d{6}Z$"
+)
 _TIMESTAMP_RE = re.compile(r"^\d{8}T\d{6}\d{6}Z$")
 _REVIEW_ID_RE = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-(?:preopen|intraday|close)-[0-9]{8}T[0-9]{12}Z"
@@ -33,6 +36,37 @@ def make_report_id(trade_date: date, session: str, now: datetime) -> str:
     session = _require_session(session)
     generated_at = _require_aware_datetime(now, field="now").astimezone(timezone.utc)
     return f"{trade_date.isoformat()}-{session}-{generated_at.strftime('%Y%m%dT%H%M%S%fZ')}"
+
+
+class ReportIdentity(NamedTuple):
+    """Identity carried by one canonical report id."""
+
+    trade_date: date
+    session: str
+    generated_at: datetime
+
+
+def parse_report_id(value: object) -> ReportIdentity | None:
+    """Split one report id into its identity parts.
+
+    Returns ``None`` for anything that was not produced by
+    :func:`make_report_id` — hand-made validation directories, legacy names,
+    renamed copies. Those artifacts stay readable by id, but their ordering is
+    unknown, so callers must not let them compete for "latest".
+    """
+    if not isinstance(value, str) or _REPORT_ID_RE.fullmatch(value) is None:
+        return None
+    date_text, session, stamp = value.rsplit("-", 2)
+    try:
+        trade_date = date.fromisoformat(date_text)
+        generated_at = datetime.strptime(stamp, "%Y%m%dT%H%M%S%fZ").replace(
+            tzinfo=timezone.utc
+        )
+    except ValueError:
+        return None
+    return ReportIdentity(
+        trade_date=trade_date, session=session, generated_at=generated_at
+    )
 
 
 def validate_report_id(value: str, *, trade_date: date, session: str) -> str:
@@ -57,7 +91,9 @@ def project_relative_path(path: str | Path, *, project_root: str | Path) -> str:
     candidate = Path(path)
     if any(part in {"..", "."} for part in candidate.parts):
         raise ValueError("path must be inside project root")
-    resolved = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+    resolved = (
+        candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+    )
     try:
         relative = resolved.relative_to(root)
     except ValueError:
@@ -97,7 +133,9 @@ def make_review_id(
 ) -> str:
     report_id_value = _require_report_identifier(report_id)
     review_date_value = _require_trade_date(review_date)
-    horizon = _require_positive_int(evaluation_horizon_trading_days, field="evaluation_horizon_trading_days")
+    horizon = _require_positive_int(
+        evaluation_horizon_trading_days, field="evaluation_horizon_trading_days"
+    )
     generated_at = _require_aware_datetime(now, field="now").astimezone(timezone.utc)
     return (
         f"{report_id_value}-review-{review_date_value.isoformat()}-h{horizon}-"
@@ -114,13 +152,19 @@ def validate_review_id(
 ) -> str:
     report_id_value = _require_report_identifier(report_id)
     review_date_value = _require_trade_date(review_date)
-    horizon = _require_positive_int(evaluation_horizon_trading_days, field="evaluation_horizon_trading_days")
+    horizon = _require_positive_int(
+        evaluation_horizon_trading_days, field="evaluation_horizon_trading_days"
+    )
     candidate = _require_report_identifier(value, field="review_id")
     if _REVIEW_ID_RE.fullmatch(candidate) is None:
-        raise ValueError("review_id must include report_id, review_date, horizon, and UTC timestamp")
+        raise ValueError(
+            "review_id must include report_id, review_date, horizon, and UTC timestamp"
+        )
     prefix = f"{report_id_value}-review-{review_date_value.isoformat()}-h{horizon}-"
     if not candidate.startswith(prefix):
-        raise ValueError("review_id must match report_id, review_date, and evaluation_horizon_trading_days")
+        raise ValueError(
+            "review_id must match report_id, review_date, and evaluation_horizon_trading_days"
+        )
     suffix = candidate[len(prefix) :]
     if _TIMESTAMP_RE.fullmatch(suffix) is None:
         raise ValueError("review_id must end with a UTC timestamp")
@@ -194,7 +238,9 @@ def write_review_bundle(
 
 
 def _dump_json_bytes(value: Mapping[str, Any]) -> bytes:
-    text = json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
+    text = json.dumps(
+        value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False
+    )
     return f"{text}\n".encode("utf-8")
 
 
@@ -224,13 +270,23 @@ def _require_report_identifier(value: Any, *, field: str = "report_id") -> str:
     if not isinstance(value, str):
         raise ValueError(f"{field} must be a non-empty string")
     stripped = value.strip()
-    if not stripped or stripped != value or "/" in stripped or "\\" in stripped or any(ch.isspace() for ch in stripped):
+    if (
+        not stripped
+        or stripped != value
+        or "/" in stripped
+        or "\\" in stripped
+        or any(ch.isspace() for ch in stripped)
+    ):
         raise ValueError(f"{field} must be a non-empty string")
     return stripped
 
 
 def _require_aware_datetime(value: datetime, *, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+    if (
+        not isinstance(value, datetime)
+        or value.tzinfo is None
+        or value.utcoffset() is None
+    ):
         raise ValueError(f"{field} must be timezone-aware")
     return value
 
@@ -328,14 +384,23 @@ class _BundleLock:
         deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
         while True:
             try:
-                self.fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+                self.fd = os.open(
+                    self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644
+                )
                 break
             except FileExistsError:
                 if _clear_stale_lock(self.path):
                     continue
+                # Wait first, then consult the deadline.  Checking the deadline
+                # before waiting meant that whenever the budget was smaller
+                # than the cost of a single attempt (slow filesystems make one
+                # attempt cost tens of milliseconds) the retry never ran at all
+                # and the caller failed on its first try.  A caller that asks
+                # for a timeout is asking to retry until it expires, so the
+                # wait must happen before the budget can abort the loop.
+                _lock_wait(self.path)
                 if time.monotonic() >= deadline:
                     raise _BundleBusyError("bundle lock busy")
-                _lock_wait(self.path)
         assert self.fd is not None
         with os.fdopen(self.fd, "w", encoding="utf-8") as handle:
             json.dump(self.owner, handle, sort_keys=True)
@@ -345,7 +410,7 @@ class _BundleLock:
         _fsync_directory(self.path.parent)
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> bool:
+    def __exit__(self, exc_type, exc, tb) -> Literal[False]:
         _release_lock(self.path, self.owner)
         return False
 
@@ -384,7 +449,11 @@ def _clear_stale_lock(path: Path) -> bool:
     if owner is not None:
         hostname = owner.get("hostname")
         pid = owner.get("pid")
-        if hostname == socket.gethostname() and isinstance(pid, int) and not _pid_is_alive(pid):
+        if (
+            hostname == socket.gethostname()
+            and isinstance(pid, int)
+            and not _pid_is_alive(pid)
+        ):
             return _unlink_if_present(path)
         return False
     try:

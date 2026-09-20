@@ -16,6 +16,11 @@ data/reports/*
 !data/reports/.gitkeep
 .omc/
 .claude/worktrees/agent-af1af67d9f2710281/
+data/account/*
+!data/account/README.md
+!data/account/*.template.json
+!data/account/*.template.csv
+!data/account/*.template.txt
 *.egg-info/
 dist/
 build/
@@ -23,3 +28,5 @@ build/
 web/*.tsbuildinfo
 web/test-results/
 .gstack/
+/.pytest-run
+/.workbuddy

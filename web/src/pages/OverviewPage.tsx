@@ -13,7 +13,6 @@ import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
 import {
   asRecord,
-  asRecords,
   ErrorState,
   isNotFound,
   LoadingState,
@@ -22,38 +21,81 @@ import {
   textValue,
 } from "./shared";
 
+const SESSION_LABELS: Record<string, string> = {
+  intraday: "盘中",
+  close: "收盘",
+  preopen: "盘前",
+};
+
+type GateView = { status?: string; reason?: unknown; allowed?: boolean };
+
+const STATE_LABELS: Record<string, string> = {
+  unknown: "未判定",
+  risk_on: "风险偏好",
+  risk_off: "风险规避",
+  neutral: "中性",
+};
+
+function stateLabel(value: unknown, fallback: string): string {
+  const raw = textValue(value, "");
+  if (!raw) return fallback;
+  return STATE_LABELS[raw] ?? raw;
+}
+
 export function OverviewPage() {
-  const query = useQuery(dashboardQueries.latest());
-  if (query.isLoading) return <LoadingState label="正在读取最新日报" />;
-  if (query.isError && isNotFound(query.error, "report_not_found"))
+  const query = useQuery(dashboardQueries.latestDecision());
+  if (query.isLoading) return <LoadingState label="正在读取最新决策包" />;
+  if (
+    query.isError &&
+    (isNotFound(query.error, "decision_not_found") ||
+      isNotFound(query.error, "decision_artifact_missing"))
+  )
     return (
-      <Empty title="暂无日报" description="本地索引中还没有可展示的日报。" />
+      <Empty
+        title="暂无决策包"
+        description="本地索引中还没有可展示的冻结决策包。"
+      />
     );
   if (query.isError)
     return (
       <ErrorState error={query.error} onRetry={() => void query.refetch()} />
     );
-  const report = query.data;
-  if (!report) return <Empty title="暂无日报" />;
-  const market = asRecord(report.market_state);
-  const candidates = asRecords(report.opportunity_pool.candidates);
-  const actions = report.final_actions ?? [];
-  const gates = report.data_integrity.source_gates ?? {};
-  const gateEntries = Object.values(gates);
-  const executableCount = actions.filter((action) => action.executable).length;
-  const conflictCount = gateEntries.filter(
+  const decision = query.data;
+  if (!decision) return <Empty title="暂无决策包" />;
+
+  const market = asRecord(decision.market_state);
+  const sector = asRecord(decision.sector_state);
+  const integrity = asRecord(decision.data_integrity);
+  const execution = asRecord(decision.execution_plan);
+  const constraints = asRecord(decision.account_constraints);
+  const candidates = decision.strategy_candidates ?? [];
+  const actions = decision.position_actions ?? [];
+  // v2 gates carry no ``allowed`` flag; the pipeline blocks the whole decision
+  // whenever a gate is not ``available``, so the same rule decides it here.
+  const gates: Record<string, GateView> = Object.fromEntries(
+    Object.entries(asRecord(integrity.source_gates)).map(([key, raw]) => {
+      const gate = asRecord(raw);
+      const status = typeof gate.status === "string" ? gate.status : undefined;
+      return [
+        key,
+        { status, reason: gate.reason, allowed: status === "available" },
+      ];
+    }),
+  );
+  const executableCount = actions.filter(
+    (action) => action.executable === true,
+  ).length;
+  const conflictCount = Object.values(gates).filter(
     (gate) => gate.status === "conflict",
   ).length;
-  const hasConflict = Object.values(gates).some(
-    (gate) => gate.status === "conflict",
-  );
-  const marketSummary = textValue(
-    market.summary ?? market.regime,
-    "市场状态已固化在本地日报。",
-  );
+  const hasConflict = conflictCount > 0;
+  const marketLabel = stateLabel(market.status, "市场状态未提供");
+  const sectorLabel = stateLabel(sector.status, "板块状态未提供");
   const sessionLabel =
-    { intraday: "盘中", close: "收盘", preopen: "盘前" }[report.session] ??
-    report.session;
+    SESSION_LABELS[textValue(decision.session, "")] ??
+    textValue(decision.session, "未标注");
+  const reasonCodes = stringList(integrity.reason_codes);
+
   return (
     <PageFrame
       title="概览"
@@ -64,35 +106,37 @@ export function OverviewPage() {
       }
     >
       <div className="page-stack overview-stack">
-        <section className="overview-intro" aria-label="日报摘要">
+        <section className="overview-intro" aria-label="决策包摘要">
           <div className="overview-intro-copy">
-            <span className="eyebrow">DAILY RESEARCH BRIEF</span>
-            <Typography.Title heading={1}>{marketSummary}</Typography.Title>
+            <span className="eyebrow">IMMUTABLE V2 DECISION BUNDLE</span>
+            <Typography.Title heading={1}>{marketLabel}</Typography.Title>
             <Typography.Text>
-              以冻结日报为事实源，今日仅保留可审计的研究结论。
+              以冻结决策包为事实源，今日仅保留可审计的研究结论。
             </Typography.Text>
           </div>
           <div className="overview-intro-meta">
             <span className="meta-label">交易日</span>
-            <strong>{report.trade_date}</strong>
+            <strong>{textValue(decision.trade_date, "未提供")}</strong>
             <span className="meta-session">{sessionLabel}</span>
-            <DecisionStatusTag value={report.decision_status} />
-            <span className="meta-generated">生成于 {report.generated_at}</span>
+            <DecisionStatusTag value={decision.status} />
+            <span className="meta-generated">
+              生成于 {textValue(decision.generated_at, "未提供")}
+            </span>
           </div>
         </section>
 
-        <section className="overview-kpis" aria-label="日报统计">
+        <section className="overview-kpis" aria-label="决策包统计">
           <div className="kpi-tile">
-            <span className="kpi-label">候选标的</span>
+            <span className="kpi-label">策略候选</span>
             <strong>{candidates.length}</strong>
-            <span className="kpi-note">机会池快照</span>
+            <span className="kpi-note">候选池快照</span>
           </div>
           <div className="kpi-tile">
             <span className="kpi-label">可执行动作</span>
             <strong className={executableCount ? "is-positive" : ""}>
               {executableCount}
             </strong>
-            <span className="kpi-note">T+1 门槛内</span>
+            <span className="kpi-note">共 {actions.length} 条持仓动作</span>
           </div>
           <div className="kpi-tile">
             <span className="kpi-label">冲突数据门</span>
@@ -108,81 +152,84 @@ export function OverviewPage() {
             className="decision-card"
             title={
               <div className="card-title-row">
-                <span>最终动作</span>
+                <span>执行计划</span>
                 <span className="card-title-note">冻结结论</span>
               </div>
             }
           >
-            {actions.length ? (
-              actions.map((action) => (
-                <div
-                  className="action-row"
-                  key={`${action.rank}-${action.action_type}`}
-                >
-                  <span className="action-rank">
-                    {String(action.rank).padStart(2, "0")}
-                  </span>
-                  <div className="action-main">
-                    <strong>{action.action_type}</strong>
-                    <span>
-                      {action.summary != null
-                        ? String(action.summary)
-                        : "未提供动作摘要"}
-                    </span>
-                  </div>
-                  <div className="action-meta">
-                    {action.executable ? (
-                      <Tag color="green">可执行</Tag>
-                    ) : (
-                      <Tag color="grey">不可执行</Tag>
-                    )}
-                  </div>
-                  <div className="action-reasons">
-                    {(action.reason_codes ?? []).map((code) => (
-                      <Tag key={code}>{code}</Tag>
-                    ))}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <Empty description="报告没有最终动作" />
-            )}
+            <div className="action-row">
+              <div className="action-main">
+                <strong>{textValue(execution.action_type, "未提供")}</strong>
+                <span>板块状态：{sectorLabel}</span>
+              </div>
+              <div className="action-meta">
+                {execution.executable === true ? (
+                  <Tag color="green">可执行</Tag>
+                ) : (
+                  <Tag color="grey">不可执行</Tag>
+                )}
+              </div>
+              <div className="action-reasons">
+                {stringList(execution.reason_codes).map((code) => (
+                  <Tag key={code}>{code}</Tag>
+                ))}
+              </div>
+            </div>
+            <div className="action-row">
+              <div className="action-main">
+                <strong>账户约束</strong>
+                <span>
+                  可用资金 {textValue(constraints.cash_available, "未提供")} ·
+                  可卖 {textValue(constraints.sellable_quantity, "0")} 股 ·
+                  今日锁定 {textValue(constraints.locked_quantity, "0")} 股
+                </span>
+              </div>
+            </div>
           </Card>
 
           <Card
             className="candidate-card"
             title={
               <div className="card-title-row">
-                <span>候选摘要</span>
-                <Link to={`/reports/${encodeURIComponent(report.report_id)}`}>
-                  查看完整日报
+                <span>策略候选</span>
+                <Link
+                  to={`/decisions/${encodeURIComponent(decision.report_id)}`}
+                >
+                  查看完整决策包
                 </Link>
               </div>
             }
           >
             {candidates.length ? (
               candidates.map((candidate) => {
-                const code = textValue(candidate.code, "未命名候选");
+                const row = asRecord(candidate);
+                const code = textValue(
+                  row.code ?? row.candidate_id,
+                  "未命名候选",
+                );
                 return (
                   <div
                     className="candidate-row"
-                    key={`${code}-${textValue(candidate.classification)}-${textValue(candidate.signal_stage)}`}
+                    key={textValue(row.candidate_id, code)}
                   >
                     <div className="candidate-identity">
                       <Link
-                        to={`/reports/${encodeURIComponent(report.report_id)}#candidate-${encodeURIComponent(code)}`}
+                        to={`/decisions/${encodeURIComponent(decision.report_id)}`}
                       >
                         {code}
                       </Link>
                       <Typography.Text type="tertiary">
-                        {textValue(candidate.name, "未命名标的")}
+                        {textValue(row.name, "未命名标的")}
                       </Typography.Text>
                     </div>
                     <Tag className="candidate-classification">
-                      {textValue(candidate.classification)}
+                      {textValue(
+                        row.classification,
+                        textValue(row.setup_status, "未分类"),
+                      )}
                     </Tag>
                     <div className="candidate-reasons">
-                      {stringList(candidate.reason_codes).map((reason) => (
+                      {stringList(row.reason_codes).map((reason) => (
                         <Tag key={reason}>{reason}</Tag>
                       ))}
                     </div>
@@ -190,20 +237,30 @@ export function OverviewPage() {
                 );
               })
             ) : (
-              <Empty description="日报没有候选" />
+              <Empty description="决策包没有策略候选" />
             )}
           </Card>
         </div>
+
+        {reasonCodes.length ? (
+          <Banner
+            className="conflict-banner"
+            type="info"
+            title="完整性原因"
+            description={reasonCodes.join("；")}
+            closeIcon={null}
+          />
+        ) : null}
         {hasConflict ? (
           <Banner
             className="conflict-banner"
             type="warning"
             title="冻结证据存在冲突"
-            description="该状态来自这份日报生成时固化的数据门，不代表当前数据源状态。"
+            description="该状态来自这份决策包生成时固化的数据门，不代表当前数据源状态。"
             closeIcon={null}
           />
         ) : null}
-        <EvidencePanel gates={gates} warnings={report.warnings ?? []} />
+        <EvidencePanel gates={gates} />
       </div>
     </PageFrame>
   );

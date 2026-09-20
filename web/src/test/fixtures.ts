@@ -3,6 +3,7 @@ import type {
   CandidateDetail,
   DataQualityResponse,
   DecisionAccountSnapshot,
+  DecisionDataQualityResponse,
   DecisionDetail,
   DecisionEvidence,
   DecisionListResponse,
@@ -247,6 +248,9 @@ export const decisionDetail: DecisionDetail = {
   status: "partial",
   research_only: true,
   offline: true,
+  trade_date: "2026-09-04",
+  session: "close",
+  generated_at: "2026-09-04T16:00:00+08:00",
   data_integrity: {
     status: "partial",
     source_gates: {
@@ -329,6 +333,41 @@ export const decisionListResponse: DecisionListResponse = {
       status: decisionDetail.status,
       research_only: true,
       offline: true,
+      trade_date: decisionDetail.trade_date,
+      session: decisionDetail.session,
+      generated_at: decisionDetail.generated_at,
+    },
+  ],
+};
+
+export const decisionDataQuality: DecisionDataQualityResponse = {
+  report_id: decisionDetail.report_id,
+  status: "blocked",
+  reason_codes: ["source_gate_conflict"],
+  rows: [
+    {
+      gate_key: "v2-point-in-time-source:2026-09-04:close",
+      status: "conflict",
+      allowed: false,
+      reason: "point-in-time source status is conflict",
+      reason_codes: ["source_gate_conflict"],
+      data_date: "2026-09-04",
+      last_success_at: "2026-09-04T01:48:13.669447Z",
+      source_identity: ["hithink:hithink-finance:forward"],
+      evidence_count: 3,
+      error_count: 0,
+    },
+  ],
+  observations: [
+    {
+      source: "hithink",
+      thscode: "600460.SH",
+      data_kind: "daily_history",
+      data_date: "2026-09-04",
+      checked_at: "2026-09-04T01:47:34.681920Z",
+      adjustment: "forward",
+      fact_key: "600460.SH:hithink:daily_history:2026-09-04:forward",
+      reason_codes: [],
     },
   ],
 };

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import Field
@@ -10,12 +11,23 @@ from panfeng.dashboard.schemas import DashboardModel, DecisionStatus
 
 
 class DecisionSummary(DashboardModel):
+    """One v2 decision as listed by the read-only projection.
+
+    ``trade_date`` / ``session`` / ``generated_at`` come from the report id and
+    are ``None`` for artifacts that were not produced by ``make_report_id``
+    (hand-made validation directories): those have no knowable identity, so the
+    projection reports "unknown" instead of inventing a date.
+    """
+
     report_id: str
     schema_version: int
     input_manifest_hash: str
     status: DecisionStatus
     research_only: bool
     offline: bool
+    trade_date: date | None = None
+    session: str | None = None
+    generated_at: datetime | None = None
 
 
 class DecisionDetail(DecisionSummary):
@@ -53,6 +65,50 @@ class DecisionEvidence(DashboardModel):
     evidence_refs: list[str]
 
 
+class DecisionDataQualityRow(DashboardModel):
+    """One v2 source gate as shown by the read-only data-quality view.
+
+    ``allowed`` is not invented here: ``v2_pipeline`` blocks the whole decision
+    whenever a gate is not ``available``, so the same rule decides the flag.
+    """
+
+    gate_key: str
+    status: str
+    allowed: bool
+    reason: str | None = None
+    reason_codes: list[str] = Field(default_factory=list)
+    data_date: date | None = None
+    last_success_at: datetime | None = None
+    source_identity: list[str] = Field(default_factory=list)
+    evidence_count: int = 0
+    error_count: int = 0
+
+
+class DecisionQualityObservation(DashboardModel):
+    """One point-in-time fact, projected through a strict field allowlist.
+
+    Facts carry ``raw_path`` (an absolute local path) and ``raw_content_hash``;
+    neither may reach a read-only API response.
+    """
+
+    source: str
+    thscode: str | None = None
+    data_kind: str | None = None
+    data_date: date | None = None
+    checked_at: datetime | None = None
+    adjustment: str | None = None
+    fact_key: str | None = None
+    reason_codes: list[str] = Field(default_factory=list)
+
+
+class DecisionDataQualityResponse(DashboardModel):
+    report_id: str
+    status: str
+    reason_codes: list[str] = Field(default_factory=list)
+    rows: list[DecisionDataQualityRow] = Field(default_factory=list)
+    observations: list[DecisionQualityObservation] = Field(default_factory=list)
+
+
 class DecisionAccountSnapshot(DashboardModel):
     report_id: str
     account_constraints: dict[str, Any]
@@ -69,9 +125,12 @@ class DecisionReviewHooks(DashboardModel):
 __all__ = [
     "CandidateDetail",
     "DecisionAccountSnapshot",
+    "DecisionDataQualityResponse",
+    "DecisionDataQualityRow",
     "DecisionDetail",
     "DecisionEvidence",
     "DecisionListResponse",
     "DecisionReviewHooks",
     "DecisionSummary",
+    "DecisionQualityObservation",
 ]

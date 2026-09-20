@@ -22,8 +22,11 @@ from panfeng.dashboard.decision_api import (
     DecisionArtifactInvalidError,
     DecisionArtifactMissingError,
     DecisionBundleStore,
+    DecisionDataQualityResponse,
     DecisionDetail,
     DecisionEvidence,
+    DecisionFilterError,
+    DecisionFilters,
     DecisionListResponse,
     DecisionNotFoundError,
     DecisionProjectionService,
@@ -32,6 +35,7 @@ from panfeng.dashboard.decision_api import (
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
 from panfeng.dashboard.schemas import (
     DataQualityResponse,
+    DecisionStatus,
     ErrorBody,
     ErrorResponse,
     HealthResponse,
@@ -201,9 +205,22 @@ def create_app(
 
     @app.get("/api/v1/decisions", response_model=DecisionListResponse)
     def decisions(
+        trade_date: date | None = Query(default=None),
+        trade_date_from: date | None = Query(default=None),
+        trade_date_to: date | None = Query(default=None),
+        session: str | None = Query(default=None),
+        status: DecisionStatus | None = Query(default=None),
         decision_service: DecisionProjectionService = Depends(get_decision_service),
     ) -> DecisionListResponse:
-        return decision_service.list_decisions()
+        return decision_service.list_decisions(
+            DecisionFilters(
+                trade_date=trade_date,
+                trade_date_from=trade_date_from,
+                trade_date_to=trade_date_to,
+                session=session,
+                status=status,
+            )
+        )
 
     @app.get("/api/v1/decisions/latest", response_model=DecisionDetail)
     def latest_decision(
@@ -248,6 +265,16 @@ def create_app(
         decision_service: DecisionProjectionService = Depends(get_decision_service),
     ) -> DecisionAccountSnapshot:
         return decision_service.account(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/data-quality",
+        response_model=DecisionDataQualityResponse,
+    )
+    def decision_data_quality(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDataQualityResponse:
+        return decision_service.data_quality(_bounded_id(report_id, "report_id"))
 
     @app.get("/api/v1/decisions/{report_id}/review", response_model=DecisionReviewHooks)
     def decision_review(
@@ -358,6 +385,12 @@ def install_service_error_mapping(app: FastAPI) -> None:
             DecisionArtifactInvalidError,
             "decision_artifact_invalid",
             "decision artifact is invalid",
+            422,
+        ),
+        (
+            DecisionFilterError,
+            "decision_filter_invalid",
+            "decision filter is invalid",
             422,
         ),
     )
