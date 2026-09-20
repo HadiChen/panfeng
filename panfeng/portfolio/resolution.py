@@ -75,6 +75,10 @@ class PortfolioResolution:
     snapshot: PortfolioSnapshot
     budget_context: BudgetContext
     budget_policy: BudgetPolicy
+    # What the account says it is willing to lose on a new position.  Needed to
+    # size one at all: without it there is no risk unit, so a desired quantity
+    # would have to be invented.  Zero means "do not size".
+    risk_budget: Decimal = Decimal("0")
     warnings: tuple[str, ...] = ()
 
 
@@ -333,6 +337,7 @@ def resolve_portfolio(
         snapshot=snapshot,
         budget_context=budget_context,
         budget_policy=binding.budget_policy,
+        risk_budget=imported.account.risk_budget,
         warnings=warnings,
     )
 

@@ -144,6 +144,18 @@ def build_v2_candidates_from_signal_input(
             ),
             "reason_codes": list(evaluation.reason_codes),
             "evidence_refs": list(candidate_evidence),
+            # What the budget request reads.  A new opportunity is always a
+            # trading lot: core is a long-held account-side claim, not
+            # something one signal can assert.
+            #
+            # strategy_id is deliberately NOT set to the setup here.  The
+            # ledger looks up sellable quantity by (role, strategy_id), and a
+            # lot carries the strategy it was *bought under* - naming the
+            # current setup instead makes every existing lot read as 0
+            # sellable.  What a candidate's strategy_id should mean is its own
+            # question; see the note in the batch-7 evidence record.
+            "current_price": row.get("close"),
+            "role": "trading",
         }
         for field in _RISK_INPUT_FIELDS:
             if field in row:
@@ -419,6 +431,7 @@ def run_frozen_v2_pipeline(
     portfolio_snapshot: PortfolioSnapshot | None = None,
     budget_context: BudgetContext | None = None,
     budget_policy: BudgetPolicy | None = None,
+    risk_budget: Decimal | None = None,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -446,6 +459,7 @@ def run_frozen_v2_pipeline(
         portfolio_snapshot=portfolio_snapshot,
         budget_context=budget_context,
         budget_policy=budget_policy,
+        risk_budget=risk_budget,
     )
 
 
@@ -625,6 +639,7 @@ def run_minimal_v2_pipeline(
     portfolio_snapshot: PortfolioSnapshot | None = None,
     budget_context: BudgetContext | None = None,
     budget_policy: BudgetPolicy | None = None,
+    risk_budget: Decimal | None = None,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -700,6 +715,7 @@ def run_minimal_v2_pipeline(
                         portfolio_snapshot=portfolio_snapshot,
                         budget_context=budget_context,
                         budget_policy=budget_policy,
+                        risk_budget=risk_budget,
                     )
                 except (TypeError, ValueError):
                     status = DecisionStatus.PARTIAL
@@ -800,6 +816,39 @@ def run_minimal_v2_pipeline(
     )
 
 
+def _size_candidate(
+    candidate: dict[str, Any],
+    *,
+    risk_budget: Decimal | None,
+    available_cash: Decimal,
+) -> None:
+    """Size a desired quantity by per-share risk, then cap it by the cash on hand.
+
+    The position is ``risk_budget / |price - invalidation|``: the further the
+    invalidation sits, the smaller the lot.  Two things deliberately leave the
+    candidate unsized - no invalidation price, and no risk budget - because
+    both mean there is no risk per share to divide by.  Leaving it unset keeps
+    the budget request rejected rather than producing a number nobody can
+    justify.  Anything under one round lot is also left out.
+    """
+    if risk_budget is None or risk_budget <= 0:
+        return
+    price = candidate.get("current_price")
+    invalidation = candidate.get("invalidation_price")
+    if isinstance(price, bool) or not isinstance(price, (int, float)) or price <= 0:
+        return
+    if isinstance(invalidation, bool) or not isinstance(invalidation, (int, float)):
+        return
+    per_share_risk = abs(Decimal(str(price)) - Decimal(str(invalidation)))
+    if per_share_risk <= 0:
+        return
+    by_risk = risk_budget / per_share_risk
+    by_cash = available_cash / Decimal(str(price))
+    shares = int(min(by_risk, by_cash) // 100) * 100
+    if shares >= 100:
+        candidate["desired_quantity"] = shares
+
+
 def _cover_and_resolve_candidates(
     *,
     candidates: list[dict[str, Any]],
@@ -810,6 +859,7 @@ def _cover_and_resolve_candidates(
     portfolio_snapshot: PortfolioSnapshot | None,
     budget_context: BudgetContext | None,
     budget_policy: BudgetPolicy | None,
+    risk_budget: Decimal | None = None,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, object]],
@@ -960,6 +1010,11 @@ def _cover_and_resolve_candidates(
         and budget_policy is not None
     ):
         for index, item in enumerate(resolved_items):
+            _size_candidate(
+                item["candidate"],
+                risk_budget=risk_budget,
+                available_cash=budget_context.available_cash,
+            )
             provisional_plan = build_action_plan(
                 **item["plan_arguments"],
                 blocking_reasons=item["base_blocking_reasons"],
@@ -1053,6 +1108,9 @@ def _cover_and_resolve_candidates(
         account_constraints = {
             "cash_available": str(portfolio_snapshot.cash_balance),
             "cash_reserved": str(budget_policy.hard_risk_cash_reserve),
+            # Recorded so a sized quantity can be traced back to the risk it
+            # was sized from, instead of a number that appears out of nowhere.
+            "risk_budget": str(risk_budget or Decimal("0")),
             "positions": position_constraints,
             "budget_decisions": budget_decisions,
         }

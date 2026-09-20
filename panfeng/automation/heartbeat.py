@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -917,9 +918,15 @@ def run_heartbeat(
     portfolio_snapshot: PortfolioSnapshot | None = None
     budget_context: BudgetContext | None = None
     budget_policy: BudgetPolicy | None = None
+    risk_budget: Decimal | None = None
     if portfolio_binding is not None:
         try:
-            portfolio_snapshot, budget_context, budget_policy = resolve_run_portfolio(
+            (
+                portfolio_snapshot,
+                budget_context,
+                budget_policy,
+                risk_budget,
+            ) = resolve_run_portfolio(
                 database=db,
                 binding=portfolio_binding,
                 trade_date=date.fromisoformat(trade_date),
@@ -932,7 +939,7 @@ def run_heartbeat(
             # read is contained here and reported as a bounded reason.
             errors.append(f"portfolio_resolution_failed: {_portfolio_reason(exc)}")
             failed_layer = failed_layer or "portfolio"
-            portfolio_snapshot = budget_context = budget_policy = None
+            portfolio_snapshot = budget_context = budget_policy = risk_budget = None
     v2_decision_available = False
     try:
         signal_input_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
@@ -955,6 +962,7 @@ def run_heartbeat(
             portfolio_snapshot=portfolio_snapshot,
             budget_context=budget_context,
             budget_policy=budget_policy,
+            risk_budget=risk_budget,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])
@@ -1039,8 +1047,12 @@ def resolve_run_portfolio(
     binding: PortfolioBinding,
     trade_date: date,
     as_of: datetime,
-) -> tuple[PortfolioSnapshot, BudgetContext, BudgetPolicy]:
-    """Read the persisted real account and return the pipeline's portfolio triple."""
+) -> tuple[PortfolioSnapshot, BudgetContext, BudgetPolicy, Decimal]:
+    """Read the persisted real account and return the pipeline's portfolio inputs.
+
+    The risk budget rides along because sizing a position needs it: without a
+    risk unit there is nothing to divide by.
+    """
 
     if not isinstance(binding, PortfolioBinding):
         raise ValueError("binding must be a PortfolioBinding")
@@ -1064,6 +1076,7 @@ def resolve_run_portfolio(
         resolution.snapshot,
         resolution.budget_context,
         resolution.budget_policy,
+        resolution.risk_budget,
     )
 
 
