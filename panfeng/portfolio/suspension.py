@@ -21,9 +21,22 @@ from datetime import date
 from types import MappingProxyType
 
 
+SOURCE_REPORTED = "reported"
+SOURCE_INFERRED = "inferred"
+_SOURCES = (SOURCE_REPORTED, SOURCE_INFERRED)
+
+
 @dataclass(frozen=True)
 class SuspensionWindow:
-    """One reported suspension, inclusive on both ends."""
+    """One suspension, inclusive on both ends.
+
+    ``source_kind`` matters more than it looks.  ``reported`` is what the data
+    source literally said.  ``inferred`` is this project's own guess, made from
+    a symbol having no bar on a session when the market traded - which is also
+    what a failed fetch looks like.  Keeping them distinguishable is what lets
+    a reader tell hard evidence from caution, and lets a better data source
+    replace the inferred half without disturbing the rest.
+    """
 
     symbol: str
     start_date: date
@@ -31,12 +44,15 @@ class SuspensionWindow:
     expected_resume_date: date | None = None
     duration_kind: str = ""
     reason: str = ""
+    source_kind: str = SOURCE_REPORTED
 
     def __post_init__(self) -> None:
         if not self.symbol:
             raise ValueError("suspension window needs a symbol")
         if self.end_date is not None and self.end_date < self.start_date:
             raise ValueError("suspension window ends before it starts")
+        if self.source_kind not in _SOURCES:
+            raise ValueError(f"suspension source_kind must be one of {_SOURCES}")
 
     def covers(self, trade_date: date) -> bool:
         if trade_date < self.start_date:
@@ -47,6 +63,11 @@ class SuspensionWindow:
     def is_open(self) -> bool:
         """Still suspended as of the observation, with no known resumption."""
         return self.end_date is None
+
+    @property
+    def is_inferred(self) -> bool:
+        """Guessed from a missing bar, not stated by the data source."""
+        return self.source_kind == SOURCE_INFERRED
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     # Imported for the annotation only.  ``panfeng.portfolio`` re-exports
     # ``account``, which imports this module, so importing it at module level
     # here would be circular.
-    from panfeng.portfolio.suspension import SuspensionCalendar
+    from panfeng.portfolio.suspension import SuspensionCalendar, SuspensionWindow
 
 
 SCHEMA_SQL = """
@@ -649,14 +649,88 @@ def _migrate_daily_bar_copy_table(
         raise
 
 
+_GAP_ISLAND_SQL = """
+WITH bounds AS (
+    SELECT thscode, min(trade_date) AS lo, max(trade_date) AS hi
+    FROM daily_bars
+    GROUP BY thscode
+),
+market AS (
+    SELECT trade_date, row_number() OVER (ORDER BY trade_date) AS seq
+    FROM (SELECT DISTINCT trade_date FROM daily_bars)
+),
+missing AS (
+    SELECT b.thscode, m.trade_date, m.seq
+    FROM bounds b
+    JOIN market m ON m.trade_date BETWEEN b.lo AND b.hi
+    WHERE NOT EXISTS (
+        SELECT 1 FROM daily_bars d
+        WHERE d.thscode = b.thscode AND d.trade_date = m.trade_date
+    )
+),
+islanded AS (
+    SELECT thscode, trade_date,
+           seq - row_number() OVER (PARTITION BY thscode ORDER BY seq) AS island
+    FROM missing
+)
+SELECT thscode, min(trade_date), max(trade_date), count(*)
+FROM islanded
+GROUP BY thscode, island
+ORDER BY thscode, min(trade_date)
+"""
+
+
+def infer_suspension_windows(
+    connection: duckdb.DuckDBPyConnection,
+) -> tuple[SuspensionWindow, ...]:
+    """Windows guessed from a symbol having no bar while the market traded.
+
+    Only inside the span the symbol is actually tracked for.  Without that
+    bound a symbol that was simply never fetched for three years reads as
+    suspended for three years.
+
+    Consecutive missing sessions collapse into one window (gap-and-islands over
+    a numbered market calendar, so weekends and holidays do not split a run).
+    """
+    from panfeng.portfolio.suspension import SOURCE_INFERRED, SuspensionWindow
+
+    rows = connection.execute(_GAP_ISLAND_SQL).fetchall()
+    return tuple(
+        SuspensionWindow(
+            symbol=str(symbol),
+            start_date=start,
+            end_date=end,
+            duration_kind="inferred_no_bar",
+            reason=f"no bar on {days} session(s) while the market traded",
+            source_kind=SOURCE_INFERRED,
+        )
+        for symbol, start, end, days in rows
+    )
+
+
 def load_suspension_calendar(
     connection: duckdb.DuckDBPyConnection,
+    *,
+    infer_from_bars: bool = True,
 ) -> SuspensionCalendar:
-    """Every suspension window persisted in ``connection``.
+    """Every suspension window known to ``connection``, in two kinds.
 
-    Takes a bare connection rather than a store so the portfolio layer can
-    load it from the same handle it replays the account with - no second
-    connection, and no chance of reading a different database.
+    * ``reported`` - what the data source literally said, from
+      suspension_events.
+    * ``inferred`` - sessions where the market traded and this symbol had no
+      bar, inside the span it is tracked for.  A failed fetch looks identical,
+      so an inferred window is caution rather than evidence.
+
+    The two are kept distinguishable on each window instead of being blended,
+    so a reader can separate hard evidence from caution and a better data
+    source can replace the inferred half without disturbing the rest.
+
+    Inferring is on by default because being wrong here costs in one direction
+    only: without it, a suspended lot reads as sellable.
+
+    Takes a bare connection rather than a store so the portfolio layer can load
+    it from the same handle it replays the account with - no second connection,
+    and no chance of reading a different database.
     """
     from panfeng.portfolio.suspension import SuspensionCalendar, SuspensionWindow
 
@@ -667,19 +741,26 @@ def load_suspension_calendar(
         FROM suspension_events
         """
     ).fetchall()
-    return SuspensionCalendar(
-        windows=tuple(
-            SuspensionWindow(
-                symbol=str(row[0]),
-                start_date=row[1],
-                end_date=row[2],
-                expected_resume_date=row[3],
-                duration_kind=str(row[4] or ""),
-                reason=str(row[5] or ""),
-            )
-            for row in rows
+    windows = [
+        SuspensionWindow(
+            symbol=str(row[0]),
+            start_date=row[1],
+            end_date=row[2],
+            expected_resume_date=row[3],
+            duration_kind=str(row[4] or ""),
+            reason=str(row[5] or ""),
         )
-    )
+        for row in rows
+    ]
+    if not infer_from_bars:
+        return SuspensionCalendar(windows=tuple(windows))
+    # A reported window wins over an inferred one starting the same day: what
+    # the source said beats what we guessed.
+    reported = {(item.symbol, item.start_date) for item in windows}
+    for window in infer_suspension_windows(connection):
+        if (window.symbol, window.start_date) not in reported:
+            windows.append(window)
+    return SuspensionCalendar(windows=tuple(windows))
 
 
 class DuckDBStore:
