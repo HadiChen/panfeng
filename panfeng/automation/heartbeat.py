@@ -14,6 +14,7 @@ import sys
 from typing import Any
 
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
+from panfeng.contracts import ActionType
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.reports.artifacts import (
@@ -144,6 +145,32 @@ def validate_heartbeat_result(value: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError("invalid heartbeat error")
     _reject_absolute_paths(result["artifacts"])
     return result
+
+
+def _final_actions(position_actions: Sequence[object]) -> list[Mapping[str, Any]]:
+    """Project v2 per-position report rows onto the envelope's final actions.
+
+    v2 emits one ``position_action`` row per candidate, and a row that says
+    "do nothing" is still a row.  The envelope's ``final_actions`` means "what
+    this run intends to do", and it is bounded by ``MAX_ACTIONS``.  Counting
+    ``no_action`` rows as actions would make a quiet day look like a busy one
+    and would trip the bound on exactly the days that have nothing to do.
+
+    A row we cannot classify is rejected rather than guessed at: the run
+    degrades to ``v2_decision_failed`` instead of publishing a projection
+    nobody can explain.
+    """
+    actions: list[Mapping[str, Any]] = []
+    for row in position_actions:
+        if not isinstance(row, Mapping):
+            raise ValueError("v2 position action is not an object")
+        action_type = row.get("action_type")
+        if not isinstance(action_type, str):
+            raise ValueError("v2 position action has no action_type")
+        if action_type == ActionType.NO_ACTION.value:
+            continue
+        actions.append(row)
+    return actions
 
 
 def make_heartbeat_result(
@@ -891,7 +918,7 @@ def run_heartbeat(
         integrity = v2_payload.get("data_integrity", {})
         if not isinstance(position_actions, list) or not isinstance(integrity, Mapping):
             raise ValueError("v2 decision artifact sections are invalid")
-        report_actions = position_actions
+        report_actions = _final_actions(position_actions)
         decision_status = v2_result.bundle.status
         data_integrity = integrity
         run_artifacts["v2_decision"] = project_relative_path(
@@ -1030,10 +1057,13 @@ def _validate_persisted_v2_decision(
         normalized = bundle.to_dict()
         if normalized != dict(value):
             raise ValueError("v2 decision mirrored payload is inconsistent")
+        mirrored_actions = normalized.get("position_actions")
+        if not isinstance(mirrored_actions, list):
+            raise ValueError("v2 decision position actions are missing")
         if (
             bundle.report_id != heartbeat.get("run_id")
             or bundle.status != heartbeat.get("decision_status")
-            or normalized.get("position_actions") != heartbeat.get("final_actions")
+            or _final_actions(mirrored_actions) != heartbeat.get("final_actions")
         ):
             raise ValueError("heartbeat and v2 decision identity mismatch")
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:

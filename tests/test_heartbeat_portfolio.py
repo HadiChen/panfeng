@@ -189,7 +189,9 @@ def test_without_a_binding_the_run_stays_unbound(tmp_path: Path):
         "sellable_quantity": 0,
         "locked_quantity": 0,
     }
-    assert result["final_actions"][0]["sellable_quantity"] == 0
+    # 未绑定时逐标的的可卖量为 0，这个事实留在 v2 工件里。信封的
+    # final_actions 只带交易意图，不复制整份报告。
+    assert payload["position_actions"][0]["sellable_quantity"] == 0
 
 
 def test_a_persisted_account_supplies_the_run_constraints(tmp_path: Path):
@@ -215,14 +217,16 @@ def test_a_persisted_account_supplies_the_run_constraints(tmp_path: Path):
     ]
 
 
-def test_t1_sellability_reaches_the_published_action(tmp_path: Path):
+def test_t1_sellability_reaches_the_position_action(tmp_path: Path):
     # The lot was bought on 2026-08-26 and the run date is 2026-08-27, so the
-    # action published by the heartbeat must expose all 500 shares as sellable.
+    # position action must expose all 500 shares as sellable.  It is read from
+    # the v2 artifact rather than the envelope: the row is still a no_action
+    # row, and the envelope carries intent only.
     database_with_account(tmp_path)
 
     result = run(tmp_path, configured=binding())
 
-    action = result["final_actions"][0]
+    action = v2_payload(tmp_path, result)["position_actions"][0]
     assert action["sellable_quantity"] == 500
     assert action["locked_quantity"] == 0
 
@@ -235,7 +239,7 @@ def test_a_lot_does_not_match_a_candidate_with_a_different_role(tmp_path: Path):
 
     result = run(tmp_path, configured=binding())
 
-    assert result["final_actions"][0]["sellable_quantity"] == 0
+    assert v2_payload(tmp_path, result)["position_actions"][0]["sellable_quantity"] == 0
 
 
 def test_a_missing_account_degrades_with_a_bounded_reason(tmp_path: Path):

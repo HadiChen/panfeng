@@ -560,9 +560,14 @@ def test_heartbeat_persists_v2_decision_from_frozen_signal_input(tmp_path: Path)
     assert result["artifacts"]["v2_decision"] == (
         f"data/reports/v2/{report_id}/report.json"
     )
-    assert result["final_actions"][0]["action_type"] == "no_action"
-    assert result["final_actions"][0]["executable"] is False
-    assert json.loads(v2_path.read_text(encoding="utf-8"))["schema_version"] == 2
+    # final_actions 是"这次运行想干什么"，no_action 观察行不进信封 ——
+    # 但它们必须完整留在 v2 工件里，否则报告就丢了逐标的结论。
+    assert result["final_actions"] == []
+    payload = json.loads(v2_path.read_text(encoding="utf-8"))
+    position_rows = payload["payload"]["position_actions"]
+    assert position_rows
+    assert all(row["action_type"] == "no_action" for row in position_rows)
+    assert payload["schema_version"] == 2
 
 
 def test_same_run_id_reuses_persisted_heartbeat_without_rerunning_commands(
@@ -815,7 +820,7 @@ def test_out_of_session_probe_is_dropped_and_still_yields_a_decision(
     assert result["failed_layer"] == "probe"
     assert result["errors"] == ["probe_artifact_rejected"]
     assert result["data_integrity"]["status"] == "ready"
-    assert result["final_actions"][0]["action_type"] == "no_action"
+    assert result["final_actions"] == []
 
 
 def test_heartbeat_bundle_concurrent_conflict_keeps_one_payload(tmp_path: Path):

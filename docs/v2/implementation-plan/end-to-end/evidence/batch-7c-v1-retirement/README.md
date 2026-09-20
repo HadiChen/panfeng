@@ -101,3 +101,77 @@ v2 现在对 8 个候选举出 8 个 `position_actions`（全部 `no_action`、
 - v2 决策列表没有 cursor/limit 分页。
 - `DecisionPage` 仍读 `market_state.regime`，而 v2 真实没有这个字段。
 - `/reports`、`/reviews` 仍读 v1 数据库索引（历史数据不会丢，但不再增长）。
+
+## 7c-6：final_actions 语义修正与停产后首次成功运行
+
+日期：2026-09-20
+
+### 阻塞的真实性质：不是容量太小，是字段语义错配
+
+上一节把阻塞记为"v2 对 8 个候选举出 8 个动作，超过 `MAX_ACTIONS=3`"。
+这个说法不完整。查清后的性质是：
+
+- `heartbeat.py` 曾把 v2 的 `position_actions` 原样当作信封的
+  `final_actions`（`report_actions = position_actions`）；
+- 而 `v2_pipeline.py` 是**对每个 resolved 候选各产出一条**
+  `build_action_plan(...)`，不管该行的 `action_type` 是不是 `no_action`；
+- 所以 `position_actions` 是**逐标的的报告行**，不是"本次运行想干什么"。
+
+把不可执行的观察行塞进一个受 `MAX_ACTIONS=3` 约束、语义为"最终动作"的
+字段，会让"今天什么也不做"的日子看起来像"今天要干 8 件事"，并恰好在
+最安静的日子触发安全阀。
+
+`render_heartbeat_text` 的既有文案（"【最终动作】/ 无可执行动作"）和
+`MAX_ACTIONS` 的存在本身都说明：设计意图就是"只放意图"。
+
+### 改了什么
+
+`panfeng/automation/heartbeat.py`：
+
+- 新增 `_final_actions(position_actions)`：只放行 `action_type != no_action`
+  的行；行不是对象、或没有 `action_type` 时直接抛错（fail-closed，不猜）；
+- 信封组装处改用 `_final_actions(position_actions)`；
+- 持久化信封与 v2 工件的镜像一致性校验同步改用同一函数，否则两者会对不上。
+
+放宽的是"观察行"，不是"意图行"：4 个真实交易意图依然会被
+`MAX_ACTIONS=3` 拒绝发布。
+
+测试：`tests/test_heartbeat_final_action_projection.py`（4 项，先红后绿）。
+另外改了 3 处依赖旧语义的断言。其中一处暴露了一个值得记录的事实：
+
+- `test_t1_sellability_reaches_the_published_action` 原断言"发布出来的动作
+  要带 `sellable_quantity=500`"。该行其实是 `no_action`，所以改语义后不再
+  进入信封 —— T+1 可卖数量现在只存在于 v2 工件里。信息没有丢失，信封本来
+  就该是"摘要 + 工件引用"，不是完整报告的复制品。测试改从工件读并改名。
+
+### 真实工件证据
+
+离线重放（`--refresh none`，trade_date=2026-09-15，session=intraday）：
+
+| 项 | 结果 |
+| --- | --- |
+| v2 `position_actions` | 8 条，`action_type` 全为 `no_action` |
+| 信封 `final_actions` | 0 条 —— 不再触发 `MAX_ACTIONS=3` |
+| `decision_status` | `ready` |
+| v2 工件 | `schema_version=2`，落在 `data/reports/v2` |
+
+即：停产后生产入口第一次跑出可发布的 v2 决策信封，而不是被安全阀拒发。
+
+### Caveat（必须记住，不要当成已验证）
+
+这次运行是 `status=degraded`、`failed_layer=probe`：**8 个 probe 全部被
+7c-5 加的门禁拒绝**。
+
+原因不是门禁有 bug，而是离线重放的固有局限：probe 脚本取的是实时行情
+（运行当天 2026-09-20），而重放的 `trade_date` 是 2026-09-15，日期对不上，
+门禁正确地拒绝了。真实交易日运行时不存在这个矛盾。
+
+但这个 caveat 意味着一件事仍未验证：**probe 门禁在真实交易日是否会误伤
+合法 probe**。运行当天是周日，无法验证。若误伤，每次心跳都会 degraded。
+需要在下一个交易日跑一次确认。
+
+### 门禁
+
+- 新增 4 项，改 3 处既有断言
+- 全量 pytest：`1389 passed`（上一节 1385 + 4 新增）
+- `ruff check` / `ruff format --check` / `mypy` 对改动文件均通过
