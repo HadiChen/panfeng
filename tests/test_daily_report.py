@@ -1536,11 +1536,17 @@ def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(
     original_atomic = artifacts.atomic_write_immutable
     original_wait = artifacts._lock_wait
 
+    # The timeouts below only synchronise the two threads; nothing here is a
+    # timing assertion.  One second was not enough under a loaded machine -
+    # starting a thread and reaching the lock could take longer, and the test
+    # then failed for taking its time rather than for being wrong.
+    handshake_timeout = 30.0
+
     def blocking_atomic(path: Path, content: bytes) -> None:
         write_calls.append((threading.current_thread().name, path.name))
         if threading.current_thread().name == "writer-a" and not first_started.is_set():
             first_started.set()
-            assert second_waiting.wait(timeout=1)
+            assert second_waiting.wait(timeout=handshake_timeout)
         original_atomic(path, content)
 
     def waiting_lock(path: Path) -> None:
@@ -1565,10 +1571,10 @@ def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(
     second = threading.Thread(target=writer, name="writer-b", args=("writer_b",))
 
     first.start()
-    assert first_started.wait(timeout=1)
+    assert first_started.wait(timeout=handshake_timeout)
     second.start()
-    first.join(timeout=1)
-    second.join(timeout=1)
+    first.join(timeout=handshake_timeout)
+    second.join(timeout=handshake_timeout)
 
     assert isinstance(results["writer_a"], dict)
     assert isinstance(results["writer_b"], dict)
