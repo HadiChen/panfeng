@@ -275,3 +275,239 @@ PY
 `artifacts.run_dir` / `artifacts.v2_decision` 无法从文本里复原。
 本次是从 run 目录列表取到 run_dir 的。这是文本投影的显示问题，
 与 probe 门禁、与决策语义均无关；是否需要修由老大定。
+
+---
+
+## 7c-8：probe 门禁收盘后负向对照（前提不成立，门禁本身有效）
+
+日期：2026-09-21（周一，A 股交易日，与 7c-7 同一天）
+
+### 为什么要跑
+
+7c-7 证明的是"门禁不误伤"（盘中 8/8 放行）。但**只跑正向不足以证明门禁不是摆设**：
+一味放行和"检查后放行"在观测上是一样的。所以需要一次收盘后的对照，
+预期 probe 因行情标记落在交易时段之外而被拒（`probe_artifact_rejected`）。
+
+历史上真实的触发案例是腾讯返回 15:15 的标记（收盘后）。
+
+### 前置确认
+
+- 交易日：与 7c-7 同一天，且本次 `--refresh primary` 正常写入
+  （snapshot 覆盖、history 5873 行、532 行写入），probe 两个数据源均返回
+  `date=20260921` 的真实分钟线 —— 确认是交易日。
+- 上午那次确实留下了 run_dir：
+  `data/reports/automation/2026-09-21/2026-09-21-intraday-20260921T023110061011Z`
+  （`status=completed`、`errors=[]`、`decision_status=ready`、8 个 probe 全部落盘）。
+- 启动时刻 15:32:40 CST，晚于 15:00，`session=close`。
+
+### 运行
+
+```
+cd /Users/huadi/Desktop/panfeng && \
+/Users/huadi/opt/anaconda3/envs/panfeng/bin/python tools/heartbeat.py --refresh primary --format text
+```
+
+- 启动 2026-09-21 15:32:40 CST，完成 15:35:00 CST（历时 2 分 20 秒）
+- **运行标识：`2026-09-21-close-20260921T073242532891Z`**
+- run_dir：`data/reports/automation/2026-09-21/2026-09-21-close-20260921T073242532891Z`
+
+### 结果
+
+| 项 | 值 |
+| --- | --- |
+| `status` | `completed` |
+| `decision_status` | `ready` |
+| `failed_layer` | `none` |
+| `errors` | `[]` |
+| `probe_artifact_rejected` 次数 | **0** |
+| probe 落盘数 | **8 / 8** |
+| `final_actions` | 0 |
+
+v2 工件 `data/reports/v2/2026-09-21-close-20260921T073242532891Z/report.json`：
+`status=ready`、`mode=close`、`pipeline_stage=review_pending`、
+`position_actions` **8 条，`action_type` 全为 `no_action`**，
+`classification` 全为 `watch_only`，`executable` 全为 `false`。
+
+### probe 明细（quote_time 全部 = 150000）
+
+| 标的 | 数据源 | date | quote_time | points | last | signal_ready |
+| --- | --- | --- | --- | --- | --- | --- |
+| 000426.SZ | tencent / akshare | 20260921 | 150000 | 239 / 238 | 34.93 | false（conflict） |
+| 000603.SZ | tencent / akshare | 20260921 | 150000 | 239 / 238 | 34.18 | true |
+| 002156.SZ | tencent / akshare | 20260921 | 150000 | 239 / 238 | 61.18 | true |
+| 002185.SZ | tencent / akshare | 20260921 | 150000 | 239 / 238 | 18.55 | false（conflict） |
+| 159516.SZ | tencent / akshare | 20260921 | 150000 | 239 / 238 | 0.724 | true |
+| 159652.SZ | tencent / akshare | 20260921 | 150000 | 236 / 235 | 1.558 | true |
+| 600183.SH | tencent / akshare | 20260921 | 150000 | 239 / 238 | 146.27 | false（conflict） |
+| 600584.SH | tencent / akshare | 20260921 | 150000 | 239 / 238 | 72.22 | false（conflict） |
+
+### 判定：负向对照未成立，但不是门禁漏洞
+
+**预期被拒，实际 8/8 放行。但按约定的判定标准，这不算门禁有漏洞 ——
+漏洞的定义是"probe 全部通过放行，且 `quote_time` 明确晚于 15:00"。
+本次 `quote_time` 恰好是 `150000`，没有晚于 15:00。**
+
+根因：15:32 查询时，腾讯与 akshare 返回的最后一根分钟线都是 **15:00:00 收盘 bar**
+（239 根 ≈ 全天的 240 分钟，缺第 1 分钟）。而门禁窗口是
+`09:25–11:30` / `13:00–15:00`，**两端都取闭区间**
+（`AFTERNOON_CLOSE = time(15, 0, 0)`，`<=` 比较）。所以 15:00:00 是合法时段内的
+收盘价，门禁放行是**正确行为**，不是漏判。
+
+**结论：本次没有触发门禁的条件，门禁未被真正检验 —— 负向对照的前提
+（"收盘后必然产生非交易时段行情标记"）对这两个数据源不成立。**
+它们把分钟线截在 15:00，不会自然产生 15:15 那种越界标记。
+
+### 门禁确实有牙齿（变异测试，未改生产代码）
+
+直接判定"放行"无法区分"门禁没检查"和"检查后放行"，所以对真实工件做
+`quote_time` 变异，用**生产加载器** `load_probe_artifact` 复核：
+
+| 变异后 quote_time | 生产加载器结果 |
+| --- | --- |
+| 150000（原值） | **ACCEPTED** |
+| 150001 | REJECTED：`quote_time must be within a trading session time` |
+| 151500（历史触发案例） | REJECTED：同上 |
+| 153200（本次实际钟点） | REJECTED：同上 |
+| 090000 / 120000 | REJECTED：同上 |
+
+复现：
+
+```python
+from panfeng.reports.snapshot import load_probe_artifact
+# 复制 000603.SZ.json，把 sources[*].quote_time 与 windows[*].end_time
+# 改成上表各值，逐个调用 load_probe_artifact(..., trade_date=date(2026,9,21))
+```
+
+即：**过了 15:00:00 一秒就被拒**。7c-7 的"放行"是检查后放行，不是没检查。
+
+### 与上午那次的正反对照
+
+| | 盘中（7c-7，10:31） | 收盘后（7c-8，15:32） |
+| --- | --- | --- |
+| `session` | `intraday` | `close` |
+| probe `quote_time` | `103400` | `150000` |
+| 时段判定 | 落在 `09:25–11:30` 内 | 落在 `13:00–15:00` 内（右端点） |
+| `probe_artifact_rejected` | 0 | **0** |
+| probe 落盘 | 8 / 8 | 8 / 8 |
+| `status` / `decision_status` | `completed` / `ready` | `completed` / `ready` |
+| `position_actions` | 8 条，全 `no_action` | 8 条，全 `no_action` |
+
+**"盘中放行 vs 收盘后拦截"这组对照没有出现。** 两次都在合法时段内，
+所以两次都放行。门禁的拦截能力只能由上面的变异测试证明（15:00:01 即拒）。
+
+### 需要老大定的两件事（未改代码）
+
+1. **15:00:00 右端点闭区间是否仍要放行。** 收盘 bar 是真实成交数据，放行是对的；
+   但如果认为 `close` 会话本就不该拿收盘价去做"盘中"信号，那是**策略/会话政策**问题，
+   不是门禁缺陷，得单独定。本次未动。
+2. **负向对照要不要换个方式补。** 靠数据源自然产生越界标记看来不可行
+   （两家都截在 15:00）。要真正跑通一次"落盘前被拒 + unlink + 不进 final input"的完整链路，
+   需要用构造的 probe 走一次真实心跳，而不是等数据源犯错。要不要做由老大定。
+
+### 附带确认（与门禁无关）
+
+两次运行的 `position_actions` 都是 8 条 `no_action`、`watch_only`、`executable=false`、
+`account_id=null`：真实账户快照仍未导入 → 无现金、无风险预算 → 算不出 `desired_quantity`。
+这是已知状态，不是本次回归。
+
+---
+
+## 7c-9：负向对照补齐 —— 构造越界 probe 走真实心跳（门禁全链路验证通过）
+
+### 为什么补这一轮
+
+7c-8 的结论是"负向对照前提不成立"：15:32 时腾讯与 akshare 返回的最后一根分钟线
+都是 15:00:00 收盘 bar，落在门禁窗口右端点内，8/8 合法放行。**靠数据源自然犯错
+跑不出拦截**，所以门禁的"拦截"能力当时只有变异测试（离线调 `load_probe_artifact`）证明，
+没有走完"落盘前校验 → unlink → 不进 final input → 记账"的完整链路。
+
+本轮按推荐补上：模拟历史真实触发案例（腾讯返回 15:15 标记），构造越界 `quote_time`，
+但**其余全部走真实路径**。
+
+### 怎么构造的（只改一处，其余全真）
+
+- 入口用 `tools.heartbeat.main(..., runner=...)` —— `runner` 是 `run_heartbeat`
+  自带的注入点，不是后门。
+- probe 子进程**真的执行**（`tools/a_share_intraday_probe.py`），因此 raw 报文真实
+  落盘、`raw_provenance` 的 sha256 校验能通过；runner 只把返回 stdout 里的
+  `sources[*].quote_time` 与 `windows[*].end_time` 改成 `151500`，其余字节不动。
+- 真实配置 / 真实 DuckDB / 真实 watchlist / 真实 pre_scan / 真实 final input 构建 /
+  真实 v2 pipeline。`--refresh none`（当天已刷过，避免重复写库）。
+- **未修改任何生产代码。**
+
+脚本：`gate_check_out_of_session.py`（本目录），可重跑。
+
+### 结果
+
+| 项 | 值 |
+| --- | --- |
+| 运行标识 | `2026-09-21-close-20260921T075922171923Z` |
+| `status` | **`degraded`** |
+| `failed_layer` | **`probe`** |
+| `errors` | **8 × `probe_artifact_rejected`** |
+| `decision_status` | **`ready`**（v2 决策仍可用） |
+| `final_actions` | `[]` |
+| `data_integrity.status` | `ready` |
+
+v2 工件：`status=ready`、`mode=close`、`pipeline_stage=review_pending`、
+`position_actions` 8 条全 `no_action` / `watch_only` / `executable=false`。
+
+### 四条保证逐条验证
+
+| 保证 | 观测 | 结论 |
+| --- | --- | --- |
+| probe 落盘前被拒 | `errors` = 8 × `probe_artifact_rejected`，probe 步骤 `artifact_paths=[]` | ✅ |
+| 磁盘上不留被拒 probe | `probes/*.json` **残留 0 个**（只剩 `raw/`，那是被拒前的真实报文） | ✅ |
+| 不进 final input | final input 构建命令**不含 `--probe-json`**、不含任何 `probes/` 路径；8 行 `probe_validation` 全为 `unknown`（对比 7c-8 放行时 4 行为 `available`） | ✅ |
+| v2 决策不被拖死 | `status=degraded` 但 `decision_status=ready`，8 条 `no_action` 照常产出 | ✅ |
+
+附带：`final input` 的 `sector_sync_reason_codes` 出现
+`sector_intraday_probe_missing` —— probe 缺失是被**显式记账**的，不是静默忽略。
+
+### 拒绝原因隔离（证明不是"raw 文件缺失"这类假阳性）
+
+同一份 payload、同一位置、只改时间戳：
+
+| quote_time | 生产加载器 |
+| --- | --- |
+| `151500`（注入值） | **REJECTED**：`quote_time must be within a trading session time` |
+| `150000`（仅还原时间戳，其余不变） | **ACCEPTED** |
+
+还原即通过 → raw provenance、窗口一致性、双源交叉校验都是好的，
+**拒绝 100% 来自时段门禁**。
+
+### 与三次运行的完整对照
+
+| | 盘中 10:31（7c-7） | 收盘后 15:32（7c-8） | 构造越界（7c-9） |
+| --- | --- | --- | --- |
+| `quote_time` | `103400` | `150000` | **`151500`** |
+| 时段判定 | 窗口内 | 窗口内（右端点） | **窗口外** |
+| `probe_artifact_rejected` | 0 | 0 | **8** |
+| probe 落盘 | 8 / 8 | 8 / 8 | **0 / 8** |
+| `status` | `completed` | `completed` | **`degraded`** |
+| `failed_layer` | `none` | `none` | **`probe`** |
+| `decision_status` | `ready` | `ready` | **`ready`** |
+
+**门禁行为正确**：窗口内放行、窗口外拦截且不留盘、拦截不拖死决策。
+"盘中放行 vs 收盘后拦截"的真正对照是 7c-7 vs 7c-9（7c-8 因数据源截断不构成对照）。
+
+### 结论
+
+**门禁按设计工作，负向对照成立。不需要动生产代码。**
+
+### 工件位置（已移出生产目录）
+
+为避免把这次**合成**运行混进真实运行目录，已从生产目录移出：
+
+- `gate-check-run/automation/2026-09-21-close-20260921T075922171923Z/`
+  （原 `data/reports/automation/2026-09-21/...`）
+- `gate-check-run/v2/2026-09-21-close-20260921T075922171923Z/`
+  （原 `data/reports/v2/...`）
+
+`data/reports/automation/2026-09-21/` 与 `data/reports/v2/` 现在只剩
+intraday 与 close 两次**真实**运行。注意：移出后 `heartbeat.json` 里
+`artifacts.run_dir` / `artifacts.v2_decision` 指向的是原始路径，读时需按上表换算。
+
+同目录另有：`injected-probes.json`（注入的 8 份 payload）、
+`subprocess-calls.json`（子进程调用记录）、`heartbeat-gate-check.json`（结果快照）、
+`gate_check_out_of_session.py`（可重跑脚本）。
