@@ -476,6 +476,15 @@ def build_t_action_plan(
     if buy_leg_qty == 0:
         return TRejection(kind, tuple(dict.fromkeys((*reasons, "insufficient_cash"))))
 
+    # The two legs must match in size.  A T reverses part of a position; it does
+    # not quietly become a reduction, which is what happens when the sell leg is
+    # left larger than the buy leg (for instance after cash capped the buy).
+    leg_qty = min(sellable_leg_qty, buy_leg_qty)
+    if leg_qty < sellable_leg_qty:
+        reasons.append("leg_size_matched_to_buy")
+    sellable_leg_qty = leg_qty
+    buy_leg_qty = leg_qty
+
     def leg(side: str, quantity: int) -> TLeg:
         cash, exposure = _cash_and_exposure(side=side, quantity=quantity, market=market)
         condition = (

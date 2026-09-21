@@ -435,6 +435,24 @@ def test_the_second_leg_cannot_fail_before_the_first_one_fills():
         state.record_second_leg_failed(reason="too_late", remedy="none")
 
 
+def test_the_two_legs_match_when_cash_caps_the_buy():
+    """A cash-capped buy must shrink the sell leg too, or the T is really a reduce."""
+
+    plan = build_t_action_plan(
+        kind="positive_t",
+        state=position(sellable=500, cash="1500"),
+        market=market(),
+        desired_quantity=500,
+        next_day_scenarios=scenarios(),
+        **levels(),
+    )
+
+    assert isinstance(plan, TActionPlan)
+    assert plan.first_leg.quantity == plan.second_leg.quantity
+    assert plan.second_leg.quantity < 500
+    assert "leg_size_matched_to_buy" in plan.reason_codes
+
+
 def test_an_unknown_t_kind_is_rejected():
     with pytest.raises(ValueError):
         build(kind="sideways_t", state=position(sellable=100), desired_quantity=100)
