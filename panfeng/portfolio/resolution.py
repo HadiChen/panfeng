@@ -41,6 +41,15 @@ _ZERO = Decimal("0")
 _REQUIRED_POLICY_KEYS = ("symbol_cap", "strategy_cap", "sector_cap", "correlation_cap")
 _OPTIONAL_POLICY_KEYS = ("hard_risk_cash_reserve",)
 _BINDING_KEYS = ("account_id", "budget_policy")
+_BINDING_OPTIONAL_KEYS = ("max_staleness_sessions",)
+# A real account snapshot is a point-in-time reconciliation input, not a live
+# feed: the system never connects to a broker, so holdings drift away from the
+# snapshot the moment the user trades.  Beyond this many trading sessions the
+# snapshot can no longer be trusted to size buys or report sellable lots without
+# pointing at phantom cash or phantom shares, so the binding degrades to
+# research mode instead of grounding decisions on stale data.  Five sessions is
+# roughly one trading week of grace.
+_DEFAULT_MAX_STALENESS_SESSIONS = 5
 
 
 @dataclass(frozen=True)
@@ -50,6 +59,10 @@ class PortfolioBinding:
     account_id: str
     budget_policy: BudgetPolicy
     sector_by_symbol: Mapping[str, str]
+    # How many trading sessions may pass between the snapshot and the decision
+    # time before the binding refuses to ground decisions.  See the module
+    # constant above for why this exists and why the default is five.
+    max_staleness_sessions: int = _DEFAULT_MAX_STALENESS_SESSIONS
 
     def __post_init__(self) -> None:
         _validate_account_id(self.account_id)
@@ -60,6 +73,12 @@ class PortfolioBinding:
         for symbol, sector in self.sector_by_symbol.items():
             if not isinstance(symbol, str) or not isinstance(sector, str):
                 raise ValueError("sector_by_symbol must map strings to strings")
+        if (
+            isinstance(self.max_staleness_sessions, bool)
+            or not isinstance(self.max_staleness_sessions, int)
+            or self.max_staleness_sessions < 1
+        ):
+            raise ValueError("max_staleness_sessions must be a positive integer")
         object.__setattr__(
             self, "sector_by_symbol", MappingProxyType(dict(self.sector_by_symbol))
         )
@@ -92,6 +111,27 @@ def _validate_account_id(value: object) -> str:
     ):
         raise ValueError("portfolio account_id must be a safe non-empty string")
     return value
+
+
+def _max_staleness_sessions(value: object) -> int:
+    """Coerce the optional config value to a positive session count."""
+
+    if isinstance(value, bool):
+        raise ValueError("portfolio max_staleness_sessions must be a positive integer")
+    if isinstance(value, int):
+        count = value
+    elif isinstance(value, str):
+        try:
+            count = int(value.strip())
+        except ValueError as exc:
+            raise ValueError(
+                "portfolio max_staleness_sessions must be a positive integer"
+            ) from exc
+    else:
+        raise ValueError("portfolio max_staleness_sessions must be a positive integer")
+    if count < 1:
+        raise ValueError("portfolio max_staleness_sessions must be a positive integer")
+    return count
 
 
 def _cap(value: object, field: str) -> Decimal:
@@ -147,7 +187,7 @@ def parse_portfolio_binding(
         return None
     if not isinstance(raw, Mapping):
         raise ValueError("automation config portfolio section must be a mapping")
-    unknown = sorted(set(raw) - set(_BINDING_KEYS))
+    unknown = sorted(set(raw) - set(_BINDING_KEYS) - set(_BINDING_OPTIONAL_KEYS))
     if unknown:
         raise ValueError(
             "automation config portfolio has unsupported keys: " + ", ".join(unknown)
@@ -161,6 +201,9 @@ def parse_portfolio_binding(
         account_id=_validate_account_id(raw["account_id"]),
         budget_policy=_parse_policy(raw["budget_policy"]),
         sector_by_symbol=dict(sector_by_symbol),
+        max_staleness_sessions=_max_staleness_sessions(
+            raw.get("max_staleness_sessions", _DEFAULT_MAX_STALENESS_SESSIONS)
+        ),
     )
 
 
@@ -216,6 +259,27 @@ def calendar_coverage_warnings(
             f"({end.isoformat()} > {last.isoformat()}): same-day buys stay locked"
         )
     return warnings
+
+
+def _sessions_since_snapshot(
+    calendar: TradingCalendar, snapshot_at: datetime, as_of: datetime
+) -> int:
+    """Count trading sessions strictly after the snapshot day and up to ``as_of``.
+
+    This is the age of the snapshot in trading sessions.  The snapshot's own
+    day counts as zero (a same-session decision is fresh), and the run day is
+    included because a preopen run legitimately happens before that session's
+    bars exist.
+    """
+
+    snapshot_day = snapshot_at.date()
+    decision_day = as_of.date()
+    count = 0
+    for session_date in calendar.sessions_by_date:
+        session = date.fromisoformat(session_date)
+        if snapshot_day < session <= decision_day:
+            count += 1
+    return count
 
 
 def _with_run_session(calendar: TradingCalendar, trade_date: date) -> TradingCalendar:
@@ -297,6 +361,22 @@ def resolve_portfolio(
         trade_date,
     )
     warnings = tuple(calendar_coverage_warnings(calendar, start=start, end=end))
+
+    # Freshness guard.  A real snapshot is a one-off reconciliation import, not a
+    # live feed: the user's holdings drift away from it the moment they trade,
+    # and the system has no broker connection to notice.  Past the staleness
+    # limit the snapshot would misreport sellable lots (phantom shares) and
+    # inflate available cash, so refuse to ground decisions on it and let the
+    # caller fall back to research mode.  This is fail-closed, not a soft nudge:
+    # stale data that *looks* grounded is more dangerous than no account at all.
+    elapsed_sessions = _sessions_since_snapshot(calendar, snapshot_at, local_as_of)
+    if elapsed_sessions > binding.max_staleness_sessions:
+        raise ValueError(
+            "account snapshot is too stale to ground decisions: "
+            f"{elapsed_sessions} trading sessions since "
+            f"{snapshot_at.date().isoformat()}, "
+            f"limit is {binding.max_staleness_sessions}"
+        )
 
     # Suspensions come from the same database the account was replayed from.
     # An empty table means "no suspension evidence yet" and keeps the previous

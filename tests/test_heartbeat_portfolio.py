@@ -66,16 +66,26 @@ class _PortfolioRunner(_HeartbeatRunner):
         if "build_signal_input.py" in joined:
             output = Path(argv[argv.index("--output-json") + 1])
             payload = json.loads(output.read_text(encoding="utf-8"))
+            # The run directory is automation/<trade_date>/<run_id>, so the
+            # trade date the heartbeat is actually running for lives in the
+            # run_dir parent - do not hardcode the module constant, or a run
+            # for a different date fails the frozen-input identity check.
+            trade_date = self.run_dir.parent.name
             for row in payload.get("rows", []):
-                row["trade_date"] = TRADE_DATE
+                row["trade_date"] = trade_date
                 row.update(self.STRUCTURE_FIELDS)
             output.write_text(json.dumps(payload), encoding="utf-8")
         return result
 
 
-def account_payload(*, role: str = CANDIDATE_DEFAULT_ROLE) -> dict[str, Any]:
+def account_payload(
+    *,
+    role: str = CANDIDATE_DEFAULT_ROLE,
+    snapshot_at: str = "2026-08-26T15:00:00+08:00",
+) -> dict[str, Any]:
     """One lot bought on the snapshot session: locked then, sellable on 08-27."""
 
+    snapshot_day = snapshot_at.split("T", 1)[0]
     return {
         "account": {
             "account_id": ACCOUNT_ID,
@@ -85,7 +95,7 @@ def account_payload(*, role: str = CANDIDATE_DEFAULT_ROLE) -> dict[str, Any]:
             "total_equity": "20000",
             "risk_budget": "4000",
             "used_risk_budget": "0",
-            "snapshot_at": "2026-08-26T15:00:00+08:00",
+            "snapshot_at": snapshot_at,
             "version": 1,
             "reconciliation_status": "reconciled",
         },
@@ -96,7 +106,7 @@ def account_payload(*, role: str = CANDIDATE_DEFAULT_ROLE) -> dict[str, Any]:
                 "side": "buy",
                 "quantity": 500,
                 "price": "10",
-                "executed_at": "2026-08-26T10:00:00+08:00",
+                "executed_at": f"{snapshot_day}T10:00:00+08:00",
                 "role": role,
                 "strategy_id": CANDIDATE_DEFAULT_STRATEGY,
                 "reconciliation_source": "broker_statement",
@@ -154,11 +164,17 @@ def database_with_account(
     return database
 
 
-def run(tmp_path: Path, *, configured: PortfolioBinding | None) -> dict[str, Any]:
-    run_dir = tmp_path / "automation" / TRADE_DATE / RUN_ID
+def run(
+    tmp_path: Path,
+    *,
+    configured: PortfolioBinding | None,
+    trade_date: str = TRADE_DATE,
+    generated_at: datetime = GENERATED_AT,
+) -> dict[str, Any]:
+    run_dir = tmp_path / "automation" / trade_date / RUN_ID
     runner = _PortfolioRunner(run_dir)
     return run_heartbeat(
-        trade_date=TRADE_DATE,
+        trade_date=trade_date,
         session="close",
         refresh="none",
         root=tmp_path,
@@ -166,11 +182,68 @@ def run(tmp_path: Path, *, configured: PortfolioBinding | None) -> dict[str, Any
         watchlist=tmp_path / "watchlist.yaml",
         automation_config=tmp_path / "automation.yaml",
         run_dir=run_dir,
-        generated_at=GENERATED_AT,
+        generated_at=generated_at,
         max_probe_candidates=0,
         runner=runner,
         portfolio_binding=configured,
     )
+
+
+WIDE_BAR_DATES = (
+    "2026-08-17",
+    "2026-08-18",
+    "2026-08-19",
+    "2026-08-20",
+    "2026-08-21",
+    "2026-08-24",
+    "2026-08-25",
+    "2026-08-26",
+    "2026-08-27",
+)
+
+
+def database_with_account_wide(tmp_path: Path) -> Path:
+    """Persist an 2026-08-17 snapshot against a calendar that runs to 08-27.
+
+    The decision date stays at the harness default (2026-08-27), so the v2
+    pipeline runs unchanged; only the snapshot is dated eight sessions earlier,
+    past the five-session staleness limit, so the binding must refuse to ground.
+    """
+
+    snapshot_at = "2026-08-17T15:00:00+08:00"
+    database = tmp_path / "db.duckdb"
+    with DuckDBStore(database) as store:
+        for trade_date in WIDE_BAR_DATES:
+            store.connection.execute(
+                """INSERT INTO daily_bars
+                (thscode, trade_date, open, high, low, close, volume, turnover,
+                 source, adjust, ingested_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
+                [
+                    HELD_SYMBOL,
+                    trade_date,
+                    10.0,
+                    10.0,
+                    10.0,
+                    10.0,
+                    100,
+                    1000.0,
+                    "hithink",
+                    "none",
+                ],
+            )
+        calendar = TradingCalendar(
+            {
+                trade_date: ("preopen", "intraday", "close")
+                for trade_date in WIDE_BAR_DATES
+            }
+        )
+        PortfolioRepository(store).save(
+            import_account_snapshot(
+                account_payload(snapshot_at=snapshot_at), calendar=calendar
+            )
+        )
+    return database
 
 
 def v2_payload(root: Path, result: dict[str, Any]) -> dict[str, Any]:
@@ -283,6 +356,33 @@ def test_a_database_without_the_portfolio_schema_degrades(tmp_path: Path):
         item for item in result["errors"] if item.startswith("portfolio_resolution_")
     )
     assert "portfolio schema is missing" in reason
+
+
+def test_a_stale_snapshot_degrades_to_research_mode(tmp_path: Path):
+    # The binding is configured and the account exists, but the snapshot is dated
+    # 2026-08-17 while the decision stays at the harness default 2026-08-27 -
+    # eight trading sessions later, past the five-session staleness limit.  The
+    # run must refuse to ground decisions on the stale snapshot (no phantom cash,
+    # no phantom shares) and fall back to research mode rather than crash or
+    # quietly pretend it knows.
+    database_with_account_wide(tmp_path)
+
+    result = run(tmp_path, configured=binding())
+
+    assert result["status"] == "degraded", result["errors"]
+    assert result["failed_layer"] == "portfolio"
+    reason = next(
+        item for item in result["errors"] if item.startswith("portfolio_resolution_")
+    )
+    assert "too stale" in reason
+    # Degraded means the decision still runs, but the account layer does not
+    # ground it: no real cash or sellable lots reach the published bundle.
+    payload = v2_payload(tmp_path, result)
+    assert payload["account_constraints"] == {
+        "cash_available": 0,
+        "sellable_quantity": 0,
+        "locked_quantity": 0,
+    }
 
 
 def test_automation_config_parses_the_portfolio_section(tmp_path: Path):

@@ -29,6 +29,7 @@ from panfeng.portfolio.account import PortfolioRepository, import_account_snapsh
 from panfeng.portfolio.budget import BudgetPolicy
 from panfeng.portfolio.resolution import (
     PortfolioBinding,
+    _sessions_since_snapshot,
     parse_portfolio_binding,
     resolve_portfolio,
 )
@@ -135,6 +136,44 @@ def persisted_project(tmp_path: Path) -> Path:
             )
         calendar = TradingCalendar(
             {trade_date: ("preopen", "intraday", "close") for trade_date in BAR_DATES}
+        )
+        PortfolioRepository(store).save(
+            import_account_snapshot(account_payload(), calendar=calendar)
+        )
+    return database
+
+
+def persisted_project_wide(tmp_path: Path) -> Path:
+    """Persist the account with a calendar that runs well past the snapshot.
+
+    Used to exercise the staleness guard: the snapshot is dated 2026-09-15, so a
+    decision on 2026-09-25 is far beyond the five-session default limit.
+    """
+
+    bar_dates = [f"2026-09-{day:02d}" for day in range(14, 26)]  # 09-14 .. 09-25
+    database = tmp_path / "panfeng.duckdb"
+    with DuckDBStore(database) as store:
+        for trade_date in bar_dates:
+            store.connection.execute(
+                """INSERT INTO daily_bars
+                (thscode, trade_date, open, high, low, close, volume, turnover,
+                 source, adjust, ingested_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
+                [
+                    "600000.SH",
+                    trade_date,
+                    10.0,
+                    10.0,
+                    10.0,
+                    10.0,
+                    100,
+                    1000.0,
+                    "hithink",
+                    "none",
+                ],
+            )
+        calendar = TradingCalendar(
+            {trade_date: ("preopen", "intraday", "close") for trade_date in bar_dates}
         )
         PortfolioRepository(store).save(
             import_account_snapshot(account_payload(), calendar=calendar)
@@ -315,6 +354,77 @@ def test_rejects_a_window_without_a_local_trading_calendar(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------- #
+# Snapshot staleness guard
+# --------------------------------------------------------------------------- #
+#
+# A real snapshot is a one-off reconciliation import, not a live feed: the user's
+# holdings drift from it the instant they trade, and the system has no broker
+# connection to notice.  Past the staleness limit the snapshot is refused so the
+# caller falls back to research mode instead of grounding decisions on phantom
+# cash or phantom shares.
+
+
+def test_fresh_snapshot_within_staleness_still_grounds(tmp_path: Path):
+    # Decision three sessions after the 2026-09-15 snapshot: well inside the
+    # default five-session limit.
+    resolution = resolve(
+        persisted_project_wide(tmp_path),
+        trade_date=date(2026, 9, 18),
+        as_of=datetime(2026, 9, 18, 15, 0, tzinfo=SHANGHAI),
+    )
+
+    assert resolution.snapshot.cash_balance == Decimal("9000")
+
+
+def test_rejects_a_snapshot_older_than_max_staleness_sessions(tmp_path: Path):
+    # Decision on 2026-09-25 is ten sessions after the 2026-09-15 snapshot, far
+    # past the default five-session limit.
+    with pytest.raises(ValueError, match="too stale to ground decisions"):
+        resolve(
+            persisted_project_wide(tmp_path),
+            trade_date=date(2026, 9, 25),
+            as_of=datetime(2026, 9, 25, 15, 0, tzinfo=SHANGHAI),
+        )
+
+
+def test_larger_staleness_limit_accepts_an_older_snapshot(tmp_path: Path):
+    configured = binding(max_staleness_sessions=20)
+    resolution = resolve(
+        persisted_project_wide(tmp_path),
+        trade_date=date(2026, 9, 25),
+        as_of=datetime(2026, 9, 25, 15, 0, tzinfo=SHANGHAI),
+        configured=configured,
+    )
+
+    assert resolution.snapshot.cash_balance == Decimal("9000")
+
+
+def test_sessions_since_snapshot_counts_only_after_the_snapshot_day():
+    calendar = TradingCalendar(
+        {
+            "2026-09-14": ("close",),
+            "2026-09-15": ("close",),
+            "2026-09-16": ("close",),
+            "2026-09-17": ("close",),
+        }
+    )
+    snapshot = datetime(2026, 9, 15, 15, 0, tzinfo=SHANGHAI)
+
+    assert (
+        _sessions_since_snapshot(
+            calendar, snapshot, datetime(2026, 9, 15, 15, 0, tzinfo=SHANGHAI)
+        )
+        == 0
+    )
+    assert (
+        _sessions_since_snapshot(
+            calendar, snapshot, datetime(2026, 9, 17, 15, 0, tzinfo=SHANGHAI)
+        )
+        == 2
+    )
+
+
+# --------------------------------------------------------------------------- #
 # Configuration binding
 # --------------------------------------------------------------------------- #
 
@@ -446,6 +556,48 @@ def test_binding_defaults_the_hard_risk_reserve_to_zero():
 def test_binding_rejects_unsupported_shapes(body: object):
     with pytest.raises(ValueError):
         parse_portfolio_binding(body, sector_by_symbol={})
+
+
+_UNSET = object()
+
+
+def _raw_binding(*, max_staleness_sessions: object = _UNSET) -> dict[str, object]:
+    raw: dict[str, object] = {
+        "account_id": ACCOUNT_ID,
+        "budget_policy": {
+            "symbol_cap": "1",
+            "strategy_cap": "1",
+            "sector_cap": "1",
+            "correlation_cap": "1",
+        },
+    }
+    if max_staleness_sessions is not _UNSET:
+        raw["max_staleness_sessions"] = max_staleness_sessions
+    return raw
+
+
+def test_binding_defaults_max_staleness_to_five():
+    parsed = parse_portfolio_binding(_raw_binding(), sector_by_symbol={})
+    assert parsed is not None
+
+    assert parsed.max_staleness_sessions == 5
+
+
+def test_binding_accepts_an_explicit_max_staleness():
+    parsed = parse_portfolio_binding(
+        _raw_binding(max_staleness_sessions=12), sector_by_symbol={}
+    )
+    assert parsed is not None
+
+    assert parsed.max_staleness_sessions == 12
+
+
+@pytest.mark.parametrize("bad", [0, -1, "x", 1.5, True])
+def test_binding_rejects_a_non_positive_max_staleness(bad: object):
+    with pytest.raises(ValueError):
+        parse_portfolio_binding(
+            _raw_binding(max_staleness_sessions=bad), sector_by_symbol={}
+        )
 
 
 # --------------------------------------------------------------------------- #
