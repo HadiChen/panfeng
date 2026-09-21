@@ -27,7 +27,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [x] 真实生产入口 `scripts/panfeng-heartbeat.sh -> tools/heartbeat.py -> panfeng/automation/heartbeat.py` 已经调用统一的 v2 生产链，不再以 v1 的 `panfeng.strategies.rules.scan_records` 作为最终决策实现。（v1 `signal_scan.py` 仍用于 `pre_scan` 的探针候选筛选，不参与最终决策；验收依据 `docs/v2/implementation-plan/end-to-end/evidence/batch-7c-v1-retirement/README.md`）
 - [ ] 真实行情、原始响应、标准化数据、指标、结构、交易设定、风险、冲突、账户、批次、预算、T+1、执行计划、`DecisionBundle`、日报、复盘、模拟交易、结算、样本外验证和生命周期可以沿同一运行标识完整追溯。
-- [x] 最新真实生产日报使用 v2 的 `schema_version=2`，并在 `data/reports/v2` 或等价的唯一规范 v2 路径持久化。（原阻塞 `MAX_ACTIONS=3` 已解除：根因是信封把 v2 逐标的的报告行当成"最终动作"，已由 `_final_actions()` 修正为只放非 `no_action` 的意图行。停产后首次离线重放产出 `schema_version=2` 工件 `data/reports/v2/2026-09-15-intraday-20260915T050000000000Z`。**Caveat：该次运行为 `degraded`（8 个 probe 被门禁拒），原因是离线重放历史日期时 probe 取到实时行情，日期不匹配；真实交易日不会复现，但 probe 门禁在真实交易日是否误伤尚未验证。** 详见 `batch-7c-v1-retirement/README.md` 的 7c-6 节）
+- [x] 最新真实生产日报使用 v2 的 `schema_version=2`，并在 `data/reports/v2` 或等价的唯一规范 v2 路径持久化。（原阻塞 `MAX_ACTIONS=3` 已解除：根因是信封把 v2 逐标的的报告行当成"最终动作"，已由 `_final_actions()` 修正为只放非 `no_action` 的意图行。停产后首次成功运行为真实交易日 **2026-09-21**（周一，盘中），运行标识 `2026-09-21-intraday-20260921T023110061011Z`，产出 `schema_version=2` 工件 `data/reports/v2/2026-09-21-intraday-20260921T023110061011Z/report.json`。同日验证 **probe 门禁在真实交易日不误伤**：8/8 probe 通过、`probe_artifact_rejected`=0、`status=completed`、`failed_layer=none`，7c-6 的 caveat 已解除。详见 `batch-7c-v1-retirement/README.md` 的 7c-6 与 7c-7 节）
 - [ ] 至少一个有候选或动作的真实交易日、一个明确无动作的真实交易日、一个数据阻断的真实交易日完成全链路验收。
 - [ ] 全部交易语义对抗测试通过，且真实工件证明测试不是只复述当前实现。
 - [ ] 所有报告保持本地、离线、`research_only=true`，不连接券商、不创建真实订单、不自动下单。
@@ -37,7 +37,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 下面二十项不得遗漏，每项都必须有生产代码修复、回归测试和真实工件验收：
 
 - [x] 心跳任务不再使用 v1 的 `strategies.rules.scan_records` 作为最终扫描和动作来源。（`final_scan` 已随 v1 日报删除，仅 `pre_scan` 保留做探针候选筛选）
-- [x] 最新真实日报不再停留在 `schema_version=1`。（v1 日报已停产，`data/reports/daily` 零新增；最新工件为 v2 `schema_version=2`。同一 caveat 适用：需在真实交易日再跑一次确认 probe 门禁不误伤）
+- [x] 最新真实日报不再停留在 `schema_version=1`。（v1 日报已停产，`data/reports/daily` 零新增；最新工件为 v2 `schema_version=2`。已于真实交易日 2026-09-21 盘中跑通并经 probe 门禁验证：`2026-09-21-intraday-20260921T023110061011Z`，8/8 probe 通过，无 `probe_artifact_rejected`）
 - [x] `data/reports/v2` 存在由真实行情和真实生产入口生成的决策报告。
 - [x] `evaluate_setup` 已判断具体交易条件，并逐条件输出状态；各 setup 的真实正例和更细交易语义仍需继续补齐。
 - [x] 下行均线、分时继续创新低、板块退潮时，`reversal_starter` 不得返回可执行信号。

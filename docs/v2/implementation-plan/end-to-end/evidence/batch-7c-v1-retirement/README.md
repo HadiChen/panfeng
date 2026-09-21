@@ -157,7 +157,7 @@ v2 现在对 8 个候选举出 8 个 `position_actions`（全部 `no_action`、
 
 即：停产后生产入口第一次跑出可发布的 v2 决策信封，而不是被安全阀拒发。
 
-### Caveat（必须记住，不要当成已验证）
+### 离线重放的局限（已由真实交易日运行解除）
 
 这次运行是 `status=degraded`、`failed_layer=probe`：**8 个 probe 全部被
 7c-5 加的门禁拒绝**。
@@ -166,12 +166,112 @@ v2 现在对 8 个候选举出 8 个 `position_actions`（全部 `no_action`、
 （运行当天 2026-09-20），而重放的 `trade_date` 是 2026-09-15，日期对不上，
 门禁正确地拒绝了。真实交易日运行时不存在这个矛盾。
 
-但这个 caveat 意味着一件事仍未验证：**probe 门禁在真实交易日是否会误伤
-合法 probe**。运行当天是周日，无法验证。若误伤，每次心跳都会 degraded。
-需要在下一个交易日跑一次确认。
+这曾留下一个未验证项：probe 门禁在真实交易日是否会误伤合法 probe。
+**该未验证项已于 2026-09-21（真实交易日）跑通解除**，见下一节。
 
 ### 门禁
 
 - 新增 4 项，改 3 处既有断言
 - 全量 pytest：`1389 passed`（上一节 1385 + 4 新增）
 - `ruff check` / `ruff format --check` / `mypy` 对改动文件均通过
+
+## 7c-7：probe 门禁真实交易日验证（caveat 解除）
+
+日期：2026-09-21（周一，A 股交易日）
+
+### 为什么要跑
+
+7c-6 的 caveat 是"probe 门禁在真实交易日是否误伤合法 probe 尚未验证"。
+只有一次**盘中**的真实心跳能回答它：早于 9:30 或晚于 15:00，probe 的行情标记
+会落在交易时段之外而被门禁（正确地）拒绝，那次结果没有验证价值。
+
+### 交易日与时段判定
+
+- 交易日：`akshare.tool_trade_date_hist_sina()` 确认 2026-09-21 在交易日历内；
+  相邻的 09-19 / 09-20 为周末、09-25 为中秋休市（均不在日历内）。
+  这是外部日历源的判定，不是从本地库推断 —— 本地 `daily_bars` 最新只到
+  2026-09-15（`--refresh` 之后才补），单靠本地库无法回答"今天是不是交易日"。
+- 时段：启动时刻 10:31 CST，落在 `intraday`；门禁的时段窗口是
+  `09:25–11:30` / `13:00–15:00`（`panfeng/reports/snapshot.py` 的
+  `MORNING_OPEN … AFTERNOON_CLOSE`，经 `_probe_time` → `_is_trading_session_time` 施加）。
+
+### 运行
+
+```
+cd /Users/huadi/Desktop/panfeng && \
+/Users/huadi/opt/anaconda3/envs/panfeng/bin/python tools/heartbeat.py --refresh primary --format text
+```
+
+- 启动 2026-09-21 10:31:08 CST，完成 10:33:34 CST（历时约 2 分 26 秒）
+- **运行标识：`2026-09-21-intraday-20260921T023110061011Z`**
+- run_dir：`data/reports/automation/2026-09-21/2026-09-21-intraday-20260921T023110061011Z`
+
+### 结果
+
+| 项 | 值 |
+| --- | --- |
+| `status` | `completed` |
+| `decision_status` | `ready` |
+| `failed_layer` | `none` |
+| `errors` | `[]`（0 条） |
+| `probe_artifact_rejected` 出现次数 | **0** |
+| `steps` 中 probe 层 | 8 个，`returncode` 全为 `0`，无 `stderr` |
+| 信封 `final_actions` | 0 条 |
+| v2 工件 `position_actions` | 8 条，`action_type` 全为 `no_action`，`executable` 全为 `false` |
+
+v2 工件：`data/reports/v2/2026-09-21-intraday-20260921T023110061011Z/report.json`
+（`schema_version=2`，`status=ready`）。
+
+探针候选来源：`pre_scan` 产出 5 条记录（`max_probe_candidates: 5`），经
+sector proxy 扩展后共 8 个探针。
+
+### probe 明细（全部落在交易时段内）
+
+8 个探针全部落盘，`trade_date=20260921`，两个来源（tencent / akshare）齐全；
+事后用生产加载器逐个复验，全部通过：
+
+| 标的 | 来源 | `date` | `quote_time` | `high_time` | `low_time` | `load_probe_artifact` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 000426.SZ | tencent / akshare | 20260921 | 103400 | 093300 / 093400 | 102600 / 102600 | OK（schema=2, audit=complete） |
+| 000603.SZ | tencent / akshare | 20260921 | 103400 | 094700 / 094600 | 093200 / 093200 | OK（schema=2, audit=complete） |
+| 002156.SZ | tencent / akshare | 20260921 | 103400 | 093000 / 093100 | 094800 / 094800 | OK（schema=2, audit=complete） |
+| 002185.SZ | tencent / akshare | 20260921 | 103400 | 093100 / 093100 | 095800 / 094800 | OK（schema=2, audit=complete） |
+| 159516.SZ | tencent / akshare | 20260921 | 103400 | 093400 / 093100 | 095800 / 100000 | OK（schema=2, audit=complete） |
+| 159652.SZ | tencent / akshare | 20260921 | 103400 | 093300 / 093400 | 101900 / 101900 | OK（schema=2, audit=complete） |
+| 600183.SH | tencent / akshare | 20260921 | 103400 | 094300 / 094300 | 093000 / 093100 | OK（schema=2, audit=complete） |
+| 600584.SH | tencent / akshare | 20260921 | 103400 | 093000 / 093100 | 095900 / 095900 | OK（schema=2, audit=complete） |
+
+### 结论
+
+**probe 门禁在真实交易日没有误伤合法 probe。** 8/8 通过，
+`probe_artifact_rejected` 为 0，`failed_layer=none`，心跳 `completed`。
+
+7c-6 的 caveat 销掉：门禁此前"全部拒绝"是离线重放日期错配造成的，不是门禁缺陷；
+真实交易日运行时门禁正确地放行了全部盘中 probe。**不需要动生产代码。**
+
+判据可复核：被放行的 probe 的 `quote_time=103400` 与 `high_time`/`low_time`
+全部落在 `09:25–11:30` 内，即门禁不是"没检查"而是"检查后放行"。
+
+### 复现方式
+
+```
+/Users/huadi/opt/anaconda3/envs/panfeng/bin/python - <<'PY'
+import json, glob
+from pathlib import Path
+from datetime import date
+from panfeng.reports.snapshot import load_probe_artifact
+run = "data/reports/automation/2026-09-21/2026-09-21-intraday-20260921T023110061011Z"
+for f in sorted(glob.glob(f"{run}/probes/*.json")):
+    load_probe_artifact(Path(f), trade_date=date(2026, 9, 21))  # 不抛错即通过
+PY
+```
+
+### 附带发现（非门禁问题，未改代码）
+
+`render_heartbeat_text` 的 `【工件】` 段经 `_compact_json` → `_bounded_text`
+渲染，而 `_bounded_text` 会把路径形态子串（正则 `[/\\][^\s:]+`）替换成
+`<path>` 并按字节截断。结果是 `--format text` 输出的 `【工件】` 行既不可读、
+也不是合法 JSON（实测为 `{"run_dir":"data<path>:"data<path>`），
+`artifacts.run_dir` / `artifacts.v2_decision` 无法从文本里复原。
+本次是从 run 目录列表取到 run_dir 的。这是文本投影的显示问题，
+与 probe 门禁、与决策语义均无关；是否需要修由老大定。
