@@ -1,0 +1,61 @@
+{
+  "batch": "batch-7-real-execution",
+  "generated_by": "replay.py",
+  "research_only": true,
+  "account": "synthetic (no broker, no real funds)",
+  "scenes": [
+    {
+      "scene": "positive_t",
+      "classified_as": "positive_t",
+      "legs": [
+        {
+          "side": "buy",
+          "quantity": 200
+        },
+        {
+          "side": "sell",
+          "quantity": 200
+        }
+      ],
+      "cash_impact_first_leg": "-2004.00000",
+      "exposure_impact_first_leg": "2000.00",
+      "after_both_legs": "completed",
+      "after_second_leg_failed": "second_leg_failed",
+      "failed_leg_remedy": "carry_second_leg_to_next_session",
+      "ledger_sellable": 500,
+      "ledger_locked": 0,
+      "cash": "15000.00"
+    },
+    {
+      "scene": "inverse_t",
+      "classified_as": "inverse_t",
+      "legs": [
+        {
+          "side": "sell",
+          "quantity": 200
+        },
+        {
+          "side": "buy",
+          "quantity": 200
+        }
+      ],
+      "first_leg_within_sellable": true,
+      "ledger_sellable": 500,
+      "cash": "15000.00"
+    },
+    {
+      "scene": "exit",
+      "classified_as": null,
+      "produced_a_t": false,
+      "expected": "no T - structure failure is an exit"
+    },
+    {
+      "scene": "no_chase",
+      "outcome": "rejected",
+      "reason_codes": [
+        "entry_band_inverted"
+      ],
+      "expected": "rejected - an inverted band is not executable"
+    }
+  ]
+}
