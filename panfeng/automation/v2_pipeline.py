@@ -41,6 +41,7 @@ from panfeng.data.facts import (
 from panfeng.data.fact_provenance import validate_daily_bar_fact_raw
 from panfeng.data.source_status import SourceObservation, source_observation_from_dict
 from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.portfolio.t1 import build_next_day_scenarios
 from panfeng.portfolio.budget import (
     BudgetContext,
     BudgetDecision,
@@ -1379,6 +1380,93 @@ def _budget_decision_payload(
     }
 
 
+def _first_actionable(
+    position_actions: Sequence[Mapping[str, object]],
+) -> Mapping[str, object] | None:
+    for action in position_actions:
+        if not isinstance(action, Mapping):
+            continue
+        if action.get("action_type", "no_action") != "no_action":
+            return action
+    return None
+
+
+def _execution_blocks(
+    position_actions: Sequence[Mapping[str, object]],
+    *,
+    status: DecisionStatus,
+    stage: str,
+    reason_codes: tuple[str, ...],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Build the execution plan and the three next-day scenarios.
+
+    These used to be hard-coded placeholders, so every run claimed "no_action"
+    overnight regardless of what the run had actually decided.  They are now
+    derived from the first actionable position action.  When there is nothing
+    actionable, or the action carries no usable levels, the placeholder stands:
+    a plan without levels has no basis for claiming a scenario.
+    """
+
+    placeholder_execution: dict[str, object] = {
+        "action_type": "no_action",
+        "entry_band": None,
+        "executable": False,
+        "reason_codes": list(
+            reason_codes
+            or (
+                ("portfolio_resolution_pending",)
+                if stage == "risk_covered"
+                else ("no_candidate",)
+            )
+        ),
+        "research_only": True,
+    }
+    placeholder_t1: dict[str, object] = {
+        "high_open": "no_action",
+        "flat_open": "no_action",
+        "low_open": "no_action",
+    }
+
+    actionable = _first_actionable(position_actions)
+    if actionable is None:
+        return placeholder_execution, placeholder_t1
+
+    execution = dict(placeholder_execution)
+    execution["action_type"] = actionable.get("action_type", "no_action")
+    execution["entry_band"] = actionable.get("entry_band")
+    execution["executable"] = status is DecisionStatus.READY
+
+    band = actionable.get("entry_band")
+    pressure = actionable.get("pressure")
+    invalidation = actionable.get("invalidation")
+    if not isinstance(band, Sequence) or len(band) != 2:
+        return execution, placeholder_t1
+    if pressure is None or invalidation is None:
+        return execution, placeholder_t1
+
+    try:
+        scenarios = build_next_day_scenarios(
+            entry_band=(Decimal(str(band[0])), Decimal(str(band[1]))),
+            pressure=Decimal(str(pressure)),
+            invalidation=Decimal(str(invalidation)),
+        )
+    except (ArithmeticError, ValueError):
+        return execution, placeholder_t1
+
+    execution["next_day_scenarios"] = [item.kind for item in scenarios.as_tuple()]
+    t1_plan: dict[str, object] = {
+        item.kind: {
+            "trigger": item.trigger,
+            "wait": item.wait,
+            "cancel": item.cancel,
+            "invalidation": item.invalidation,
+            "becomes_sellable": item.becomes_sellable,
+        }
+        for item in scenarios.as_tuple()
+    }
+    return execution, t1_plan
+
+
 def _payload(
     *,
     run_id: str,
@@ -1407,6 +1495,9 @@ def _payload(
     }
     if facts_integrity is not None:
         data_integrity["facts"] = dict(facts_integrity)
+    execution_plan_block, t1_plan_block = _execution_blocks(
+        position_actions, status=status, stage=stage, reason_codes=reason_codes
+    )
     return {
         "run_id": run_id,
         "mode": mode,
@@ -1417,25 +1508,8 @@ def _payload(
         "strategy_candidates": candidates,
         "position_actions": position_actions,
         "conflict_resolutions": conflict_resolutions,
-        "execution_plan": {
-            "action_type": "no_action",
-            "entry_band": None,
-            "executable": False,
-            "reason_codes": list(
-                reason_codes
-                or (
-                    ("portfolio_resolution_pending",)
-                    if stage == "risk_covered"
-                    else ("no_candidate",)
-                )
-            ),
-            "research_only": True,
-        },
-        "t1_plan": {
-            "high_open": "no_action",
-            "flat_open": "no_action",
-            "low_open": "no_action",
-        },
+        "execution_plan": execution_plan_block,
+        "t1_plan": t1_plan_block,
         "review_hooks": [
             {
                 "status": ("pending" if status is DecisionStatus.READY else "blocked"),
