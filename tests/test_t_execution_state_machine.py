@@ -49,6 +49,7 @@ from panfeng.portfolio.t1 import (
     NextDayScenarios,
     PriceCondition,
     TRejection,
+    build_next_day_scenarios,
     build_t_action_plan,
 )
 
@@ -127,23 +128,28 @@ def build(
     desired_quantity: int,
     sellable_core: int = 0,
     include_next_day: bool = True,
+    next_day_scenarios: NextDayScenarios | None = None,
     **overrides: Any,
 ) -> TActionPlan | TRejection:
     """Build with coherent defaults; ``include_next_day=False`` drops all three.
 
     The flag exists because ``None`` would be indistinguishable from "not
-    supplied", and this suite has to be able to ask for both.
+    supplied", and this suite has to be able to ask for both.  An explicit
+    ``next_day_scenarios`` wins over the generated defaults.
     """
 
     params: dict[str, Any] = dict(levels())
     params.update(overrides)
+    resolved = next_day_scenarios
+    if resolved is None and include_next_day:
+        resolved = scenarios()
     return build_t_action_plan(
         kind=kind,
         state=state,
         market=market(),
         desired_quantity=desired_quantity,
         sellable_core=sellable_core,
-        next_day_scenarios=scenarios() if include_next_day else None,
+        next_day_scenarios=resolved,
         **params,
     )
 
@@ -432,3 +438,55 @@ def test_the_second_leg_cannot_fail_before_the_first_one_fills():
 def test_an_unknown_t_kind_is_rejected():
     with pytest.raises(ValueError):
         build(kind="sideways_t", state=position(sellable=100), desired_quantity=100)
+
+
+# --------------------------------------------------------------------------- #
+# Scenarios derived from the plan's own levels
+# --------------------------------------------------------------------------- #
+
+
+def test_scenarios_are_derived_from_the_plan_levels():
+    derived = build_next_day_scenarios(
+        entry_band=(Decimal("9.80"), Decimal("10.20")),
+        pressure=Decimal("11.00"),
+        invalidation=Decimal("9.00"),
+    )
+
+    kinds = [item.kind for item in derived.as_tuple()]
+    assert set(kinds) == {"high_open", "flat_open", "low_open"}
+    joined = " ".join(
+        f"{item.trigger} {item.wait} {item.cancel} {item.invalidation}"
+        for item in derived.as_tuple()
+    )
+    for level in ("9.80", "10.20", "11.00", "9.00"):
+        assert level in joined
+
+
+def test_each_derived_scenario_says_when_the_lot_becomes_sellable():
+    derived = build_next_day_scenarios(
+        entry_band=(Decimal("9.80"), Decimal("10.20")),
+        pressure=Decimal("11.00"),
+        invalidation=Decimal("9.00"),
+    )
+
+    for item in derived.as_tuple():
+        assert item.becomes_sellable
+
+
+def test_derived_scenarios_make_a_t_plan_executable():
+    derived = build_next_day_scenarios(
+        entry_band=(Decimal("9.80"), Decimal("10.20")),
+        pressure=Decimal("11.00"),
+        invalidation=Decimal("9.00"),
+    )
+
+    plan = build(
+        kind="positive_t",
+        state=position(sellable=500),
+        desired_quantity=200,
+        next_day_scenarios=derived,
+    )
+
+    assert isinstance(plan, TActionPlan)
+    assert plan.executable is True
+    assert plan.next_day is derived

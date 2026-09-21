@@ -229,6 +229,56 @@ class NextDayScenarios:
         return (self.gap_up, self.flat_open, self.gap_down)
 
 
+def _fmt(value: Decimal) -> str:
+    return f"{value:.2f}"
+
+
+def build_next_day_scenarios(
+    *,
+    entry_band: tuple[Decimal, Decimal],
+    pressure: Decimal,
+    invalidation: Decimal,
+    becomes_sellable: str = "T+1：次一交易日开盘起可卖",
+) -> NextDayScenarios:
+    """Derive the three mandated scenarios from the plan's own levels.
+
+    The wording follows what batch 7 asks for: a high open has to say whether
+    to take profit, hold or rotate; a flat open has to say what VWAP, MA5 and
+    sector support need to look like; a low open has to say how to reduce, what
+    invalidates it, and what happens to the locked lot.  Deriving them from the
+    levels keeps the overnight plan consistent with the entry plan instead of
+    letting the two drift apart.
+    """
+
+    low, high = entry_band
+    return NextDayScenarios(
+        gap_up=NextDayScenario(
+            HIGH_OPEN,
+            trigger=f"开盘高于 {_fmt(high)} 并逼近 {_fmt(pressure)}",
+            wait="站稳压力位上方则持有或换手，逼近不破则兑现",
+            cancel=f"冲高回落跌破 {_fmt(high)} 或日内 VWAP",
+            invalidation=f"回落跌破 {_fmt(invalidation)} 视为兑现失败",
+            becomes_sellable=becomes_sellable,
+        ),
+        flat_open=NextDayScenario(
+            FLAT_OPEN,
+            trigger=f"开盘落在 {_fmt(low)} 至 {_fmt(high)} 区间内",
+            wait="观察日内 VWAP、MA5 与板块承接是否同步转强",
+            cancel="板块同步转弱或 VWAP 持续失守",
+            invalidation=f"跌破 {_fmt(invalidation)} 离场",
+            becomes_sellable=becomes_sellable,
+        ),
+        gap_down=NextDayScenario(
+            LOW_OPEN,
+            trigger=f"开盘低于 {_fmt(low)}",
+            wait="按计划减仓，锁定仓不追价，等解锁后再处理",
+            cancel=f"收回 {_fmt(low)} 上方且放量",
+            invalidation=f"跌破 {_fmt(invalidation)} 立即减仓",
+            becomes_sellable=becomes_sellable,
+        ),
+    )
+
+
 T_PLANNED = "planned"
 T_FIRST_LEG_FILLED = "first_leg_filled"
 T_COMPLETED = "completed"
