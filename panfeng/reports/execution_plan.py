@@ -9,6 +9,7 @@ from typing import Any
 
 from panfeng.contracts import ActionPlan, ActionType, EvidenceStatus
 from panfeng.portfolio.ledger import PortfolioSnapshot
+from panfeng.portfolio.t1 import NextDayScenarios, TActionPlan
 
 
 _ALLOWED_INTRADAY_EVIDENCE_STATUSES = frozenset(
@@ -32,6 +33,8 @@ class ExecutionPlan:
     next_day_plan: str
     executable: bool
     reason_codes: tuple[str, ...]
+    next_day_scenarios: NextDayScenarios | None = None
+    t_action: TActionPlan | None = None
     research_only: bool = True
 
     def to_dict(self) -> dict[str, Any]:
@@ -47,6 +50,12 @@ class ExecutionPlan:
             "locked_quantity": self.locked_quantity,
             "intraday_evidence_status": self.intraday_evidence_status,
             "next_day_plan": self.next_day_plan,
+            "next_day_scenarios": (
+                None
+                if self.next_day_scenarios is None
+                else [item.kind for item in self.next_day_scenarios.as_tuple()]
+            ),
+            "t_action": None if self.t_action is None else self.t_action.kind,
             "executable": self.executable,
             "reason_codes": list(self.reason_codes),
             "research_only": True,
@@ -62,6 +71,8 @@ def project_execution_plan(
     locked_quantity: int | None = None,
     intraday_evidence_status: str,
     next_day_plan: str,
+    next_day_scenarios: NextDayScenarios | None = None,
+    t_action: TActionPlan | None = None,
 ) -> ExecutionPlan:
     if not isinstance(action_plan, ActionPlan):
         raise ValueError("action_plan must be the canonical ActionPlan")
@@ -108,6 +119,16 @@ def project_execution_plan(
         reasons.append("insufficient_sellable_quantity")
 
     buy_action = action_plan.action_type in {ActionType.OPEN, ActionType.ADD}
+    # Both kinds of T contain a buy leg, so they owe a next-day plan too: a new
+    # or locked lot without all three scenarios leaves the next session to be
+    # improvised, which is exactly what the scenarios exist to prevent.
+    t_action_type = action_plan.action_type in {
+        ActionType.POSITIVE_T,
+        ActionType.INVERSE_T,
+    }
+    needs_next_day = buy_action or t_action_type
+    if needs_next_day and next_day_scenarios is None:
+        reasons.append("next_day_scenarios_missing")
     executable = (
         action_executable
         and intraday_evidence_status == "available"
@@ -116,6 +137,7 @@ def project_execution_plan(
         and (entry_band is None or entry_band[0] <= entry_band[1])
         and (not sell_action or size <= resolved_sellable)
         and not (buy_action and (pressure is None or invalidation is None))
+        and not (needs_next_day and next_day_scenarios is None)
     )
 
     return ExecutionPlan(
@@ -132,6 +154,8 @@ def project_execution_plan(
         locked_quantity=resolved_locked,
         intraday_evidence_status=intraday_evidence_status,
         next_day_plan=next_day_plan,
+        next_day_scenarios=next_day_scenarios,
+        t_action=t_action,
         executable=executable,
         reason_codes=_unique_codes(reasons),
     )

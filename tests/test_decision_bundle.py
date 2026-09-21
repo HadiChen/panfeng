@@ -15,6 +15,13 @@ from panfeng.reports.decision_bundle import (
     build_decision_bundle,
     render_decision_markdown,
 )
+from panfeng.portfolio.t1 import (
+    FLAT_OPEN,
+    HIGH_OPEN,
+    LOW_OPEN,
+    NextDayScenario,
+    NextDayScenarios,
+)
 from panfeng.reports.execution_plan import project_execution_plan
 from panfeng.risk.action_plan import build_action_plan
 from panfeng.validation.preregistration import load_preregistration_binding
@@ -25,6 +32,26 @@ TZ = ZoneInfo("Asia/Shanghai")
 
 def ts(day: int, hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 9, day, hour, minute, tzinfo=TZ)
+
+
+def next_day_scenarios() -> NextDayScenarios:
+    """All three openings; a new lot owes a plan for each one."""
+
+    def one(kind: str) -> NextDayScenario:
+        return NextDayScenario(
+            kind,
+            trigger="开盘形态确认",
+            wait="等待承接确认",
+            cancel="板块同步转弱",
+            invalidation="跌破失效位离场",
+            becomes_sellable="次日开盘起可卖",
+        )
+
+    return NextDayScenarios(
+        gap_up=one(HIGH_OPEN),
+        flat_open=one(FLAT_OPEN),
+        gap_down=one(LOW_OPEN),
+    )
 
 
 def portfolio_snapshot():
@@ -82,6 +109,7 @@ def bundle_payload(*, executable: bool = True) -> dict[str, object]:
         size=200,
         intraday_evidence_status="available" if executable else "diverged",
         next_day_plan="high_open" if executable else "flat_open",
+        next_day_scenarios=next_day_scenarios(),
     )
     payload: dict[str, object] = {
         "data_integrity": {

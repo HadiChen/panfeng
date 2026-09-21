@@ -22,6 +22,13 @@ from panfeng.portfolio.budget import (
     BudgetRequest,
     propose_budget,
 )
+from panfeng.portfolio.t1 import (
+    FLAT_OPEN,
+    HIGH_OPEN,
+    LOW_OPEN,
+    NextDayScenario,
+    NextDayScenarios,
+)
 from panfeng.reports.execution_plan import project_execution_plan
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.risk.action_plan import build_action_plan
@@ -109,6 +116,17 @@ def test_action_plan_is_the_single_contract_for_risk_budget_and_execution() -> N
             correlation_cap=Decimal("10000"),
         ),
     )
+
+    def scenario(kind: str) -> NextDayScenario:
+        return NextDayScenario(
+            kind,
+            trigger="开盘形态确认",
+            wait="等待承接确认",
+            cancel="板块同步转弱",
+            invalidation="跌破失效位离场",
+            becomes_sellable="次日开盘起可卖",
+        )
+
     execution = project_execution_plan(
         plan,
         size=budget.proposed_quantity,
@@ -116,6 +134,11 @@ def test_action_plan_is_the_single_contract_for_risk_budget_and_execution() -> N
         locked_quantity=0,
         intraday_evidence_status="available",
         next_day_plan="flat_open",
+        next_day_scenarios=NextDayScenarios(
+            gap_up=scenario(HIGH_OPEN),
+            flat_open=scenario(FLAT_OPEN),
+            gap_down=scenario(LOW_OPEN),
+        ),
     )
 
     assert budget.status == "proposed"

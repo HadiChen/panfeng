@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from panfeng.contracts import ActionType
 
@@ -106,3 +106,355 @@ def validate_t_action(
     ):
         return TradeDecision("rejected", 0, ("missing_sellable_base",))
     return TradeDecision("proposed", desired_quantity, ())
+
+
+# --------------------------------------------------------------------------- #
+# Batch 7: the two-leg plan behind positive T and inverse T.
+#
+# A T trade is two legs that are **not** assumed to fill together:
+#   - positive T buys the mobile position first, then sells an equal or smaller
+#     quantity of existing sellable lots once the move up is confirmed;
+#   - inverse T sells sellable mobile lots first, then buys back lower.
+#
+# Two boundaries are load bearing here.  Only lots that are both sellable and
+# non-core may be used - a T is a trading side manoeuvre - and with no sellable
+# base there is no T at all rather than a fabricated one.
+# --------------------------------------------------------------------------- #
+
+POSITIVE_T = "positive_t"
+INVERSE_T = "inverse_t"
+_T_KINDS = (POSITIVE_T, INVERSE_T)
+
+# The legs fill independently, so a plan whose first leg fills is not "done".
+# That outcome is recorded instead of being assumed away.
+SECOND_LEG_UNFILLED = "second_leg_unfilled"
+
+
+LEG_PLANNED = "planned"
+LEG_FILLED = "filled"
+LEG_FAILED = "failed"
+LEG_SKIPPED = "skipped"
+
+
+@dataclass(frozen=True)
+class PriceCondition:
+    """What price a leg may trade at.
+
+    Either a single ``limit_price`` or a ``band`` of (low, high).  A band whose
+    low exceeds its high is nonsense and is rejected rather than silently
+    swapped into something plausible.
+    """
+
+    limit_price: Decimal | None = None
+    band: tuple[Decimal, Decimal] | None = None
+
+    def __post_init__(self) -> None:
+        if self.limit_price is None and self.band is None:
+            raise ValueError("a price condition needs a limit_price or a band")
+        if self.limit_price is not None and self.band is not None:
+            raise ValueError("a price condition takes either a limit or a band")
+        if self.band is not None:
+            low, high = self.band
+            if low > high:
+                raise ValueError("entry band low must not exceed high")
+
+
+@dataclass(frozen=True)
+class TLeg:
+    """One leg of a T trade, carrying everything a plan owes the operator.
+
+    ``cash_impact`` and ``exposure_impact`` are signed: buying costs cash and
+    adds exposure, selling does the reverse.  ``failure_reason`` and
+    ``remedy`` stay empty until something goes wrong, at which point the leg is
+    expected to say both what failed and what is to be done about it.
+    """
+
+    side: str
+    quantity: int
+    status: str = LEG_PLANNED
+    price_condition: PriceCondition | None = None
+    cash_impact: Decimal = Decimal("0")
+    exposure_impact: Decimal = Decimal("0")
+    failure_reason: str | None = None
+    remedy: str | None = None
+
+
+# Names match _ALLOWED_NEXT_DAY_PLANS in panfeng/reports/execution_plan.py - an
+# overnight plan covers all three openings, not one opening chosen from three.
+HIGH_OPEN = "high_open"
+FLAT_OPEN = "flat_open"
+LOW_OPEN = "low_open"
+_NEXT_DAY_KINDS = (HIGH_OPEN, FLAT_OPEN, LOW_OPEN)
+
+
+@dataclass(frozen=True)
+class NextDayScenario:
+    """One of the three next-day scenarios required for a new or locked lot.
+
+    It must state what triggers it, what it waits for, what cancels it, what
+    invalidates it, and when the lot becomes sellable.  Leaving any of those
+    blank is how a position ends up being managed by improvisation later.
+    """
+
+    kind: str
+    trigger: str
+    wait: str
+    cancel: str
+    invalidation: str
+    becomes_sellable: str
+
+    def __post_init__(self) -> None:
+        if self.kind not in _NEXT_DAY_KINDS:
+            raise ValueError("scenario kind must be high_open, flat_open or low_open")
+        for field in ("trigger", "wait", "cancel", "invalidation", "becomes_sellable"):
+            value = getattr(self, field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"scenario {field} must be a non-empty string")
+
+
+@dataclass(frozen=True)
+class NextDayScenarios:
+    """All three next-day scenarios.  A set missing one is not a plan."""
+
+    gap_up: NextDayScenario
+    flat_open: NextDayScenario
+    gap_down: NextDayScenario
+
+    def __post_init__(self) -> None:
+        kinds = {self.gap_up.kind, self.flat_open.kind, self.gap_down.kind}
+        if kinds != set(_NEXT_DAY_KINDS):
+            raise ValueError("all three next-day scenarios are required")
+
+    def as_tuple(self) -> tuple[NextDayScenario, ...]:
+        return (self.gap_up, self.flat_open, self.gap_down)
+
+
+T_PLANNED = "planned"
+T_FIRST_LEG_FILLED = "first_leg_filled"
+T_COMPLETED = "completed"
+T_SECOND_LEG_FAILED = "second_leg_failed"
+T_CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True)
+class TExecutionState:
+    """Where a two-leg T actually stands.
+
+    Legs fill independently, so filling the first leg advances the plan without
+    completing it, and a second leg that never fills surfaces as its own state
+    carrying a remedy instead of being quietly reported as done.
+    """
+
+    plan: TActionPlan
+    status: str = T_PLANNED
+    notes: tuple[str, ...] = ()
+
+    def record_first_leg_filled(self) -> TExecutionState:
+        if self.status != T_PLANNED:
+            raise ValueError("the first leg can only be filled from a planned state")
+        return replace(
+            self,
+            status=T_FIRST_LEG_FILLED,
+            plan=replace(
+                self.plan,
+                first_leg=replace(self.plan.first_leg, status=LEG_FILLED),
+            ),
+            notes=(*self.notes, "first_leg_filled"),
+        )
+
+    def record_second_leg_filled(self) -> TExecutionState:
+        if self.status != T_FIRST_LEG_FILLED:
+            raise ValueError("the second leg can only fill after the first leg fills")
+        return replace(
+            self,
+            status=T_COMPLETED,
+            plan=replace(
+                self.plan,
+                second_leg=replace(self.plan.second_leg, status=LEG_FILLED),
+            ),
+            notes=(*self.notes, "second_leg_filled"),
+        )
+
+    def record_second_leg_failed(self, *, reason: str, remedy: str) -> TExecutionState:
+        if self.status != T_FIRST_LEG_FILLED:
+            raise ValueError("the second leg can only fail after the first leg fills")
+        return replace(
+            self,
+            status=T_SECOND_LEG_FAILED,
+            plan=replace(
+                self.plan,
+                second_leg=replace(
+                    self.plan.second_leg,
+                    status=LEG_FAILED,
+                    failure_reason=reason,
+                    remedy=remedy,
+                ),
+            ),
+            notes=(*self.notes, f"second_leg_failed:{reason}"),
+        )
+
+    def cancel(self, *, reason: str) -> TExecutionState:
+        return replace(
+            self, status=T_CANCELLED, notes=(*self.notes, f"cancelled:{reason}")
+        )
+
+
+@dataclass(frozen=True)
+class TActionPlan:
+    kind: str
+    first_leg: TLeg
+    second_leg: TLeg
+    second_leg_risk: tuple[str, ...]
+    reason_codes: tuple[str, ...]
+    executable: bool
+    next_day: NextDayScenarios | None = None
+    research_only: bool = True
+
+
+@dataclass(frozen=True)
+class TRejection:
+    kind: str
+    reason_codes: tuple[str, ...]
+    research_only: bool = True
+
+
+def _affordable(*, market: MarketSession, cash: Decimal, desired: int) -> int:
+    unit = market.last_price * (Decimal("1") + market.fee_rate + market.slippage_rate)
+    if unit <= 0:
+        return 0
+    shares = int(cash / unit / 100) * 100
+    return min(desired, max(shares, 0))
+
+
+def buy_levels_are_coherent(
+    *,
+    entry_band: tuple[Decimal, Decimal] | None,
+    pressure: Decimal | None,
+    invalidation: Decimal | None,
+) -> bool:
+    """The buy leg must satisfy invalidation < entry_low <= entry_high < pressure.
+
+    Levels that do not stack up leave no room between where the trade stops
+    being wrong and where it stops being worth taking, so such a buy is not
+    executable.  Sells do not depend on the entry band at all.
+    """
+
+    if entry_band is None or pressure is None or invalidation is None:
+        return False
+    low, high = entry_band
+    return invalidation < low <= high < pressure
+
+
+def _cash_and_exposure(
+    *, side: str, quantity: int, market: MarketSession
+) -> tuple[Decimal, Decimal]:
+    """Signed (cash, exposure) effect of a leg traded at the current price."""
+
+    notional = market.last_price * quantity
+    if side == "buy":
+        cost = notional * (Decimal("1") + market.fee_rate + market.slippage_rate)
+        return -cost, notional
+    proceeds = notional * (Decimal("1") - market.fee_rate - market.slippage_rate)
+    return proceeds, -notional
+
+
+def build_t_action_plan(
+    *,
+    kind: str,
+    state: T1Position,
+    market: MarketSession,
+    desired_quantity: int,
+    sellable_core: int = 0,
+    entry_band: tuple[Decimal, Decimal] | None = None,
+    pressure: Decimal | None = None,
+    invalidation: Decimal | None = None,
+    next_day_scenarios: NextDayScenarios | None = None,
+) -> TActionPlan | TRejection:
+    """Plan the two legs of a positive or inverse T.
+
+    A ``TRejection`` comes back whenever the T cannot be grounded: no sellable
+    base, a suspended symbol, nothing affordable, or buy levels that do not
+    stack up.  A T that cannot be traded is not a T, and pretending otherwise
+    invents liquidity the account does not have.
+
+    A plan missing any of the three next-day scenarios is still returned, but
+    with ``executable=False`` - the same rule that keeps any new buy from being
+    executable without a complete next-day plan.
+    """
+
+    if kind not in _T_KINDS:
+        raise ValueError("kind must be positive_t or inverse_t")
+    if (
+        isinstance(desired_quantity, bool)
+        or not isinstance(desired_quantity, int)
+        or desired_quantity < 1
+    ):
+        raise ValueError("desired_quantity must be a positive integer")
+    if (
+        isinstance(sellable_core, bool)
+        or not isinstance(sellable_core, int)
+        or sellable_core < 0
+    ):
+        raise ValueError("sellable_core must be a non-negative integer")
+    if entry_band is not None and entry_band[0] > entry_band[1]:
+        return TRejection(kind, ("entry_band_inverted",))
+
+    qty = (desired_quantity // 100) * 100
+    if qty == 0:
+        return TRejection(kind, ("below_round_lot",))
+    if market.suspended:
+        return TRejection(kind, ("suspended",))
+    # Both kinds of T contain a buy leg, and a buy leg with incoherent levels
+    # cannot be executed.
+    if not buy_levels_are_coherent(
+        entry_band=entry_band, pressure=pressure, invalidation=invalidation
+    ):
+        return TRejection(kind, ("invalid_buy_levels",))
+
+    # A T may only trade against lots that are sellable and not core.
+    tradeable = max(state.sellable_quantity - sellable_core, 0)
+    if tradeable == 0:
+        return TRejection(kind, ("missing_sellable_base",))
+
+    reasons: list[str] = []
+    sellable_leg_qty = min(qty, tradeable)
+    if sellable_leg_qty < qty:
+        reasons.append("sellable_quantity_cap")
+    buy_leg_qty = _affordable(market=market, cash=state.available_cash, desired=qty)
+    if buy_leg_qty < qty:
+        reasons.append("available_cash_cap")
+    if buy_leg_qty == 0:
+        return TRejection(kind, tuple(dict.fromkeys((*reasons, "insufficient_cash"))))
+
+    def leg(side: str, quantity: int) -> TLeg:
+        cash, exposure = _cash_and_exposure(side=side, quantity=quantity, market=market)
+        condition = (
+            PriceCondition(band=entry_band) if side == "buy" and entry_band else None
+        )
+        return TLeg(
+            side=side,
+            quantity=quantity,
+            price_condition=condition,
+            cash_impact=cash,
+            exposure_impact=exposure,
+        )
+
+    if kind == POSITIVE_T:
+        first_leg = leg("buy", buy_leg_qty)
+        second_leg = leg("sell", sellable_leg_qty)
+    else:
+        first_leg = leg("sell", sellable_leg_qty)
+        second_leg = leg("buy", buy_leg_qty)
+
+    if next_day_scenarios is None:
+        reasons.append("next_day_scenarios_missing")
+
+    return TActionPlan(
+        kind=kind,
+        first_leg=first_leg,
+        second_leg=second_leg,
+        second_leg_risk=(SECOND_LEG_UNFILLED,),
+        reason_codes=tuple(dict.fromkeys(reasons)),
+        executable=next_day_scenarios is not None,
+        next_day=next_day_scenarios,
+    )

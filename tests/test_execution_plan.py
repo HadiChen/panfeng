@@ -7,6 +7,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from panfeng.portfolio.ledger import LotLedger, PortfolioTransaction
+from panfeng.portfolio.t1 import (
+    FLAT_OPEN,
+    HIGH_OPEN,
+    LOW_OPEN,
+    NextDayScenario,
+    NextDayScenarios,
+)
 from panfeng.reports.execution_plan import project_execution_plan
 from panfeng.risk.action_plan import build_action_plan
 
@@ -35,6 +42,26 @@ def action_plan(*, executable: bool = True):
         source="hithink",
         data_date="2026-09-02",
         confidence=0.8,
+    )
+
+
+def next_day_scenarios() -> NextDayScenarios:
+    """All three openings, each stating when the lot becomes sellable."""
+
+    def one(kind: str, trigger: str, wait: str) -> NextDayScenario:
+        return NextDayScenario(
+            kind,
+            trigger=trigger,
+            wait=wait,
+            cancel="板块同步转弱",
+            invalidation="跌破失效位离场",
+            becomes_sellable="次日开盘起可卖",
+        )
+
+    return NextDayScenarios(
+        gap_up=one(HIGH_OPEN, "高开超过前收盘 2%", "兑现、持有或换手"),
+        flat_open=one(FLAT_OPEN, "平开于前收盘正负 1% 内", "看 VWAP、MA5 与板块承接"),
+        gap_down=one(LOW_OPEN, "低开超过前收盘 2%", "减仓并处理锁定仓"),
     )
 
 
@@ -76,6 +103,7 @@ def test_execution_projection_contains_action_and_t1_constraints():
         size=200,
         intraday_evidence_status="available",
         next_day_plan="high_open",
+        next_day_scenarios=next_day_scenarios(),
     )
 
     assert plan.action_type == "open"
@@ -191,6 +219,7 @@ def test_single_price_entry_band_is_not_marked_invalid():
         locked_quantity=0,
         intraday_evidence_status="available",
         next_day_plan="flat_open",
+        next_day_scenarios=next_day_scenarios(),
     )
 
     assert execution.executable is True
