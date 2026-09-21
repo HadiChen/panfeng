@@ -216,6 +216,12 @@ GET /api/v1/reviews/{review_id}
 
 ## Phase 6 报告工件与兼容性
 
+> **已停产归档（2026-09-21 标注）**：本节描述的 `data/reports/daily/` 工件，
+> 以及下一节 heartbeat 合同里的 `automation_type=heartbeat_daily_report`，
+> 均随 v1 日报于 **2026-09-18 停产**而失效 —— 该目录零新增，保留只为读取历史
+> 工件。现行决策产物为 `data/reports/v2/<run-id>/report.json`（`schema_version=2`），
+> 见 [README.md](../README.md) 的"自动化入口（现行生产链）"。
+
 日报与复盘 CLI 的输入边界是本地数据库、watchlist YAML 和已经落盘的
 signal/probe JSON。它们不会在执行时再抓网络数据，也不会连接 broker、
 下单接口或自动交易通道。

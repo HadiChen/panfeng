@@ -178,6 +178,12 @@ A 股约束：
 和 `pyflakes` 已在 2026-08-27 本地验证通过；最终独立 spec、
 quality/security 和 completion review 已完成，Phase 6 已通过签收。
 
+> **已停产归档（2026-09-21 标注）**：下面这一组 v1 日报与复盘已于
+> **2026-09-18 停产**。`tools/daily_report.py` 不再是生产路径，
+> `data/reports/daily/` 也零新增，两者保留只为读取历史工件。现行决策产物见
+> [README.md](../README.md) 的"自动化入口（现行生产链）"，产物为
+> `data/reports/v2/<run-id>/report.json`（`schema_version=2`）。
+
 交付物：
 
 - `tools/daily_report.py`

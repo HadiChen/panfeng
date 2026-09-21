@@ -133,15 +133,18 @@ conda run -n panfeng python tools/backtest.py \
 
 该入口只读取本地历史数据并模拟成交，不连接券商。数据资格、策略阈值、分割/滚动/敏感性命令和已知限制见 [Backtrader 研究回测](docs/backtesting.md)。
 
-## 第 6 阶段离线日报与复盘 CLI
+## 第 6 阶段离线日报与复盘 CLI（v1，已停产归档）
 
-第 6 阶段的 `tools/daily_report.py` 和 `tools/review_signals.py` 已能基于本地
-DuckDB、watchlist 和已落盘的 signal/probe 工件生成不可变历史报告。这里记录
-的是当前可用合同与本地 smoke 命令；独立 spec、quality/security 和 completion
-review 已于 2026-08-27 完成，Phase 6 已通过最终签收。
+> 这一节记录的是**已停产的 v1 链路**，保留只为读取 2026-09-18 之前的历史工件。
+> 现行生产决策链的产物落在 `data/reports/v2/<run-id>/report.json`（`schema_version=2`），
+> 见下一节；v1 日报不再被 heartbeat 调度，也不会再有新产出。
 
-日报命令只读取本地 `data/panfeng.duckdb`、`configs/watchlist.yaml` 和显式传入
-的 signal/probe JSON；不在 CLI 内抓行情、不调用网络，也不提交订单：
+第 6 阶段的 `tools/daily_report.py` 和 `tools/review_signals.py` 曾基于本地
+DuckDB、watchlist 和已落盘的 signal/probe 工件生成不可变历史报告；独立 spec、
+quality/security 和 completion review 已于 2026-08-27 完成并通过最终签收，
+v1 日报则于 2026-09-18 停产（`final_scan` 一并删除）。
+
+以下命令只用于重放与复核历史工件，不是当前生产路径：
 
 ```bash
 conda run -n panfeng python tools/daily_report.py \
@@ -165,7 +168,7 @@ conda run -n panfeng python tools/review_signals.py \
 ```
 
 每日报告与复盘都写入不可变目录，重跑同一 ID 且内容一致时允许幂等重放，内容
-不一致则直接报错：
+不一致则直接报错。历史 v1 产出路径如下，停产后不再新增：
 
 ```text
 data/reports/daily/<trade-date>/<report-id>/
@@ -177,7 +180,7 @@ data/reports/daily/<trade-date>/<report-id>/
     <review-id>.md
 ```
 
-Phase 6 的机器可读合同包括：
+历史 v1 工件（`schema_version=1`）的机器可读合同如下，只用于读取旧产物：
 
 - `report.json` 根对象固定包含 `schema_version=1`、`report_type=daily_decision_report`、
   `research_only=true`、`offline=true` 和 `decision_status`。
@@ -202,22 +205,29 @@ Phase 6 的机器可读合同包括：
 行情日期。整个 Phase 6 仍然是 research-only 边界：它可以给出 T+1 观察与复盘，
 但没有 broker、下单或自动交易路径。
 
-## 第 7 阶段自动化入口
+## 自动化入口（现行生产链）
 
-Heartbeat 现在只调用项目自有包装器，完整执行主数据刷新、两遍扫描、按需盘中探针和离线日报：
+Heartbeat 是唯一的现行生产入口，执行顺序为"数据刷新 → pre_scan 探针候选筛选 → v2 决策链"，决策产物落在 `data/reports/v2/`：
 
 ```bash
 scripts/panfeng-heartbeat.sh --session intraday --refresh primary --format text
-scripts/panfeng-heartbeat.sh --date 2026-08-24 --session close --refresh none --format json
+scripts/panfeng-heartbeat.sh --date 2026-09-21 --session close --refresh none --format json
 ```
 
-`--refresh primary` 先运行 Hithink，再只用 AKShare 刷新 ETF，确保 Hithink 明确不支持 ETF 时仍有受控 fallback；`--refresh all` 才会用 AKShare 刷新股票和 ETF。`--refresh none` 是确定性的离线 smoke 模式。输出状态分为 `completed`、`degraded` 和 `failed`；上游失败会尽量继续生成诚实的 blocked/partial 日报，日报本身失败时 `final_actions=[]`。`report.json` 是结论事实源，`heartbeat.json` 和固定五段 `heartbeat.txt` 只复制其 `decision_status`、`data_integrity` 和 `final_actions`，不会重新排序、升级或解释候选。
+刷新阶段（`--refresh primary|all`）依次跑三条命令：`fetch_hithink.py` 抓主数据、`fetch_akshare.py` 补数据（`primary` 只用它补 ETF，保证 Hithink 明确不支持 ETF 时仍有受控 fallback；`all` 才刷股票和 ETF）、`fetch_suspension.py` 抓停牌日历（缺席时停牌批次会被误判为可卖）。`--refresh none` 是不联网的离线 smoke 模式。
 
-signal-input builder、日报和复盘均不联网；网络只存在于已有的 hithink、AKShare 和双源盘中 probe CLI。该链路不连接券商、不创建订单、不执行自动交易，也不会把周末或节假日自动回滚为前一个交易日。
+之后的 `pre_scan` 仍调用 v1 的 `signal_scan.py` 筛选盘中探针候选（受 `max_probe_candidates` 限制），但它**不参与最终决策**；最终决策由 v2 生产链产出，写为不可变的 `data/reports/v2/<run-id>/report.json`（`schema_version=2`）。随 v1 日报停产（2026-09-18），`final_scan` 与离线日报步骤已一并移除。
 
-## 第 8 阶段本地只读仪表盘
+运行状态分为 `completed`、`degraded` 和 `failed`，并带 `failed_layer` 指出失败落在哪一层（如 `portfolio`、`probe`、`v2_decision`）；降级时在 `errors` 里留原因码，而不是把不完整的结论伪装成 `ready`。网络只存在于已有的 Hithink、AKShare、双源盘中 probe 与停牌抓取 CLI。该链路不连接券商、不创建订单、不执行自动交易，也不会把周末或节假日自动回滚为前一个交易日。
 
-仪表盘是本机单人只读界面。后端只监听 `127.0.0.1`，只提供 `GET` API；它不会刷新行情、运行 heartbeat、修改配置、连接券商或创建订单。日报动作来自不可变 `report.json`，复盘来自 review JSON，前端不会重新排序候选或改写 `executable`。
+## 本地只读仪表盘
+
+仪表盘是本机单人只读界面。后端只监听 `127.0.0.1`，只提供 `GET` API；它不会刷新行情、运行 heartbeat、修改配置、连接券商或创建订单。前端无论哪个来源都不会重新排序候选或改写 `executable`。
+
+决策数据有两个来源，新旧并存：
+
+- **现行**：`/api/v1/decisions` 及其详情端点，投影不可变的 v2 决策产物 `data/reports/v2/<run-id>/report.json`（`schema_version=2`，列表默认 50 条、上限 500 条）。
+- **历史**：`/api/v1/reports` 与 `/api/v1/reviews/*` 仍读 v1 的日报与复盘 JSON。v1 日报已于 2026-09-18 停产，这部分数据保留但**不再增长**。
 
 首次准备 Python 依赖（已有 `panfeng` 环境时可跳过创建）：
 
