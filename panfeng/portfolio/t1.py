@@ -508,3 +508,73 @@ def build_t_action_plan(
         executable=next_day_scenarios is not None,
         next_day=next_day_scenarios,
     )
+
+
+@dataclass(frozen=True)
+class TEvidence:
+    """What a T decision is allowed to look at.
+
+    Field names map onto evidence the pipeline already produces:
+    ``reclaimed_vwap_or_ma5`` comes from last_above_intraday_vwap,
+    ``fell_back_to_vwap_or_key_level`` from vwap_lost / closed_below_vwap,
+    ``bearish_divergence`` from bearish_divergence, ``capital_escape_enhancing``
+    from capital_escape_state being suspected or confirmed intraday, and
+    ``sector_weakening`` from sector_retreat.
+    """
+
+    sellable_quantity: int = 0
+    structure_invalidated: bool = False
+    pullback_to_support: bool = False
+    intraday_stopped_falling: bool = False
+    reclaimed_vwap_or_ma5: bool = False
+    sector_weakening: bool = False
+    overextended: bool = False
+    bearish_divergence: bool = False
+    capital_escape_enhancing: bool = False
+    fell_back_to_vwap_or_key_level: bool = False
+
+
+def classify_t_action(evidence: TEvidence) -> ActionType | None:
+    """Decide whether a T is warranted, and which kind.
+
+    Returns ``None`` - meaning no T - far more often than it returns an action,
+    and that is deliberate.  No sellable old lot means there is no T to do.  A
+    failed structure means exit, not a T.  A strong trend with nothing turning
+    is not a reason to sell.  And when both readings fire at once the path is
+    not clear, so no_action beats a guess.
+    """
+
+    # Without a sellable old lot there is no T: fabricating one would claim
+    # liquidity the account does not have.
+    if evidence.sellable_quantity <= 0:
+        return None
+    # Core structure failed - that is an exit, never a T.
+    if evidence.structure_invalidated:
+        return None
+
+    # Positive T: a base exists, price pulled back to support, the intraday fall
+    # stopped, price reclaimed VWAP/MA5, and the sector is not going with it.
+    positive = (
+        evidence.pullback_to_support
+        and evidence.intraday_stopped_falling
+        and evidence.reclaimed_vwap_or_ma5
+        and not evidence.sector_weakening
+    )
+
+    # Inverse T needs evidence that the move is actually turning - overextended,
+    # a bearish divergence or capital leaving.  Rising a lot on its own is not
+    # evidence of anything.
+    turning = (
+        evidence.overextended
+        or evidence.bearish_divergence
+        or evidence.capital_escape_enhancing
+    )
+    inverse = evidence.fell_back_to_vwap_or_key_level and turning
+
+    if positive and inverse:
+        return None
+    if positive:
+        return ActionType.POSITIVE_T
+    if inverse:
+        return ActionType.INVERSE_T
+    return None
