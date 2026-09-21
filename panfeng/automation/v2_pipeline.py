@@ -1434,7 +1434,10 @@ def _execution_blocks(
     execution = dict(placeholder_execution)
     execution["action_type"] = actionable.get("action_type", "no_action")
     execution["entry_band"] = actionable.get("entry_band")
-    execution["executable"] = status is DecisionStatus.READY
+    # Executable only once a complete next-day plan exists.  A new or locked lot
+    # without all three scenarios must not be executable, so this stays False
+    # until the scenarios are actually derived below.
+    execution["executable"] = False
 
     band = actionable.get("entry_band")
     pressure = actionable.get("pressure")
@@ -1454,6 +1457,7 @@ def _execution_blocks(
         return execution, placeholder_t1
 
     execution["next_day_scenarios"] = [item.kind for item in scenarios.as_tuple()]
+    execution["executable"] = status is DecisionStatus.READY
     t1_plan: dict[str, object] = {
         item.kind: {
             "trigger": item.trigger,
