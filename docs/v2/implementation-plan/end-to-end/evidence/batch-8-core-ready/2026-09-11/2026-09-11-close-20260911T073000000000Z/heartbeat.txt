@@ -1,0 +1,10 @@
+【运行状态】
+status=failed decision_status=unavailable trade_date=2026-09-11 session=close
+【失败层】
+signal_input
+【数据完整性】
+{"reason_codes":["v2_decision_failed"],"status":"blocked"}
+【最终动作】
+无可执行动作（报告不存在或未提供）
+【工件】
+{"run_dir":"data<path>

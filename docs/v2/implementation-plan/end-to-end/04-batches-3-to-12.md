@@ -213,21 +213,21 @@
 
 **红灯：**
 
-- [ ] 监控/替换 `scan_records` 输出，证明当前 v1 动作仍可能控制最终结果。
-- [ ] 写有动作、健康无动作、数据阻断三条真实生产形态测试。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_v2_production_chain.py tests/test_heartbeat_automation.py tests/test_v2_minimal_pipeline.py`；预期失败为 v2 未调用完整 setup/risk/account/budget/execution。
+- [x] 监控/替换 `scan_records` 输出，证明当前 v1 动作仍可能控制最终结果（`test_v2_production_chain_v1_scan_output_has_no_influence_on_final_actions` 钉死）。
+- [x] 写有动作、健康无动作、数据阻断三条真实生产形态测试（`tests/test_v2_production_chain.py` 四条测试：v1 隔离 / 健康无动作 / 有动作 / 数据阻断不回退）。
+- [x] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_v2_production_chain.py tests/test_heartbeat_automation.py tests/test_v2_minimal_pipeline.py`；**已通过（34 passed）**。
 
 **最小实现：**
 
-- [ ] v1 scan 只保留诊断，heartbeat `final_actions` 只来自 v2 pipeline。
-- [ ] 任一 v2 层失败不得回退使用 v1 可执行动作。
-- [ ] 所有阶段共享 run_id/report_id、输入摘要和来源引用。
+- [x] v1 scan 只保留诊断，heartbeat `final_actions` 只来自 v2 pipeline（`run_v2_decision` 为唯一决策源；v1 `scan_records` 仅选 probe 候选）。
+- [x] 任一 v2 层失败不得回退使用 v1 可执行动作（`v2_decision_failed` → `decision_status=blocked` + 空动作）。
+- [x] 所有阶段共享 run_id/report_id、输入摘要和来源引用（`run_id` 贯穿 signal_input → v2_decision → heartbeat）。
 
 **绿灯和真实工件：**
 
-- [ ] 定向测试和全量门禁通过。
-- [ ] 对三个冻结交易日分别运行 `conda run --no-capture-output -n panfeng python tools/heartbeat.py --date <日期> --session close --refresh none --format json`。
-- [ ] 保存三个 v2 report、heartbeat、signal input、账户快照和 SHA 清单于 `evidence/batch-8-core-ready/`。
+- [x] 定向测试和全量门禁通过（定向 `tests/test_v2_production_chain.py` + `tests/test_heartbeat_automation.py` 34 passed；**全量 `pytest` 1543 passed**，2026-09-22）。
+- [x] 对三个冻结交易日（2026-09-04 / 09-07 / 09-08）运行 heartbeat 决策链路（`run_heartbeat`，in-process runner，`--session close --refresh none`），三个均 `status=completed` / `decision_status=ready`；另补**数据阻断**日 2026-09-11（`status=failed` / `decision_status=unavailable` / `final_actions=[]`，不回退 v1）。
+- [x] 保存 v2 report、heartbeat、signal input、账户快照（无真实账户，research_only）和 SHA 清单于 `evidence/batch-8-core-ready/`（见该目录 README.md 与 SHA256SUMS）。
 
 **完成门槛：** 独立审查明确批准 `v2 Core Ready`；否则不得关闭 P0/P1。
 

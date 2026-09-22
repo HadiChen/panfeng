@@ -445,6 +445,55 @@ def _probe_stdout(*, quote_time: str = "132900", trade_date: str = "20260827") -
     return json.dumps(payload).encode("utf-8")
 
 
+def _frozen_bar_candidate_row() -> dict[str, object]:
+    """A signal-input row whose frozen daily bars clear a v2 setup.
+
+    The MA geometry yields ``prelaunch_turn`` -> ``REVERSAL_STARTER`` with every
+    required setup condition satisfied, so the v2 candidate builder turns this
+    frozen-bar row into a ``starter_only`` candidate carrying an ``open`` action.
+    Used to prove v2 candidates come from the frozen signal-input, not the v1 scan.
+    """
+    return {
+        "code": "000426.SZ",
+        "asset_type": "stock",
+        "trade_date": "2026-08-27",
+        "close": 10.0,
+        "ma5": 9.9,
+        "ma20": 9.95,
+        "ma60": 10.5,
+        "ma5_slope_pct_5d": 1.0,
+        "ma20_slope_pct_5d": 0.5,
+        "ma60_slope_pct_5d": -0.2,
+        "ma_convergence_score": 0.5,
+        "invalidation_price": 9.0,
+        "action_type": "open",
+        "has_position": False,
+        "sector_stage": "pre_launch",
+        "gates": {
+            "daily": {
+                "status": "available",
+                "allowed": True,
+                "reason": "daily source is available",
+                "observations": [
+                    {
+                        "source": "hithink",
+                        "provider": "hithink-finance",
+                        "last_success_at": "2026-08-27T02:55:00+00:00",
+                        "data_date": "2026-08-27",
+                        "effective_adjust": "forward",
+                        "error": None,
+                    }
+                ],
+            },
+            "intraday": {
+                "status": "available",
+                "allowed": True,
+                "reason": "intraday source is available",
+            },
+        },
+    }
+
+
 class _HeartbeatRunner:
     """Fake child-process runner.
 
@@ -460,12 +509,19 @@ class _HeartbeatRunner:
         pre_scan_failure: bool = False,
         probe_failure: bool = False,
         suspension_failure: bool = False,
+        signal_input_rows: list[dict[str, object]] | None = None,
+        v1_candidates: list[dict[str, object]] | None = None,
     ):
         self.calls: list[list[str]] = []
         self.run_dir = run_dir
         self.pre_scan_failure = pre_scan_failure
         self.probe_failure = probe_failure
         self.suspension_failure = suspension_failure
+        # Override hooks used by the batch-8 production-chain tests.  Leaving
+        # them None reproduces the historical default artifact (no structure
+        # fields in the signal-input row, one v1 probe candidate for 000426.SZ).
+        self.signal_input_rows = signal_input_rows
+        self.v1_candidates = v1_candidates
 
     def run(self, argv, *, cwd):
         argv = list(argv)
@@ -557,34 +613,7 @@ class _HeartbeatRunner:
                         "schema_version": 1,
                         "artifact_type": "signal_input",
                         "trade_date": "2026-08-27",
-                        "rows": [
-                            {
-                                "code": "000426.SZ",
-                                "asset_type": "stock",
-                                "gates": {
-                                    "daily": {
-                                        "status": "available",
-                                        "allowed": True,
-                                        "reason": "daily source is available",
-                                        "observations": [
-                                            {
-                                                "source": "hithink",
-                                                "provider": "hithink-finance",
-                                                "last_success_at": "2026-08-27T02:55:00+00:00",
-                                                "data_date": "2026-08-27",
-                                                "effective_adjust": "forward",
-                                                "error": None,
-                                            }
-                                        ],
-                                    },
-                                    "intraday": {
-                                        "status": "available",
-                                        "allowed": True,
-                                        "reason": "intraday source is available",
-                                    },
-                                },
-                            }
-                        ],
+                        "rows": self._signal_input_rows(),
                         "fact_input": fact_input.to_payload(),
                     }
                 ),
@@ -594,17 +623,7 @@ class _HeartbeatRunner:
             if self.pre_scan_failure:
                 return CommandResult(3, stderr=b"bad pre scan /private/secret")
             (self.run_dir / "signal-scan-pre.json").write_text(
-                json.dumps(
-                    {
-                        "candidates": [
-                            {
-                                "code": "000426.SZ",
-                                "classification": "tomorrow_confirm",
-                                "reason_codes": ["intraday_confirmation_missing"],
-                            }
-                        ]
-                    }
-                ),
+                json.dumps({"candidates": self._v1_candidates()}),
                 encoding="utf-8",
             )
         elif "fetch_suspension.py" in joined:
@@ -616,6 +635,63 @@ class _HeartbeatRunner:
                 return CommandResult(4, stderr=b"probe failed")
             return CommandResult(0, stdout=_probe_stdout())
         return CommandResult(0)
+
+    def _signal_input_rows(self) -> list[dict[str, object]]:
+        """The signal-input rows the fake ``build_signal_input.py`` emits.
+
+        Default reproduces the historical artifact: a single 000426.SZ row with
+        no structure fields, which the candidate builder skips -- so the run
+        resolves to a no-action decision.  The batch-8 production-chain tests
+        override this with structure/risk fields to exercise the with-action and
+        data-blocked forms.
+        """
+        if self.signal_input_rows is not None:
+            return [dict(row) for row in self.signal_input_rows]
+        return [
+            {
+                "code": "000426.SZ",
+                "asset_type": "stock",
+                "gates": {
+                    "daily": {
+                        "status": "available",
+                        "allowed": True,
+                        "reason": "daily source is available",
+                        "observations": [
+                            {
+                                "source": "hithink",
+                                "provider": "hithink-finance",
+                                "last_success_at": "2026-08-27T02:55:00+00:00",
+                                "data_date": "2026-08-27",
+                                "effective_adjust": "forward",
+                                "error": None,
+                            }
+                        ],
+                    },
+                    "intraday": {
+                        "status": "available",
+                        "allowed": True,
+                        "reason": "intraday source is available",
+                    },
+                },
+            }
+        ]
+
+    def _v1_candidates(self) -> list[dict[str, object]]:
+        """The v1 pre-scan candidates the fake ``signal-scan-pre.json`` emits.
+
+        These are consumed only for probe selection, never for executable
+        actions -- the batch-8 isolation tests override them to prove tampering
+        here does not move ``final_actions``.
+        """
+        if self.v1_candidates is not None:
+            return [dict(candidate) for candidate in self.v1_candidates]
+        return [
+            {
+                "code": "000426.SZ",
+                "classification": "tomorrow_confirm",
+                "reason_codes": ["intraday_confirmation_missing"],
+            }
+        ]
 
 
 def test_heartbeat_persists_v2_decision_from_frozen_signal_input(tmp_path: Path):
@@ -921,6 +997,54 @@ def test_heartbeat_bundle_concurrent_conflict_keeps_one_payload(tmp_path: Path):
         (tmp_path / "run" / "heartbeat.json").read_text(encoding="utf-8")
     )
     assert persisted["decision_status"] in {"ready", "blocked"}
+
+
+def test_v2_candidates_are_sourced_from_frozen_bars_not_v1_scan(tmp_path: Path):
+    """Every v2 candidate comes from the frozen signal-input bars, never v1 scan.
+
+    The v1 pre-scan still runs, but only to pick intraday probe candidates.  When
+    the frozen signal-input carries a real (structure-bearing) row for 000426.SZ
+    while the v1 scan emits a completely different symbol, the v2 decision must
+    build its candidate from the frozen bar and must never adopt the v1 symbol.
+    """
+    run_id = "2026-08-27-close-20260827T030000000000Z"
+    run_dir = tmp_path / "automation" / "2026-08-27" / run_id
+    runner = _HeartbeatRunner(
+        run_dir,
+        signal_input_rows=[_frozen_bar_candidate_row()],
+        v1_candidates=[
+            {
+                "code": "600000.SH",
+                "classification": "tomorrow_confirm",
+                "reason_codes": ["intraday_confirmation_missing"],
+            }
+        ],
+    )
+    result = run_heartbeat(
+        trade_date="2026-08-27",
+        session="close",
+        refresh="none",
+        root=tmp_path,
+        db=tmp_path / "db.duckdb",
+        watchlist=tmp_path / "watchlist.yaml",
+        automation_config=tmp_path / "automation.yaml",
+        run_dir=run_dir,
+        generated_at=datetime(2026, 8, 27, 3, tzinfo=timezone.utc),
+        max_probe_candidates=0,
+        runner=runner,
+    )
+
+    v2_path = tmp_path / "data" / "reports" / "v2" / run_id / "report.json"
+    payload = json.loads(v2_path.read_text(encoding="utf-8"))
+    candidate_codes = {
+        candidate.get("code") for candidate in payload["payload"]["strategy_candidates"]
+    }
+    # Only the frozen-bar symbol is a v2 candidate; the v1 scan symbol is absent.
+    assert candidate_codes == {"000426.SZ"}
+    assert "600000.SH" not in candidate_codes
+    # The published decision is the frozen-bar candidate's, and it is ready.
+    assert result["decision_status"] == "ready"
+    assert result["final_actions"][0]["action_type"] != "no_action"
 
 
 def test_heartbeat_bundle_concurrent_identical_writers_are_idempotent(tmp_path: Path):

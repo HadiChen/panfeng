@@ -1,0 +1,270 @@
+{
+  "candidate_count": 5,
+  "actionable_count": 0,
+  "blocked_count": 5,
+  "candidates": [
+    {
+      "code": "000426.SZ",
+      "name": "000426.SZ",
+      "signal_stage": "unavailable",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 42.18,
+      "invalidation": 35.85,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 37.32,
+        "low": 37.19,
+        "ma5": 38.466,
+        "ma20": 39.173,
+        "ma60": 35.794667,
+        "rsi6": 36.988837,
+        "rsi14": 47.967503,
+        "volume_ratio_5": 0.713214,
+        "volume_5_vs_prev5_ratio": 0.608969,
+        "distance_ma5_pct": -2.979254,
+        "distance_ma20_pct": -4.730299,
+        "high_20": 42.18,
+        "low_20": 35.85,
+        "prior_high_20": 42.18,
+        "relative_strength": -6.988062
+      },
+      "source_status": {
+        "daily": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "required signal sources are missing: hithink",
+          "observations": []
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "daily_source_blocked"
+      ]
+    },
+    {
+      "code": "000603.SZ",
+      "name": "000603.SZ",
+      "signal_stage": "unavailable",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 39.86,
+      "invalidation": 31.29,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 35.44,
+        "low": 34.9,
+        "ma5": 36.18,
+        "ma20": 35.418,
+        "ma60": 28.241,
+        "rsi6": 44.198861,
+        "rsi14": 54.832499,
+        "volume_ratio_5": 0.658253,
+        "volume_5_vs_prev5_ratio": 0.565425,
+        "distance_ma5_pct": -2.045329,
+        "distance_ma20_pct": 0.062115,
+        "high_20": 39.86,
+        "low_20": 31.29,
+        "prior_high_20": 39.86,
+        "relative_strength": -3.525759
+      },
+      "source_status": {
+        "daily": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "required signal sources are missing: hithink",
+          "observations": []
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "daily_source_blocked"
+      ]
+    },
+    {
+      "code": "002156.SZ",
+      "name": "002156.SZ",
+      "signal_stage": "unavailable",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 70.66,
+      "invalidation": 56.87,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 59.04,
+        "low": 57.65,
+        "ma5": 59.304,
+        "ma20": 62.6295,
+        "ma60": 66.270833,
+        "rsi6": 40.050337,
+        "rsi14": 43.873922,
+        "volume_ratio_5": 0.937267,
+        "volume_5_vs_prev5_ratio": 0.839014,
+        "distance_ma5_pct": -0.445164,
+        "distance_ma20_pct": -5.731325,
+        "high_20": 70.66,
+        "low_20": 56.87,
+        "prior_high_20": 70.66,
+        "relative_strength": -5.582175
+      },
+      "source_status": {
+        "daily": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "required signal sources are missing: hithink",
+          "observations": []
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "daily_source_blocked"
+      ]
+    },
+    {
+      "code": "002185.SZ",
+      "name": "002185.SZ",
+      "signal_stage": "unavailable",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 19.0,
+      "invalidation": 15.57,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 16.03,
+        "low": 15.75,
+        "ma5": 16.038,
+        "ma20": 17.182,
+        "ma60": 18.784333,
+        "rsi6": 37.612686,
+        "rsi14": 41.188985,
+        "volume_ratio_5": 1.0337,
+        "volume_5_vs_prev5_ratio": 0.788117,
+        "distance_ma5_pct": -0.049882,
+        "distance_ma20_pct": -6.704691,
+        "high_20": 19.0,
+        "low_20": 15.57,
+        "prior_high_20": 19.0,
+        "relative_strength": -10.240207
+      },
+      "source_status": {
+        "daily": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "required signal sources are missing: hithink",
+          "observations": []
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "daily_source_blocked"
+      ]
+    },
+    {
+      "code": "002837.SZ",
+      "name": "002837.SZ",
+      "signal_stage": "unavailable",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 68.49,
+      "invalidation": 52.59,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "right_side_confirmed",
+      "indicators": {
+        "close": 64.7,
+        "low": 62.63,
+        "ma5": 65.846,
+        "ma20": 60.2035,
+        "ma60": 64.239833,
+        "rsi6": 54.364781,
+        "rsi14": 55.573832,
+        "volume_ratio_5": 0.695967,
+        "volume_5_vs_prev5_ratio": 0.688804,
+        "distance_ma5_pct": -1.740425,
+        "distance_ma20_pct": 7.468835,
+        "high_20": 68.49,
+        "low_20": 52.59,
+        "prior_high_20": 68.49,
+        "relative_strength": 18.125375
+      },
+      "source_status": {
+        "daily": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "required signal sources are missing: hithink",
+          "observations": []
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "daily_source_blocked"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "artifact_type": "signal_scan",
+  "trade_date": "2026-09-07"
+}

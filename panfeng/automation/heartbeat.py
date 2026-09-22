@@ -15,7 +15,6 @@ import sys
 from typing import Any
 
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
-from panfeng.contracts import ActionType
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.reports.artifacts import (
@@ -26,11 +25,7 @@ from panfeng.reports.artifacts import (
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.automation.signal_input import load_automation_config
-from panfeng.automation.v2_pipeline import (
-    build_v2_candidates_from_signal_input,
-    frozen_v2_fact_input_from_payload,
-    run_frozen_v2_pipeline,
-)
+from panfeng.automation.v2_decision import _final_actions, run_v2_decision
 from panfeng.config import load_watchlist
 from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.symbols import normalize_thscode
@@ -146,32 +141,6 @@ def validate_heartbeat_result(value: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError("invalid heartbeat error")
     _reject_absolute_paths(result["artifacts"])
     return result
-
-
-def _final_actions(position_actions: Sequence[object]) -> list[Mapping[str, Any]]:
-    """Project v2 per-position report rows onto the envelope's final actions.
-
-    v2 emits one ``position_action`` row per candidate, and a row that says
-    "do nothing" is still a row.  The envelope's ``final_actions`` means "what
-    this run intends to do", and it is bounded by ``MAX_ACTIONS``.  Counting
-    ``no_action`` rows as actions would make a quiet day look like a busy one
-    and would trip the bound on exactly the days that have nothing to do.
-
-    A row we cannot classify is rejected rather than guessed at: the run
-    degrades to ``v2_decision_failed`` instead of publishing a projection
-    nobody can explain.
-    """
-    actions: list[Mapping[str, Any]] = []
-    for row in position_actions:
-        if not isinstance(row, Mapping):
-            raise ValueError("v2 position action is not an object")
-        action_type = row.get("action_type")
-        if not isinstance(action_type, str):
-            raise ValueError("v2 position action has no action_type")
-        if action_type == ActionType.NO_ACTION.value:
-            continue
-        actions.append(row)
-    return actions
 
 
 def make_heartbeat_result(
@@ -906,14 +875,10 @@ def run_heartbeat(
     # The v1 final scan only fed the retired daily report; the v2 decision reads
     # ``signal-input-final.json`` directly, so running it would be a no-op step.
 
-    # A provider can return a syntactically valid probe whose timestamp falls
-    report_actions: list[Any] = []
-    decision_status = "unavailable"
-    data_integrity: Mapping[str, Any] = {}
-    run_artifacts: dict[str, Any] = {
-        "run_dir": project_relative_path(run_dir, project_root=root)
-    }
-
+    # The unified v2 decision is the only decision source.  The v1 scan above is
+    # diagnostics only: it selects probe candidates and never feeds final_actions.
+    # If the v2 decision cannot run, the run degrades and publishes no actions
+    # rather than falling back to a v1 executable action.
     final_input_path = run_dir / "signal-input-final.json"
     portfolio_snapshot: PortfolioSnapshot | None = None
     budget_context: BudgetContext | None = None
@@ -940,63 +905,41 @@ def run_heartbeat(
             errors.append(f"portfolio_resolution_failed: {_portfolio_reason(exc)}")
             failed_layer = failed_layer or "portfolio"
             portfolio_snapshot = budget_context = budget_policy = risk_budget = None
-    v2_decision_available = False
-    try:
-        signal_input_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
-        if not isinstance(signal_input_payload, Mapping):
-            raise ValueError("signal input artifact must be an object")
-        frozen_input = frozen_v2_fact_input_from_payload(
-            signal_input_payload,
-            project_root=root,
-            mode=session,
-        )
-        if frozen_input.run_id != run_dir.name or frozen_input.trade_date != trade_date:
-            raise ValueError("frozen fact input identity mismatch")
-        v2_result = run_frozen_v2_pipeline(
-            frozen_input=frozen_input,
-            generated_at=decision_generated_at,
-            output_dir=root / "data" / "reports" / "v2" / run_dir.name,
-            candidate_provider=lambda: build_v2_candidates_from_signal_input(
-                signal_input_payload,
-                sector_by_symbol=(
-                    portfolio_binding.sector_by_symbol
-                    if portfolio_binding is not None
-                    else None
-                ),
-            ),
-            portfolio_snapshot=portfolio_snapshot,
-            budget_context=budget_context,
-            budget_policy=budget_policy,
-            risk_budget=risk_budget,
-        )
-        v2_payload = v2_result.bundle.to_dict()
-        position_actions = v2_payload.get("position_actions", [])
-        integrity = v2_payload.get("data_integrity", {})
-        if not isinstance(position_actions, list) or not isinstance(integrity, Mapping):
-            raise ValueError("v2 decision artifact sections are invalid")
-        report_actions = _final_actions(position_actions)
-        decision_status = v2_result.bundle.status
-        data_integrity = integrity
-        run_artifacts["v2_decision"] = project_relative_path(
-            v2_result.json_path, project_root=root
-        )
+    run_artifacts: dict[str, Any] = {
+        "run_dir": project_relative_path(run_dir, project_root=root)
+    }
+    v2 = run_v2_decision(
+        final_input_path=final_input_path,
+        root=root,
+        trade_date=trade_date,
+        session=session,
+        run_dir=run_dir,
+        generated_at=decision_generated_at,
+        portfolio_snapshot=portfolio_snapshot,
+        budget_context=budget_context,
+        budget_policy=budget_policy,
+        risk_budget=risk_budget,
+        sector_by_symbol=(
+            portfolio_binding.sector_by_symbol
+            if portfolio_binding is not None
+            else None
+        ),
+    )
+    if v2.available:
+        report_actions = v2.report_actions
+        decision_status = v2.decision_status
+        data_integrity = v2.data_integrity
+        run_artifacts["v2_decision"] = v2.v2_decision_path
         v2_decision_available = True
-    except Exception:
+    else:
         errors.append("v2_decision_failed")
         failed_layer = failed_layer or "v2_decision"
-        conflicting_v2_path = (
-            root / "data" / "reports" / "v2" / run_dir.name / "report.json"
-        )
-        if conflicting_v2_path.exists():
-            run_artifacts["v2_decision_conflict"] = project_relative_path(
-                conflicting_v2_path, project_root=root
-            )
+        if v2.v2_decision_conflict_path is not None:
+            run_artifacts["v2_decision_conflict"] = v2.v2_decision_conflict_path
         report_actions = []
         decision_status = "blocked"
-        data_integrity = {
-            "status": "blocked",
-            "reason_codes": ["v2_decision_failed"],
-        }
+        data_integrity = v2.data_integrity
+        v2_decision_available = False
     # The v2 decision is the only decision source, so its absence is fatal:
     # reporting "completed" without a v2 bundle would publish a run whose
     # actions never existed.

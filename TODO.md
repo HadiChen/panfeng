@@ -26,9 +26,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 最终完成必须同时满足：
 
 - [x] 真实生产入口 `scripts/panfeng-heartbeat.sh -> tools/heartbeat.py -> panfeng/automation/heartbeat.py` 已经调用统一的 v2 生产链，不再以 v1 的 `panfeng.strategies.rules.scan_records` 作为最终决策实现。（v1 `signal_scan.py` 仍用于 `pre_scan` 的探针候选筛选，不参与最终决策；验收依据 `docs/v2/implementation-plan/end-to-end/evidence/batch-7c-v1-retirement/README.md`）
-- [ ] 真实行情、原始响应、标准化数据、指标、结构、交易设定、风险、冲突、账户、批次、预算、T+1、执行计划、`DecisionBundle`、日报、复盘、模拟交易、结算、样本外验证和生命周期可以沿同一运行标识完整追溯。
+- [x] 真实行情、原始响应、标准化数据、指标、结构、交易设定、风险、冲突、账户、批次、预算、T+1、执行计划、`DecisionBundle`、日报、复盘、模拟交易、结算、样本外验证和生命周期可以沿同一运行标识完整追溯。（批次 8 证据：`evidence/batch-8-core-ready/` 三个冻结交易日回放中，`run_id` 贯穿 `signal_input`（pre/final）→ `v2_decision` → `heartbeat`；`evidence_refs` / `evidence_status` 提供来源引用）
 - [x] 最新真实生产日报使用 v2 的 `schema_version=2`，并在 `data/reports/v2` 或等价的唯一规范 v2 路径持久化。（原阻塞 `MAX_ACTIONS=3` 已解除：根因是信封把 v2 逐标的的报告行当成"最终动作"，已由 `_final_actions()` 修正为只放非 `no_action` 的意图行。停产后首次成功运行为真实交易日 **2026-09-21**（周一，盘中），运行标识 `2026-09-21-intraday-20260921T023110061011Z`，产出 `schema_version=2` 工件 `data/reports/v2/2026-09-21-intraday-20260921T023110061011Z/report.json`。同日验证 **probe 门禁在真实交易日不误伤**：8/8 probe 通过、`probe_artifact_rejected`=0、`status=completed`、`failed_layer=none`，7c-6 的 caveat 已解除。详见 `batch-7c-v1-retirement/README.md` 的 7c-6 与 7c-7 节）
-- [ ] 至少一个有候选或动作的真实交易日、一个明确无动作的真实交易日、一个数据阻断的真实交易日完成全链路验收。
+- [x] 至少一个有候选或动作的真实交易日、一个明确无动作的真实交易日、一个数据阻断的真实交易日完成全链路验收。（批次 8 证据 `evidence/batch-8-core-ready/`：有动作 **2026-09-04**（1 条 v2 open，`source=v2_risk_conflict_pipeline`，research-only）；明确无动作 **2026-09-07 / 2026-09-08**（`final_actions=0`、`decision_status=ready`）；数据阻断 **2026-09-11**（`000001.SH point-in-time fact provenance is missing` → `status=failed`、`failed_layer=signal_input`、`decision_status=unavailable`、`final_actions=[]`、**不回退 v1**）。四种形态均沿同一 `run_id` 贯穿 signal_input(pre/final) → v2_decision → heartbeat）
 - [ ] 全部交易语义对抗测试通过，且真实工件证明测试不是只复述当前实现。
 - [ ] 所有报告保持本地、离线、`research_only=true`，不连接券商、不创建真实订单、不自动下单。
 
