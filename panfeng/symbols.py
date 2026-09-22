@@ -6,6 +6,58 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 
+# 六位裸代码的市场推断规则。**两位前缀优先**，命中即用；未命中才落到首字符兜底。
+#
+# 只按首字符判断会静默出错，而且历史上出过两次：
+#   - 沪市基金/ETF（50/51/52/56/58 开头）首字符是 5；
+#   - 北交所 2024 起启用的 92 段首字符是 9。
+# 这里作为单一事实来源，供本模块与 portfolio 层共用，避免两套规则漂移。
+_MARKET_BY_PREFIX2: dict[str, str] = {
+    # 沪市基金 / ETF / LOF
+    "50": "SH",
+    "51": "SH",
+    "52": "SH",
+    "56": "SH",
+    "58": "SH",
+    # 沪市可转债
+    "11": "SH",
+    # 科创板
+    "68": "SH",
+    # 深市基金 / ETF / LOF
+    "15": "SZ",
+    "16": "SZ",
+    # 深市可转债
+    "12": "SZ",
+    # 创业板
+    "30": "SZ",
+    # 北交所（含 92 段）
+    "43": "BJ",
+    "83": "BJ",
+    "87": "BJ",
+    "88": "BJ",
+    "92": "BJ",
+}
+_MARKET_BY_HEAD: dict[str, str] = {
+    "6": "SH",  # 沪市主板 / 科创板
+    "9": "SH",  # 沪 B
+    "4": "BJ",  # 北交所
+    "8": "BJ",  # 北交所
+}
+
+
+def infer_market(ticker: str) -> str:
+    """Infer the exchange of a bare six-digit A-share ticker.
+
+    Two-digit prefixes win over the single-character fallback so that Shanghai
+    funds (50/51/52/56/58) and the Beijing `92` segment are not misrouted.
+    """
+
+    market = _MARKET_BY_PREFIX2.get(ticker[:2])
+    if market is None:
+        market = _MARKET_BY_HEAD.get(ticker[:1], "SZ")
+    return market
+
+
 @dataclass(frozen=True)
 class Symbol:
     thscode: str
@@ -60,9 +112,15 @@ def normalize_thscode(raw: str, asset_type: str | None = None) -> Symbol:
         ticker, suffix = token[2:], token[:2]
     else:
         ticker = token
-        suffix = "SH" if ticker.startswith(("5", "6", "9")) else "SZ"
+        suffix = infer_market(ticker)
     if not (ticker.isdigit() and len(ticker) == 6):
         raise ValueError(f"invalid thscode: {raw}")
+    if suffix == "BJ":
+        # 北交所不在本系统的支持范围：vendor code（腾讯/东财）都拿不到 BJ 的
+        # 报价标识。过去这里会静默猜成 .SZ（8xxxxx）或 .SH（92xxxx），
+        # 产出一个看似合法、实则指向错误市场的 thscode。显式拒绝，交给调用方
+        # 决定是跳过还是报错。
+        raise ValueError(f"beijing exchange is not supported: {raw}")
     if suffix == "TI":
         inferred = "sector_index"
     elif asset_type:

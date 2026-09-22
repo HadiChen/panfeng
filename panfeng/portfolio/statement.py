@@ -36,6 +36,7 @@ from typing import Any
 from panfeng.data.time_context import MARKET_TZ
 from panfeng.portfolio.account import _HOLDING_HORIZONS, _POSITION_ROLES
 from panfeng.portfolio.ledger import ROUND_LOT_SIZE
+from panfeng.symbols import infer_market
 
 __all__ = [
     "ParsedTransaction",
@@ -153,41 +154,9 @@ _THSCODE_RE = re.compile(r"^(\d{6})\.(SH|SZ|BJ)$")
 _PREFIXED_CODE_RE = re.compile(r"^(SH|SZ|BJ)(\d{6})$")
 _BARE_CODE_RE = re.compile(r"^(\d{6})$")
 
-# 六位裸代码的市场推断规则。**两位前缀优先**，命中即返回；未命中才落到首字符兜底。
-# 只按首字符判断会出两类静默错误：
-#   - 沪市基金/ETF（50/51/52/56/58 开头）首字符是 5，会被兜底判成 .SZ；
-#   - 北交所 2024 起启用的 92 段首字符是 9，会被兜底判成 .SH。
-_MARKET_BY_PREFIX2: dict[str, str] = {
-    # 沪市基金 / ETF / LOF
-    "50": "SH",
-    "51": "SH",
-    "52": "SH",
-    "56": "SH",
-    "58": "SH",
-    # 沪市可转债
-    "11": "SH",
-    # 科创板（首字符 6 兜底同样命中，显式列出防止将来改动兜底时丢失）
-    "68": "SH",
-    # 深市基金 / ETF / LOF
-    "15": "SZ",
-    "16": "SZ",
-    # 深市可转债
-    "12": "SZ",
-    # 创业板（首字符 3 兜底同样命中）
-    "30": "SZ",
-    # 北交所（含 92 段；首字符 9 会被兜底错判成沪市）
-    "43": "BJ",
-    "83": "BJ",
-    "87": "BJ",
-    "88": "BJ",
-    "92": "BJ",
-}
-_MARKET_BY_HEAD: dict[str, str] = {
-    "6": "SH",  # 沪市主板 / 科创板
-    "9": "SH",  # 沪 B
-    "4": "BJ",  # 北交所
-    "8": "BJ",  # 北交所
-}
+# 市场推断规则统一放在 `panfeng.symbols.infer_market`（单一事实来源）。
+# 券商对账单解析与 watchlist 解析必须给出一致的交易所，否则同一标的会在
+# 两条链路上被当成两个不同的 symbol。
 
 
 class _Rejection(Exception):
@@ -349,10 +318,7 @@ def _normalise_symbol(raw: object) -> str | None:
     if match is None:
         return None
     digits = match.group(1)
-    exchange = _MARKET_BY_PREFIX2.get(digits[:2])
-    if exchange is None:
-        exchange = _MARKET_BY_HEAD.get(digits[0], "SZ")
-    return f"{digits}.{exchange}"
+    return f"{digits}.{infer_market(digits)}"
 
 
 def _normalise_side(raw: object) -> str | None:
