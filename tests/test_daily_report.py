@@ -1542,6 +1542,14 @@ def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(
     # then failed for taking its time rather than for being wrong.
     handshake_timeout = 30.0
 
+    # The handshake deliberately makes writer-a *hold the bundle lock* until
+    # writer-b shows up.  The production lock budget is only 1 second, so on a
+    # loaded machine writer-b hit `_BundleBusyError` roughly half the time and
+    # the test failed for being slow instead of for being wrong.  Widen the
+    # budget to match the handshake: this test is about idempotency, not about
+    # how fast the lock is surrendered.
+    monkeypatch.setattr(artifacts, "LOCK_TIMEOUT_SECONDS", handshake_timeout)
+
     def blocking_atomic(path: Path, content: bytes) -> None:
         write_calls.append((threading.current_thread().name, path.name))
         if threading.current_thread().name == "writer-a" and not first_started.is_set():
