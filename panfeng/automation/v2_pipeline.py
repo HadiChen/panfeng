@@ -68,7 +68,9 @@ from panfeng.risk.conflicts import (
 )
 from panfeng.risk.overlay import apply_risk_overlay
 from panfeng.regime.structure import classify_structure
-from panfeng.strategies.setup_evaluator import evaluate_setup
+from panfeng.strategies.definitions import default_registry
+from panfeng.strategies.registry import StrategyRegistry
+from panfeng.strategies.setup_evaluator import evaluate_setup, setup_for_stage
 
 
 _MODES = frozenset({"offline", "preopen", "intraday", "close", "review"})
@@ -98,6 +100,7 @@ def build_v2_candidates_from_signal_input(
     *,
     t1_context: Mapping[str, object] | None = None,
     sector_by_symbol: Mapping[str, str] | None = None,
+    registry: StrategyRegistry | None = None,
 ) -> tuple[dict[str, object], ...]:
     """Project frozen signal-input rows into structure/setup candidates.
 
@@ -105,7 +108,14 @@ def build_v2_candidates_from_signal_input(
     candidate cannot say which sector it belongs to, and the sector cap has
     nothing to compare against - it is left unset rather than guessed, so the
     budget layer falls back to its own "unknown".
+
+    ``registry`` overrides the strategy states in force for this projection.
+    Defaulting to the built-in registry keeps production deterministic, while
+    letting a test (or a replay) pin another set of lifecycle states without
+    mutating global registration.
     """
+
+    active_registry = registry if registry is not None else _REGISTRY
 
     rows = payload.get("rows")
     if not isinstance(rows, list):
@@ -120,7 +130,8 @@ def build_v2_candidates_from_signal_input(
             continue
         decision = classify_structure(row)
         stage = decision.stage.value
-        setup = _setup_for_stage(stage)
+        routed_setup = _setup_for_stage(stage)
+        setup, suppressed_setup = _apply_strategy_gate(routed_setup, active_registry)
         candidate_evidence = _candidate_evidence_refs(row)
         features = dict(row)
         features["structure_stage"] = stage
@@ -132,6 +143,12 @@ def build_v2_candidates_from_signal_input(
         evaluation = evaluate_setup(
             setup, features, t1_context=t1_context or {"sellable_quantity": 0}
         )
+        reason_codes = list(evaluation.reason_codes)
+        if suppressed_setup is not None:
+            # The routed strategy is registered but not eligible (candidate,
+            # downgraded, paused or retired).  Record that instead of quietly
+            # evaluating a strategy that is not allowed to act.
+            reason_codes.append(f"strategy_not_eligible:{suppressed_setup}")
         candidate: dict[str, object] = {
             "candidate_id": f"{row.get('code', 'unknown')}:{row.get('trade_date', 'unknown')}:{setup.value}",
             "code": row.get("code"),
@@ -151,20 +168,25 @@ def build_v2_candidates_from_signal_input(
                 if evaluation.status == "signal"
                 else "watch_only"
             ),
-            "reason_codes": list(evaluation.reason_codes),
+            "reason_codes": reason_codes,
             "evidence_refs": list(candidate_evidence),
             # What the budget request reads.  A new opportunity is always a
             # trading lot: core is a long-held account-side claim, not
             # something one signal can assert.
             #
-            # strategy_id names the strategy this signal came from - the setup
-            # *is* the strategy family (ma_pullback_confirm and friends), so no
-            # registry is needed to say it.  It decides which strategy's
-            # exposure this action belongs to.  It deliberately does NOT decide
-            # how much of an existing position is sellable: see _cover_and_
-            # resolve_candidates for why that is read per symbol instead.
+            # strategy_id names the strategy this signal came from.  The setup
+            # *is* the strategy identity and every setup is registered, so the
+            # registry decides whether it may claim anything: a setup that is
+            # not eligible is downgraded to watch_or_reject above and can never
+            # reach this field.  It decides which strategy's exposure this
+            # action belongs to.  It deliberately does NOT decide how much of
+            # an existing position is sellable: see _cover_and_resolve_
+            # candidates for why that is read per symbol instead.
             "current_price": row.get("close"),
             "strategy_id": setup.value,
+            # Set only when the routed strategy was suppressed as ineligible;
+            # kept so a review can see why a stage produced nothing tradable.
+            "suppressed_setup": suppressed_setup,
             "role": "trading",
         }
         for field in _RISK_INPUT_FIELDS:
@@ -213,15 +235,35 @@ _RISK_INPUT_FIELDS = (
 
 
 def _setup_for_stage(stage: str) -> SetupType:
-    return {
-        "compression_turn": SetupType.REVERSAL_STARTER,
-        "prelaunch_turn": SetupType.REVERSAL_STARTER,
-        "trend_extension": SetupType.BREAKOUT_FOLLOW,
-        "trend_reclaim": SetupType.TREND_RECLAIM_VWAP,
-        "base_building": SetupType.WATCH_OR_REJECT,
-        "downtrend": SetupType.WATCH_OR_REJECT,
-        "breakdown": SetupType.WATCH_OR_REJECT,
-    }.get(stage, SetupType.WATCH_OR_REJECT)
+    # Routing lives with the setup specs so declared applicability and actual
+    # routing share one table (P0-4: the registry is not allowed to drift).
+    return setup_for_stage(stage)
+
+
+#: The production registry.  Built once at import so every decision sees the
+#: same set of strategy states.
+_REGISTRY = default_registry()
+
+
+def _apply_strategy_gate(
+    setup: SetupType, registry: StrategyRegistry
+) -> tuple[SetupType, str | None]:
+    """Return ``(effective_setup, suppressed_setup_id)`` for one routed setup.
+
+    A strategy that is registered but not ``active`` (still a candidate,
+    downgraded, paused or retired) may not claim anything downstream: it is
+    evaluated as ``watch_or_reject`` instead, and the reason code carries the
+    suppressed id so the record still explains itself.
+
+    ``watch_or_reject`` is itself eligible on purpose -- "no tradable setup
+    today" is a legitimate outcome, and turning it into an error would pressure
+    the pipeline into inventing action to stay busy.
+    """
+    if setup is SetupType.WATCH_OR_REJECT:
+        return setup, None
+    if registry.is_eligible(setup.value):
+        return setup, None
+    return SetupType.WATCH_OR_REJECT, setup.value
 
 
 def _candidate_evidence_refs(row: Mapping[str, object]) -> tuple[str, ...]:

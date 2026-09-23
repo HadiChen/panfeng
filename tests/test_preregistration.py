@@ -118,6 +118,47 @@ def test_load_returns_canonical_binding_from_original_bytes(tmp_path: Path) -> N
     )
 
 
+def test_binding_rejects_a_retired_strategy(monkeypatch) -> None:
+    """P0-4: retirement is terminal, including for out-of-sample windows.
+
+    A retired strategy must not gain new attribution: a fresh forward window
+    filed under its name would read as evidence *for* a strategy that has been
+    taken out of the lifecycle.  Paused/downgraded stay open because forward
+    validation is how a strategy earns its way back.
+    """
+
+    from panfeng.strategies.definitions import default_registry
+    from panfeng.strategies.registry import StrategyRegistry
+    from panfeng.validation import preregistration
+
+    registry = default_registry()
+    target = registry.latest("ma5_pullback_right_side")
+    retired_definition = target.transition_to("active").transition_to("retired")
+    patched = StrategyRegistry(
+        tuple(item for item in registry.all() if item.strategy_id != target.strategy_id)
+        + (retired_definition,)
+    )
+    monkeypatch.setattr(preregistration, "default_registry", lambda: patched)
+
+    with pytest.raises(ValueError, match="retired"):
+        binding_from_payload(
+            deepcopy(_payload()), path="artifact.json", sha256="a" * 64
+        )
+
+
+def test_binding_still_allows_forward_validation_for_a_candidate(monkeypatch) -> None:
+    """The route back to active must not be blocked by the retirement gate."""
+
+    from panfeng.strategies.definitions import default_registry
+    from panfeng.validation import preregistration
+
+    monkeypatch.setattr(preregistration, "default_registry", default_registry)
+    binding = binding_from_payload(
+        deepcopy(_payload()), path="artifact.json", sha256="a" * 64
+    )
+    assert binding.strategy_id == "ma5_pullback_right_side"
+
+
 @pytest.mark.parametrize(
     ("mutation", "message"),
     [

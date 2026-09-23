@@ -14,6 +14,7 @@ from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
 from panfeng.strategies.definitions import default_registry
+from panfeng.strategies.registry import LifecycleStatus
 
 
 _TOP_LEVEL_FIELDS = {
@@ -151,6 +152,13 @@ def binding_from_payload(
         raise ValueError("preregistration strategy is not registered uniquely")
     if matches[0].strategy_version != strategy_version:
         raise ValueError("preregistration strategy version mismatch")
+    # P0-4: retirement is terminal.  A retired strategy is out of the lifecycle
+    # for good, so nothing may be attributed to it - including a fresh
+    # out-of-sample window that would otherwise read as evidence "for" it.
+    # Candidate/downgraded/paused stay open because forward validation is the
+    # route by which a strategy earns its way back toward active.
+    if matches[0].lifecycle_status == LifecycleStatus.RETIRED.value:
+        raise ValueError("preregistration strategy is retired")
 
     scope = payload.get("scope")
     if not isinstance(scope, Mapping) or set(scope) != _SCOPE_FIELDS:

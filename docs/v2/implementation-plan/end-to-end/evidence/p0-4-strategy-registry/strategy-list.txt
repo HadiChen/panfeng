@@ -1,0 +1,16 @@
+strategy_id@version             family           lifecycle  validation     scope                                
+------------------------------  ---------------  ---------  -------------  -------------------------------------
+breakout_follow@1.0.0           breakout         active     backtested     trend_extension|any                  
+ma20_support_reclaim@1.0.0      trend_structure  candidate  unvalidated    -|any                                
+ma5_pullback_right_side@1.0.0   trend            candidate  unvalidated    -|any                                
+ma_pullback_confirm@1.0.0       trend_structure  candidate  unvalidated    -|any                                
+reversal_starter@1.0.0          mean_reversion   active     paper_trading  compression_turn,prelaunch_turn|any  
+sector_prelaunch_starter@1.0.0  sector_rotation  candidate  unvalidated    -|any                                
+temporary_exit_watch@1.0.0      risk_exit        candidate  unvalidated    -|any                                
+trend_breakout_pullback@1.0.0   breakout         candidate  unvalidated    -|any                                
+trend_reclaim_vwap@1.0.0        trend_structure  active     backtested     trend_reclaim|any                    
+v2_setup_evaluator@1.0.0        setup            candidate  unvalidated    -|any                                
+v2_trend_structure@1.0.0        trend_structure  candidate  unvalidated    -|any                                
+watch_or_reject@1.0.0           watch_only       active     validated      base_building,downtrend,breakdown|any
+
+12 shown / 4 eligible / 12 registered
