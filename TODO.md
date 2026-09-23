@@ -313,6 +313,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 同一标的由两个策略持有时，指定策略卖出只消费该策略批次。
 - [x] 无可卖、可卖不足、只有锁定仓时明确拒绝或部分执行，不得伪成功数量 0。
 - [x] 每次变更前后数量守恒、现金守恒、剩余数量非负、角色和策略归属不漂移。
+- [ ] **业务标注需要修订通道**：`PortfolioRepository` 的 append-only 保护按**整行 digest** 比对（`_ensure_transaction_compatible`，`panfeng/portfolio/account.py:397`），于是 `role` / `holding_horizon` / `strategy_id` 这类业务标注的修改会被判定为 `transaction_id conflict`，写入 `portfolio_transaction_conflicts` 后直接拒绝；仓库内也不存在账户级的删除/重建入口。保护交易事实本身是正确的（见上一条已验收项），问题在于**业务标注与交易事实混在同一个 digest 里**——2026-09-22 修正 `588060.SH` 的 role 标注时只能备份整库后清表重导。计划：把业务标注拆到独立表，或提供显式的标注修订入口并保留审计记录。
 
 ### P1-2 实现组合预算和重复暴露控制
 
@@ -327,6 +328,12 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] `inverse_t` 卖出腿和 `positive_t` 买入腿进入批次 7 两腿状态机后，再验证现金、暴露和失败腿补偿语义。
 - [ ] 正 T 买入腿受现金和新增暴露约束，后续卖出腿只消费历史可卖批次。
 - [x] 预算结果与输入顺序无关，可重放并输出裁减和拒绝原因。
+- [ ] **风控参数应自适应而非静态**：`risk_budget` / `symbol_cap` / `strategy_cap` / `sector_cap` / `correlation_cap` / `hard_risk_cash_reserve` 目前是 `configs/automation.yaml` 的 `portfolio.budget_policy` 里**人工设定的一次性常量**（2026-09-22 启用，绑定模拟账户 `paper-account-001`：symbol_cap 20000 / strategy_cap 40000 / sector_cap 40000 / correlation_cap 20000 / cash_reserve 10000 / risk_budget 2000）。但这些值的合理区间取决于**长期交易统计**（实际胜率、盈亏比、单笔最大不利偏移、组合回撤、止损执行率），开跑前无法拍定。计划：积累模拟交易样本后由统计反推建议值，并提供「参数随统计滚动调整」的机制，而不是让人每次手改 YAML。
+- [ ] **模拟交易需要固定的每日节奏**：时点护栏（`point-in-time fact provenance`）要求 `fact_provenance.checked_at ≤ generated_at` 且 `generated_at` 落在 `trade_date` 当天，因此**只能在收盘后抓当天数据并立即跑当天决策**；补抓历史再回放会被正确地拒绝（实测 2026-09-22 用次日数据回放 → `000001.SH point-in-time fact provenance is missing`）。需要把「交易日收盘后抓取 + 跑决策」固化成可重复的流程（定时任务或脚本），否则模拟样本会因漏跑而出现空洞。
+- [ ] **启用真实账户绑定**：`configs/automation.yaml` 的 `portfolio` 段（含 `account_id` 与 `budget_policy` 的 `symbol_cap` / `strategy_cap` / `sector_cap` / `correlation_cap` / `hard_risk_cash_reserve`）当前**整段被注释**（第 54–72 行），因此 `BudgetPolicy` 的单票/单策略/单板块/相关性上限在生产链上**完全不生效**。2026-09-22 真实账户已由 `tools/import_account.py` 导入（`real-ths-account-001`），注释中要求的启用前置条件已满足；caps 需按账户口径设定（绝对金额，与账本同币种）。
+- [ ] **仓位对波动率归一化**：`_size_candidate`（`panfeng/automation/v2_pipeline.py:848`）用固定金额 `risk_budget ÷ |现价 − 失效价|` 定仓，不区分标的波动特性。实测同一账户内近 20 日日振幅从 **3.02%**（601899.SH）到 **7.64%**（300499.SZ），相差 2.5 倍；固定金额对高波动标的过于宽松、对低波动标的过于严格。计划改为以 ATR 作为风险单位，使"单笔风险预算"在不同股性上等价。
+- [ ] **A 股执行可行性未纳入仓位判断**：失效价止损假设"能按失效价成交"，但涨跌停（600183.SH 单日跌停 = 权益 3.9%，按 risk_budget 20% 计仅 5.2 个跌停即吃光预算）和 T+1（当日买入不可卖）都会让该假设失效，实际亏损可能显著超过 `risk_budget`。需在仓位或风险层显式建模。
+- [ ] **持仓标的行情覆盖缺口**：`daily_bars` 在 2026-09-21 仅 8 个标的，当前 5 只真实持仓中仅 `600183.SH` 有本地行情（`159516.SZ` / `513330.SH` / `588060.SH` / `600360.SH` 均 0 行）。缺少本地行情意味着无法为这些持仓计算失效价与目标仓位，持仓侧的决策实际上无法闭环。
 - [ ] 组合预算的既有暴露基线仍是「成交价 × 数量」的成本代理（不含费用），且 `correlation_exposure` 直接镜像 `symbol_exposure`：候选侧已产出真实 `sector_id`（来自 `PortfolioBinding.sector_by_symbol`，与 `sector_exposure` 的 key 同一来源，见 `tests/test_candidate_identity.py::test_the_candidate_sector_matches_the_exposure_bucket_key`），**板块上限已对既有持仓生效**；但 `correlation_id` 仍无真实来源（回退成 symbol），相关性上限仍退化为单票上限。费用口径待定。
 - [x] 账户 `role` / `strategy_id` 与候选侧的口径已对齐（`d8441d3`）：候选现在携带这两个字段，且语义是**"这笔动作属于哪个策略的敞口"** —— 有持仓时申报**该仓位自己的** `(role, strategy_id)`（卖出是减少它原属策略的敞口，不是把仓位挪到今天的信号下），新开仓才用候选自己的。`sellable` / `locked` 改为标的级读取（它们是标的级事实，不该按发信号方的策略过滤）。**保留的边界**：持仓 role 与候选 role 不同时仍读成 0，core 与 trading 不可互相动用 —— 这是刻意的 fail-closed，有专门测试钉着（`test_a_lot_does_not_match_a_candidate_with_a_different_role`）。
 

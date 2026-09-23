@@ -22,6 +22,31 @@ technology_holdings:
 communication_liquid_cooling:
   - 002837.SZ
 
+# 以下为 2026-09-22 模拟交易扩表：聚焦科技，只收有明确概念指数归属的标的，
+# 代码均经 `hithink-finance symbol search --asset-type a-share` 核验。
+semiconductor_equipment:
+  - 002371.SZ
+  - 688012.SH
+  - 688126.SH
+  - 688072.SH
+
+semiconductor_design:
+  - 603501.SH
+  - 603986.SH
+  - 688008.SH
+  - 301308.SZ
+  - 688525.SH
+
+# 暂缓：算力/ AI 标的（688256 寒武纪 / 688041 海光信息 / 603019 中科曙光 /
+# 000977 浪潮信息）代码已核验，但 `sector_proxy_by_index` 需要一个板块行情代理，
+# 而现成的算力 ETF 只有「创业板算力」系列（158041.SZ 等），与上述科创板/主板标的
+# 不匹配。代理不准确会污染板块暴露与板块行情，故先不收；待确认合适的指数/代理再加。
+# ai_computing:
+#   - 688256.SH
+#   - 688041.SH
+#   - 603019.SH
+#   - 000977.SZ
+
 sector_indices:
   - 885530.TI  # 黄金概念
   - 885552.TI  # 小金属概念

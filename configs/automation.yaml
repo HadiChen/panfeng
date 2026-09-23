@@ -10,6 +10,17 @@ sector_by_symbol:
   600584.SH: 885756.TI
   002156.SZ: 885756.TI
   002837.SZ: 886044.TI
+  # 2026-09-22 模拟交易扩表：半导体设备/设计标的统一归入芯片概念（885756.TI），
+  # 该板块的行情代理 159516.SZ（半导体设备ETF国泰）已存在。
+  002371.SZ: 885756.TI
+  688012.SH: 885756.TI
+  688126.SH: 885756.TI
+  688072.SH: 885756.TI
+  603501.SH: 885756.TI
+  603986.SH: 885756.TI
+  688008.SH: 885756.TI
+  301308.SZ: 885756.TI
+  688525.SH: 885756.TI
 sector_proxy_by_index:
   885530.TI:
     symbol: 159562.SZ
@@ -51,22 +62,24 @@ core_symbols_by_sector:
     - symbol: 300499.SZ
       asset_type: stock
 
-# Bind the heartbeat to a persisted real account.  The section is intentionally
-# commented out: once it is live, every run must be able to read the account, and
-# a missing or unreconciled account degrades the run instead of falling back to an
-# unbound decision.  Uncomment only after `tools/import_account.py` has stored the
-# account, and keep the caps in the same currency as the ledger.
+# 2026-09-22 启用：绑定**模拟账户**（不是真实账户）。
 #
-# portfolio:
-#   account_id: broker-account-001
-#   budget_policy:
-#     symbol_cap: "30000"
-#     strategy_cap: "60000"
-#     sector_cap: "80000"
-#     correlation_cap: "30000"
-#     hard_risk_cash_reserve: "5000"
-#   # 可选。真实账户快照是一次性对账导入，不是实时行情：用户一交易，持仓就与
-#   # 快照脱节，而系统不连券商、无从得知。超过此交易日数后，绑定不再用快照给
-#   # 决策"接地"（定仓/可卖量降级为研究模式），避免用陈旧快照误报可卖股数或
-#   # 虚高可用现金。默认 5（约一个交易周）。不写则取默认。
-#   max_staleness_sessions: 5
+# 为什么绑模拟账户而不是 real-ths-account-001：真实账户是移动靶（用户每天交易，
+# 快照导入即过期），而开发期需要可复现的输入；且 risk_budget / caps 这类风控参数
+# 在真钱账户上无法试错。模拟账户（paper-account-001，虚拟资金 10 万，空仓起步）
+# 走的是同一条 import_account → ledger → heartbeat 链路，真实账户数据仍保留在账本里，
+# 只是不再作为系统输入。
+#
+# 一旦启用，每次运行都必须能读到该账户；账户缺失或未对账会降级运行，
+# 而不是回退成不绑定的决策（fail-closed）。
+portfolio:
+  account_id: paper-account-001
+  budget_policy:
+    symbol_cap: "20000"        # 单票上限 = 虚拟资金的 20%
+    strategy_cap: "40000"      # 单策略上限 = 40%
+    sector_cap: "40000"        # 单板块上限 = 40%
+    correlation_cap: "20000"   # 高相关合计 = 20%（correlation_id 无真实来源，暂退化为单票口径）
+    hard_risk_cash_reserve: "10000"   # 强制保留现金 = 10%
+  # 模拟账户的空仓起点由我们自己维护，不像真实账户那样会被外部交易打断；
+  # 放宽容忍度，避免开发期因"快照超过 5 个交易日"而反复降级为研究模式。
+  max_staleness_sessions: 60
