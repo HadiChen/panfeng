@@ -16,7 +16,9 @@ from pathlib import Path
 import ssl
 import subprocess
 import urllib.request
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from numbers import Real
 from typing import Any
 
 
@@ -711,6 +713,77 @@ def _summary_window_identity(
     return (identities[0], identities[1])
 
 
+LAST_DIFF_PCT_TOLERANCE = 0.05
+EXTREME_DIFF_PCT_TOLERANCE = 0.15
+VWAP_DIFF_PCT_TOLERANCE = 0.15
+
+
+def _field_status(
+    summaries: Sequence[Mapping[str, Any]],
+    *,
+    last_diff_pct: float,
+    high_diff_pct: float,
+    low_diff_pct: float,
+) -> dict[str, str]:
+    """逐字段报告两源可比性，供下游按字段消费。
+
+    为什么需要它：整体 status 是「每个字段都要过」的合取，而下游真正读的只有
+    vwap / last_above_vwap / made_new_low。日内极值天然带供应商口径差异，
+    用它一票否决整条 artifact，等于让一个从未被消费的字段去否决被消费的字段
+    —— 这是粒度错误，不是阈值问题。本函数不做任何新判据，只是把同一个比较
+    按字段拆开报告；阈值与 cross_validate 完全一致。
+    """
+
+    def label(ok: bool) -> str:
+        return "available" if ok else "conflict"
+
+    def numeric_agrees(key: str, tolerance: float) -> bool:
+        values: list[float] = []
+        for summary in summaries:
+            value = summary.get(key)
+            if isinstance(value, bool) or not isinstance(value, Real):
+                return False
+            number = float(value)
+            if not math.isfinite(number) or number <= 0:
+                return False
+            values.append(number)
+        if len(values) != 2:
+            return False
+        return (max(values) / min(values) - 1) * 100 <= tolerance
+
+    def boolean_agrees(key: str) -> bool:
+        values = [summary.get(key) for summary in summaries]
+        return (
+            len(values) == 2
+            and all(isinstance(value, bool) for value in values)
+            and values[0] == values[1]
+        )
+
+    def window_boolean_agrees(key: str) -> bool:
+        values: list[object] = []
+        for summary in summaries:
+            windows = summary.get("windows")
+            entry = windows.get(key) if isinstance(windows, Mapping) else None
+            if not isinstance(entry, Mapping) or entry.get("available") is not True:
+                return False
+            values.append(entry.get("made_new_low"))
+        return (
+            len(values) == 2
+            and all(isinstance(value, bool) for value in values)
+            and values[0] == values[1]
+        )
+
+    return {
+        "last": label(last_diff_pct <= LAST_DIFF_PCT_TOLERANCE),
+        "high": label(high_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE),
+        "low": label(low_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE),
+        "vwap": label(numeric_agrees("vwap", VWAP_DIFF_PCT_TOLERANCE)),
+        "last_above_vwap": label(boolean_agrees("last_above_vwap")),
+        "new_low_15m": label(window_boolean_agrees("15m")),
+        "new_low_30m": label(window_boolean_agrees("30m")),
+    }
+
+
 def cross_validate(
     summaries: list[dict[str, Any]], expected_date: str | None = None
 ) -> dict[str, Any]:
@@ -768,7 +841,11 @@ def cross_validate(
     high_diff_pct = (max(highs) / min(highs) - 1) * 100 if min(highs) else math.inf
     low_diff_pct = (max(lows) / min(lows) - 1) * 100 if min(lows) else math.inf
 
-    ok = last_diff_pct <= 0.05 and high_diff_pct <= 0.15 and low_diff_pct <= 0.15
+    ok = (
+        last_diff_pct <= LAST_DIFF_PCT_TOLERANCE
+        and high_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE
+        and low_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE
+    )
     return {
         "status": "available" if ok else "conflict",
         "allowed_for_signal": ok,
@@ -776,6 +853,14 @@ def cross_validate(
         "last_diff_pct": round(last_diff_pct, 4),
         "high_diff_pct": round(high_diff_pct, 4),
         "low_diff_pct": round(low_diff_pct, 4),
+        # 整体 status 仍按最严合取判；field_status 只回答「哪个字段两源可比」，
+        # 让下游按自己真正消费的字段取用，而不是被无关字段连坐。
+        "field_status": _field_status(
+            usable,
+            last_diff_pct=last_diff_pct,
+            high_diff_pct=high_diff_pct,
+            low_diff_pct=low_diff_pct,
+        ),
     }
 
 

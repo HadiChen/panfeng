@@ -1446,6 +1446,36 @@ def _has_available_source(
     )
 
 
+_INTRADAY_CONSUMED_FIELDS = (
+    "vwap",
+    "last_above_vwap",
+    "new_low_15m",
+    "new_low_30m",
+)
+
+
+def _intraday_confirmation_allowed(validation: Mapping[str, Any]) -> bool:
+    """行级门禁：下游真正消费的 intraday 字段是否两源一致。
+
+    整条 artifact 的 status 是「每个字段都要过」的合取，而这里只关心被消费的
+    四个字段。日内极值（high/low）天然带供应商口径差异，拿它去否决 vwap/new_low
+    属于粒度错误 —— 09-23 的 conflict 标的两源收盘价完全一致、vwap 完全相同，
+    却因为 high/low 差 0.16% 整条作废。
+
+    field_status 缺失（老工件，或单源/窗口不对齐等不具备字段级可比性的形态）时
+    回退到整体 status：老证据不按新语义追溯解释，缺输入一律 fail-closed。
+    另注：field_status 全 available 已蕴含整体 status == available，故此处不再
+    重复要求 allowed_for_signal —— 那是等价，不是放松。
+    """
+    field_status = validation.get("field_status")
+    if isinstance(field_status, Mapping):
+        return all(
+            field_status.get(field) == "available"
+            for field in _INTRADAY_CONSUMED_FIELDS
+        )
+    return validation.get("status") == "available"
+
+
 def _intraday_row_gate(
     thscode: str,
     trade_date: date,
@@ -1493,10 +1523,7 @@ def _intraday_gate_from_artifact(
     validation = content.get("validation")
     if not isinstance(validation, Mapping):
         return None
-    if (
-        validation.get("status") != "available"
-        or validation.get("allowed_for_signal") is not True
-    ):
+    if not _intraday_confirmation_allowed(validation):
         return None
     generated_at = _aware_datetime(content.get("generated_at"))
     if generated_at is None:
@@ -1580,8 +1607,7 @@ def _intraday_features_from_artifacts(
         sources = content.get("sources")
         if (
             not isinstance(validation, Mapping)
-            or validation.get("status") != "available"
-            or validation.get("allowed_for_signal") is not True
+            or not _intraday_confirmation_allowed(validation)
             or not isinstance(sources, list)
         ):
             continue

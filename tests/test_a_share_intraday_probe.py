@@ -380,3 +380,143 @@ def test_summary_extremes_come_from_the_aligned_point_series():
 
     # 自洽之后，两源才具备可比性：不应再因对齐范围之外的点被判冲突
     assert cross_validate(summaries, expected_date="20260915")["status"] == "available"
+
+
+def _aligned_two_source_summaries(
+    *,
+    tencent_last: float = 10.0,
+    akshare_last: float = 10.0,
+    tencent_high: float = 10.1,
+    akshare_high: float = 10.1,
+    tencent_low: float = 9.9,
+    akshare_low: float = 9.9,
+    tencent_vwap: object = 10.0,
+    akshare_vwap: object = 10.0,
+    tencent_above: object = True,
+    akshare_above: object = True,
+    tencent_new_low_15m: object = False,
+    akshare_new_low_15m: object = False,
+    tencent_new_low_30m: object = False,
+    akshare_new_low_30m: object = False,
+    tencent_window_end: str = "150000",
+    akshare_window_end: str = "150000",
+) -> list[dict[str, object]]:
+    """两条已对齐的 source summary，只填 cross_validate 真正读到的键。"""
+
+    def window(end_time: str, made_new_low: object) -> dict[str, object]:
+        return {
+            "available": True,
+            "points": 15,
+            "start_time": "143100",
+            "end_time": end_time,
+            "made_new_low": made_new_low,
+        }
+
+    return [
+        {
+            "source": "tencent",
+            "date": "20260915",
+            "last": tencent_last,
+            "high": tencent_high,
+            "low": tencent_low,
+            "vwap": tencent_vwap,
+            "last_above_vwap": tencent_above,
+            "windows": {
+                "15m": window(tencent_window_end, tencent_new_low_15m),
+                "30m": window(tencent_window_end, tencent_new_low_30m),
+            },
+        },
+        {
+            "source": "akshare",
+            "date": "20260915",
+            "last": akshare_last,
+            "high": akshare_high,
+            "low": akshare_low,
+            "vwap": akshare_vwap,
+            "last_above_vwap": akshare_above,
+            "windows": {
+                "15m": window(akshare_window_end, akshare_new_low_15m),
+                "30m": window(akshare_window_end, akshare_new_low_30m),
+            },
+        },
+    ]
+
+
+def test_cross_validate_exposes_field_level_status_without_relaxing_the_top_gate():
+    """钉住什么：日内极值分歧不得连坐「被消费字段」的可用性，但整体门禁一个字不许放松。
+
+    为什么：cross_validate 用 high/low 0.15% 一刀切把整条 artifact 判成 conflict，
+    而下游 _intraday_features_from_artifacts 只消费 vwap / last_above_vwap /
+    made_new_low，这三类字段两源完全一致时仍被 continue 掉 —— 是门禁**粒度**错了，
+    不是阈值错了。本用例同时钉住两件事：字段级白名单出现，且顶层 status 与
+    allowed_for_signal 维持原判（防止有人把 conflict 直接改成 available 蒙混过关）。
+    """
+    summaries = _aligned_two_source_summaries(akshare_high=10.12, akshare_low=9.88)
+
+    result = cross_validate(summaries, expected_date="20260915")
+
+    assert result["status"] == "conflict"
+    assert result["allowed_for_signal"] is False
+    assert result["field_status"] == {
+        "last": "available",
+        "high": "conflict",
+        "low": "conflict",
+        "vwap": "available",
+        "last_above_vwap": "available",
+        "new_low_15m": "available",
+        "new_low_30m": "available",
+    }
+
+
+def test_cross_validate_marks_a_genuinely_divergent_consumed_field_as_conflict():
+    """字段级白名单不是万金油：被消费字段自己分歧时必须照样报 conflict。
+
+    注意整体 status 仍是 available —— 它只合取 last/high/low（既有语义，不扩大）。
+    vwap 这类被消费字段的分歧由 field_status 承担，下游据此逐字段取用。
+    """
+    summaries = _aligned_two_source_summaries(akshare_vwap=10.02)
+
+    result = cross_validate(summaries, expected_date="20260915")
+
+    assert result["field_status"]["vwap"] == "conflict"
+    assert result["field_status"]["high"] == "available"
+    assert result["status"] == "available"
+
+
+def test_cross_validate_marks_a_consumed_boolean_field_disagreement_as_conflict():
+    """布尔字段两源不一致同样是 conflict，不能因为「都是 bool」就放行。"""
+    summaries = _aligned_two_source_summaries(akshare_new_low_15m=True)
+
+    result = cross_validate(summaries, expected_date="20260915")
+
+    assert result["field_status"]["new_low_15m"] == "conflict"
+    assert result["field_status"]["new_low_30m"] == "available"
+
+
+def test_cross_validate_keeps_every_field_available_when_sources_agree():
+    result = cross_validate(_aligned_two_source_summaries(), expected_date="20260915")
+
+    assert result["status"] == "available"
+    assert set(result["field_status"].values()) == {"available"}
+
+
+def test_cross_validate_omits_field_status_when_windows_are_not_aligned():
+    """窗口没对齐就没有「字段级可比」这回事，整条拒绝且不给白名单。"""
+    summaries = _aligned_two_source_summaries(akshare_window_end="150100")
+
+    result = cross_validate(summaries, expected_date="20260915")
+
+    assert result["status"] == "conflict"
+    assert result["reason"] == "window_mismatch"
+    assert "field_status" not in result
+
+
+def test_cross_validate_omits_field_status_outside_a_two_source_agreement():
+    """单源 / 无源 / 日期不符都不产生字段级白名单 —— 缺输入时 fail-closed。"""
+    single = [_aligned_two_source_summaries()[0]]
+    stale = _aligned_two_source_summaries(akshare_last=10.0)
+    stale[1]["date"] = "20260914"
+
+    assert "field_status" not in cross_validate([], expected_date="20260915")
+    assert "field_status" not in cross_validate(single, expected_date="20260915")
+    assert "field_status" not in cross_validate(stale, expected_date="20260915")

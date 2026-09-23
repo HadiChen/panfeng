@@ -86,6 +86,10 @@ GATE_KEYS = frozenset({"status", "allowed", "reason", "observations"})
 PROBE_VALIDATION_BASE_KEYS = frozenset(
     {"status", "allowed_for_signal", "usable_sources"}
 )
+PROBE_VALIDATION_FIELD_STATUS_KEYS = frozenset(
+    {"last", "high", "low", "vwap", "last_above_vwap", "new_low_15m", "new_low_30m"}
+)
+PROBE_VALIDATION_FIELD_STATUSES = frozenset({"available", "conflict"})
 PROBE_WINDOW_KEYS = frozenset(
     {
         "available",
@@ -1750,6 +1754,13 @@ def _validate_probe_root(
         raise ValueError(
             "probe artifact validation allowed_for_signal does not match recomputed source status"
         )
+    payload_field_status = payload_validation["field_status"]
+    if payload_field_status is not None and (
+        payload_field_status != actual_validation.get("field_status")
+    ):
+        raise ValueError(
+            "probe artifact validation field_status does not match recomputed source status"
+        )
     if signal_ready != actual_validation["allowed_for_signal"]:
         raise ValueError(
             "probe artifact signal_ready must match recomputed allowed_for_signal"
@@ -1857,7 +1868,7 @@ def _validate_probe_raw_provenance(
 def _validate_probe_validation(value: Any) -> dict[str, Any]:
     validation = _mapping(value, field="probe artifact validation")
     allowed_keys = PROBE_VALIDATION_BASE_KEYS | frozenset(
-        {"note", "last_diff_pct", "high_diff_pct", "low_diff_pct"}
+        {"note", "last_diff_pct", "high_diff_pct", "low_diff_pct", "field_status"}
     )
     _require_exact_keys(
         validation, allowed_keys, label="probe artifact validation", allow_subset=True
@@ -1892,6 +1903,31 @@ def _validate_probe_validation(value: Any) -> dict[str, Any]:
         "status": status,
         "allowed_for_signal": allowed_for_signal,
         "usable_sources": usable_sources,
+        "field_status": _validate_probe_field_status(validation.get("field_status")),
+    }
+
+
+def _validate_probe_field_status(value: Any) -> dict[str, str] | None:
+    """字段级白名单是可选键：缺失代表老工件，调用方必须回退到整体 status。
+
+    存在时必须**恰好**含全部字段 —— 少一个键就等于某个字段没人判定，
+    这正是 fail-closed 要挡的形状。
+    """
+    if value is None:
+        return None
+    field_status = _mapping(value, field="probe artifact validation field_status")
+    _require_exact_keys(
+        field_status,
+        PROBE_VALIDATION_FIELD_STATUS_KEYS,
+        label="probe artifact validation field_status",
+    )
+    return {
+        key: _enum(
+            field_status.get(key),
+            PROBE_VALIDATION_FIELD_STATUSES,
+            field=f"probe artifact validation field_status {key}",
+        )
+        for key in sorted(PROBE_VALIDATION_FIELD_STATUS_KEYS)
     }
 
 
@@ -2003,6 +2039,13 @@ def _validate_probe_source(
             "last": source["last"],
             "high": source["high"],
             "low": source["low"],
+            # cross_validate 的字段级判定（field_status）要读这三个。生产路径的
+            # summarize_source 会带上它们，校验路径缺了，重算结果就必然与 payload
+            # 对不上 —— cross_validate 的入参契约必须在两条路径上完全一致，
+            # 否则「工件自洽」校验本身就是假的。
+            "vwap": source.get("vwap"),
+            "last_above_vwap": source.get("last_above_vwap"),
+            "windows": source["windows"],
         },
         high_time_verifiable and low_time_verifiable,
     )

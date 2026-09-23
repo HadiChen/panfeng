@@ -28,6 +28,7 @@ from panfeng.regime import market_regime, sector_stage
 from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.symbols import normalize_thscode
 from tools import build_signal_input as build_signal_input_cli
+from tools.a_share_intraday_probe import cross_validate
 from tests.test_report_snapshot import legacy_probe_result, make_probe_v1
 
 
@@ -950,6 +951,70 @@ def test_build_signal_input_rejects_cross_source_window_mismatch(tmp_path: Path)
 
     assert row["gates"]["intraday"]["allowed"] is False
     assert row["probe_validation"] == "unknown"
+
+
+def _probe_payload_with_divergent_extremes(
+    **source_overrides: object,
+) -> dict[str, Any]:
+    """真实形态的 probe 工件：两源 vwap / above / new_low 一致，只有日内极值分歧。
+
+    2026-09-23 实跑里 6 个标的的 last_diff_pct 全为 0.0（两源收盘价一模一样），
+    冲突**全部**由 high/low 那约 0.16% 触发。这里按同样形状构造，并用 cross_validate
+    现算 validation —— 工件必须自洽，硬写 diff 会被 snapshot 的重算校验拒掉。
+    """
+    payload = _target_probe_payload(make_probe_v1())
+    payload["sources"][1]["high"] = 10.22
+    payload["sources"][1]["low"] = 9.68
+    payload["sources"][1].update(source_overrides)
+    validation = cross_validate(
+        [source for source in payload["sources"] if "error" not in source],
+        expected_date=TARGET_DATE_COMPACT,
+    )
+    payload["validation"] = validation
+    payload["signal_ready"] = bool(validation["allowed_for_signal"])
+    return payload
+
+
+def test_build_signal_input_uses_intraday_features_when_only_extremes_diverge(
+    tmp_path: Path,
+):
+    """钉住什么：日内极值分歧不再连坐被消费的 intraday 字段。
+
+    为什么：_intraday_features_from_artifacts 只读 vwap / last_above_vwap /
+    made_new_low，却要求整条 artifact 的 validation.status == "available"。
+    于是 high/low 差 0.16% 就能让 TREND_RECLAIM_VWAP 的三个 required 字段
+    （intraday_vwap / new_low_15m / new_low_30m）永久 missing_required。
+    修的是门禁粒度，不是阈值 —— 顶层 status 仍是 conflict（见探测层用例）。
+    """
+    probe_path = _write_json_artifact(
+        tmp_path / "probe-extremes.json", _probe_payload_with_divergent_extremes()
+    )
+
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    row = next(item for item in payload["rows"] if item["code"] == "002185.SZ")
+
+    assert row["probe_validation"] == "available"
+    assert row["intraday_vwap"] == pytest.approx(9.95)
+    assert row["last_above_intraday_vwap"] is True
+    assert row["new_low_15m"] is False
+    assert row["new_low_30m"] is False
+    assert row["intraday_provenance"]
+    assert row["gates"]["intraday"]["allowed"] is True
+
+
+def test_build_signal_input_still_blocks_when_a_consumed_field_diverges(tmp_path: Path):
+    """字段级门禁不是万金油：被消费字段自己分歧时整条仍必须拒绝。"""
+    probe_path = _write_json_artifact(
+        tmp_path / "probe-vwap-diverged.json",
+        _probe_payload_with_divergent_extremes(vwap=10.02),
+    )
+
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    row = next(item for item in payload["rows"] if item["code"] == "002185.SZ")
+
+    assert row["gates"]["intraday"]["allowed"] is False
+    assert row["probe_validation"] == "unknown"
+    assert row["intraday_vwap"] == "unknown"
 
 
 @pytest.mark.parametrize(
