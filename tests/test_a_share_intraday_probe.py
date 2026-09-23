@@ -312,3 +312,71 @@ def test_cross_validation_rejects_unaligned_intraday_windows():
     assert result["status"] == "conflict"
     assert result["allowed_for_signal"] is False
     assert result["reason"] == "window_mismatch"
+
+
+def test_summary_extremes_come_from_the_aligned_point_series():
+    """钉住什么：summary 的 high/low 必须与它自己报出的 points 序列自洽。
+
+    为什么：_summarize_aligned_sources 在把 source["points"] 覆盖成对齐后的
+    交集之前，先用未裁剪的全集算了 full_high/full_low。于是 vwap/windows 来自
+    对齐后的序列，high/low 却可能来自一根根本不在该序列里的 K 线 —— 工件内部
+    不自洽（报 points=238，极值却取自第 239 根）。极值是给下游做跨源一致性判据
+    的，取自非对齐集合等于拿没对齐的数据判定对齐结果。
+
+    本用例里腾讯独有的 10:25（价格 99.0）既在 common_end 之内、又在共同起点之后
+    （所以不会被 cumulative 的锚点逻辑补回），恰好落入「参与了极值计算却不在
+    输出序列里」的那批点 —— 若极值取自未裁剪集合，high=99.0 会污染判定。
+    """
+
+    def points(minutes: list[int], *, outlier: int | None = None):
+        return [
+            MinutePoint(
+                time=f"10{minute:02d}00",
+                price=99.0 if minute == outlier else 10.0,
+                volume=100,
+                amount=100000.0,
+                open=99.0 if minute == outlier else 10.0,
+                high=99.0 if minute == outlier else 10.0,
+                low=99.0 if minute == outlier else 10.0,
+                close=99.0 if minute == outlier else 10.0,
+            )
+            for minute in minutes
+        ]
+
+    summaries = _summarize_aligned_sources(
+        [
+            (
+                {
+                    "source": "tencent",
+                    "date": "20260915",
+                    # 10:25 腾讯独有：akshare 缺这一根
+                    "points": points(list(range(0, 46)), outlier=25),
+                    "high": 99.0,
+                    "low": 10.0,
+                },
+                True,
+            ),
+            (
+                {
+                    "source": "akshare",
+                    "date": "20260915",
+                    "points": points([m for m in range(0, 45) if m != 25]),
+                    "high": 10.0,
+                    "low": 10.0,
+                },
+                False,
+            ),
+        ]
+    )
+
+    by_source = {item["source"]: item for item in summaries}
+    tencent = by_source["tencent"]
+
+    # tencent 报出的极值必须落在它自己报出的那批点之内
+    expected = len([m for m in range(0, 45) if m != 25])
+    assert tencent["points"] == expected
+    assert tencent["high"] == 10.0
+    assert tencent["low"] == 10.0
+
+    # 自洽之后，两源才具备可比性：不应再因对齐范围之外的点被判冲突
+    assert cross_validate(summaries, expected_date="20260915")["status"] == "available"

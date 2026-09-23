@@ -642,6 +642,7 @@ def _summarize_aligned_sources(
                             for point in points
                             if _normalize_minute_time(point.time) in common_times
                         ]
+                        shared_points = selected
                         if cumulative:
                             anchor = next(
                                 (
@@ -654,18 +655,24 @@ def _summarize_aligned_sources(
                             if anchor is not None:
                                 selected.insert(0, anchor)
                         points = selected
+                    else:
+                        shared_points = points
                     if not points:
                         normalized = []
                         break
+                    # 极值必须取自最终输出的那批点，否则 summary 里 points/vwap/
+                    # windows 来自对齐序列、high/low 却可能来自序列之外的某根 K 线，
+                    # 工件内部不自洽，而这两个极值正是下游跨源一致性判定的输入。
+                    # 注意用 shared_points：累计 VWAP 的起算锚（anchor）属于计量基准，
+                    # 落在共同窗口之外，不应参与极值。
+                    extreme_points = shared_points or points
                     full_high = max(
                         point.high if point.high is not None else point.price
-                        for point in source["points"]
-                        if _normalize_minute_time(point.time) <= common_end
+                        for point in extreme_points
                     )
                     full_low = min(
                         point.low if point.low is not None else point.price
-                        for point in source["points"]
-                        if _normalize_minute_time(point.time) <= common_end
+                        for point in extreme_points
                     )
                     source["points"] = points
                     source["last_price"] = points[-1].price
