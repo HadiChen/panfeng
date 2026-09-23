@@ -25,6 +25,8 @@ import pytest
 
 from panfeng.indicators.momentum import macd
 from panfeng.indicators.protocol import IndicatorResult, IndicatorStatus
+from panfeng.indicators.volatility import bollinger
+from panfeng.indicators.volume import vwap
 
 
 CLOSES: list[float] = [
@@ -88,6 +90,176 @@ CLOSES: list[float] = [
     686.51,
     676.61,
     672.92,
+]
+
+# 同一标的（002371.SZ）更近的 40 个交易日 OHLCV，供布林/VWAP 使用。
+HIGHS: list[float] = [
+    727.36,
+    711.73,
+    728,
+    689.55,
+    698,
+    745.1,
+    764.68,
+    762.43,
+    778,
+    767.74,
+    767.99,
+    773.4,
+    746.6,
+    766.32,
+    785.9,
+    757,
+    739.15,
+    725.68,
+    725.8,
+    707.5,
+    717.88,
+    720,
+    724.51,
+    699.79,
+    698,
+    671.53,
+    672.99,
+    666.98,
+    667.86,
+    664.13,
+    655.6,
+    647.5,
+    636.83,
+    633.01,
+    654,
+    673.33,
+    677.7,
+    694.4,
+    691,
+    690,
+]
+LOWS: list[float] = [
+    664.02,
+    643.5,
+    686.35,
+    636.45,
+    632.01,
+    679,
+    709,
+    736.92,
+    744.66,
+    742.55,
+    746.95,
+    738,
+    728,
+    732.23,
+    757.25,
+    708.11,
+    704.25,
+    709,
+    695.87,
+    676.66,
+    669.01,
+    693.7,
+    697,
+    672.18,
+    664.44,
+    650.2,
+    649.01,
+    633.27,
+    652.02,
+    643.9,
+    641.99,
+    635.87,
+    613.84,
+    620.01,
+    622.5,
+    635.01,
+    656,
+    665.29,
+    670,
+    671,
+]
+CLOSES_40: list[float] = [
+    706.39,
+    668.07,
+    687,
+    641.3,
+    687,
+    734.2,
+    742.5,
+    751.99,
+    760,
+    746.1,
+    760,
+    738.6,
+    738.66,
+    765.97,
+    777,
+    712.95,
+    712.55,
+    714.43,
+    707.9,
+    700.4,
+    700.7,
+    718,
+    697.51,
+    699.79,
+    667.7,
+    667,
+    655.84,
+    638.17,
+    660.65,
+    647.87,
+    646.4,
+    638.64,
+    634,
+    626,
+    638.16,
+    662.89,
+    665.5,
+    686.51,
+    676.61,
+    672.92,
+]
+VOLUMES: list[float] = [
+    15794280,
+    16329609,
+    13874349,
+    13141166,
+    14500593,
+    13771887,
+    10759015,
+    8535999,
+    8728585,
+    6720916,
+    6496235,
+    8214196,
+    6721005,
+    7845188,
+    8166634,
+    10891933,
+    7937310,
+    5798436,
+    7778740,
+    7521665,
+    9796253,
+    6155403,
+    5646311,
+    6729010,
+    7544845,
+    5902998,
+    5564076,
+    6765877,
+    8058141,
+    5810758,
+    3801465,
+    3894258,
+    6618130,
+    4281145,
+    6691526,
+    9836425,
+    7363781,
+    9737477,
+    5922398,
+    4756304,
 ]
 
 DATA_DATE = "2026-09-22"
@@ -228,3 +400,105 @@ def test_macd_rejects_unusable_parameters() -> None:
         macd(series, signal=0, data_date=DATA_DATE, adjustment_mode=ADJUSTMENT)
     with pytest.raises(ValueError, match="adjustment_mode"):
         macd(series, data_date=DATA_DATE, adjustment_mode="")
+
+
+def test_bollinger_reports_full_provenance_and_reference_values() -> None:
+    result = bollinger(
+        pd.Series(CLOSES_40, dtype=float),
+        window=20,
+        num_std=2.0,
+        data_date=DATA_DATE,
+        adjustment_mode=ADJUSTMENT,
+    )
+
+    assert result.name == "bollinger"
+    assert result.status is IndicatorStatus.OK
+    assert result.algorithm_version
+    assert result.window == 20
+    assert result.adjustment_mode == ADJUSTMENT
+
+    window_slice = CLOSES_40[-20:]
+    middle = sum(window_slice) / len(window_slice)
+    variance = sum((value - middle) ** 2 for value in window_slice) / len(window_slice)
+    std = variance**0.5
+
+    assert result.values["middle"] == pytest.approx(middle, abs=1e-9)
+    assert result.values["upper"] == pytest.approx(middle + 2.0 * std, abs=1e-9)
+    assert result.values["lower"] == pytest.approx(middle - 2.0 * std, abs=1e-9)
+    assert result.values["bandwidth"] == pytest.approx((4.0 * std) / middle, abs=1e-9)
+    assert result.values["percent_b"] == pytest.approx(
+        (CLOSES_40[-1] - (middle - 2.0 * std)) / (4.0 * std), abs=1e-9
+    )
+
+
+def test_bollinger_is_unknown_when_warm_up_is_short() -> None:
+    result = bollinger(
+        pd.Series(CLOSES_40[:10], dtype=float),
+        window=20,
+        data_date=DATA_DATE,
+        adjustment_mode=ADJUSTMENT,
+    )
+
+    assert result.status is IndicatorStatus.UNKNOWN
+    assert result.values == {}
+    assert result.error
+
+
+def test_vwap_reports_full_provenance_and_reference_value() -> None:
+    result = vwap(
+        high=pd.Series(HIGHS, dtype=float),
+        low=pd.Series(LOWS, dtype=float),
+        close=pd.Series(CLOSES_40, dtype=float),
+        volume=pd.Series(VOLUMES, dtype=float),
+        window=20,
+        data_date=DATA_DATE,
+        adjustment_mode=ADJUSTMENT,
+    )
+
+    assert result.name == "vwap"
+    assert result.status is IndicatorStatus.OK
+    assert result.window == 20
+    assert result.input_digest
+
+    typical = [
+        (high + low + close) / 3.0
+        for high, low, close in zip(HIGHS[-20:], LOWS[-20:], CLOSES_40[-20:])
+    ]
+    weights = VOLUMES[-20:]
+    expected = sum(t * v for t, v in zip(typical, weights)) / sum(weights)
+
+    assert result.values["vwap"] == pytest.approx(expected, abs=1e-9)
+    assert result.values["distance_pct"] == pytest.approx(
+        (CLOSES_40[-1] - expected) / expected * 100, abs=1e-9
+    )
+
+
+def test_vwap_is_unknown_when_volume_is_missing() -> None:
+    volume = pd.Series(VOLUMES, dtype=float)
+    volume.iloc[5] = float("nan")
+
+    result = vwap(
+        high=pd.Series(HIGHS, dtype=float),
+        low=pd.Series(LOWS, dtype=float),
+        close=pd.Series(CLOSES_40, dtype=float),
+        volume=volume,
+        data_date=DATA_DATE,
+        adjustment_mode=ADJUSTMENT,
+    )
+
+    assert result.status is IndicatorStatus.UNKNOWN
+    assert result.error
+
+
+def test_vwap_is_unknown_when_total_volume_is_zero() -> None:
+    result = vwap(
+        high=pd.Series(HIGHS, dtype=float),
+        low=pd.Series(LOWS, dtype=float),
+        close=pd.Series(CLOSES_40, dtype=float),
+        volume=pd.Series([0.0] * len(CLOSES_40), dtype=float),
+        data_date=DATA_DATE,
+        adjustment_mode=ADJUSTMENT,
+    )
+
+    assert result.status is IndicatorStatus.UNKNOWN
+    assert result.error
