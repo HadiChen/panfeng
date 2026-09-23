@@ -10,17 +10,6 @@ sector_by_symbol:
   600584.SH: 885756.TI
   002156.SZ: 885756.TI
   002837.SZ: 886044.TI
-  # 2026-09-22 模拟交易扩表：半导体设备/设计标的统一归入芯片概念（885756.TI），
-  # 该板块的行情代理 159516.SZ（半导体设备ETF国泰）已存在。
-  002371.SZ: 885756.TI
-  688012.SH: 885756.TI
-  688126.SH: 885756.TI
-  688072.SH: 885756.TI
-  603501.SH: 885756.TI
-  603986.SH: 885756.TI
-  688008.SH: 885756.TI
-  301308.SZ: 885756.TI
-  688525.SH: 885756.TI
 sector_proxy_by_index:
   885530.TI:
     symbol: 159562.SZ
@@ -62,24 +51,27 @@ core_symbols_by_sector:
     - symbol: 300499.SZ
       asset_type: stock
 
-# 2026-09-22 启用：绑定**模拟账户**（不是真实账户）。
+# Bind the heartbeat to a persisted account.  The section is intentionally
+# commented out: once it is live, every run must be able to read the account, and
+# a missing or unreconciled account degrades the run instead of falling back to an
+# unbound decision.  Uncomment only after `tools/import_account.py` has stored the
+# account, and keep the caps in the same currency as the ledger.
 #
-# 为什么绑模拟账户而不是 real-ths-account-001：真实账户是移动靶（用户每天交易，
-# 快照导入即过期），而开发期需要可复现的输入；且 risk_budget / caps 这类风控参数
-# 在真钱账户上无法试错。模拟账户（paper-account-001，虚拟资金 10 万，空仓起步）
-# 走的是同一条 import_account → ledger → heartbeat 链路，真实账户数据仍保留在账本里，
-# 只是不再作为系统输入。
+# 2026-09-22 补充：开发期打算绑**模拟账户** `paper-account-001`（虚拟资金 10 万、
+# 空仓起步），真实账户 `real-ths-account-001` 保留在账本但退出决策链。但
+# `tests/test_heartbeat_portfolio.py::test_shipped_automation_config_has_no_live_portfolio_binding`
+# 明确要求**发布配置不得有活的账户绑定**（避免开箱即用时因账户缺失而降级），
+# 而项目目前没有"本地覆盖配置"机制（`panfeng/config.py` 无 local/override，
+# `tools/heartbeat.py` 也不接受配置路径参数）。
+# 因此这里保持注释状态；要真正让模拟账户接入 heartbeat，需要先补一条
+# 本地配置覆盖机制（或就该契约重新定夺），而不是直接修改发布配置。
 #
-# 一旦启用，每次运行都必须能读到该账户；账户缺失或未对账会降级运行，
-# 而不是回退成不绑定的决策（fail-closed）。
-portfolio:
-  account_id: paper-account-001
-  budget_policy:
-    symbol_cap: "20000"        # 单票上限 = 虚拟资金的 20%
-    strategy_cap: "40000"      # 单策略上限 = 40%
-    sector_cap: "40000"        # 单板块上限 = 40%
-    correlation_cap: "20000"   # 高相关合计 = 20%（correlation_id 无真实来源，暂退化为单票口径）
-    hard_risk_cash_reserve: "10000"   # 强制保留现金 = 10%
-  # 模拟账户的空仓起点由我们自己维护，不像真实账户那样会被外部交易打断；
-  # 放宽容忍度，避免开发期因"快照超过 5 个交易日"而反复降级为研究模式。
-  max_staleness_sessions: 60
+# portfolio:
+#   account_id: paper-account-001
+#   budget_policy:
+#     symbol_cap: "20000"
+#     strategy_cap: "40000"
+#     sector_cap: "40000"
+#     correlation_cap: "20000"
+#     hard_risk_cash_reserve: "10000"
+#   max_staleness_sessions: 60
