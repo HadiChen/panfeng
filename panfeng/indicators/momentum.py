@@ -30,6 +30,12 @@ from .protocol import (
 ALGORITHM = "macd_ema"
 ALGORITHM_VERSION = "1.0.0"
 
+DIVERGENCE_ALGORITHM = "macd_pivot_divergence"
+DIVERGENCE_ALGORITHM_VERSION = "1.0.0"
+
+DEFAULT_DIVERGENCE_LOOKBACK = 60
+DEFAULT_PIVOT_RADIUS = 2
+
 
 def _validate_period(value: object, field_name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
@@ -163,4 +169,169 @@ def macd(
         calculated_at=calculated_at or now_utc(),
         confidence=confidence_from_depth(len(raw), required_points),
         values=payload,
+    )
+
+
+def _pivot_points(
+    values: list[float], *, radius: int, start: int, kind: str
+) -> list[tuple[int, float]]:
+    """在 ``[start, len - radius)`` 内找严格局部极值。
+
+    判据是"窗口内不比任何一根差，且至少比一根好" —— 后半个条件是必需的：A 股里
+    连续一字板会让一整段价格完全相同，若只要求"不差于"就会把整段都当成摆动点，
+    于是两个相邻的同价点会被读成一次"创新低/创新高"。要求存在严格对比，才能把
+    真正的转折和横盘区分开。
+    """
+
+    points: list[tuple[int, float]] = []
+    for index in range(max(start, radius), len(values) - radius):
+        window = values[index - radius : index + radius + 1]
+        centre = values[index]
+        if kind == "low":
+            is_extreme = all(centre <= other for other in window)
+            has_contrast = any(centre < other for other in window)
+        else:
+            is_extreme = all(centre >= other for other in window)
+            has_contrast = any(centre > other for other in window)
+        if is_extreme and has_contrast:
+            points.append((index, centre))
+    return points
+
+
+def macd_divergence(
+    close: pd.Series,
+    *,
+    fast: int = 12,
+    slow: int = 26,
+    signal: int = 9,
+    lookback: int = DEFAULT_DIVERGENCE_LOOKBACK,
+    pivot_radius: int = DEFAULT_PIVOT_RADIUS,
+    data_date: str,
+    adjustment_mode: str,
+    calculated_at: datetime | None = None,
+) -> IndicatorResult:
+    """MACD 背离：最近两个同类摆动点上价格与 DIF 的方向是否分道扬镳。
+
+    - **底背离（bullish）**：价格创出更低的摆动低点，但 DIF 没有跟着创新低。
+    - **顶背离（bearish）**：价格创出更高的摆动高点，但 DIF 没有跟着创新高。
+
+    没有可比的两个同类摆动点时不报 ``none``，而是 ``unknown``：``none`` 的含义是
+    "比较过了，没有背离"，在没有比较对象时说这句话是假话。
+    """
+
+    fast = _validate_period(fast, "fast")
+    slow = _validate_period(slow, "slow")
+    signal = _validate_period(signal, "signal")
+    lookback = _validate_period(lookback, "lookback")
+    pivot_radius = _validate_period(pivot_radius, "pivot_radius")
+    if not isinstance(adjustment_mode, str) or not adjustment_mode.strip():
+        raise ValueError("adjustment_mode must be a non-empty string")
+    if not isinstance(data_date, str) or not data_date.strip():
+        raise ValueError("data_date must be a non-empty string")
+
+    parameters: dict[str, Any] = {
+        "fast": fast,
+        "slow": slow,
+        "signal": signal,
+        "lookback": lookback,
+        "pivot_radius": pivot_radius,
+    }
+    values = pd.to_numeric(close, errors="coerce")
+    raw = [float(value) for value in values.tolist()]
+    digest = slice_digest(raw)
+    required_points = slow + signal - 1
+
+    def _unknown(error: str, confidence: float) -> IndicatorResult:
+        return unknown_result(
+            name="macd_divergence",
+            algorithm=DIVERGENCE_ALGORITHM,
+            algorithm_version=DIVERGENCE_ALGORITHM_VERSION,
+            parameters=parameters,
+            window=lookback,
+            input_digest=digest,
+            adjustment_mode=adjustment_mode.strip(),
+            data_date=data_date.strip(),
+            confidence=confidence,
+            error=error,
+        )
+
+    if not raw:
+        return _unknown("macd divergence input is empty", 0.0)
+
+    if any(value != value for value in raw):
+        return _unknown("macd divergence input contains missing closes", 0.0)
+
+    if len(raw) < required_points:
+        return _unknown(
+            f"macd divergence warm-up short: {len(raw)} of {required_points} points",
+            confidence_from_depth(len(raw), required_points),
+        )
+
+    ema_fast = _ema(raw, fast)
+    ema_slow = _ema(raw, slow)
+    dif_series = [
+        fast_value - slow_value for fast_value, slow_value in zip(ema_fast, ema_slow)
+    ]
+
+    start = max(required_points - 1, len(raw) - lookback)
+    low_pivots = _pivot_points(raw, radius=pivot_radius, start=start, kind="low")
+    high_pivots = _pivot_points(raw, radius=pivot_radius, start=start, kind="high")
+
+    if len(low_pivots) < 2 and len(high_pivots) < 2:
+        return _unknown(
+            "macd divergence has no comparable swing pivots",
+            confidence_from_depth(len(raw), required_points),
+        )
+
+    divergence = "none"
+    price_pivot_new: float | None = None
+    price_pivot_previous: float | None = None
+    dif_pivot_new: float | None = None
+    dif_pivot_previous: float | None = None
+
+    if len(low_pivots) >= 2:
+        newer_index, newer_price = low_pivots[-1]
+        older_index, older_price = low_pivots[-2]
+        if (
+            newer_price < older_price
+            and dif_series[newer_index] > dif_series[older_index]
+        ):
+            divergence = "bullish"
+            price_pivot_new, price_pivot_previous = newer_price, older_price
+            dif_pivot_new = dif_series[newer_index]
+            dif_pivot_previous = dif_series[older_index]
+
+    if len(high_pivots) >= 2:
+        newer_index, newer_price = high_pivots[-1]
+        older_index, older_price = high_pivots[-2]
+        if (
+            newer_price > older_price
+            and dif_series[newer_index] < dif_series[older_index]
+        ):
+            divergence = "bearish"
+            price_pivot_new, price_pivot_previous = newer_price, older_price
+            dif_pivot_new = dif_series[newer_index]
+            dif_pivot_previous = dif_series[older_index]
+
+    return IndicatorResult(
+        name="macd_divergence",
+        status=IndicatorStatus.OK,
+        algorithm=DIVERGENCE_ALGORITHM,
+        algorithm_version=DIVERGENCE_ALGORITHM_VERSION,
+        parameters=parameters,
+        window=lookback,
+        input_digest=digest,
+        adjustment_mode=adjustment_mode.strip(),
+        data_date=data_date.strip(),
+        calculated_at=calculated_at or now_utc(),
+        confidence=confidence_from_depth(len(raw), required_points),
+        values={
+            "divergence": divergence,
+            "price_pivot_new": price_pivot_new,
+            "price_pivot_previous": price_pivot_previous,
+            "dif_pivot_new": dif_pivot_new,
+            "dif_pivot_previous": dif_pivot_previous,
+            "pivot_low_count": len(low_pivots),
+            "pivot_high_count": len(high_pivots),
+        },
     )

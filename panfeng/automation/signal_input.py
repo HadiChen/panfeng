@@ -22,10 +22,21 @@ from panfeng.data.source_status import (
     evaluate,
     source_gate_to_dict,
 )
+from panfeng.data.chip_distribution import build_chip_distribution
 from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.time_context import MARKET_TZ, TimeContext, TradingCalendar
 from panfeng.indicators import build_features
+from panfeng.indicators.chip_context import build_chip_context
+from panfeng.indicators.momentum import macd, macd_divergence
+from panfeng.indicators.protocol import IndicatorResult, IndicatorStatus
 from panfeng.indicators.structure_features import build_structure_feature_snapshot
+from panfeng.indicators.top_structure import (
+    VOLUME_EXPANSION_THRESHOLD,
+    WEAK_CLOSE_THRESHOLD,
+    top_structure,
+)
+from panfeng.indicators.volatility import bollinger
+from panfeng.indicators.volume import vwap
 from panfeng.portfolio.resolution import PortfolioBinding, parse_portfolio_binding
 from panfeng.regime import market_regime, sector_stage
 from panfeng.regime.sector_sync import evaluate_sector_sync
@@ -525,6 +536,13 @@ def build_signal_input(
                 history,
                 daily_provenance=(f"fact:{code}:{requested_date.isoformat()}",),
             )
+            extended_fields = _extended_indicator_fields(
+                history,
+                code=code,
+                data_date=requested_date.isoformat(),
+                adjust=adjust,
+                source=history_source,
+            )
             close_value = _json_number(feature_row.get("close"))
             ma20_value = _json_number(feature_row.get("ma20"))
             ma5_value = _json_number(feature_row.get("ma5"))
@@ -689,6 +707,7 @@ def build_signal_input(
                     "sector_sync_reason_codes": list(sector_sync.reason_codes),
                     "sector_sync_evidence_refs": list(sector_sync.evidence_refs),
                     **intraday_features,
+                    **extended_fields,
                     "ma5_slope_pct_5d": _feature_value(
                         structure_snapshot, "ma5_slope_pct_5d"
                     ),
@@ -1758,3 +1777,236 @@ def _aware_datetime(value: Any) -> datetime | None:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None
     return parsed
+
+
+def _indicator_provenance(result: IndicatorResult) -> dict[str, object]:
+    """把一个 producer 的产出压成可入 row 的审计摘要（不带大数组）。"""
+
+    return {
+        "name": result.name,
+        "status": result.status.value,
+        "algorithm": result.algorithm,
+        "algorithm_version": result.algorithm_version,
+        "window": result.window,
+        "input_digest": result.input_digest,
+        "adjustment_mode": result.adjustment_mode,
+        "data_date": result.data_date,
+        "confidence": result.confidence,
+        "error": result.error,
+    }
+
+
+def _extended_indicator_fields(
+    history: pd.DataFrame,
+    *,
+    code: str,
+    data_date: str,
+    adjust: str,
+    source: str,
+) -> dict[str, object]:
+    """从真实 OHLCV 序列生产批次 9 的扩展指标，并摊平成 row 字段。
+
+    这里只做适配，不重算任何东西 —— 每个指标都由 ``panfeng.indicators`` 下带完整
+    provenance 的 producer 产出，审计摘要原样带进 row。
+
+    一条容易搞错的规则：数据不足时**不写该键**，而不是写 ``False``。
+    ``bearish_divergence=False`` 的含义是"已经比较过，确认没有顶背离"；数据不够时
+    我们并不知道有没有。风险层用 ``is True`` 判定，两种情况都不会误触发，但下游
+    读到的语义不同，混起来就是拿"不知道"冒充"没有"。
+    """
+
+    fields: dict[str, object] = {}
+    required = {"trade_date", "high", "low", "close", "volume"}
+    missing = sorted(required - set(history.columns))
+    if missing or history.empty:
+        return fields
+
+    frame = history.sort_values("trade_date").reset_index(drop=True)
+    highs = pd.to_numeric(frame["high"], errors="coerce")
+    lows = pd.to_numeric(frame["low"], errors="coerce")
+    closes = pd.to_numeric(frame["close"], errors="coerce")
+    volumes = pd.to_numeric(frame["volume"], errors="coerce")
+    latest_close = float(closes.iloc[-1]) if closes.notna().all() else None
+
+    provenance: dict[str, object] = {}
+
+    def _record(key: str, result: IndicatorResult) -> None:
+        provenance[key] = _indicator_provenance(result)
+
+    # --- MACD / 布林 / VWAP：已有 producer，此前从未接入生产链 ---
+    macd_result = macd(closes, data_date=data_date, adjustment_mode=adjust)
+    _record("macd", macd_result)
+    if macd_result.status is IndicatorStatus.OK:
+        fields["macd_dif"] = macd_result.values["dif"]
+        fields["macd_dea"] = macd_result.values["dea"]
+        fields["macd_histogram"] = macd_result.values["histogram"]
+        fields["macd_cross"] = macd_result.values["cross"]
+
+    bollinger_result = bollinger(closes, data_date=data_date, adjustment_mode=adjust)
+    _record("bollinger", bollinger_result)
+    if bollinger_result.status is IndicatorStatus.OK:
+        fields["bollinger_upper"] = bollinger_result.values["upper"]
+        fields["bollinger_lower"] = bollinger_result.values["lower"]
+        fields["bollinger_percent_b"] = bollinger_result.values["percent_b"]
+
+    vwap_result = vwap(
+        high=highs,
+        low=lows,
+        close=closes,
+        volume=volumes,
+        data_date=data_date,
+        adjustment_mode=adjust,
+    )
+    _record("vwap", vwap_result)
+    if vwap_result.status is IndicatorStatus.OK:
+        fields["vwap_20"] = vwap_result.values["vwap"]
+        fields["vwap_distance_pct"] = vwap_result.values["distance_pct"]
+
+    # --- 背离：风险层与 T+1 早就在读 bearish_divergence / divergence_grade，
+    #     此前没有任何生产者，字段一直是空的 ---
+    divergence_result = macd_divergence(
+        closes, data_date=data_date, adjustment_mode=adjust
+    )
+    _record("macd_divergence", divergence_result)
+    if divergence_result.status is IndicatorStatus.OK:
+        bearish = divergence_result.values["divergence"] == "bearish"
+        fields["bearish_divergence"] = bearish
+        if bearish:
+            fields["divergence_grade"] = _divergence_grade(divergence_result)
+        fields["divergence_price_pivot_new"] = divergence_result.values[
+            "price_pivot_new"
+        ]
+        fields["divergence_dif_pivot_new"] = divergence_result.values["dif_pivot_new"]
+
+    # --- 顶部结构 / 放量滞涨：high_volume_stalling 同样是既有的空字段 ---
+    top_result = top_structure(
+        high=highs,
+        low=lows,
+        close=closes,
+        volume=volumes,
+        data_date=data_date,
+        adjustment_mode=adjust,
+    )
+    _record("top_structure", top_result)
+    if top_result.status is IndicatorStatus.OK:
+        values = top_result.values
+        fields["top_structure"] = values["top_structure"]
+        fields["top_structure_position"] = values["position_in_window"]
+        fields["top_structure_volume_ratio"] = values["volume_ratio"]
+        # 放量滞涨不要求处于高位：它是"量放出来了但价格没走上去"，
+        # 高位只是顶部结构额外要求的第三个条件。
+        fields["high_volume_stalling"] = (
+            values["volume_ratio"] >= VOLUME_EXPANSION_THRESHOLD
+            and values["close_position_in_range"] <= WEAK_CLOSE_THRESHOLD
+        )
+
+    # --- 筹码：source/raw 适配 + 同口径连续比较 ---
+    chip_fields, chip_provenance = _chip_fields(
+        frame,
+        code=code,
+        data_date=data_date,
+        adjust=adjust,
+        source=source,
+        latest_close=latest_close,
+    )
+    fields.update(chip_fields)
+    provenance.update(chip_provenance)
+
+    fields["extended_indicators"] = provenance
+    return fields
+
+
+def _divergence_grade(result: IndicatorResult) -> str:
+    """按 DIF 相对回落幅度给顶背离分级。
+
+    只根据背离自身的证据分级（价格新高而 DIF 回落多深），不去替风险层判断结构破坏
+    或放量滞涨 —— 那是 overlay 拿多个证据族联合裁决的事，在这里提前下结论就是越权。
+    """
+
+    previous = result.values["dif_pivot_previous"]
+    current = result.values["dif_pivot_new"]
+    if previous is None or current is None or previous == 0:
+        return "early_warning"
+    retreat = (previous - current) / abs(previous)
+    if retreat >= 0.5:
+        return "tactical_downgrade"
+    return "early_warning"
+
+
+def _chip_fields(
+    frame: pd.DataFrame,
+    *,
+    code: str,
+    data_date: str,
+    adjust: str,
+    source: str,
+    latest_close: float | None,
+) -> tuple[dict[str, object], dict[str, object]]:
+    """生产筹码分布字段，并做同口径连续比较。
+
+    前一期用同一批数据"去掉最后一根"构造：这样两期必然同 source / 同复权 / 同算法
+    版本 / 同 bin 数，比较的是筹码自身的移动，而不是口径差异。
+    """
+
+    fields: dict[str, object] = {}
+    provenance: dict[str, object] = {}
+
+    current = build_chip_distribution(
+        frame,
+        symbol=code,
+        source=source,
+        adjustment_mode=adjust,
+        data_date=data_date,
+    )
+    provenance["chip_distribution"] = {
+        "symbol": current.symbol,
+        "source": current.source,
+        "status": current.status.value,
+        "algorithm": current.algorithm,
+        "algorithm_version": current.algorithm_version,
+        "parameters": dict(current.parameters),
+        "window": current.window,
+        "input_digest": current.input_digest,
+        "adjustment_mode": current.adjustment_mode,
+        "data_date": current.data_date,
+        "confidence": current.confidence,
+        "total_weight": current.total_weight,
+        "dense_zone_count": len(current.dense_zones),
+        "error": current.error,
+    }
+    if current.status is not IndicatorStatus.OK:
+        return fields, provenance
+
+    fields["chip_source"] = current.source
+    fields["chip_adjustment_mode"] = current.adjustment_mode
+    fields["chip_algorithm_version"] = current.algorithm_version
+    fields["chip_input_digest"] = current.input_digest
+    fields["chip_price_low"] = current.price_low
+    fields["chip_price_high"] = current.price_high
+    if current.dense_zones:
+        zone = current.dense_zones[0]
+        fields["chip_dense_zone_low"] = zone.price_low
+        fields["chip_dense_zone_high"] = zone.price_high
+        fields["chip_dense_zone_share"] = zone.share
+
+    if len(frame) < 2:
+        return fields, provenance
+
+    previous = build_chip_distribution(
+        frame.iloc[:-1],
+        symbol=code,
+        source=source,
+        adjustment_mode=adjust,
+        data_date=str(frame["trade_date"].iloc[-2]),
+    )
+    if previous.status is not IndicatorStatus.OK:
+        return fields, provenance
+
+    context = build_chip_context(current, previous, latest_close=latest_close)
+    fields["chip_dense_zone_shift"] = context.dense_zone_shift
+    fields["chip_price_vs_dense_zone"] = context.price_vs_dense_zone
+    provenance["chip_context"] = {
+        **context.to_dict(),
+        "status": IndicatorStatus.OK.value,
+    }
+    return fields, provenance
