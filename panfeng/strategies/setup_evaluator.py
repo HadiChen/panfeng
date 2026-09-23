@@ -141,6 +141,39 @@ SETUP_SPECS = {
 }
 
 
+#: Single source of truth for "which structure stage routes to which setup".
+#: Both the pipeline router and the strategy registry read this, so routing and
+#: declared applicability cannot drift apart.
+SETUP_STRUCTURE_MAP: dict[str, "SetupType"] = {
+    "compression_turn": SetupType.REVERSAL_STARTER,
+    "prelaunch_turn": SetupType.REVERSAL_STARTER,
+    "trend_extension": SetupType.BREAKOUT_FOLLOW,
+    "trend_reclaim": SetupType.TREND_RECLAIM_VWAP,
+    "base_building": SetupType.WATCH_OR_REJECT,
+    "downtrend": SetupType.WATCH_OR_REJECT,
+    "breakdown": SetupType.WATCH_OR_REJECT,
+}
+
+#: Setup types that exist here but are not reachable from any structure stage.
+#: They keep their spec and evaluation semantics, but nothing routes to them,
+#: so the registry must not present them as active production strategies.
+UNROUTED_SETUP_TYPES: frozenset[SetupType] = frozenset(
+    set(SETUP_SPECS) - set(SETUP_STRUCTURE_MAP.values())
+)
+
+
+def setup_for_stage(stage: str) -> SetupType:
+    """Route a structure stage to its setup, falling back to watch/reject."""
+    return SETUP_STRUCTURE_MAP.get(stage, SetupType.WATCH_OR_REJECT)
+
+
+def structures_for_setup(setup: SetupType) -> tuple[str, ...]:
+    """Every structure stage that routes to ``setup``."""
+    return tuple(
+        stage for stage, target in SETUP_STRUCTURE_MAP.items() if target is setup
+    )
+
+
 def evaluate_setup(
     setup: SetupType | str,
     features: Mapping[str, object],

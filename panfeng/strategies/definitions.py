@@ -1,16 +1,42 @@
-"""Built-in versioned strategy definitions; no order or account side effects."""
+"""Built-in versioned strategy definitions; no order or account side effects.
+
+Two generations live here:
+
+* ``V1_DEFINITIONS`` / ``V2_DEFINITIONS`` -- the original declarative entries.
+  Nothing in the v2 decision chain ever resolved them: today they are only read
+  by lifecycle reporting, backtesting and pre-registration validation, each of
+  which looks a definition up *by id*.  They stay registered but never claim
+  ``active``.
+* ``SETUP_DEFINITIONS`` -- the strategies the decision chain actually runs.
+  They are **derived from** ``SETUP_SPECS`` (single source of truth for
+  required/supporting/veto) and ``SETUP_STRUCTURE_MAP`` (single source of truth
+  for which structure stage routes where).  Nothing here duplicates a field
+  that already exists in those tables.
+
+A setup that no structure stage routes to keeps its evaluation semantics but is
+registered as ``candidate``: it is real code, it just cannot claim any symbol
+yet.  Marking it active would advertise a strategy the router never selects.
+"""
 
 from __future__ import annotations
 
+from panfeng.contracts import SetupType
+
 from .registry import (
     FieldRequirement,
+    LifecycleStatus,
     OutputContract,
     StrategyDefinition,
     StrategyRegistry,
+    ValidationStatus,
+)
+from .setup_evaluator import (
+    SETUP_SPECS,
+    structures_for_setup,
 )
 
 
-_OUTPUT = OutputContract(
+_COMMON_OUTPUT = OutputContract(
     ("setup", "trigger_price", "invalidation_price", "no_chase", "reason_codes")
 )
 
@@ -28,7 +54,7 @@ def _definition(
         family=family,
         applicable_market_regimes=("trend", "range", "weak"),
         input_requirements=requirements,
-        output_contract=_OUTPUT,
+        output_contract=_COMMON_OUTPUT,
         evidence_basis=evidence_basis,
     )
 
@@ -84,5 +110,112 @@ V2_DEFINITIONS = (
 )
 
 
+#: How each routed setup is characterised for registration purposes.  Only
+#: metadata that does *not* already live in ``SETUP_SPECS`` appears here.
+_SETUP_METADATA: dict[SetupType, dict[str, object]] = {
+    SetupType.REVERSAL_STARTER: {
+        "family": "mean_reversion",
+        "candidate_rules": (
+            "structure_stage in (prelaunch_turn, compression_turn)",
+            "ma60_slope_pct_5d > -0.25",
+            "ma20_slope_pct_5d >= -0.10",
+            "ma5_slope_pct_5d > 0",
+            "close >= min(ma5, ma20, ma60)",
+        ),
+        "invalidation_policy": ("invalidation_price", "price_below_invalidation"),
+        "validation_status": ValidationStatus.PAPER_TRADING.value,
+    },
+    SetupType.BREAKOUT_FOLLOW: {
+        "family": "breakout",
+        "candidate_rules": (
+            "structure_stage == trend_extension",
+            "close breaks prior_high_20",
+            "volume_ratio_5 expands",
+        ),
+        "invalidation_policy": ("invalidation_price", "failed_breakout"),
+        "validation_status": ValidationStatus.BACKTESTED.value,
+    },
+    SetupType.TREND_RECLAIM_VWAP: {
+        "family": "trend_structure",
+        "candidate_rules": (
+            "structure_stage == trend_reclaim",
+            "last_above_intraday_vwap",
+            "no new 15m/30m low",
+        ),
+        "invalidation_policy": ("invalidation_price", "vwap_failure"),
+        "validation_status": ValidationStatus.BACKTESTED.value,
+    },
+    SetupType.WATCH_OR_REJECT: {
+        "family": "watch_only",
+        "candidate_rules": (
+            "no other setup claimed the structure stage",
+            "always allowed to produce no signal",
+        ),
+        "invalidation_policy": (),
+        "validation_status": ValidationStatus.VALIDATED.value,
+    },
+    SetupType.TEMPORARY_EXIT_WATCH: {
+        "family": "risk_exit",
+        "candidate_rules": ("unrouted: no structure stage selects this setup",),
+        "invalidation_policy": ("invalidation_price", "confirmed_swing_escape"),
+        "validation_status": ValidationStatus.UNVALIDATED.value,
+    },
+    SetupType.MA_PULLBACK_CONFIRM: {
+        "family": "trend_structure",
+        "candidate_rules": ("unrouted: no structure stage selects this setup",),
+        "invalidation_policy": ("invalidation_price", "failed_reclaim"),
+        "validation_status": ValidationStatus.UNVALIDATED.value,
+    },
+    SetupType.MA20_SUPPORT_RECLAIM: {
+        "family": "trend_structure",
+        "candidate_rules": ("unrouted: no structure stage selects this setup",),
+        "invalidation_policy": ("invalidation_price", "ma20_break"),
+        "validation_status": ValidationStatus.UNVALIDATED.value,
+    },
+}
+
+#: A setup the router can reach is a strategy the decision chain may actually
+#: use; one it cannot reach stays a candidate no matter how complete its spec.
+_ROUTED_SETUPS = frozenset(setup for setup in SetupType if structures_for_setup(setup))
+
+
+def _setup_definition(setup: SetupType) -> StrategyDefinition:
+    spec = SETUP_SPECS[setup]
+    meta = _SETUP_METADATA[setup]
+    requirements = (
+        tuple(FieldRequirement(name, "required") for name in spec.required)
+        + tuple(FieldRequirement(name, "supporting") for name in spec.supporting)
+        + tuple(FieldRequirement(name, "veto") for name in spec.veto)
+    )
+    return StrategyDefinition(
+        strategy_id=setup.value,
+        strategy_version="1.0.0",
+        family=str(meta["family"]),
+        applicable_market_regimes=("trend", "range", "weak"),
+        input_requirements=requirements,
+        output_contract=_COMMON_OUTPUT,
+        lifecycle_status=(
+            LifecycleStatus.ACTIVE.value
+            if setup in _ROUTED_SETUPS
+            else LifecycleStatus.CANDIDATE.value
+        ),
+        applicable_sectors=(),
+        applicable_structures=structures_for_setup(setup),
+        candidate_rules=tuple(meta["candidate_rules"]),  # type: ignore[arg-type]
+        invalidation_policy=tuple(meta["invalidation_policy"]),  # type: ignore[arg-type]
+        max_actions_per_session=1,
+        capital_role="trading",
+        validation_status=str(meta["validation_status"]),
+        evidence_basis="setup_spec",
+    )
+
+
+#: Those setup types that carry an evaluation spec.  ``SetupType.UNKNOWN`` has
+#: none, so registering it would invent inputs nobody can supply.
+SETUP_DEFINITIONS: tuple[StrategyDefinition, ...] = tuple(
+    _setup_definition(setup) for setup in SETUP_SPECS
+)
+
+
 def default_registry() -> StrategyRegistry:
-    return StrategyRegistry(V1_DEFINITIONS + V2_DEFINITIONS)
+    return StrategyRegistry(V1_DEFINITIONS + V2_DEFINITIONS + SETUP_DEFINITIONS)
