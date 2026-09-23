@@ -17,6 +17,9 @@ data/reports/*
 .omc/
 .claude/worktrees/agent-af1af67d9f2710281/
 data/account/*
+# 本地配置覆盖：发布配置不得携带活的账户绑定（有测试钉着），
+# 开发期/模拟交易的绑定放这里，因此它绝不能进版本库。
+configs/*.local.yaml
 !data/account/README.md
 !data/account/*.template.json
 !data/account/*.template.csv

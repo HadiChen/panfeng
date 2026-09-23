@@ -414,10 +414,18 @@ def test_automation_config_parses_the_portfolio_section(tmp_path: Path):
 
 
 def test_shipped_automation_config_has_no_live_portfolio_binding():
+    # What this pins is the **published** config: a fresh checkout has never
+    # imported an account, so a live binding here would degrade every run.
+    # A sibling `automation.local.yaml` may overlay a binding for local
+    # development, so it is explicitly excluded here — otherwise this test would
+    # pass or fail depending on whether the developer happens to have one.
+    # The override mechanism itself is pinned separately in
+    # `tests/test_automation_local_override.py`.
     config = load_automation_config(
         ROOT / "configs" / "automation.yaml",
         watchlist=load_watchlist(root=ROOT),
         project_root=ROOT,
+        local_path=ROOT / "configs" / "automation.local.disabled.yaml",
     )
 
     assert config.portfolio is None

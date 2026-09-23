@@ -87,17 +87,53 @@ class AutomationConfig:
     portfolio: PortfolioBinding | None = None
 
 
+def _local_override_path(config_path: Path) -> Path:
+    return config_path.with_name(f"{config_path.stem}.local{config_path.suffix}")
+
+
+def _merge_local_override(
+    config_path: Path,
+    data: dict[str, Any],
+    *,
+    local_path: str | Path | None,
+) -> dict[str, Any]:
+    """Overlay a sibling ``*.local.yaml`` when one exists.
+
+    The published config must stay free of live account bindings (a fresh
+    checkout has no account to read), yet development and paper trading need one.
+    This is the seam: overrides live in a file that is never committed, and their
+    absence must leave the published data byte-for-byte unchanged.
+    """
+
+    if local_path is None:
+        candidate = _local_override_path(config_path)
+    else:
+        candidate = Path(local_path)
+        if not candidate.is_absolute():
+            candidate = config_path.parent / candidate
+
+    if not candidate.is_file():
+        return data
+
+    override = _read_automation_yaml(candidate)
+    merged = dict(data)
+    merged.update(override)
+    return merged
+
+
 def load_automation_config(
     path: str | Path,
     *,
     watchlist: Mapping[str, list[str]],
     project_root: str | Path | None = None,
+    local_path: str | Path | None = None,
 ) -> AutomationConfig:
     root = Path(project_root or Path(__file__).resolve().parents[2]).resolve()
     config_path = Path(path)
     if not config_path.is_absolute():
         config_path = (root / config_path).resolve()
     data = _read_automation_yaml(config_path)
+    data = _merge_local_override(config_path, data, local_path=local_path)
     required_keys = {
         "history_lookback_calendar_days",
         "max_probe_candidates",
