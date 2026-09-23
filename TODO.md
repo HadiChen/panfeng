@@ -348,38 +348,44 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 持仓判断顺序固定为仓位角色 -> 持仓周期 -> 结构阶段 -> 近端风险 -> 板块状态 -> 动作。
-- [ ] hold_manage 只表示已有仓管理，不等于允许新仓追入。
-- [ ] reduce 优先减少可卖机动仓，保留仍符合长期周期的核心仓。
-- [ ] temporary_exit_watch 在短线结构破坏时撤出或降低机动仓，同时保留观察资格和接回条件。
-- [ ] `exit` 在硬失效、MA20/MA60 连续破坏、板块退潮或研究论点被证伪时按可卖批次退出，锁定仓生成次日计划。
-- [ ] 状态机覆盖建立、正常持有、MA5 破坏观察、MA20/平台承接、修复、风险组合、减机动仓、暂时撤离、接回、退出。
-- [ ] 每次状态变化记录前态、后态、触发事实、证据、日期和批次引用。
+- [x] 持仓判断顺序固定为仓位角色 -> 持仓周期 -> 结构阶段 -> 近端风险 -> 板块状态 -> 动作。（`panfeng/portfolio/position_state.py::next_position_state` 与 docstring 固定该顺序；批次 11 修复了 role/horizon 归一化后才真正在真实批次上生效）
+- [x] hold_manage 只表示已有仓管理，不等于允许新仓追入。（`allows_new_entry`，`temporary_exit` / `reduce_mobile` / `exited` / `risk_combination` 一律不允许；批次 11 `test_p1_3_trading_lot_on_the_same_break_gives_up_the_mobile_part`）
+- [x] reduce 优先减少可卖机动仓，保留仍符合长期周期的核心仓。（批次 11 修复前 `core + cycle_position` 会被误判 `temporary_exit`；修复后为 `ma5_break_watch`，见 `test_p1_3_core_long_lot_survives_a_short_term_break`）
+- [x] temporary_exit_watch 在短线结构破坏时撤出或降低机动仓，同时保留观察资格和接回条件。（`MA5_BREAK_WATCH` / `TEMPORARY_EXIT` -> `REENTRY` 分支，由 `intraday_confirmed` 触发接回）
+- [x] `exit` 在硬失效、MA20/MA60 连续破坏、板块退潮或研究论点被证伪时按可卖批次退出，锁定仓生成次日计划。（批次 11 `test_p1_3_exit_consumes_only_sellable_lots_and_leaves_locked_alone` 钉住"只卖可卖、锁定仓留到次日"）
+- [x] 状态机覆盖建立、正常持有、MA5 破坏观察、MA20/平台承接、修复、风险组合、减机动仓、暂时撤离、接回、退出。（`_ALL_STATES` 十状态齐备）
+- [x] 每次状态变化记录前态、后态、触发事实、证据、日期和批次引用。（`StateTransition`，批次 11 `test_p1_3_replay_across_sessions_is_restartable` 校验 `lot_references` 透传）
 
 验收标准：
 
-- [ ] 使用连续真实交易日驱动同一持仓跨状态变化，进程重启后能继续。
-- [ ] 辅助指标单独变化、价格结构不变时，不得单独触发清仓、买入或 T 动作。
-- [ ] 价格结构失效时，长期叙事或底背离不能阻止退出。
+- [x] 使用连续真实交易日驱动同一持仓跨状态变化，进程重启后能继续。（批次 11 `replay_states` 重放幂等 + `holding→ma5_break_watch→exited` 三会话推进；进程重启维度沿用 `test_portfolio_restart_restores_account_transactions_and_lots`）
+- [x] 辅助指标单独变化、价格结构不变时，不得单独触发清仓、买入或 T 动作。（批次 11 `test_p1_3_auxiliary_reading_alone_never_moves_a_real_lot`）
+- [x] 价格结构失效时，长期叙事或底背离不能阻止退出。（批次 11 `test_p1_3_structure_failure_outranks_the_role_protection`：即使 `role=core_position` 也被强制 `exited`）
+
+> **保留缺口（诚实标注）**：状态机虽已算法正确并与真实批次账本对过账，但
+> `next_position_state` / `replay_states` / `allows_new_entry` **尚未接入 v2 生产链**
+> —— 全仓库源码引用点仍只有自身的单元测试。`v2_pipeline.py` 的持仓侧决策还没有
+> 调用它。接入生产链是独立后续任务，不得由本批次的"算法层已验证"推定完成。
+> 详见 `docs/v2/implementation-plan/end-to-end/evidence/batch-11-position-and-t-chain/README.md` §5。
 
 ### P1-4 完整实现正 T 和反 T
 
 实现内容：
 
-- [ ] 正 T 仅适用于已有底仓、回踩支撑、分时止跌并重回 VWAP/MA5、板块和核心股未同步走弱。
-- [ ] 正 T 表达为先买机动仓 -> 上行确认 -> 卖出等量或部分可卖老仓，两腿不能假设必然同时成交。
-- [ ] 正 T 记录新买批次锁定、计划卖出的老仓、两腿数量、第二腿未完成风险和次日计划。
-- [ ] 反 T 仅适用于高位冲高、顶背离/资金逃逸增强、跌回 VWAP 或关键位，但长期结构尚未破坏。
-- [ ] 反 T 表达为先卖可卖机动仓 -> 回落确认 -> 低位买回，预先记录卖出比例、回补区、失效位和不追价。
-- [ ] 强趋势无转弱证据时不得仅因涨多做反 T；卖出后不回调记录踏空，不得追高追回。
-- [ ] 下跌且无止跌不做正 T；核心结构失效直接退出。
-- [ ] 没有可卖老仓时不得伪造 T 动作；路径不清晰时优先 no_action。
+- [x] 正 T 仅适用于已有底仓、回踩支撑、分时止跌并重回 VWAP/MA5、板块和核心股未同步走弱。（`classify_t_action` / `TEvidence`，`tests/test_t_action_classification.py` 14 条）
+- [x] 正 T 表达为先买机动仓 -> 上行确认 -> 卖出等量或部分可卖老仓，两腿不能假设必然同时成交。（批次 11 `test_p1_4_positive_t_buys_first_then_sells_an_existing_lot` 在真实批次账本上验证腿序）
+- [x] 正 T 记录新买批次锁定、计划卖出的老仓、两腿数量、第二腿未完成风险和次日计划。（批次 11 `test_p1_4_positive_t_buy_lot_is_locked_until_the_next_session` 钉住 T+1 锁定；`TActionPlan.second_leg_risk` + `NextDayScenarios`）
+- [x] 反 T 仅适用于高位冲高、顶背离/资金逃逸增强、跌回 VWAP 或关键位，但长期结构尚未破坏。（同上，由 `turning_evidence` 判定）
+- [x] 反 T 表达为先卖可卖机动仓 -> 回落确认 -> 低位买回，预先记录卖出比例、回补区、失效位和不追价。（批次 11 `test_p1_4_inverse_t_sells_first_and_buys_back`，卖出腿受真实可卖上限约束）
+- [x] 强趋势无转弱证据时不得仅因涨多做反 T；卖出后不回调记录踏空，不得追高追回。（`test_t_action_classification.py::test_a_strong_trend_with_nothing_turning_is_not_sold` + `test_rising_a_lot_without_falling_back_is_not_an_inverse_t`）
+- [x] 下跌且无止跌不做正 T；核心结构失效直接退出。（同上 `test_falling_without_a_stop_does_not_make_a_positive_t` + `test_a_failed_structure_is_an_exit_not_a_t`）
+- [x] 没有可卖老仓时不得伪造 T 动作；路径不清晰时优先 no_action。（批次 11 `test_p1_4_no_sellable_base_refuses_to_fabricate_a_t`：`TRejection(missing_sellable_base)`）
 
 验收标准：
 
-- [ ] 覆盖两腿成交、只成交第一腿、只成交卖出腿、买后下跌、卖后不回落、无可卖仓和核心失效。
-- [ ] 正 T 新买批次当日锁定；反 T 第一腿不超过可卖机动仓；任何 T 动作不得消费核心仓。
-- [ ] 已实现滚动收益、未实现盈亏、手续费、滑点、卖飞成本和踏空结果分开计算。
+- [x] 覆盖两腿成交、只成交第一腿、只成交卖出腿、买后下跌、卖后不回落、无可卖仓和核心失效。（`tests/test_t_execution_state_machine.py` 27 条覆盖四种成交形态，`test_no_sellable_base_refuses_to_fabricate_a_t_action`、`test_a_t_action_never_consumes_core_lots`）
+- [x] 正 T 新买批次当日锁定；反 T 第一腿不超过可卖机动仓；任何 T 动作不得消费核心仓。（批次 11 三条分别从真实账本验证：锁定/上限/不动核心）
+- [ ] 已实现滚动收益、未实现盈亏、手续费、滑点、卖飞成本和踏空结果分开计算。（两腿的 `cash_impact` / `exposure_impact` 与费用已分别核算，见 `test_fees_and_slippage_are_charged_on_both_legs`；但**滚动收益与未实现盈亏的独立核算**仍缺，属 P2-7 复盘计量任务）
 
 ### P1-5 完整实现 A 股执行计划和 T+1 次日计划
 

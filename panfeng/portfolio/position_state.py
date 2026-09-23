@@ -21,6 +21,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
+from .ledger import canonical_position_role
+
 
 ESTABLISHED = "established"
 HOLDING = "holding"
@@ -51,6 +53,11 @@ _ALL_STATES = (
 _NO_NEW_ENTRY_STATES = frozenset(
     {TEMPORARY_EXIT, REDUCE_MOBILE, EXITED, RISK_COMBINATION}
 )
+
+# Long horizons, expressed the way the lot ledger actually spells them.
+# ``cycle_position`` is the canonical value; ``long_position`` is the historical
+# alias kept so older callers keep working.
+_LONG_HORIZONS = frozenset({"cycle_position", "long_position"})
 
 
 @dataclass(frozen=True)
@@ -130,9 +137,17 @@ def next_position_state(
     # Role is considered first: a core position on a long horizon is kept when
     # only the short term is damaged, because reducing it would give up the
     # part the thesis is actually about.
+    #
+    # Both values are normalized before comparing.  The ledger stores lots in
+    # canonical form (``core_position`` / ``cycle_position``), so comparing raw
+    # strings would silently miss every real lot: this branch would look
+    # correct in tests that hand-build ``role="core"`` while doing nothing at
+    # all against an actual position.  ``long_position`` is kept as an alias
+    # because it was the historical name for the same horizon.
+    role = canonical_position_role(evidence_input.role)
     core_long = (
-        evidence_input.role == "core"
-        and evidence_input.holding_horizon == "long_position"
+        role == canonical_position_role("core")
+        and evidence_input.holding_horizon in _LONG_HORIZONS
     )
 
     hard_exit = (
