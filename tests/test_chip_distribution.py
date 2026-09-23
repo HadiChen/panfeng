@@ -33,6 +33,7 @@ from panfeng.indicators.chip_context import (
     chip_levels,
 )
 from panfeng.indicators.protocol import IndicatorStatus
+from panfeng.risk.overlay import apply_risk_overlay
 
 
 def _all_keys(payload: object) -> list[str]:
@@ -1193,3 +1194,91 @@ def test_chip_levels_never_promise_a_direction() -> None:
     text = f"{view.reason} {view.label}".lower()
     for token in ("buy", "sell", "long", "short", "bullish", "bearish", "买", "卖"):
         assert token not in text
+
+
+# ---------------------------------------------------------------------------
+# 软证据边界：筹码改变不了动作
+# ---------------------------------------------------------------------------
+
+
+def test_chip_evidence_never_changes_the_resolved_action() -> None:
+    """持有筹码证据、完全没有、或换成另一个密集区，风险层动作必须一致。
+
+    为什么单独钉：筹码是**算法估算**。把它接进风险层最容易出的事故，就是某天因为
+    一个估算出来的密集区，把 `no_action` 变成动作（或反过来）。这条用同一份 candidate
+    只翻转筹码相关字段，直接比较风险层的 `action_after` —— 不跑整条 pipeline，但钉的
+    是同一个不变量。
+    """
+
+    base = {"code": SYMBOL, "action_type": "no_action", "has_position": False}
+
+    without_chip = apply_risk_overlay(dict(base))
+    with_rising_zone = apply_risk_overlay(
+        {
+            **base,
+            "chip_source": SOURCE,
+            "chip_adjustment_mode": ADJUSTMENT,
+            "chip_dense_zone_low": 15.68,
+            "chip_dense_zone_high": 19.04,
+            "chip_dense_zone_shift": "rising",
+            "chip_price_vs_dense_zone": "above",
+        }
+    )
+    with_falling_zone = apply_risk_overlay(
+        {
+            **base,
+            "chip_source": SOURCE,
+            "chip_adjustment_mode": ADJUSTMENT,
+            "chip_dense_zone_low": 21.0,
+            "chip_dense_zone_high": 24.5,
+            "chip_dense_zone_shift": "falling",
+            "chip_price_vs_dense_zone": "below",
+        }
+    )
+
+    assert with_rising_zone.action_after == without_chip.action_after
+    assert with_falling_zone.action_after == without_chip.action_after
+    assert with_rising_zone.status is without_chip.status
+    assert with_falling_zone.status is without_chip.status
+
+
+def test_missing_chip_evidence_blocks_chip_levels_without_inventing_one() -> None:
+    """筹码缺失时被阻断的是**筹码自己的结论**，而不是整条 setup。
+
+    为什么这样划界：筹码是可选指标，缺它就阻断整个 setup 等于让一个估算能力绑架
+    决策；但让它悄悄降级成"没有支撑/压力"又会让下游以为判断过了。所以正确的形态是
+    —— `chip_levels` 返回 `unknown`、不给任何价位，且 `support`/`resistance` 都是
+    `None`，调用方能看出"这里没有筹码结论"。
+    """
+
+    context = build_chip_context(_distribution(), None, latest_close=CLOSES[-1])
+    assert context.current_zone is not None
+
+    # 即便三个确认位都为真，缺"上一期"也不改变密集区本身的可读性；
+    # 但只要有任一项未确认，价位就必须是空的。
+    for structure, volume, vwap_ok in (
+        (False, False, False),
+        (True, True, False),
+        (True, False, True),
+        (False, True, True),
+    ):
+        view = chip_levels(
+            context,
+            price_structure_confirmed=structure,
+            volume_confirmed=volume,
+            vwap_confirmed=vwap_ok,
+        )
+        assert view.status is IndicatorStatus.UNKNOWN
+        assert view.support is None and view.resistance is None
+
+    # 无密集区可依据时同样是 unknown，而不是随便给一个价位。
+    empty = replace(context, current_zone=None)
+    view = chip_levels(
+        empty,
+        price_structure_confirmed=True,
+        volume_confirmed=True,
+        vwap_confirmed=True,
+    )
+    assert view.status is IndicatorStatus.UNKNOWN
+    assert view.support is None and view.resistance is None
+    assert view.reason
