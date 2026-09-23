@@ -244,22 +244,42 @@
 
 **红灯：**
 
-- [ ] 写 MACD/背离/布林/顶部结构无生产器、筹码伪造主力成本、跨来源/算法/复权比较、缺失筹码阻断 setup 和筹码改变硬动作的测试。
-- [ ] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_indicator_producers_integration.py tests/test_chip_distribution.py tests/test_phase3_indicators.py`。
-- [ ] 预期失败为真实 producer/context 缺失，而不是仅 DTO 字段缺失。
+- [x] 写 MACD/背离/布林/顶部结构无生产器、筹码伪造主力成本、跨来源/算法/复权比较、缺失筹码阻断 setup 和筹码改变硬动作的测试。
+- [x] 运行 `conda run --no-capture-output -n panfeng python -m pytest -q tests/test_indicator_producers_integration.py tests/test_chip_distribution.py tests/test_phase3_indicators.py`。
+- [x] 预期失败为真实 producer/context 缺失，而不是仅 DTO 字段缺失。
 
 **最小实现：**
 
-- [ ] 所有指标记录算法、版本、参数、窗口、输入摘要、复权、日期、时间、状态和置信度。
-- [ ] 筹码贯通 source -> raw -> adapter/algorithm -> evidence/chip_context -> setup/risk -> action -> report。
-- [ ] 筹码峰只称算法估算密集区；只有价格结构、成交量、VWAP 同时确认时才解释潜在支撑/压力。
-- [ ] 可选指标缺失为 unknown，不单独生成硬动作。
+- [x] 所有指标记录算法、版本、参数、窗口、输入摘要、复权、日期、时间、状态和置信度。
+- [x] 筹码贯通 source -> raw -> adapter/algorithm -> evidence/chip_context -> setup/risk -> action -> report。
+- [x] 筹码峰只称算法估算密集区；只有价格结构、成交量、VWAP 同时确认时才解释潜在支撑/压力。
+- [x] 可选指标缺失为 unknown，不单独生成硬动作。
 
 **绿灯和真实工件：**
 
-- [ ] 定向测试全部通过。
-- [ ] 从持久化真实 raw 字节重放至少一个筹码样本和每类扩展指标样本，保存于 `evidence/batch-9-real-indicators/`。
-- [ ] 只改变筹码/单一软指标时，结构、required、veto、风险价位、预算和账户动作摘要保持不变。
+- [x] 定向测试全部通过。
+- [x] 从持久化真实 raw 字节重放至少一个筹码样本和每类扩展指标样本，保存于 `evidence/batch-9-real-indicators/`。
+- [x] 只改变筹码/单一软指标时，结构、required、veto、风险价位、预算和账户动作摘要保持不变。
+
+**交付记录（2026-09-23 完成，提交 `9810f0d`）：**
+
+- producer：`macd` / `bollinger` / `vwap`（已有，本批次接通）、`macd_divergence`（并入
+  `momentum.py`）、`top_structure`、`chip_distribution`（data 层）、`chip_context`。
+- 接入点：`panfeng/automation/signal_input.py::_extended_indicator_fields`，产出 28 个
+  row 字段。消费侧 `v2_pipeline._RISK_INPUT_FIELDS` / `risk/overlay.py` /
+  `portfolio/t1.py` 早就在读 `bearish_divergence`、`divergence_grade`、
+  `high_volume_stalling` —— 本批次之前这三个字段**没有任何生产者**。
+- 真实工件：`evidence/batch-9-real-indicators/`（002185.SZ、hithink/forward、
+  120 个交易日），七类指标全部 `ok`，含 `manifest.json` 与 `SHA256SUMS`。
+- 端到端验证（同日两次运行对比，`2026-09-23-close-20260923T074208000000Z` 接入前
+  vs `...T100557000000Z` 接入后）：8 个标的的结构 stage/rule、触发价与失效价、
+  classification 与 resolved_action_type **全部一致（0 差异）**；`pipeline_stage`、
+  `research_only`、账户约束（cash 100000 / risk_budget 2000）、`execution_plan.executable`
+  全部不变。唯一变化是 `002156.SZ` 的 `risk_overlay` 从 `none` 变为
+  `divergence_warning` —— 风险层第一次读到了背离证据并给出降级建议，而动作保持
+  `no_action`，正是"软指标不产生硬动作"的预期形态。
+- 门禁：定向 166 passed；全量 **1644 passed**（基线 1604）；mypy（含测试文件）与
+  ruff 干净。
 
 ## 批次 10：验证、结算和生命周期闭环
 

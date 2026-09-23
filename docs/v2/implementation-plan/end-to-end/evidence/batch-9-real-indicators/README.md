@@ -78,3 +78,35 @@ row 一起冻结。消费侧早已存在：`panfeng/automation/v2_pipeline.py` �
 一直透传 `bearish_divergence` / `divergence_grade` / `high_volume_stalling`，
 `panfeng/risk/overlay.py` 与 `panfeng/portfolio/t1.py` 一直在读它们 —— 在本批次之前，
 这些字段**没有任何生产者**，因此始终为空。本批次把它们填上了。
+
+## 端到端验证：软证据不改变动作
+
+批次文档绿灯最后一条要求"只改变筹码/单一软指标时，结构、required、veto、风险价位、
+预算和账户动作摘要保持不变"。用**同日两次真实运行**对比验证 —— 同一交易日、同一批
+行情、同一账户绑定，只差代码版本：
+
+| 运行 | run_id |
+|---|---|
+| 接入前 | `2026-09-23-close-20260923T074208000000Z` |
+| 接入后 | `2026-09-23-close-20260923T100557000000Z` |
+
+对比 8 个标的的结果：
+
+| 项 | 结果 |
+|---|---|
+| 结构 `structure_stage` / `structure_rule` | **8/8 一致** |
+| 触发价 / 失效价 | **8/8 一致** |
+| `classification` / `resolved_action_type` | **8/8 一致** |
+| `pipeline_stage` / `research_only` / `mode` | 一致 |
+| 账户约束（cash 100000 / risk_budget 2000） | 一致 |
+| `execution_plan.executable` | `false` → `false` |
+
+**唯一的差异**：`002156.SZ` 的 `risk_overlay` 从 `none` 变成 `divergence_warning` ——
+风险层第一次读到了背离证据。而它的 `resolved_action_type` 仍是 `no_action`：降级建议
+没有升格成动作。这正是"可选指标缺失为 unknown，不单独生成硬动作"的预期形态 ——
+指标接通了，而动作没有被它左右。
+
+两个不变量另有自动化测试直接钉住（不依赖跑整条 pipeline）：
+`test_chip_evidence_never_changes_the_resolved_action` 比较风险层的 `action_after`；
+`test_missing_chip_evidence_blocks_chip_levels_without_inventing_one` 钉住筹码缺失时
+只阻断筹码自己的结论、不阻断整条 setup，且绝不随便给一个价位。
