@@ -1,0 +1,10 @@
+【运行状态】
+status=degraded decision_status=ready trade_date=2026-09-04 session=close
+【失败层】
+probe
+【数据完整性】
+{"facts":{"items":[{"as_of":"2026-09-04T06:33:47.161654+00:00","asset_type":"index","checked_at":"2026-09-04T06:33:47.161654+00:00","close":3961.68,"data_date":"2026-09-04","data_kind":"daily_history","effective_adjust":"none","fact_key":"0
+【最终动作】
+ executable=False reason=['high_volume_stalling', 'portfolio_resolution_pending', 'required_action_levels_missing']
+【工件】
+{"run_dir":"data<path>:"data<path>
