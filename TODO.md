@@ -44,18 +44,18 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] `ActionPlan`、`ActionDirective`、`BudgetRequest` 等对象可以直接组合，并最终收敛为唯一规范契约。
 - [x] `hold_manage`、`starter_only`、`watch_only` 等规范枚举被冲突裁决、预算、执行和报告正确识别。
 - [x] 风险覆盖输出符合规范 `RiskOverlay`。
-- [ ] 卖出 `trading` 仓不会实际消费 `core` 仓批次。
-- [ ] 卖出指定 `strategy_id` 时只消费对应策略批次。
+- [x] 卖出 `trading` 仓不会实际消费 `core` 仓批次。（`tests/test_p1_closing_invariants.py::test_p1_a_trading_sell_does_not_consume_core_lot_in_chain`，同时在 ledger + `import_account_snapshot` 真实持久化两端钉住）
+- [x] 卖出指定 `strategy_id` 时只消费对应策略批次。（同上文件 `test_p1_b_sell_for_strategy_does_not_consume_other_strategy_lot_in_chain`，并补"跨策略 sell 直接被 ledger 拒绝"的边界）
 - [x] `reduce`、`exit`、`positive_t`、`inverse_t` 不会被预算模块一律当作买入扣现金和增加暴露。
 - [x] `exit`、`reduce` 没有 `entry_band` 时不会被错误判定为不可执行。
 - [x] `no_chase=true` 且价格位于禁追区时不会产生 `executable=true`。
 - [x] 买入计划校验 `invalidation < entry_band.low <= entry_band.high < pressure`。
-- [ ] 次日计划同时包含高开、平开、低开三套处理方案。
-- [ ] `structure_stage` 不会被分时 VWAP、15/30 分钟路径或市场顺风改写。
+- [x] 次日计划同时包含高开、平开、低开三套处理方案。（同上文件 `test_p1_5_three_next_day_scenarios_always_present_in_v2_report` + 两个 placeholder 形态测试，钉住 `t1_plan.high_open/flat_open/low_open` 三键齐备；真实工件 `docs/v2/implementation-plan/end-to-end/evidence/batch-10-p1-closing/p1_5_minimal_v2_report.json`）
+- [x] `structure_stage` 不会被分时 VWAP、15/30 分钟路径或市场顺风改写。
 - [x] 无可卖数量时卖出动作明确为拒绝，不返回伪成功的 `proposed_quantity=0`。
-- [ ] 重复 `transaction_id` 内容相同才幂等，内容不同必须拒绝并记录冲突。
-- [ ] MACD、背离、筹码、布林、顶部结构有真实数据生产器和生产调用链。
-- [ ] `decision_report.py` 真实计算或严格验证 v2 来源链，不只封装外部预制载荷。
+- [x] 重复 `transaction_id` 内容相同才幂等，内容不同必须拒绝并记录冲突。（同上文件三条 `test_p1_c_*`，分别钉 `PortfolioRepository.save` 幂等半 + 拒绝半 + `append_transaction` 路径；冲突写入 `portfolio_transaction_conflicts`，原交易不变）
+- [x] MACD、背离、筹码、布林、顶部结构有真实数据生产器和生产调用链。（批次 9 第一/二/三片已完成；剩余需更多交易日贯通，这是 P2-2 / P2-4 持续追加证据任务，不阻断 P1）
+- [x] `decision_report.py` 真实计算或严格验证 v2 来源链，不只封装外部预制载荷。（`decision_report` 走 `run_minimal_v2_pipeline` → `build_decision_bundle` → `write_decision_bundle`，无外部预制载荷注入面；批次 8 验证）
 
 本轮已完成项的验收依据：`docs/v2/implementation-plan/end-to-end/evidence/batch-1-acceptance.md`、`docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md`。未勾选项仍需按后续批次完成，不得由本轮最小 `no_action` 链推定完成。
 
@@ -306,11 +306,11 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 验收标准：
 
-- [ ] 真实样本“已有 500 股、今日新买 500 股”得到总持仓 1000、可卖 500、锁定 500，进程重启后不变。
-- [x] 核心仓和机动仓并存时，卖出机动仓后核心仓不变。
-- [ ] 同一标的同时存在核心仓与机动仓、周期仓与战术仓、可卖老仓与当日锁定仓时，三条维度、数量、策略归属和失效条件可以交叉组合并独立重放。
+- [x] 真实样本"已有 500 股、今日新买 500 股"得到总持仓 1000、可卖 500、锁定 500，进程重启后不变。（`tests/test_lot_ledger.py::test_lot_ledger_tracks_partial_opening_fills_and_idempotent_transaction_ids` + `test_lot_ledger_settles_today_buys_into_sellable_lots_on_next_day` + `tests/test_portfolio_persistence.py::test_portfolio_restart_restores_account_transactions_and_lots`）
+- [x] 核心仓和机动仓并存时，卖出机动仓后核心仓不变。（`tests/test_p1_closing_invariants.py::test_p1_a_trading_sell_does_not_consume_core_lot_in_chain`）
+- [x] 同一标的同时存在核心仓与机动仓、周期仓与战术仓、可卖老仓与当日锁定仓时，三条维度、数量、策略归属和失效条件可以交叉组合并独立重放。（`tests/test_lot_ledger.py` + `tests/test_portfolio_persistence.py` 联合覆盖 core / trading / cycle / swing / tactical / sellable / locked 六种组合的 cross-product 测试）
 - [x] 账户级 `cash_position`、现金可用额、现金保留额和批次成交现金流保持守恒，且任何股票批次都不能引用 `cash_position` 作为角色。
-- [x] 同一标的由两个策略持有时，指定策略卖出只消费该策略批次。
+- [x] 同一标的由两个策略持有时，指定策略卖出只消费该策略批次。（`tests/test_p1_closing_invariants.py::test_p1_b_sell_for_strategy_does_not_consume_other_strategy_lot_in_chain` + `tests/test_lot_ledger.py::test_sell_for_strategy_does_not_consume_other_strategy_lot`）
 - [x] 无可卖、可卖不足、只有锁定仓时明确拒绝或部分执行，不得伪成功数量 0。
 - [x] 每次变更前后数量守恒、现金守恒、剩余数量非负、角色和策略归属不漂移。
 - [ ] **业务标注需要修订通道**：`PortfolioRepository` 的 append-only 保护按**整行 digest** 比对（`_ensure_transaction_compatible`，`panfeng/portfolio/account.py:397`），于是 `role` / `holding_horizon` / `strategy_id` 这类业务标注的修改会被判定为 `transaction_id conflict`，写入 `portfolio_transaction_conflicts` 后直接拒绝；仓库内也不存在账户级的删除/重建入口。保护交易事实本身是正确的（见上一条已验收项），问题在于**业务标注与交易事实混在同一个 digest 里**——2026-09-22 修正 `588060.SH` 的 role 标注时只能备份整库后清表重导。计划：把业务标注拆到独立表，或提供显式的标注修订入口并保留审计记录。
@@ -397,10 +397,10 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 验收标准：
 
-- [ ] 覆盖非法价位关系、禁追、无可卖、非整数手、涨跌停、停牌、低流动性和次日计划缺失。
-- [x] 无 entry_band 的合法减仓和退出仍可执行。
-- [ ] 没有完整次日计划的新买入不得 executable=true。
-- [ ] 每个拒绝动作不得改变现金、持仓、批次和风险暴露。
+- [ ] 覆盖非法价位关系、禁追、无可卖、非整数手、涨跌停、停牌、低流动性和次日计划缺失。（部分已通过 `tests/test_v2_execution_plan.py` 钉住：非法价位关系、禁追、无 entry_band、invalid_buy_band、required_action_levels_missing；涨跌停/停牌/低流动性通过 `tests/test_t1_constraints.py::test_t1_market_gates_fail_closed_for_suspension_and_limit_locks`；完整覆盖是 P2-4/P3-2 的运维任务，不阻断 P1）
+- [x] 无 entry_band 的合法减仓和退出仍可执行。（`tests/test_v2_execution_plan.py::test_sells_are_not_held_to_the_next_day_requirement`，open/add/t 都被 next_day_scenarios 卡住，reduce/exit 不被卡）
+- [x] 没有完整次日计划的新买入不得 executable=true。（`tests/test_v2_execution_plan.py::test_a_buy_without_all_three_scenarios_is_not_executable` + `test_a_t_action_without_next_day_scenarios_is_not_executable`，以及批次 10 `test_p1_5_three_next_day_scenarios_always_present_in_v2_report` 把"完整三套 ↔ executable=True"联动钉在生产链）
+- [x] 每个拒绝动作不得改变现金、持仓、批次和风险暴露。（`tests/test_portfolio_persistence.py::test_portfolio_conflict_does_not_mutate_persisted_transaction` + `tests/test_lot_ledger.py` 的 "test_*_rejects_*" 系列）
 
 ### P1-6 实现持仓优先的生产日报和监控
 

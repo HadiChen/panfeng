@@ -1,0 +1,466 @@
+{
+  "account_constraints": {
+    "cash_available": 0,
+    "locked_quantity": 0,
+    "sellable_quantity": 0
+  },
+  "canonical_objects": [
+    {
+      "object_id": "2026-09-22-close-batch-10-evidence:000426.SZ:risk-resolved",
+      "object_type": "action_plan",
+      "version": 2
+    }
+  ],
+  "conflict_resolutions": [
+    {
+      "reconfirmation_conditions": [],
+      "resolution_rule": "priority:starter_only",
+      "suppressed": [],
+      "symbol": "000426.SZ",
+      "winner": {
+        "action_type": "open",
+        "classification": "starter_only",
+        "evidence_refs": [
+          "fact:000426.SZ:2026-09-22"
+        ],
+        "reason_codes": []
+      }
+    }
+  ],
+  "data_integrity": {
+    "reason_codes": [],
+    "source_gates": {
+      "source-gate:2026-09-22": {
+        "adjustment_mode": null,
+        "data_date": null,
+        "error_refs": [],
+        "evidence_refs": [
+          "fact:2026-09-22"
+        ],
+        "gate_id": "source-gate:2026-09-22",
+        "last_success_at": null,
+        "reason": "required sources are available",
+        "reason_codes": [],
+        "source_identity": [],
+        "status": "available"
+      }
+    },
+    "status": "ready"
+  },
+  "evidence_refs": [
+    "fact:2026-09-22"
+  ],
+  "execution_plan": {
+    "action_type": "open",
+    "entry_band": [
+      10.0,
+      10.5
+    ],
+    "executable": true,
+    "next_day_scenarios": [
+      "high_open",
+      "flat_open",
+      "low_open"
+    ],
+    "reason_codes": [
+      "portfolio_resolution_pending"
+    ],
+    "research_only": true
+  },
+  "input_manifest_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "market_state": {
+    "status": "unknown",
+    "trade_date": "2026-09-22"
+  },
+  "mode": "close",
+  "offline": true,
+  "payload": {
+    "account_constraints": {
+      "cash_available": 0,
+      "locked_quantity": 0,
+      "sellable_quantity": 0
+    },
+    "canonical_objects": [
+      {
+        "object_id": "2026-09-22-close-batch-10-evidence:000426.SZ:risk-resolved",
+        "object_type": "action_plan",
+        "version": 2
+      }
+    ],
+    "conflict_resolutions": [
+      {
+        "reconfirmation_conditions": [],
+        "resolution_rule": "priority:starter_only",
+        "suppressed": [],
+        "symbol": "000426.SZ",
+        "winner": {
+          "action_type": "open",
+          "classification": "starter_only",
+          "evidence_refs": [
+            "fact:000426.SZ:2026-09-22"
+          ],
+          "reason_codes": []
+        }
+      }
+    ],
+    "data_integrity": {
+      "reason_codes": [],
+      "source_gates": {
+        "source-gate:2026-09-22": {
+          "adjustment_mode": null,
+          "data_date": null,
+          "error_refs": [],
+          "evidence_refs": [
+            "fact:2026-09-22"
+          ],
+          "gate_id": "source-gate:2026-09-22",
+          "last_success_at": null,
+          "reason": "required sources are available",
+          "reason_codes": [],
+          "source_identity": [],
+          "status": "available"
+        }
+      },
+      "status": "ready"
+    },
+    "evidence_refs": [
+      "fact:2026-09-22"
+    ],
+    "execution_plan": {
+      "action_type": "open",
+      "entry_band": [
+        10.0,
+        10.5
+      ],
+      "executable": true,
+      "next_day_scenarios": [
+        "high_open",
+        "flat_open",
+        "low_open"
+      ],
+      "reason_codes": [
+        "portfolio_resolution_pending"
+      ],
+      "research_only": true
+    },
+    "market_state": {
+      "status": "unknown",
+      "trade_date": "2026-09-22"
+    },
+    "mode": "close",
+    "pipeline_stage": "risk_covered",
+    "position_actions": [
+      {
+        "account_id": null,
+        "action_plan_id": "2026-09-22-close-batch-10-evidence:000426.SZ:risk-resolved",
+        "action_type": "open",
+        "as_of": "2026-09-21T23:30:00+00:00",
+        "candidate_id": "candidate:000426.SZ:2026-09-22",
+        "chase_forbidden_above": null,
+        "classification": "starter_only",
+        "confidence": 1.0,
+        "current_price": null,
+        "data_date": "2026-09-22",
+        "decision_status": "ready",
+        "entry_band": [
+          10.0,
+          10.5
+        ],
+        "evidence_refs": [
+          "fact:000426.SZ:2026-09-22"
+        ],
+        "evidence_status": "available",
+        "executable": false,
+        "generated_at": "2026-09-21T23:30:00+00:00",
+        "invalidation": 9.0,
+        "is_hard_constraint": false,
+        "locked_quantity": 0,
+        "no_chase": false,
+        "object_type": "action_plan",
+        "position_precondition": "flat_or_budget_confirmed",
+        "pressure": 11.5,
+        "reason_codes": [
+          "portfolio_resolution_pending"
+        ],
+        "research_only": true,
+        "risk_overlay": "none",
+        "sellable_quantity": 0,
+        "setup_type": "unknown",
+        "source": "v2_risk_conflict_pipeline",
+        "structure_stage": "prelaunch_turn"
+      }
+    ],
+    "review_hooks": [
+      {
+        "reason_codes": [],
+        "status": "pending"
+      }
+    ],
+    "run_id": "2026-09-22-close-batch-10-evidence",
+    "sector_state": {
+      "status": "unknown",
+      "trade_date": "2026-09-22"
+    },
+    "source_dates": {
+      "facts": "2026-09-22",
+      "signal": "2026-09-22"
+    },
+    "strategy_candidates": [
+      {
+        "action_type": "open",
+        "asset_type": "stock",
+        "candidate_id": "candidate:000426.SZ:2026-09-22",
+        "classification": "starter_only",
+        "entry_band": [
+          10.0,
+          10.5
+        ],
+        "evidence_refs": [
+          "fact:000426.SZ:2026-09-22"
+        ],
+        "invalidation_price": 9.0,
+        "pressure": 11.5,
+        "research_only": true,
+        "resolved_action_type": "open",
+        "resolved_classification": "starter_only",
+        "risk_overlay": {
+          "action_after": "open",
+          "action_before": "open",
+          "evidence_families": [],
+          "evidence_refs": [
+            "fact:000426.SZ:2026-09-22"
+          ],
+          "generated_at": "2026-09-21T23:30:00+00:00",
+          "hard_veto": false,
+          "object_type": "risk_overlay",
+          "overlay": "none",
+          "reason_codes": [],
+          "research_only": true,
+          "source_gate": {
+            "adjustment_mode": null,
+            "data_date": null,
+            "error_refs": [],
+            "evidence_refs": [
+              "fact:2026-09-22"
+            ],
+            "gate_id": "source-gate:2026-09-22",
+            "last_success_at": null,
+            "reason": "required sources are available",
+            "reason_codes": [],
+            "source_identity": [],
+            "status": "available"
+          },
+          "status": "none"
+        },
+        "setup": "reversal_starter",
+        "structure_stage": "prelaunch_turn",
+        "symbol": "000426.SZ",
+        "trade_date": "2026-09-22"
+      }
+    ],
+    "t1_plan": {
+      "flat_open": {
+        "becomes_sellable": "T+1：次一交易日开盘起可卖",
+        "cancel": "板块同步转弱或 VWAP 持续失守",
+        "invalidation": "跌破 9.00 离场",
+        "trigger": "开盘落在 10.00 至 10.50 区间内",
+        "wait": "观察日内 VWAP、MA5 与板块承接是否同步转强"
+      },
+      "high_open": {
+        "becomes_sellable": "T+1：次一交易日开盘起可卖",
+        "cancel": "冲高回落跌破 10.50 或日内 VWAP",
+        "invalidation": "回落跌破 9.00 视为兑现失败",
+        "trigger": "开盘高于 10.50 并逼近 11.50",
+        "wait": "站稳压力位上方则持有或换手，逼近不破则兑现"
+      },
+      "low_open": {
+        "becomes_sellable": "T+1：次一交易日开盘起可卖",
+        "cancel": "收回 10.00 上方且放量",
+        "invalidation": "跌破 9.00 立即减仓",
+        "trigger": "开盘低于 10.00",
+        "wait": "按计划减仓，锁定仓不追价，等解锁后再处理"
+      }
+    },
+    "transition_history": [
+      {
+        "at": "2026-09-22T07:30:00+08:00",
+        "from": "created",
+        "to": "data_checked"
+      },
+      {
+        "at": "2026-09-22T07:30:00+08:00",
+        "from": "data_checked",
+        "to": "features_ready"
+      },
+      {
+        "at": "2026-09-22T07:30:00+08:00",
+        "from": "features_ready",
+        "to": "candidates_generated"
+      },
+      {
+        "at": "2026-09-22T07:30:00+08:00",
+        "from": "candidates_generated",
+        "to": "risk_covered"
+      }
+    ]
+  },
+  "pipeline_stage": "risk_covered",
+  "position_actions": [
+    {
+      "account_id": null,
+      "action_plan_id": "2026-09-22-close-batch-10-evidence:000426.SZ:risk-resolved",
+      "action_type": "open",
+      "as_of": "2026-09-21T23:30:00+00:00",
+      "candidate_id": "candidate:000426.SZ:2026-09-22",
+      "chase_forbidden_above": null,
+      "classification": "starter_only",
+      "confidence": 1.0,
+      "current_price": null,
+      "data_date": "2026-09-22",
+      "decision_status": "ready",
+      "entry_band": [
+        10.0,
+        10.5
+      ],
+      "evidence_refs": [
+        "fact:000426.SZ:2026-09-22"
+      ],
+      "evidence_status": "available",
+      "executable": false,
+      "generated_at": "2026-09-21T23:30:00+00:00",
+      "invalidation": 9.0,
+      "is_hard_constraint": false,
+      "locked_quantity": 0,
+      "no_chase": false,
+      "object_type": "action_plan",
+      "position_precondition": "flat_or_budget_confirmed",
+      "pressure": 11.5,
+      "reason_codes": [
+        "portfolio_resolution_pending"
+      ],
+      "research_only": true,
+      "risk_overlay": "none",
+      "sellable_quantity": 0,
+      "setup_type": "unknown",
+      "source": "v2_risk_conflict_pipeline",
+      "structure_stage": "prelaunch_turn"
+    }
+  ],
+  "report_id": "2026-09-22-close-batch-10-evidence",
+  "research_only": true,
+  "review_hooks": [
+    {
+      "reason_codes": [],
+      "status": "pending"
+    }
+  ],
+  "run_id": "2026-09-22-close-batch-10-evidence",
+  "schema_version": 2,
+  "sector_state": {
+    "status": "unknown",
+    "trade_date": "2026-09-22"
+  },
+  "source_dates": {
+    "facts": "2026-09-22",
+    "signal": "2026-09-22"
+  },
+  "status": "ready",
+  "strategy_candidates": [
+    {
+      "action_type": "open",
+      "asset_type": "stock",
+      "candidate_id": "candidate:000426.SZ:2026-09-22",
+      "classification": "starter_only",
+      "entry_band": [
+        10.0,
+        10.5
+      ],
+      "evidence_refs": [
+        "fact:000426.SZ:2026-09-22"
+      ],
+      "invalidation_price": 9.0,
+      "pressure": 11.5,
+      "research_only": true,
+      "resolved_action_type": "open",
+      "resolved_classification": "starter_only",
+      "risk_overlay": {
+        "action_after": "open",
+        "action_before": "open",
+        "evidence_families": [],
+        "evidence_refs": [
+          "fact:000426.SZ:2026-09-22"
+        ],
+        "generated_at": "2026-09-21T23:30:00+00:00",
+        "hard_veto": false,
+        "object_type": "risk_overlay",
+        "overlay": "none",
+        "reason_codes": [],
+        "research_only": true,
+        "source_gate": {
+          "adjustment_mode": null,
+          "data_date": null,
+          "error_refs": [],
+          "evidence_refs": [
+            "fact:2026-09-22"
+          ],
+          "gate_id": "source-gate:2026-09-22",
+          "last_success_at": null,
+          "reason": "required sources are available",
+          "reason_codes": [],
+          "source_identity": [],
+          "status": "available"
+        },
+        "status": "none"
+      },
+      "setup": "reversal_starter",
+      "structure_stage": "prelaunch_turn",
+      "symbol": "000426.SZ",
+      "trade_date": "2026-09-22"
+    }
+  ],
+  "t1_plan": {
+    "flat_open": {
+      "becomes_sellable": "T+1：次一交易日开盘起可卖",
+      "cancel": "板块同步转弱或 VWAP 持续失守",
+      "invalidation": "跌破 9.00 离场",
+      "trigger": "开盘落在 10.00 至 10.50 区间内",
+      "wait": "观察日内 VWAP、MA5 与板块承接是否同步转强"
+    },
+    "high_open": {
+      "becomes_sellable": "T+1：次一交易日开盘起可卖",
+      "cancel": "冲高回落跌破 10.50 或日内 VWAP",
+      "invalidation": "回落跌破 9.00 视为兑现失败",
+      "trigger": "开盘高于 10.50 并逼近 11.50",
+      "wait": "站稳压力位上方则持有或换手，逼近不破则兑现"
+    },
+    "low_open": {
+      "becomes_sellable": "T+1：次一交易日开盘起可卖",
+      "cancel": "收回 10.00 上方且放量",
+      "invalidation": "跌破 9.00 立即减仓",
+      "trigger": "开盘低于 10.00",
+      "wait": "按计划减仓，锁定仓不追价，等解锁后再处理"
+    }
+  },
+  "transition_history": [
+    {
+      "at": "2026-09-22T07:30:00+08:00",
+      "from": "created",
+      "to": "data_checked"
+    },
+    {
+      "at": "2026-09-22T07:30:00+08:00",
+      "from": "data_checked",
+      "to": "features_ready"
+    },
+    {
+      "at": "2026-09-22T07:30:00+08:00",
+      "from": "features_ready",
+      "to": "candidates_generated"
+    },
+    {
+      "at": "2026-09-22T07:30:00+08:00",
+      "from": "candidates_generated",
+      "to": "risk_covered"
+    }
+  ]
+}
