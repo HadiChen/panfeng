@@ -54,6 +54,7 @@ from panfeng.portfolio.ledger import (
     Position,
     canonical_position_role,
 )
+from panfeng.portfolio.position_gate import gate_position_action
 from panfeng.reports.decision_bundle import (
     DecisionBundle,
     build_decision_bundle,
@@ -990,6 +991,33 @@ def _cover_and_resolve_candidates(
                 strategy_id=strategy_id,
             )
         )
+        # The position state machine governs what may be done to an *existing*
+        # position.  It only runs when there is one, never proposes an action of
+        # its own, and can only tighten what setup/risk/conflict decided.  The
+        # gate owns the evidence mapping; see panfeng/portfolio/position_gate.py.
+        position_state: str | None = None
+        if position is not None:
+            gated = gate_position_action(
+                action=action,
+                position=position,
+                candidate=winner_candidate,
+                assessment=assessment,
+                trade_date=trade_date,
+                fallback_role=role,
+            )
+            position_state = gated.state
+            action = gated.action
+            # ``ActionPlan`` enforces that action and classification agree, so a
+            # tightened action has to carry a classification that allows it.
+            if gated.classification is not None:
+                classification = Classification(gated.classification)
+            # The action plan is a pinned contract and does not carry the state;
+            # it rides on the candidate, which is what the report projects.  The
+            # reason codes above are what make the tightening auditable.
+            winner_candidate["position_state"] = gated.state
+            base_blocking_reasons = tuple(
+                dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
+            )
         plan_arguments = {
             "action_plan_id": f"{run_id}:{symbol}:risk-resolved",
             "candidate_id": _optional_text(winner_candidate.get("candidate_id")),
@@ -1031,6 +1059,7 @@ def _cover_and_resolve_candidates(
             {
                 "symbol": symbol,
                 "candidate": winner_candidate,
+                "position_state": position_state,
                 "decision": decision,
                 "assessment": assessment,
                 "action": action,
