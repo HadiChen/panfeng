@@ -385,7 +385,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [x] 覆盖两腿成交、只成交第一腿、只成交卖出腿、买后下跌、卖后不回落、无可卖仓和核心失效。（`tests/test_t_execution_state_machine.py` 27 条覆盖四种成交形态，`test_no_sellable_base_refuses_to_fabricate_a_t_action`、`test_a_t_action_never_consumes_core_lots`）
 - [x] 正 T 新买批次当日锁定；反 T 第一腿不超过可卖机动仓；任何 T 动作不得消费核心仓。（批次 11 三条分别从真实账本验证：锁定/上限/不动核心）
-- [ ] 已实现滚动收益、未实现盈亏、手续费、滑点、卖飞成本和踏空结果分开计算。（两腿的 `cash_impact` / `exposure_impact` 与费用已分别核算，见 `test_fees_and_slippage_are_charged_on_both_legs`；但**滚动收益与未实现盈亏的独立核算**仍缺，属 P2-7 复盘计量任务）
+- [x] 已实现滚动收益、未实现盈亏、手续费、滑点、卖飞成本和踏空结果分开计算。（`panfeng/portfolio/pnl.py` 把六项各自独立成字段，不做静默合并；`gross_before_costs` 与 `rolling_return` 并列，两者之差即费用与滑点真正吃掉的部分。账本不存现价/参考价/未来路径，故未实现缺现价、滑点缺参考价、卖飞缺路径、踏空缺信号路径时一律返回 `None` 而非 `0`，并在 `unknowns` 写明原因。23 条回归见 `tests/test_portfolio_pnl.py`。保留缺口：账本未持久化决策参考价，滑点需调用方事后提供；尚未接入决策报告/仪表盘，属 P3-3）
 
 ### P1-5 完整实现 A 股执行计划和 T+1 次日计划
 
