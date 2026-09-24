@@ -63,6 +63,7 @@ from panfeng.reports.decision_bundle import (
     write_decision_bundle,
 )
 from panfeng.risk.action_plan import build_action_plan
+from panfeng.risk.levels import compute_risk_levels
 from panfeng.risk.conflicts import (
     ConflictDecision,
     ProposedAction,
@@ -204,6 +205,28 @@ def build_v2_candidates_from_signal_input(
         for field in _RISK_INPUT_FIELDS:
             if field in row:
                 candidate[field] = row[field]
+        # Entry levels are *derived* from the row rather than read out of it.
+        # The row carries every input (close, ma5, ma20, low_20, high_20,
+        # prior_high_20, the distances, rsi14) but no band, and nothing else in
+        # the v2 chain computed one - so the buy side reached ActionPlan with
+        # no levels at all and was refused with
+        # ``required_action_levels_missing`` every single run.
+        levels = compute_risk_levels(row, setup=setup.value)
+        candidate["entry_band"] = levels["entry_band"]
+        candidate["no_chase"] = levels["no_chase"]
+        candidate["chase_forbidden_above"] = levels["chase_forbidden_above"]
+        candidate["missed_low_risk_entry"] = levels["missed_low_risk_entry"]
+        # An explicit level in the row wins over a derived one: the row is what
+        # the risk layer actually assessed, and second-guessing it here would
+        # make the report disagree with the assessment that produced it.
+        candidate["pressure"] = (
+            row["pressure"] if row.get("pressure") is not None else levels["pressure"]
+        )
+        candidate["invalidation"] = (
+            row["invalidation_price"]
+            if row.get("invalidation_price") is not None
+            else levels["invalidation"]
+        )
         code = row.get("code")
         if sector_by_symbol and isinstance(code, str):
             mapped = sector_by_symbol.get(code)
@@ -1119,6 +1142,14 @@ def _cover_and_resolve_candidates(
         classification = _resolved_classification(winner_candidate, assessment)
         action = decision.action.canonical_action
         base_blocking_reasons = tuple(dict.fromkeys((*assessment.reason_codes,)))
+        # The low-risk entry may already be gone even though the setup and the
+        # risk overlay are both fine.  That is a reason not to take the trade at
+        # today's price, not a reason to doubt the position - so it blocks the
+        # action while leaving the classification and the structure alone.
+        if winner_candidate.get("missed_low_risk_entry") is True:
+            base_blocking_reasons = tuple(
+                dict.fromkeys((*base_blocking_reasons, "missed_low_risk_entry"))
+            )
         role = canonical_position_role(
             _candidate_text(winner_candidate, "role", default="trading")
         )

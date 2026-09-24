@@ -303,7 +303,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 每次买入创建独立 position_lot，记录批次 ID、账户、标的、transaction_id、买入日期、数量、价格、剩余数量、可卖日期、策略 ID、来源动作、角色、周期和状态。
 - [x] 总持仓、可卖仓、锁定仓、核心仓和机动仓由批次确定性汇总。
 - [x] 当日买入批次锁定，下一交易日才转为可卖；周末和节假日按交易日历处理。
-- [ ] 接入逐标的停牌日历；标的停牌时不得仅因市场交易日推进而把锁定批次转为可卖。
+- [x] 接入逐标的停牌日历；标的停牌时不得仅因市场交易日推进而把锁定批次转为可卖。（**核定：早已落地，本条文字陈旧**。`panfeng/portfolio/suspension.py` 的 `SuspensionCalendar.is_suspended(symbol, trade_date)` 是**逐标的**的；`ledger.py::_available_on` 在推进可卖日时跳过该标的的停牌窗口，且当剩余交易日全部停牌时返回 `date.max`（保持锁定，不臆造解锁日）；生产链经 `resolution.py:385` 的 `load_suspension_calendar(connection)` 接入。测试：`tests/test_suspension_unlock.py`（7 条，含开放停牌永不解锁、逐标的隔离、边界日）、`tests/test_suspension_resolution.py`（4 条，含账本集成解锁）。无代码改动，仅核定）
 - [x] 卖出机动仓只能消费对应可卖机动批次，不得消费核心仓。
 - [x] 指定 strategy_id、角色或来源动作的卖出只能消费对应批次。
 - [x] 持久化批次消费顺序、实际消费批次、数量、价格、策略和角色。
@@ -415,10 +415,10 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [ ] 执行顺序固定为结构阶段 -> 交易设定 -> 风险覆盖 -> 持仓和可卖批次 -> 分时路径 -> 订单计划。
 - [ ] 每个计划包含动作、触发条件、入场区间、禁追位、加仓条件、压力位、失效位、仓位比例、订单方向、可卖数量、锁定数量、分时要求、成交限制和次日处理。
-- [ ] 触及 MA5、MA20 或平台只能形成观察区，不能自动生成买单。
+- [ ] 触及 MA5、MA20 或平台只能形成观察区，不能自动生成买单。（**部分（批次 22）**：`compute_risk_levels` 已接入 v2 生产链，买入必须有完整区间且现价不得高于 `chase_forbidden_above`，因此**价格不在计划位置时无法自动生成买单**；但把"触及"本身**物化成观察区条目**仍未做，"平台"概念仍不存在。保持未勾，直到观察区成为显式产物）
 - [x] open/add 校验完整价格关系；reduce/exit 不强制要求 entry_band。
 - [x] no_chase=true 且价格超过禁追位时必须降级或拒绝。
-- [ ] 已远离 MA5 的强势票显示“已错过低风险买点”，不得扩大入场区间。
+- [x] 已远离 MA5 的强势票显示“已错过低风险买点”，不得扩大入场区间。（批次 22：`panfeng/risk/levels.py` 新增 `MISSED_LOW_RISK_ENTRY_MA5_PCT = 5.0`（**复用本仓库已用作“已远离 MA5”的同一阈值**——`setup_evaluator` 的 `overextended_or_vwap_lost` 检查就是它，不新造数字）+ `missed_low_risk_entry` + `describe_entry_quality()`；`v2_pipeline` 把它作为**只阻塞动作**的理由（不动 classification、不动 structure_stage——这不是卖出信号也不是否定论点）。「不得扩大入场区间」由两个**故意不等**的数实现：`entry_band.high = min(close, anchor*1.02)` 被现价夹住，而 `chase_forbidden_above = anchor*1.02` **不夹**；价格跑过计划时区间上沿留在原处、现价落在禁追位之上 → 契约加入 `chase_forbidden` 并拒绝可执行。真实字节佐证：`002185.SZ` 现价 18.37 高于其结构上沿 17.0819，而区间上沿仍停在 17.0819。18 条回归见 `tests/test_entry_levels_in_chain.py`，含直接读随仓库发布的 `signal-input-final.json` 的不等式断言。详见 `evidence/batch-22-entry-levels/`）
 - [ ] 纳入 T+1、100 股整数手、涨停不可买、跌停不可卖、停牌、流动性、费用、滑点和成交不确定性。
 - [ ] 每个新买入或锁定仓同时输出高开、平开、低开三套次日方案，并写明何时转为可卖。
 - [ ] 高开写清兑现、持有或换手；平开写清 VWAP、MA5 和板块承接；低开写清减仓、失效和锁定仓处理。
