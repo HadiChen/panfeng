@@ -112,6 +112,31 @@ class ConflictClassification(StrEnum):
     WATCH_ONLY = "watch_only"
 
 
+class EvidenceKind(StrEnum):
+    """The closed set of v2 evidence types (TODO.md:102).
+
+    ``SignalEvidence.kind`` used to be any non-empty string, so a typo in a
+    producer silently created a new, never-consumed evidence type.  The family
+    is closed and validated on construction.
+
+    Known gap, stated rather than papered over: the production chain does not
+    build :class:`SignalEvidence` objects yet -- evidence currently travels as
+    candidate fields and as ``RiskAssessment.evidence_families``, which uses a
+    different, coarser vocabulary (``sector`` / ``risk`` / ``momentum``).
+    Reconciling those two vocabularies is a separate piece of work; this enum
+    does not pretend to have done it.
+    """
+
+    MARKET = "market"
+    SECTOR = "sector"
+    STRUCTURE = "structure"
+    MOMENTUM = "momentum"
+    DIVERGENCE = "divergence"
+    CHIP = "chip"
+    VOLATILITY = "volatility"
+    INTRADAY = "intraday"
+
+
 class EvidenceStatus(StrEnum):
     AVAILABLE = "available"
     STALE = "stale"
@@ -344,7 +369,7 @@ def validate_action_combination(actions: Sequence[ActionType | str]) -> ActionTy
 @dataclass(frozen=True)
 class SignalEvidence:
     evidence_id: str
-    kind: str
+    kind: EvidenceKind
     status: EvidenceStatus
     as_of: datetime
     generated_at: datetime
@@ -360,7 +385,7 @@ class SignalEvidence:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "evidence_id", _text(self.evidence_id, "evidence_id"))
-        object.__setattr__(self, "kind", _text(self.kind, "kind"))
+        object.__setattr__(self, "kind", _coerce_enum(self.kind, EvidenceKind, "kind"))
         object.__setattr__(
             self, "status", _coerce_enum(self.status, EvidenceStatus, "status")
         )
@@ -399,7 +424,7 @@ class SignalEvidence:
         return {
             "object_type": self.object_type,
             "evidence_id": self.evidence_id,
-            "kind": self.kind,
+            "kind": self.kind.value,
             "status": self.status.value,
             "as_of": _timestamp_text(self.as_of),
             "generated_at": _timestamp_text(self.generated_at),
@@ -966,6 +991,7 @@ __all__ = [
     "Classification",
     "ConflictClassification",
     "DecisionStatus",
+    "EvidenceKind",
     "EvidenceStatus",
     "RiskOverlay",
     "RiskAssessment",
