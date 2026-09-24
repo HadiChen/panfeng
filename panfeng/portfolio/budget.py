@@ -12,6 +12,11 @@ class BudgetPolicy:
     sector_cap: Decimal
     correlation_cap: Decimal
     hard_risk_cash_reserve: Decimal = Decimal("0")
+    # The portfolio-wide total-risk ceiling, decided *before* any per-symbol
+    # question.  Unset means the level is recorded as unconstrained rather
+    # than read as "unlimited": an absent ceiling must not silently become a
+    # decision the operator never made.
+    market_risk_cap: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,55 @@ class BudgetDecision:
     reason_codes: tuple[str, ...] = ()
     cash_delta: Decimal = Decimal("0")
     exposure_delta: Decimal = Decimal("0")
+    # What every level of the ladder allowed, in ladder order.  Empty on the
+    # decisions that are refused before the ladder runs (an action with no
+    # budget leg, a blocked plan), where there was nothing to narrow.
+    level_headrooms: tuple[tuple[str, Decimal | None], ...] = ()
+
+
+# The portfolio order, fixed by docs/v2/portfolio-and-capital-allocation.md §四:
+# total risk first, then sector, then strategy, then the single name.  A strong
+# signal on one stock may not skip the constraint above it, so the order is a
+# constant rather than a dict's insertion order - which is how it used to be
+# expressed, and invisible to anyone auditing a decision.
+#
+# ``correlation`` is not named in the document's ladder, but §三 of the same
+# document forbids configuring the same risk source twice at the portfolio
+# level, which is a portfolio-level question.  It therefore sits directly under
+# market risk, above the sector level.  ``correlation_id`` currently falls back
+# to the symbol, so this cap behaves as a second single-name ceiling; when a
+# real correlation source lands, it is already in the right place.
+_BUDGET_LADDER = ("market_risk", "correlation", "sector", "strategy", "symbol")
+
+
+def _ladder_headrooms(
+    request: BudgetRequest, context: BudgetContext, policy: BudgetPolicy
+) -> dict[str, Decimal | None]:
+    """Headroom at every level, in the documented portfolio order.
+
+    ``None`` means no ceiling is configured for that level.  It is carried
+    through as ``None`` so a decision can say "this level was unset" instead of
+    quietly treating it as infinite.
+    """
+    symbol_exposure = context.symbol_exposure or {}
+    correlation_exposure = context.correlation_exposure or {}
+    sector_exposure = context.sector_exposure or {}
+    strategy_exposure = context.strategy_exposure or {}
+    available = {
+        "market_risk": (
+            None
+            if policy.market_risk_cap is None
+            else policy.market_risk_cap - sum(symbol_exposure.values(), Decimal("0"))
+        ),
+        "correlation": policy.correlation_cap
+        - correlation_exposure.get(request.correlation_id, Decimal("0")),
+        "sector": policy.sector_cap
+        - sector_exposure.get(request.sector_id, Decimal("0")),
+        "strategy": policy.strategy_cap
+        - strategy_exposure.get(request.strategy_id, Decimal("0")),
+        "symbol": policy.symbol_cap - symbol_exposure.get(request.symbol, Decimal("0")),
+    }
+    return {name: available[name] for name in _BUDGET_LADDER}
 
 
 def propose_budget(
@@ -129,22 +183,17 @@ def propose_budget(
         return BudgetDecision("rejected", 0, reason_codes=("loss_without_fresh_setup",))
     available = context.available_cash - policy.hard_risk_cash_reserve
     cash_qty = max(0, int(available / request.price / 100) * 100)
-    caps = {
-        "symbol": policy.symbol_cap
-        - (context.symbol_exposure or {}).get(request.symbol, Decimal("0")),
-        "strategy": policy.strategy_cap
-        - (context.strategy_exposure or {}).get(request.strategy_id, Decimal("0")),
-        "sector": policy.sector_cap
-        - (context.sector_exposure or {}).get(request.sector_id, Decimal("0")),
-        "correlation": policy.correlation_cap
-        - (context.correlation_exposure or {}).get(
-            request.correlation_id, Decimal("0")
-        ),
-    }
+    headrooms = _ladder_headrooms(request, context, policy)
     quantities = {
         name: max(0, int(value / request.price / 100) * 100)
-        for name, value in caps.items()
+        for name, value in headrooms.items()
+        if value is not None
     }
+    # Ties bind to the *higher* level: ``min`` over an ordered mapping picks the
+    # first minimum, and the ladder is ordered portfolio-first.  When a symbol
+    # cap and the sector cap would both allow the same amount, the sector is
+    # what the report names - the portfolio constraint is the one that was
+    # really in charge, per "先确定总风险，再决定单票仓位".
     binding, cap_qty = min(quantities.items(), key=lambda item: item[1])
     proposed = min(request.desired_quantity, cash_qty, cap_qty)
     buy_reasons: list[str] = []
@@ -153,7 +202,13 @@ def propose_budget(
     if cap_qty < request.desired_quantity:
         buy_reasons.append(f"capped_by_{binding}_exposure")
     if proposed == 0:
-        return BudgetDecision("rejected", 0, binding, tuple(dict.fromkeys(buy_reasons)))
+        return BudgetDecision(
+            "rejected",
+            0,
+            binding,
+            tuple(dict.fromkeys(buy_reasons)),
+            level_headrooms=tuple(headrooms.items()),
+        )
     notional = request.price * proposed
     return BudgetDecision(
         "proposed",
@@ -162,6 +217,7 @@ def propose_budget(
         tuple(dict.fromkeys(buy_reasons)),
         cash_delta=-notional,
         exposure_delta=notional,
+        level_headrooms=tuple(headrooms.items()),
     )
 
 
