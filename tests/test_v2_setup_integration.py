@@ -115,7 +115,10 @@ def test_pipeline_applies_risk_and_resolves_same_symbol_strategies(tmp_path):
 
     payload = result.bundle.to_dict()["payload"]
     projected = {item["candidate_id"]: item for item in payload["strategy_candidates"]}
-    assert result.stage == "risk_covered"
+    # No account is bound, so ``portfolio_resolved`` is skipped rather than
+    # forged; the plan and review hooks are still produced, so the run ends at
+    # ``review_pending``.  It used to stall at ``risk_covered``.
+    assert result.stage == "review_pending"
     assert projected["000603.SZ:starter"]["risk_overlay"]["status"] == "downgrade"
     assert projected["000603.SZ:holding"]["risk_overlay"]["status"] == "none"
     assert payload["conflict_resolutions"] == [
@@ -222,7 +225,7 @@ def test_pipeline_preserves_starter_only_until_portfolio_resolution(tmp_path):
     )
 
     action = result.bundle.to_dict()["payload"]["position_actions"][0]
-    assert result.stage == "risk_covered"
+    assert result.stage == "review_pending"
     assert action["classification"] == "starter_only"
     assert action["action_type"] == "open"
     assert action["executable"] is False
@@ -284,7 +287,7 @@ def test_pipeline_resolves_account_budget_before_execution_plan(tmp_path):
 
     payload = result.bundle.to_dict()["payload"]
     action = payload["position_actions"][0]
-    assert result.stage == "portfolio_resolved"
+    assert result.stage == "review_pending"
     assert action["sellable_quantity"] == 0
     assert action["locked_quantity"] == 0
     assert action["executable"] is False

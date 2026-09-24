@@ -653,7 +653,7 @@ def test_resolved_portfolio_reaches_the_pipeline_account_constraints(tmp_path: P
     )
 
     payload = result.bundle.to_dict()["payload"]
-    assert payload["pipeline_stage"] == "portfolio_resolved"
+    assert payload["pipeline_stage"] == "review_pending"
     assert [item["to"] for item in payload["transition_history"]].count(
         "portfolio_resolved"
     ) == 1

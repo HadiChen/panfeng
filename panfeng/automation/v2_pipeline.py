@@ -747,12 +747,18 @@ def run_minimal_v2_pipeline(
     position_actions: list[dict[str, object]] = []
     account_constraints: dict[str, object] | None = None
     reason_codes: tuple[str, ...] = ()
+    # TODO.md:77 asks for the failure position to be kept, not just implied by
+    # the stage the run happened to stop at.  ``pipeline_stage`` says where the
+    # chain stopped; this says which stage actually failed, which is different
+    # when a later stage degrades an earlier run.
+    failed_stage: str | None = None
     selected_stage = StructureStage.UNKNOWN
     selected_setup = SetupType.UNKNOWN
 
     if source_gate.status is not EvidenceStatus.AVAILABLE:
         status = DecisionStatus.BLOCKED
         reason_codes = (f"source_gate_{source_gate.status.value}",)
+        failed_stage = "data_checked"
     else:
         status = DecisionStatus.READY
         stage = _advance(transitions, stage, "features_ready", timestamp)
@@ -761,6 +767,7 @@ def run_minimal_v2_pipeline(
         except Exception:
             status = DecisionStatus.PARTIAL
             reason_codes = ("candidate_stage_failed",)
+            failed_stage = "candidates_generated"
         else:
             stage = _advance(transitions, stage, "candidates_generated", timestamp)
             if candidates:
@@ -781,31 +788,27 @@ def run_minimal_v2_pipeline(
                         budget_policy=budget_policy,
                         risk_budget=risk_budget,
                     )
-                except (TypeError, ValueError):
+                except Exception:
+                    # TODO.md:77: a stage failure must keep the failure
+                    # position, the reason code, the input references and every
+                    # fact already produced.  Catching only TypeError/ValueError
+                    # let an AttributeError or ArithmeticError escape, which
+                    # threw away the whole run instead of degrading it to
+                    # partial -- so a bad sizing input could silently cost the
+                    # day's candidates, evidence refs and transition history.
                     status = DecisionStatus.PARTIAL
                     reason_codes = ("risk_resolution_failed",)
+                    failed_stage = "risk_coverage"
                 else:
                     stage = _advance(transitions, stage, "risk_covered", timestamp)
-                    if portfolio_snapshot is not None:
-                        stage = _advance(
-                            transitions, stage, "portfolio_resolved", timestamp
-                        )
-                    elif not any(
-                        item["action_type"] != ActionType.NO_ACTION.value
-                        for item in position_actions
-                    ):
-                        for target in (
-                            "portfolio_resolved",
-                            "plan_published",
-                            "review_pending",
-                        ):
-                            stage = _advance(transitions, stage, target, timestamp)
+                    stages_after_risk = _stages_after_risk(
+                        portfolio_snapshot is not None
+                    )
+                    for target in stages_after_risk:
+                        stage = _advance(transitions, stage, target, timestamp)
             else:
-                for target in (
-                    "risk_covered",
-                    "portfolio_resolved",
-                    "plan_published",
-                    "review_pending",
+                for target in ("risk_covered",) + _stages_after_risk(
+                    portfolio_snapshot is not None
                 ):
                     stage = _advance(transitions, stage, target, timestamp)
 
@@ -862,6 +865,7 @@ def run_minimal_v2_pipeline(
         facts_integrity=facts_integrity,
         additional_evidence_refs=additional_evidence_refs,
         account_constraints=account_constraints,
+        failed_stage=failed_stage,
     )
     bundle = build_decision_bundle(
         report_id=identity,
@@ -1611,6 +1615,7 @@ def _payload(
     facts_integrity: Mapping[str, object] | None = None,
     additional_evidence_refs: Sequence[str] = (),
     account_constraints: Mapping[str, object] | None = None,
+    failed_stage: str | None = None,
 ) -> dict[str, object]:
     evidence_refs = _unique_strings(
         (*source_gate.evidence_refs, *additional_evidence_refs),
@@ -1623,6 +1628,8 @@ def _payload(
     }
     if facts_integrity is not None:
         data_integrity["facts"] = dict(facts_integrity)
+    if failed_stage is not None:
+        data_integrity["failed_stage"] = failed_stage
     execution_plan_block, t1_plan_block = _execution_blocks(
         position_actions, status=status, stage=stage, reason_codes=reason_codes
     )
@@ -1665,6 +1672,25 @@ def _payload(
             }
         ),
     }
+
+
+def _stages_after_risk(portfolio_bound: bool) -> tuple[str, ...]:
+    """The stages that legitimately follow ``risk_covered``.
+
+    ``portfolio_resolved`` claims the portfolio layer produced an answer.  With
+    no snapshot bound there is nothing to resolve, so claiming it would forge
+    work that never happened -- it is skipped rather than fast-forwarded.
+
+    ``plan_published`` and ``review_pending`` always follow: the execution plan,
+    the T+1 plan and the review hooks are produced unconditionally once risk is
+    covered.  Leaving this implicit used to make ``plan_published`` and
+    ``review_pending`` unreachable whenever an account *was* bound -- i.e. in
+    every real run -- while an unbound run was fast-forwarded past stages it
+    had not completed.
+    """
+    if portfolio_bound:
+        return ("portfolio_resolved", "plan_published", "review_pending")
+    return ("plan_published", "review_pending")
 
 
 def _advance(
