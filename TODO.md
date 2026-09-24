@@ -368,11 +368,27 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 辅助指标单独变化、价格结构不变时，不得单独触发清仓、买入或 T 动作。（批次 11 `test_p1_3_auxiliary_reading_alone_never_moves_a_real_lot`）
 - [x] 价格结构失效时，长期叙事或底背离不能阻止退出。（批次 11 `test_p1_3_structure_failure_outranks_the_role_protection`：即使 `role=core_position` 也被强制 `exited`）
 
-> **保留缺口（诚实标注）**：状态机虽已算法正确并与真实批次账本对过账，但
-> `next_position_state` / `replay_states` / `allows_new_entry` **尚未接入 v2 生产链**
-> —— 全仓库源码引用点仍只有自身的单元测试。`v2_pipeline.py` 的持仓侧决策还没有
-> 调用它。接入生产链是独立后续任务，不得由本批次的"算法层已验证"推定完成。
-> 详见 `docs/v2/implementation-plan/end-to-end/evidence/batch-11-position-and-t-chain/README.md` §5。
+> **原保留缺口已关闭**（批次 12 接入生产链，`c8ea41f`）：状态机现在由
+> `v2_pipeline._cover_and_resolve_candidates` 调用，且只收紧不放松。
+>
+> **状态持久化与可达性也已关闭**（批次 19，`007_position_states.sql` +
+> `position_state.py` + heartbeat 读写）：
+> - 前态不再是假设：`position_state_history` 记录每次迁移，`previous_state_known`
+>   如实标记"这次的前态是真记录还是默认值"，且 `previous_state_known=False` 的迁移
+>   **不写库**（把假设写成历史会让下一轮把它当记录读）；
+> - `temporary_exit` / `ma5_break_watch` 由 `ma5_broken ← close < ma5` 解锁；
+> - `reentry` 由 `intraday_confirmed ← last_above_vwap is True` + 持久化前态解锁。
+>
+> 一条必须说清的语义：`ma5_broken` 在状态机里**排在接回分支之前**，所以接回需要
+> **不再破位**——一个仍在漏水的仓位不会被"接回"。前态 `temporary_exit` + 不破位 +
+> 无确认时结果是 `holding`（损伤已修复），这是刻意的，不是缺陷。
+>
+> **仍保留的缺口**：`repaired` 与 `reduce_mobile` 仍不可达（分别需要"结构已修复"与
+> "请求减少机动仓"的证据，signal input 无对应字段，不臆造）；状态持久化只在绑定账户
+> 时生效（未绑定无持仓，逻辑上不记录）；`record_state` 未校验状态名白名单（调用方
+> 只传状态机产出的值，但直调可写任意值）；历史无保留策略（每运行每持仓追加一行，长期
+> 线性增长，本机规模可接受）。详见
+> `docs/v2/implementation-plan/end-to-end/evidence/batch-19-position-state-persistence/README.md`。
 
 ### P1-4 完整实现正 T 和反 T
 

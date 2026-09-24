@@ -68,6 +68,10 @@ class V2DecisionResult:
     data_integrity: Mapping[str, Any]
     v2_decision_path: str | None
     v2_decision_conflict_path: str | None
+    # The state each held position reached, so the caller can persist it.  This
+    # is what turns the next run's ``previous state`` from an assumption into a
+    # record, and what makes ``reentry`` reachable at all.
+    position_states: tuple[Mapping[str, Any], ...] = ()
 
 
 def run_v2_decision(
@@ -83,6 +87,7 @@ def run_v2_decision(
     budget_policy: BudgetPolicy | None = None,
     risk_budget: Decimal | None = None,
     sector_by_symbol: Mapping[str, str] | None = None,
+    previous_position_states: Mapping[str, str] | None = None,
 ) -> V2DecisionResult:
     """Run the v2 decision from a frozen signal-input artifact.
 
@@ -110,12 +115,16 @@ def run_v2_decision(
             budget_context=budget_context,
             budget_policy=budget_policy,
             risk_budget=risk_budget,
+            previous_position_states=previous_position_states,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])
         integrity = v2_payload.get("data_integrity", {})
         if not isinstance(position_actions, list) or not isinstance(integrity, Mapping):
             raise ValueError("v2 decision artifact sections are invalid")
+        recorded = v2_payload.get("position_states", [])
+        if not isinstance(recorded, list):
+            recorded = []
         return V2DecisionResult(
             available=True,
             report_actions=_final_actions(position_actions),
@@ -125,6 +134,9 @@ def run_v2_decision(
                 v2_result.json_path, project_root=root
             ),
             v2_decision_conflict_path=None,
+            position_states=tuple(
+                item for item in recorded if isinstance(item, Mapping)
+            ),
         )
     except Exception:
         conflicting_v2_path = (

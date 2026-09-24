@@ -166,6 +166,10 @@ def build_v2_candidates_from_signal_input(
             # guessing a value.
             "atr": row.get("atr"),
             "atr_pct": row.get("atr_pct"),
+            # MA5 travels with the candidate so the position state machine can
+            # tell "price is under the short average" without re-deriving it
+            # from a series it does not have (P1-3).
+            "ma5": row.get("ma5"),
             "setup_type": setup.value,
             "setup_status": evaluation.status,
             "setup_evaluation": evaluation.to_dict(),
@@ -239,6 +243,10 @@ _RISK_INPUT_FIELDS = (
     "capital_escape_state",
     "suspected_capital_escape",
     "loss_driven_averaging",
+    # Positive intraday evidence: price back above the session VWAP.  Carried
+    # so the position state machine has something to re-enter on instead of a
+    # branch it can never reach (P1-3).
+    "last_above_vwap",
 )
 
 
@@ -497,6 +505,7 @@ def run_frozen_v2_pipeline(
     budget_context: BudgetContext | None = None,
     budget_policy: BudgetPolicy | None = None,
     risk_budget: Decimal | None = None,
+    previous_position_states: Mapping[str, str] | None = None,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -525,6 +534,7 @@ def run_frozen_v2_pipeline(
         budget_context=budget_context,
         budget_policy=budget_policy,
         risk_budget=risk_budget,
+        previous_position_states=previous_position_states,
     )
 
 
@@ -705,6 +715,7 @@ def run_minimal_v2_pipeline(
     budget_context: BudgetContext | None = None,
     budget_policy: BudgetPolicy | None = None,
     risk_budget: Decimal | None = None,
+    previous_position_states: Mapping[str, str] | None = None,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -746,6 +757,7 @@ def run_minimal_v2_pipeline(
     candidates: list[dict[str, Any]] = []
     conflict_resolutions: list[dict[str, object]] = []
     position_actions: list[dict[str, object]] = []
+    recorded_states: list[dict[str, object]] = []
     account_constraints: dict[str, object] | None = None
     reason_codes: tuple[str, ...] = ()
     # TODO.md:77 asks for the failure position to be kept, not just implied by
@@ -778,6 +790,7 @@ def run_minimal_v2_pipeline(
                         position_actions,
                         conflict_resolutions,
                         account_constraints,
+                        recorded_states,
                     ) = _cover_and_resolve_candidates(
                         candidates=candidates,
                         source_gate=source_gate,
@@ -788,6 +801,7 @@ def run_minimal_v2_pipeline(
                         budget_context=budget_context,
                         budget_policy=budget_policy,
                         risk_budget=risk_budget,
+                        previous_position_states=previous_position_states,
                     )
                 except Exception:
                     # TODO.md:77: a stage failure must keep the failure
@@ -867,6 +881,7 @@ def run_minimal_v2_pipeline(
         additional_evidence_refs=additional_evidence_refs,
         account_constraints=account_constraints,
         failed_stage=failed_stage,
+        position_states=recorded_states,
     )
     bundle = build_decision_bundle(
         report_id=identity,
@@ -1038,13 +1053,16 @@ def _cover_and_resolve_candidates(
     budget_context: BudgetContext | None,
     budget_policy: BudgetPolicy | None,
     risk_budget: Decimal | None = None,
+    previous_position_states: Mapping[str, str] | None = None,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, object]],
     list[dict[str, object]],
     dict[str, object] | None,
+    list[dict[str, object]],
 ]:
     processed: list[dict[str, Any]] = []
+    recorded_states: list[dict[str, object]] = []
     proposals_by_symbol: dict[str, list[ProposedAction]] = {}
     proposal_context: dict[int, tuple[dict[str, Any], RiskAssessment]] = {}
     for candidate in sorted(
@@ -1145,6 +1163,12 @@ def _cover_and_resolve_candidates(
         # gate owns the evidence mapping; see panfeng/portfolio/position_gate.py.
         position_state: str | None = None
         if position is not None:
+            # The previous state is whatever the last run recorded, when the
+            # caller supplied any history.  Without it the machine starts from
+            # ``established`` and says so, rather than presenting a constant as
+            # a record - and ``reentry``, which needs a damaged prior state,
+            # stays out of reach.
+            prior = (previous_position_states or {}).get(symbol)
             gated = gate_position_action(
                 action=action,
                 position=position,
@@ -1152,6 +1176,7 @@ def _cover_and_resolve_candidates(
                 assessment=assessment,
                 trade_date=trade_date,
                 fallback_role=role,
+                previous_state=prior,
             )
             position_state = gated.state
             action = gated.action
@@ -1163,6 +1188,21 @@ def _cover_and_resolve_candidates(
             # it rides on the candidate, which is what the report projects.  The
             # reason codes above are what make the tightening auditable.
             winner_candidate["position_state"] = gated.state
+            winner_candidate["position_state_previous"] = gated.transition.previous
+            winner_candidate["position_state_previous_known"] = (
+                gated.previous_state_known
+            )
+            recorded_states.append(
+                {
+                    "symbol": symbol,
+                    "state": gated.state,
+                    "previous_state": gated.transition.previous,
+                    "previous_state_known": gated.previous_state_known,
+                    "trade_date": gated.transition.trade_date,
+                    "trigger_facts": list(gated.transition.trigger_facts),
+                    "lot_references": list(gated.transition.lot_references),
+                }
+            )
             base_blocking_reasons = tuple(
                 dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
             )
@@ -1333,7 +1373,13 @@ def _cover_and_resolve_candidates(
             "positions": position_constraints,
             "budget_decisions": budget_decisions,
         }
-    return processed, position_actions, conflict_resolutions, account_constraints
+    return (
+        processed,
+        position_actions,
+        conflict_resolutions,
+        account_constraints,
+        recorded_states,
+    )
 
 
 def _resolved_classification(
@@ -1665,6 +1711,7 @@ def _payload(
     additional_evidence_refs: Sequence[str] = (),
     account_constraints: Mapping[str, object] | None = None,
     failed_stage: str | None = None,
+    position_states: Sequence[Mapping[str, object]] = (),
 ) -> dict[str, object]:
     evidence_refs = _unique_strings(
         (*source_gate.evidence_refs, *additional_evidence_refs),
@@ -1691,6 +1738,12 @@ def _payload(
         "sector_state": {"status": "unknown", "trade_date": trade_date},
         "strategy_candidates": candidates,
         "position_actions": position_actions,
+        # The state each held position reached, with the previous state it came
+        # from and whether that previous state was actually known.  Emitted so
+        # the caller can persist it: without a written-down state, the next run
+        # is back to guessing.  ``previous_state_known`` is carried because a
+        # transition whose "from" is an assumption must not be stored as history.
+        "position_states": [dict(item) for item in position_states],
         "conflict_resolutions": conflict_resolutions,
         "execution_plan": execution_plan_block,
         "t1_plan": t1_plan_block,

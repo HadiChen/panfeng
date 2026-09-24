@@ -19,7 +19,9 @@ chase new size in.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence
+from datetime import datetime, timezone
+import hashlib
+from typing import Any, Sequence
 
 from .ledger import canonical_position_role
 
@@ -235,3 +237,122 @@ def allows_new_entry(state: str) -> bool:
     """
 
     return state not in _NO_NEW_ENTRY_STATES
+
+
+# --------------------------------------------------------------------------- #
+# Persistence
+# --------------------------------------------------------------------------- #
+#
+# The machine is pure: (previous state, evidence) -> next state.  Persisting
+# the result is what makes ``previous`` a record rather than a constant, and
+# what makes states that depend on history - ``reentry`` above all - reachable.
+
+
+def latest_state(
+    connection: Any,
+    *,
+    account_id: str,
+    symbol: str,
+) -> str | None:
+    """The state most recently recorded for a position, or ``None``.
+
+    ``None`` means "no history", which is different from "we know it is
+    ``established``": the first run on a position has no previous state at all,
+    and inventing one is what the persistence is here to stop.
+    """
+    row = connection.execute(
+        """SELECT state FROM position_state_history
+           WHERE account_id = ? AND symbol = ?
+           ORDER BY trade_date DESC, recorded_at DESC, record_id DESC
+           LIMIT 1""",
+        [account_id, symbol],
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def record_state(
+    connection: Any,
+    *,
+    account_id: str,
+    symbol: str,
+    transition: StateTransition,
+    recorded_at: datetime | None = None,
+) -> str:
+    """Append a transition to the position's history and return its record id.
+
+    Append-only: the previous row is never rewritten, so a position's state
+    history is the sequence of rows rather than the latest value of a mutable
+    field.
+    """
+    if not isinstance(account_id, str) or not account_id.strip():
+        raise ValueError("account_id must be a non-empty string")
+    if not isinstance(symbol, str) or not symbol.strip():
+        raise ValueError("symbol must be a non-empty string")
+    if not isinstance(transition, StateTransition):
+        raise ValueError("transition must be a StateTransition")
+    stamp = recorded_at or datetime.now(timezone.utc)
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
+        raise ValueError("recorded_at must be timezone-aware")
+
+    record_id = hashlib.sha256(
+        "|".join(
+            (
+                account_id,
+                symbol,
+                transition.trade_date,
+                transition.previous,
+                transition.current,
+                stamp.astimezone(timezone.utc).isoformat(),
+            )
+        ).encode("utf-8")
+    ).hexdigest()
+    connection.execute(
+        """INSERT OR IGNORE INTO position_state_history
+        (record_id, account_id, symbol, state, previous_state, trade_date,
+         trigger_facts, evidence_refs, lot_references, recorded_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [
+            record_id,
+            account_id,
+            symbol,
+            transition.current,
+            transition.previous,
+            transition.trade_date,
+            ",".join(transition.trigger_facts),
+            ",".join(transition.evidence),
+            ",".join(transition.lot_references),
+            stamp,
+        ],
+    )
+    return record_id
+
+
+def state_history(
+    connection: Any,
+    *,
+    account_id: str,
+    symbol: str,
+) -> tuple[dict[str, object], ...]:
+    """Every recorded transition for a position, oldest first."""
+    rows = connection.execute(
+        """SELECT record_id, state, previous_state, CAST(trade_date AS VARCHAR),
+                  trigger_facts, evidence_refs, lot_references,
+                  CAST(recorded_at AS VARCHAR)
+           FROM position_state_history
+           WHERE account_id = ? AND symbol = ?
+           ORDER BY trade_date, recorded_at, record_id""",
+        [account_id, symbol],
+    ).fetchall()
+    return tuple(
+        {
+            "record_id": row[0],
+            "state": row[1],
+            "previous_state": row[2],
+            "trade_date": row[3],
+            "trigger_facts": row[4].split(",") if row[4] else [],
+            "evidence_refs": row[5].split(",") if row[5] else [],
+            "lot_references": row[6].split(",") if row[6] else [],
+            "recorded_at": row[7],
+        }
+        for row in rows
+    )

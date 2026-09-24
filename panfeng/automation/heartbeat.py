@@ -16,6 +16,7 @@ from typing import Any
 
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.portfolio.ledger import PortfolioSnapshot
+from panfeng.portfolio.position_state import StateTransition, record_state
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.reports.artifacts import (
     _bundle_lock,
@@ -924,7 +925,21 @@ def run_heartbeat(
             if portfolio_binding is not None
             else None
         ),
+        previous_position_states=(
+            _load_position_states(db, account_id=portfolio_binding.account_id)
+            if portfolio_binding is not None
+            else None
+        ),
     )
+    if v2.available and portfolio_binding is not None and v2.position_states:
+        # Persist after the decision, never before: a state is what the run
+        # concluded, and writing one for a run that then failed would leave the
+        # next run reasoning from an outcome that never happened.
+        _persist_position_states(
+            db,
+            account_id=portfolio_binding.account_id,
+            states=v2.position_states,
+        )
     if v2.available:
         report_actions = v2.report_actions
         decision_status = v2.decision_status
@@ -1026,6 +1041,73 @@ def resolve_run_portfolio(
         resolution.budget_policy,
         resolution.risk_budget,
     )
+
+
+def _load_position_states(database: str | Path, *, account_id: str) -> dict[str, str]:
+    """The last recorded state of every position in the account.
+
+    Empty on a first run, which is exactly right: a position with no history has
+    no previous state, and inventing ``established`` is what persistence is here
+    to stop.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return {}
+    with DuckDBStore(path, read_only=True) as store:
+        if not _has_portfolio_schema(store.connection):
+            return {}
+        rows = store.connection.execute(
+            """SELECT symbol, state FROM position_state_history
+               WHERE account_id = ?
+               ORDER BY trade_date, recorded_at, record_id""",
+            [account_id],
+        ).fetchall()
+    # Later rows win, so the last write per symbol is the state in force.
+    states: dict[str, str] = {}
+    for symbol, state in rows:
+        states[str(symbol)] = str(state)
+    return states
+
+
+def _persist_position_states(
+    database: str | Path,
+    *,
+    account_id: str,
+    states: Sequence[Mapping[str, Any]],
+) -> None:
+    """Append this run's position states to the history.
+
+    A transition whose previous state was not actually known is skipped: storing
+    it would turn an assumption into history, and the next run would then treat
+    it as a record.  The first run on a position therefore records nothing, and
+    the second one has something real to reason from.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return
+    with DuckDBStore(path) as store:
+        if not _has_portfolio_schema(store.connection):
+            return
+        for item in states:
+            if item.get("previous_state_known") is not True:
+                continue
+            symbol = item.get("symbol")
+            trade_date = item.get("trade_date")
+            if not isinstance(symbol, str) or not isinstance(trade_date, str):
+                continue
+            record_state(
+                store.connection,
+                account_id=account_id,
+                symbol=symbol,
+                transition=StateTransition(
+                    previous=str(item.get("previous_state") or ""),
+                    current=str(item.get("state") or ""),
+                    trade_date=trade_date,
+                    trigger_facts=tuple(item.get("trigger_facts") or ()),
+                    evidence=tuple(item.get("trigger_facts") or ()),
+                    lot_references=tuple(item.get("lot_references") or ()),
+                ),
+            )
 
 
 def _validate_persisted_v2_decision(

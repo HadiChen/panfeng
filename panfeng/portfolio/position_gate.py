@@ -21,24 +21,27 @@ structural failure: vetoes also cover data problems, and selling because two
 feeds disagreed would be the worst possible reading of them.  Vetoes land on
 ``risk_combination`` instead.
 
-Two inputs are deliberately left unmapped, and both are reachability limits
-rather than oversights.  Missing evidence stays False, which lands the machine
-on its least severe state:
+Two inputs were previously unmapped and are now mapped, each from evidence the
+signal input genuinely carries:
 
-- ``ma5_broken``: no production field carries an MA5 break, and deriving one
-  from a slope would be a guess.  This keeps ``temporary_exit`` and
-  ``ma5_break_watch`` out of reach from the chain.
-- ``intraday_confirmed``: the signal input carries only *negative* intraday
-  evidence (``vwap_lost``, ``intraday_weakness``, ``confirmed_intraday_escape``).
-  There is no positive "intraday confirmed" field to read, so ``reentry``
-  cannot fire either - and it would additionally need a persisted previous
-  state, which nothing stores yet.
+- ``ma5_broken`` reads "price ended under its MA5".  That is a *state*, not an
+  event: the machine asks whether the short term is damaged, and this answers
+  it without needing the previous session.  With it mapped, ``temporary_exit``
+  and ``ma5_break_watch`` become reachable.
+- ``intraday_confirmed`` reads ``last_above_vwap``.  Only a literal ``True``
+  counts; absence is not confirmation, and treating a missing flag as
+  confirmed would fire re-entry on no evidence.
+
+Both still require a *persisted* previous state for the states that depend on
+history - ``reentry`` above all, whose branch needs the position to already be
+in ``temporary_exit`` or ``reentry``.  Missing evidence stays False, which lands
+the machine on its least severe state.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TypeGuard
 
 from panfeng.contracts import ActionType, Classification
 from panfeng.portfolio.ledger import Position, canonical_position_role
@@ -167,7 +170,50 @@ def build_state_input(
         ),
         sector_retreating=candidate.get("sector_retreat") is True,
         risk_combination_active=hard_veto,
+        ma5_broken=_ma5_broken(candidate),
+        intraday_confirmed=_intraday_confirmed(candidate),
     )
+
+
+def _ma5_broken(candidate: Mapping[str, Any]) -> bool:
+    """Whether price sits below its MA5.
+
+    This is a *state*, not an event: the machine asks "is the short term
+    damaged", and "price ended the session under the MA5" answers that without
+    needing yesterday's close as well.  Labelling it an event would need a
+    previous-session comparison the candidate does not carry, and inventing one
+    would be worse than defining the field honestly.
+
+    Both inputs have to be present and numeric.  A missing MA5 is unknown, and
+    unknown must not read as "not broken" - the machine treats a missing input
+    as its least severe state, which is only correct if we genuinely do not
+    know.
+    """
+    close = candidate.get("current_price")
+    ma5 = candidate.get("ma5")
+    if not _is_number(close) or not _is_number(ma5):
+        return False
+    return float(close) < float(ma5)
+
+
+def _intraday_confirmed(candidate: Mapping[str, Any]) -> bool:
+    """Whether the intraday tape says the position is holding up.
+
+    Read from ``last_above_vwap``: price back above the session's VWAP is the
+    positive intraday evidence the signal input actually carries.  Only a
+    literal ``True`` counts - absence is not confirmation, and treating a
+    missing flag as confirmed would fire the re-entry branch on no evidence.
+    """
+    return candidate.get("last_above_vwap") is True
+
+
+def _is_number(value: object) -> TypeGuard[int | float]:
+    """A real number: ``bool`` is excluded because it is an ``int`` in Python.
+
+    Declared as a ``TypeGuard`` so the caller's ``close`` is narrowed after the
+    check instead of staying ``Any | None``.
+    """
+    return not isinstance(value, bool) and isinstance(value, (int, float))
 
 
 def constrain_action_by_state(
