@@ -251,6 +251,45 @@ def v2_payload(root: Path, result: dict[str, Any]) -> dict[str, Any]:
     return json.loads((root / relative).read_text(encoding="utf-8"))["payload"]
 
 
+def test_a_bound_run_publishes_a_holdings_first_report(tmp_path: Path) -> None:
+    """The holdings section comes from the persisted account, not the scan.
+
+    This is the P1-6 acceptance shape: a real heartbeat, a real account in the
+    database, and a report whose holdings describe what is actually owned -
+    including the quantities read back from the lot ledger.
+    """
+    database_with_account(tmp_path)
+
+    result = run(tmp_path, configured=binding())
+
+    assert result["status"] == "completed"
+    assert "holdings" in result["artifacts"]
+    report = json.loads((tmp_path / result["artifacts"]["holdings"]).read_text())
+    assert report["research_only"] is True
+
+    holdings = report["holdings"]
+    assert holdings, "a bound account with a position must produce a holding"
+    first = holdings[0]
+    assert first["symbol"]
+    # Quantities come from the ledger, and T+1 is reflected rather than assumed.
+    assert first["total_quantity"] > 0
+    assert (
+        first["sellable_quantity"] + first["locked_quantity"]
+        == (first["total_quantity"])
+    )
+    # A lot bought today cannot be sold today.
+    if first["locked_quantity"] > 0:
+        assert "t1_unlock" in first["monitoring"]
+
+
+def test_an_unbound_run_publishes_no_holdings_section(tmp_path: Path) -> None:
+    """No account means no holdings, so the section is absent rather than empty."""
+    result = run(tmp_path, configured=None)
+
+    assert result["status"] == "completed"
+    assert "holdings" not in result["artifacts"]
+
+
 def test_without_a_binding_the_run_stays_unbound(tmp_path: Path):
     result = run(tmp_path, configured=None)
 

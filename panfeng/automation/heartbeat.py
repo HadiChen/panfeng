@@ -18,6 +18,7 @@ from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.position_state import StateTransition, record_state
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
+from panfeng.reports.positions import build_holding_view, order_report
 from panfeng.reports.artifacts import (
     _bundle_lock,
     atomic_write_immutable,
@@ -955,6 +956,27 @@ def run_heartbeat(
         decision_status = "blocked"
         data_integrity = v2.data_integrity
         v2_decision_available = False
+    # Holdings are described from the persisted account, not from the signal
+    # scan: the point of the section is what is actually owned.  Written as its
+    # own artifact so the rendering layer reads a frozen document rather than
+    # recomputing a view from live inputs.
+    holdings_report = _build_holdings_report(
+        portfolio_snapshot=portfolio_snapshot,
+        report_actions=report_actions,
+        signal_input_path=final_input_path,
+    )
+    if holdings_report is not None:
+        holdings_path = run_dir / "holdings.json"
+        _write_immutable(
+            holdings_path,
+            json.dumps(
+                holdings_report, ensure_ascii=False, sort_keys=True, allow_nan=False
+            ).encode("utf-8"),
+        )
+        run_artifacts["holdings"] = project_relative_path(
+            holdings_path, project_root=root
+        )
+
     # The v2 decision is the only decision source, so its absence is fatal:
     # reporting "completed" without a v2 bundle would publish a run whose
     # actions never existed.
@@ -1041,6 +1063,65 @@ def resolve_run_portfolio(
         resolution.budget_policy,
         resolution.risk_budget,
     )
+
+
+def _build_holdings_report(
+    *,
+    portfolio_snapshot: PortfolioSnapshot | None,
+    report_actions: Sequence[Mapping[str, Any]],
+    signal_input_path: Path,
+) -> dict[str, Any] | None:
+    """Describe every held position for the report, holdings first.
+
+    ``None`` when no account is bound: without holdings there is no holdings
+    section, and emitting an empty one would suggest the question was asked.
+
+    Market fields come from the frozen signal input, the same artifact the
+    decision read.  They are passed through as-is: a field the input does not
+    carry stays absent, and ``build_holding_view`` turns that into a named
+    unknown rather than a reused old value.
+    """
+    if portfolio_snapshot is None:
+        return None
+    rows: dict[str, Mapping[str, Any]] = {}
+    try:
+        payload = json.loads(signal_input_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        payload = None
+    if isinstance(payload, Mapping):
+        for row in payload.get("rows") or ():
+            if isinstance(row, Mapping):
+                code = row.get("code")
+                if isinstance(code, str) and code:
+                    rows[code] = row
+
+    actions: dict[str, Mapping[str, Any]] = {}
+    for action in report_actions:
+        if not isinstance(action, Mapping):
+            continue
+        symbol = action.get("symbol")
+        if isinstance(symbol, str) and symbol:
+            actions[symbol] = action
+
+    holdings = []
+    for position in portfolio_snapshot.positions:
+        row = rows.get(position.symbol, {})
+        holdings.append(
+            build_holding_view(
+                portfolio_snapshot,
+                symbol=position.symbol,
+                action=actions.get(position.symbol),
+                evidence={
+                    "price": row.get("close"),
+                    "ma5": row.get("ma5"),
+                    "ma20": row.get("ma20"),
+                    "ma60": row.get("ma60"),
+                    "vwap": row.get("vwap_20"),
+                    "structure_stage": row.get("structure_stage"),
+                },
+            )
+        )
+    return order_report(holdings=holdings, opportunities=[])
 
 
 def _load_position_states(database: str | Path, *, account_id: str) -> dict[str, str]:
