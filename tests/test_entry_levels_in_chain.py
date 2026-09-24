@@ -355,18 +355,25 @@ def candidate(**overrides: object) -> dict[str, object]:
     return base
 
 
-def run_chain(tmp_path: Path, *, cand: dict[str, object]) -> dict[str, Any]:
+def run_chain(
+    tmp_path: Path,
+    *,
+    cand: dict[str, object],
+    snapshot: Any | None = None,
+) -> dict[str, Any]:
     """Run the chain and hand back the decision payload.
 
     Typed loosely because the assertions walk the heterogeneous report the
-    pipeline publishes.
+    pipeline publishes.  ``snapshot`` overrides the default flat account so a
+    test can hold a position.
     """
     from panfeng.portfolio.ledger import LotLedger
 
-    snapshot = LotLedger(
-        starting_cash=Decimal("100000"),
-        calendar=None,
-    ).snapshot_at(GENERATED_AT)
+    if snapshot is None:
+        snapshot = LotLedger(
+            starting_cash=Decimal("100000"),
+            calendar=None,
+        ).snapshot_at(GENERATED_AT)
     result = run_minimal_v2_pipeline(
         run_id=f"{TRADE_DATE}-close-entry-levels",
         trade_date=TRADE_DATE,

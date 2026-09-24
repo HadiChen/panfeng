@@ -17,6 +17,22 @@ _ALLOWED_INTRADAY_EVIDENCE_STATUSES = frozenset(
 )
 _ALLOWED_NEXT_DAY_PLANS = frozenset({"high_open", "flat_open", "low_open"})
 
+# Which way an order would go, derived from the action.  Kept explicit rather
+# than left for every reader of the report to re-derive: a T action contains a
+# buy leg even though its classification sounds like managing a holding, and
+# ``temporary_exit_watch`` is a sell-side posture that no longer places an
+# order itself.
+_BUY_ACTIONS = frozenset({"open", "add", "positive_t"})
+_SELL_ACTIONS = frozenset({"reduce", "exit", "inverse_t"})
+
+
+def _order_side(action: str) -> str:
+    if action in _BUY_ACTIONS:
+        return "buy"
+    if action in _SELL_ACTIONS:
+        return "sell"
+    return "none"
+
 
 @dataclass(frozen=True)
 class ExecutionPlan:
@@ -37,9 +53,14 @@ class ExecutionPlan:
     t_action: TActionPlan | None = None
     research_only: bool = True
 
+    @property
+    def order_side(self) -> str:
+        return _order_side(self.action_type)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "action_type": self.action_type,
+            "order_side": self.order_side,
             "trigger_price": self.trigger_price,
             "entry_band": None if self.entry_band is None else list(self.entry_band),
             "no_chase": self.no_chase,

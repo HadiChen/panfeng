@@ -43,7 +43,7 @@ from panfeng.data.source_status import SourceObservation, source_observation_fro
 from panfeng.data.time_context import TimeContext, TradingCalendar
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
-from panfeng.portfolio.t1 import build_next_day_scenarios
+from panfeng.portfolio.t1 import NextDayScenarios, build_next_day_scenarios
 from panfeng.portfolio.budget import (
     BudgetContext,
     BudgetDecision,
@@ -62,6 +62,7 @@ from panfeng.reports.decision_bundle import (
     build_decision_bundle,
     write_decision_bundle,
 )
+from panfeng.reports.execution_plan import ExecutionPlan, project_execution_plan
 from panfeng.risk.action_plan import build_action_plan
 from panfeng.risk.levels import compute_risk_levels
 from panfeng.risk.conflicts import (
@@ -780,6 +781,7 @@ def run_minimal_v2_pipeline(
     candidates: list[dict[str, Any]] = []
     conflict_resolutions: list[dict[str, object]] = []
     position_actions: list[dict[str, object]] = []
+    execution_plans: list[dict[str, Any]] = []
     recorded_states: list[dict[str, object]] = []
     account_constraints: dict[str, object] | None = None
     reason_codes: tuple[str, ...] = ()
@@ -811,6 +813,7 @@ def run_minimal_v2_pipeline(
                     (
                         candidates,
                         position_actions,
+                        execution_plans,
                         conflict_resolutions,
                         account_constraints,
                         recorded_states,
@@ -897,6 +900,7 @@ def run_minimal_v2_pipeline(
         source_gate=source_gate,
         candidates=candidates,
         position_actions=position_actions,
+        execution_plans=execution_plans,
         conflict_resolutions=conflict_resolutions,
         transitions=transitions,
         reason_codes=reason_codes,
@@ -1080,6 +1084,7 @@ def _cover_and_resolve_candidates(
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, object]],
+    list[dict[str, Any]],
     list[dict[str, object]],
     dict[str, object] | None,
     list[dict[str, object]],
@@ -1330,6 +1335,7 @@ def _cover_and_resolve_candidates(
             decisions_by_index[index] = budget_decision
 
     position_actions: list[dict[str, object]] = []
+    execution_plans: list[dict[str, object]] = []
     conflict_resolutions: list[dict[str, object]] = []
     budget_decisions: list[dict[str, object]] = []
     position_constraints: list[dict[str, object]] = []
@@ -1388,6 +1394,34 @@ def _cover_and_resolve_candidates(
             blocking_reasons=blocking_reasons,
         )
         position_actions.append(plan.to_dict())
+        # The per-symbol execution plan is projected from the *same* ActionPlan
+        # that was just serialized, through the pinned ``project_execution_plan``
+        # contract.  Until this existed the report's execution-plan block was
+        # rebuilt by hand from the serialized dict one level up - a second,
+        # lossy producer that carried no validation and dropped the pressure,
+        # invalidation, size and quantity fields the contract defines.  Two
+        # producers for one plan is how they drift apart.
+        #
+        # ``next_day_plan`` labels the base case of the three scenarios, not a
+        # forecast: flat open is the middle case, and the report carries all
+        # three regardless.  Executability never depends on this label.
+        sized_budget = decisions_by_index.get(index)
+        size = 0 if sized_budget is None else sized_budget.proposed_quantity
+        try:
+            scenarios = _next_day_scenarios_for(plan)
+        except (ArithmeticError, ValueError):
+            scenarios = None
+        execution = project_execution_plan(
+            plan,
+            portfolio_snapshot,
+            size=size,
+            sellable_quantity=item["sellable_quantity"],
+            locked_quantity=item["locked_quantity"],
+            intraday_evidence_status=plan.evidence_status.value,
+            next_day_plan="flat_open",
+            next_day_scenarios=scenarios,
+        )
+        execution_plans.append({"symbol": item["symbol"], "plan": execution})
         conflict_resolutions.append(_conflict_payload(item["symbol"], item["decision"]))
     account_constraints: dict[str, object] | None = None
     if (
@@ -1407,9 +1441,35 @@ def _cover_and_resolve_candidates(
     return (
         processed,
         position_actions,
+        execution_plans,
         conflict_resolutions,
         account_constraints,
         recorded_states,
+    )
+
+
+def _next_day_scenarios_for(plan: ActionPlan) -> NextDayScenarios | None:
+    """The three openings a plan owes, or ``None`` when it owes none.
+
+    Only actions that create or lock a lot owe a next-day plan; projecting one
+    for a sell would describe a lot that does not exist.  Missing levels mean
+    the plan cannot honestly describe tomorrow either, so that is ``None`` too
+    and the contract records ``next_day_scenarios_missing``.
+    """
+    if plan.action_type not in {
+        ActionType.OPEN,
+        ActionType.ADD,
+        ActionType.POSITIVE_T,
+        ActionType.INVERSE_T,
+    }:
+        return None
+    band = plan.entry_band
+    if band is None or plan.pressure is None or plan.invalidation is None:
+        return None
+    return build_next_day_scenarios(
+        entry_band=(Decimal(str(band[0])), Decimal(str(band[1]))),
+        pressure=Decimal(str(plan.pressure)),
+        invalidation=Decimal(str(plan.invalidation)),
     )
 
 
@@ -1647,18 +1707,23 @@ def _first_actionable(
 
 def _execution_blocks(
     position_actions: Sequence[Mapping[str, object]],
+    execution_plans: Sequence[Mapping[str, Any]],
     *,
     status: DecisionStatus,
     stage: str,
     reason_codes: tuple[str, ...],
 ) -> tuple[dict[str, object], dict[str, object]]:
-    """Build the execution plan and the three next-day scenarios.
+    """Build the envelope execution plan and the three next-day scenarios.
 
-    These used to be hard-coded placeholders, so every run claimed "no_action"
-    overnight regardless of what the run had actually decided.  They are now
-    derived from the first actionable position action.  When there is nothing
-    actionable, or the action carries no usable levels, the placeholder stands:
-    a plan without levels has no basis for claiming a scenario.
+    The per-symbol plans are projected once, through the pinned
+    ``project_execution_plan`` contract, in the risk-resolution step.  This
+    block only picks which of them the envelope reports - it no longer rebuilds
+    a plan by hand from the serialized action dict, which was a second lossy
+    producer that dropped the pressure, invalidation, size and quantity fields
+    the contract defines and carried none of its validation.
+
+    The placeholder still stands when nothing was projected: a run with no
+    actionable candidate has no basis for claiming a scenario.
     """
 
     placeholder_execution: dict[str, object] = {
@@ -1681,37 +1746,19 @@ def _execution_blocks(
         "low_open": "no_action",
     }
 
-    actionable = _first_actionable(position_actions)
+    actionable = _first_actionable_plan(execution_plans)
     if actionable is None:
         return placeholder_execution, placeholder_t1
 
-    execution = dict(placeholder_execution)
-    execution["action_type"] = actionable.get("action_type", "no_action")
-    execution["entry_band"] = actionable.get("entry_band")
-    # Executable only once a complete next-day plan exists.  A new or locked lot
-    # without all three scenarios must not be executable, so this stays False
-    # until the scenarios are actually derived below.
-    execution["executable"] = False
-
-    band = actionable.get("entry_band")
-    pressure = actionable.get("pressure")
-    invalidation = actionable.get("invalidation")
-    if not isinstance(band, Sequence) or len(band) != 2:
-        return execution, placeholder_t1
-    if pressure is None or invalidation is None:
-        return execution, placeholder_t1
-
-    try:
-        scenarios = build_next_day_scenarios(
-            entry_band=(Decimal(str(band[0])), Decimal(str(band[1]))),
-            pressure=Decimal(str(pressure)),
-            invalidation=Decimal(str(invalidation)),
-        )
-    except (ArithmeticError, ValueError):
-        return execution, placeholder_t1
-
-    execution["next_day_scenarios"] = [item.kind for item in scenarios.as_tuple()]
-    execution["executable"] = status is DecisionStatus.READY
+    envelope = actionable.to_dict()
+    # The envelope reports the run's headline, not one symbol's bookkeeping:
+    # executable only once the whole decision is READY, which is what the
+    # previous hand-rolled version keyed off too.
+    envelope["executable"] = (
+        status is DecisionStatus.READY and actionable.executable is True
+    )
+    if actionable.next_day_scenarios is None:
+        return envelope, placeholder_t1
     t1_plan: dict[str, object] = {
         item.kind: {
             "trigger": item.trigger,
@@ -1720,9 +1767,27 @@ def _execution_blocks(
             "invalidation": item.invalidation,
             "becomes_sellable": item.becomes_sellable,
         }
-        for item in scenarios.as_tuple()
+        for item in actionable.next_day_scenarios.as_tuple()
     }
-    return execution, t1_plan
+    return envelope, t1_plan
+
+
+def _first_actionable_plan(
+    execution_plans: Sequence[Mapping[str, Any]],
+) -> ExecutionPlan | None:
+    """The first projected plan that is not a no-action, executable ones first."""
+    fallback: ExecutionPlan | None = None
+    for entry in execution_plans:
+        plan = entry.get("plan")
+        if not isinstance(plan, ExecutionPlan):
+            continue
+        if plan.action_type == "no_action":
+            continue
+        if plan.executable is True:
+            return plan
+        if fallback is None:
+            fallback = plan
+    return fallback
 
 
 def _payload(
@@ -1735,6 +1800,7 @@ def _payload(
     source_gate: SourceGate,
     candidates: list[dict[str, Any]],
     position_actions: list[dict[str, object]],
+    execution_plans: Sequence[Mapping[str, Any]],
     conflict_resolutions: list[dict[str, object]],
     transitions: list[dict[str, str]],
     reason_codes: tuple[str, ...],
@@ -1758,7 +1824,11 @@ def _payload(
     if failed_stage is not None:
         data_integrity["failed_stage"] = failed_stage
     execution_plan_block, t1_plan_block = _execution_blocks(
-        position_actions, status=status, stage=stage, reason_codes=reason_codes
+        position_actions,
+        execution_plans,
+        status=status,
+        stage=stage,
+        reason_codes=reason_codes,
     )
     return {
         "run_id": run_id,
@@ -1769,6 +1839,15 @@ def _payload(
         "sector_state": {"status": "unknown", "trade_date": trade_date},
         "strategy_candidates": candidates,
         "position_actions": position_actions,
+        # One execution plan per held-or-considered symbol, projected through
+        # the pinned contract.  The envelope above reports the run's headline;
+        # this is where the per-symbol detail lives - every plan carries its
+        # order side, size, quantities and full level set, so a reader no longer
+        # has to infer them from the action dict.
+        "execution_plans": [
+            {"symbol": item["symbol"], "plan": item["plan"].to_dict()}
+            for item in execution_plans
+        ],
         # The state each held position reached, with the previous state it came
         # from and whether that previous state was actually known.  Emitted so
         # the caller can persist it: without a written-down state, the next run
