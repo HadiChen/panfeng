@@ -15,11 +15,24 @@ behaviour rather than to a surprise trade.
 
 What is mapped, and what is not:
 
-``structure_invalidated`` comes from ``structure_stage == "breakdown"`` (P0-5
-defines breakdown as structural failure) or a risk hard veto.  ``ma5_broken``
-is deliberately **not** mapped: no production field carries an MA5 break, and
-deriving one from a slope would be a guess.  Missing evidence stays False,
-which lands the machine on its least severe state.
+``structure_invalidated`` comes from ``structure_stage == "breakdown"``,
+``structure_damage`` or ``invalidation_breached``.  A risk **hard veto is not**
+structural failure: vetoes also cover data problems, and selling because two
+feeds disagreed would be the worst possible reading of them.  Vetoes land on
+``risk_combination`` instead.
+
+Two inputs are deliberately left unmapped, and both are reachability limits
+rather than oversights.  Missing evidence stays False, which lands the machine
+on its least severe state:
+
+- ``ma5_broken``: no production field carries an MA5 break, and deriving one
+  from a slope would be a guess.  This keeps ``temporary_exit`` and
+  ``ma5_break_watch`` out of reach from the chain.
+- ``intraday_confirmed``: the signal input carries only *negative* intraday
+  evidence (``vwap_lost``, ``intraday_weakness``, ``confirmed_intraday_escape``).
+  There is no positive "intraday confirmed" field to read, so ``reentry``
+  cannot fire either - and it would additionally need a persisted previous
+  state, which nothing stores yet.
 """
 
 from __future__ import annotations
@@ -34,28 +47,22 @@ from .position_state import (
     ESTABLISHED,
     EXITED,
     HOLDING,
-    MA20_PLATFORM_SUPPORT,
     MA5_BREAK_WATCH,
-    REDUCE_MOBILE,
-    RISK_COMBINATION,
     TEMPORARY_EXIT,
     PositionStateInput,
+    _NO_NEW_ENTRY_STATES,
     next_position_state,
 )
 
-
-# States that forbid opening or adding: managing what is held is not the same
-# as opening new exposure.  Damaged-but-supporting counts as managing, not as
-# a fresh opportunity.
-_NO_ENTRY_STATES = frozenset(
-    {
-        RISK_COMBINATION,
-        REDUCE_MOBILE,
-        TEMPORARY_EXIT,
-        MA5_BREAK_WATCH,
-        MA20_PLATFORM_SUPPORT,
-        EXITED,
-    }
+# Actions that put on new exposure.  ``positive_t`` belongs here because its
+# first leg buys; ``inverse_t`` does not, because it sells first and is
+# therefore a way of reducing.  Treating "has a buy leg" and "is new exposure"
+# as the same thing would forbid the one T that a damaged position may still
+# use to lighten up.
+_ENTRY_ACTIONS = (
+    ActionType.OPEN,
+    ActionType.ADD,
+    ActionType.POSITIVE_T,
 )
 
 
@@ -76,26 +83,49 @@ def held_role(position: Position, *, default: str) -> str:
     trading candidate - a pinned fail-closed behaviour.  The gate needs the
     position's own role instead, because guarding a core lot is only possible
     if it knows the lot is core.
+
+    When lots disagree the **most protected** role wins.  A position can mix
+    core and trading lots, and picking whichever lot happens to be first would
+    silently drop the core guard whenever a trading lot sorted first - which is
+    exactly the kind of ordering-dependent protection that cannot be relied on.
+    Guarding too much costs an opportunity; guarding too little costs the
+    position the thesis was about.
     """
-    for lot in position.lots:
-        value = getattr(lot, "role", None)
-        if isinstance(value, str) and value.strip():
-            return canonical_position_role(value.strip())
-    return canonical_position_role(default)
+    roles = {
+        canonical_position_role(value.strip())
+        for value in (getattr(lot, "role", None) for lot in position.lots)
+        if isinstance(value, str) and value.strip()
+    }
+    if not roles:
+        return canonical_position_role(default)
+    if canonical_position_role("core") in roles:
+        return canonical_position_role("core")
+    if canonical_position_role("trading") in roles:
+        return canonical_position_role("trading")
+    # Sorted rather than popped: a set has no order, and a guard that depends
+    # on iteration order is not a guard.
+    return sorted(roles)[0]
 
 
 def held_horizon(position: Position, *, default: str) -> str:
     """The holding horizon a held position was bought under.
 
-    Same simplification as the role read: the first lot wins.  A position can
-    mix horizons and the machine needs one to decide whether short-term damage
-    should cost the whole position.
+    Same rule as the role: the longest horizon present wins, because a long
+    horizon is what keeps short-term damage from costing the whole position.
     """
-    for lot in position.lots:
-        value = getattr(lot, "holding_horizon", None)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return default
+    horizons = {
+        value.strip()
+        for value in (getattr(lot, "holding_horizon", None) for lot in position.lots)
+        if isinstance(value, str) and value.strip()
+    }
+    if not horizons:
+        return default
+    # cycle_position is the long-horizon value; long_position is the alias the
+    # state machine also accepts.
+    for candidate in ("cycle_position", "long_position"):
+        if candidate in horizons:
+            return candidate
+    return default if default in horizons else sorted(horizons)[0]
 
 
 def build_state_input(
@@ -167,12 +197,15 @@ def constrain_action_by_state(
         return action, None, ()
 
     if state == TEMPORARY_EXIT:
-        # Give up the mobile part rather than holding or adding to it.
+        # Hand back the mobile part.  Both T kinds are included: a positive T
+        # opens the buy leg, and an inverse T plans to buy back, neither of
+        # which belongs on a position that is being lightened.
         if action in (
             ActionType.HOLD,
             ActionType.OPEN,
             ActionType.ADD,
             ActionType.POSITIVE_T,
+            ActionType.INVERSE_T,
         ):
             return (
                 ActionType.REDUCE,
@@ -185,12 +218,7 @@ def constrain_action_by_state(
         # A core long lot keeps its exposure through short-term damage.  This
         # is the guard that used to be dead code because the horizon value it
         # compared never matched what lots carry.
-        if action in (
-            ActionType.REDUCE,
-            ActionType.EXIT,
-            ActionType.OPEN,
-            ActionType.ADD,
-        ):
+        if action in (ActionType.REDUCE, ActionType.EXIT) or action in _ENTRY_ACTIONS:
             return (
                 ActionType.HOLD,
                 Classification.HOLD_MANAGE.value,
@@ -198,7 +226,7 @@ def constrain_action_by_state(
             )
         return action, None, ()
 
-    if state in _NO_ENTRY_STATES and action in (ActionType.OPEN, ActionType.ADD):
+    if state in _NO_NEW_ENTRY_STATES and action in _ENTRY_ACTIONS:
         return (
             ActionType.HOLD,
             Classification.HOLD_MANAGE.value,
@@ -206,7 +234,8 @@ def constrain_action_by_state(
         )
 
     if state == HOLDING and action in (ActionType.OPEN, ActionType.ADD):
-        # hold_manage is not permission to chase.
+        # hold_manage is not permission to chase.  A T is left alone: managing
+        # a position with one is what hold_manage is for.
         return (
             ActionType.HOLD,
             Classification.HOLD_MANAGE.value,
@@ -219,7 +248,14 @@ def constrain_action_by_state(
 class PositionGateResult:
     """What the gate decided about one held position."""
 
-    __slots__ = ("action", "classification", "reason_codes", "state", "transition")
+    __slots__ = (
+        "action",
+        "classification",
+        "previous_state_known",
+        "reason_codes",
+        "state",
+        "transition",
+    )
 
     def __init__(
         self,
@@ -229,6 +265,7 @@ class PositionGateResult:
         transition: Any,
         reason_codes: tuple[str, ...],
         classification: str | None = None,
+        previous_state_known: bool = False,
     ) -> None:
         self.action = action
         self.state = state
@@ -236,6 +273,9 @@ class PositionGateResult:
         self.reason_codes = reason_codes
         # None means the caller keeps the classification it already has.
         self.classification = classification
+        # False when the gate had to assume the previous state because no
+        # persisted history was supplied.
+        self.previous_state_known = previous_state_known
 
     @property
     def constrained(self) -> bool:
@@ -250,16 +290,25 @@ def gate_position_action(
     assessment: Any,
     trade_date: str,
     fallback_role: str = "trading",
+    previous_state: str | None = None,
 ) -> PositionGateResult:
     """Run one held position through the state machine and constrain ``action``.
 
-    Returns the (possibly unchanged) action, the state reached, the recorded
-    transition, and reason codes describing any tightening that happened.
+    ``previous_state`` is the state the position was left in.  Nothing persists
+    it yet, so callers normally leave it unset and the machine starts from
+    ``ESTABLISHED``.  Two consequences are worth stating plainly, because both
+    are reachability limits rather than details:
+
+    - ``transition.previous`` is then an assumption, not a record.  The result
+      reports ``previous_state_known=False`` so nobody reads it as history.
+    - ``REENTRY`` needs the position to already be in ``TEMPORARY_EXIT`` or
+      ``REENTRY``, so the re-entry branch cannot fire without a persisted
+      previous state.  Threading one through is what would make it reachable.
     """
     role = held_role(position, default=fallback_role)
     horizon = held_horizon(position, default="swing_position")
     transition = next_position_state(
-        ESTABLISHED,
+        previous_state if previous_state is not None else ESTABLISHED,
         build_state_input(
             candidate,
             assessment=assessment,
@@ -278,4 +327,5 @@ def gate_position_action(
         transition=transition,
         reason_codes=reason_codes,
         classification=classification,
+        previous_state_known=previous_state is not None,
     )

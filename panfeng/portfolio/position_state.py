@@ -49,9 +49,19 @@ _ALL_STATES = (
 )
 
 # States in which new size may not be added: managing a holding is not the same
-# as opening one.
+# as opening one.  A position under short-term watch or leaning on MA20 support
+# is being managed, not offered - it belongs here for the same reason
+# ``temporary_exit`` does.  ``position_gate`` reads this same set, so leaving
+# them out would let ``allows_new_entry`` say yes to an entry the gate refuses.
 _NO_NEW_ENTRY_STATES = frozenset(
-    {TEMPORARY_EXIT, REDUCE_MOBILE, EXITED, RISK_COMBINATION}
+    {
+        TEMPORARY_EXIT,
+        REDUCE_MOBILE,
+        RISK_COMBINATION,
+        MA5_BREAK_WATCH,
+        MA20_PLATFORM_SUPPORT,
+        EXITED,
+    }
 )
 
 # Long horizons, expressed the way the lot ledger actually spells them.

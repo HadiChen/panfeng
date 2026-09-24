@@ -116,3 +116,18 @@ ValueError: classification confirmed_entry cannot emit action hold
 本批次提交时 P0-4（策略注册）仍在工作区进行中，两者都触及 `v2_pipeline.py`。
 为不混淆归属，本提交用 `git apply --cached` **只把本批次的 hunk 放进 index**，
 P0-4 的改动原封不动留在工作区。
+
+## 8. 后续复查（批次 14）
+
+批次 14 对本模块做了对抗式复查，发现并修复：
+
+- 模块 docstring 与代码矛盾（仍称 hard veto 计入结构失效）—— 已改写为实际行为；
+- `held_role` / `held_horizon` 取"第一个 lot"，混合持仓时核心仓保护依赖批次顺序 ——
+  已改为取最受保护的值；
+- `positive_t`（含买入腿）在禁入状态下未收紧、`temporary_exit` 下 `inverse_t` 未收紧 ——
+  已补齐；
+- 前态被写死为 `established` 却以记录形式呈现 —— 已增加 `previous_state` /
+  `previous_state_known` 显式区分；
+- 禁入状态集合与 `position_state._NO_NEW_ENTRY_STATES` 不一致 —— 已统一为单一来源。
+
+详情见 `../batch-14-review-fixes/README.md`。

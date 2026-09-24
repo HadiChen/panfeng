@@ -90,7 +90,9 @@ def snapshot(*transactions: PortfolioTransaction):
 
 def test_realized_pnl_is_proceeds_minus_the_cost_of_what_was_sold() -> None:
     """Buy 300 @10, sell 300 @13: realised is 900, before any fee."""
-    snap = snapshot(tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13"))
+    snap = snapshot(
+        tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13")
+    )
     result = compute_pnl(snap, symbol=SYMBOL)
 
     assert result.realized_pnl == Decimal("900")
@@ -126,7 +128,9 @@ def test_a_partial_sell_only_realises_the_sold_portion() -> None:
 
 
 def test_a_flat_symbol_has_zero_realized_and_measurable_unrealized() -> None:
-    snap = snapshot(tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="10"))
+    snap = snapshot(
+        tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="10")
+    )
     result = compute_pnl(snap, symbol=SYMBOL, current_price=Decimal("10"))
 
     assert result.realized_pnl == Decimal("0")
@@ -179,9 +183,7 @@ def test_rolling_return_includes_unrealized_when_it_is_known() -> None:
 def test_slippage_uses_the_reference_price_the_decision_was_made_at() -> None:
     """Bought at 10.2 against a 10.0 reference: 0.2 * 300 of slippage."""
     snap = snapshot(tx("b", side="buy", day=21, price="10.2"))
-    result = compute_pnl(
-        snap, symbol=SYMBOL, reference_prices={"b": Decimal("10")}
-    )
+    result = compute_pnl(snap, symbol=SYMBOL, reference_prices={"b": Decimal("10")})
 
     assert result.slippage_cost == Decimal("60")
 
@@ -212,9 +214,7 @@ def test_slippage_is_unknown_without_a_reference_price() -> None:
 def test_filling_better_than_reference_is_not_negative_slippage() -> None:
     """A better fill is luck, not a cost credit to net against real slippage."""
     snap = snapshot(tx("b", side="buy", day=21, price="9.5"))
-    result = compute_pnl(
-        snap, symbol=SYMBOL, reference_prices={"b": Decimal("10")}
-    )
+    result = compute_pnl(snap, symbol=SYMBOL, reference_prices={"b": Decimal("10")})
 
     assert result.slippage_cost == Decimal("0")
 
@@ -226,7 +226,9 @@ def test_filling_better_than_reference_is_not_negative_slippage() -> None:
 
 def test_sell_off_cost_measures_what_holding_would_have_earned() -> None:
     """Sold at 13; it then went to 15. The 2 per share given up is the cost."""
-    snap = snapshot(tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13"))
+    snap = snapshot(
+        tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13")
+    )
     result = compute_pnl(
         snap,
         symbol=SYMBOL,
@@ -240,7 +242,9 @@ def test_sell_off_cost_measures_what_holding_would_have_earned() -> None:
 
 
 def test_sell_off_cost_is_unknown_without_a_path_after_the_sale() -> None:
-    snap = snapshot(tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13"))
+    snap = snapshot(
+        tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13")
+    )
     result = compute_pnl(snap, symbol=SYMBOL)
 
     assert result.sell_off_cost is None
@@ -255,8 +259,32 @@ def test_no_sale_means_no_sell_off_cost() -> None:
     assert result.sell_off_cost == Decimal("0")
 
 
+def test_sell_off_cost_is_unmeasured_after_a_round_trip() -> None:
+    """Sold out, bought back, sold again: "what if we had held" has no answer.
+
+    The position that would have been held was never the sum of the sells, so
+    multiplying that sum by the later high would credit the strategy with
+    shares it never held at once.  Unmeasured beats invented.
+    """
+    snap = snapshot(
+        tx("b1", side="buy", day=21),
+        tx("s1", side="sell", day=22, price="13"),
+        tx("b2", side="buy", day=23),
+    )
+    result = compute_pnl(
+        snap,
+        symbol=SYMBOL,
+        post_sell_path=[PricePoint(date(2026, 9, 24), Decimal("20"))],
+    )
+
+    assert result.sell_off_cost is None
+    assert "sell_off_cost_unknown:repeated_round_trips" in result.unknowns
+
+
 def test_a_price_that_never_exceeds_the_sale_has_no_sell_off_cost() -> None:
-    snap = snapshot(tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13"))
+    snap = snapshot(
+        tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13")
+    )
     result = compute_pnl(
         snap,
         symbol=SYMBOL,
@@ -336,6 +364,67 @@ def test_pnl_is_reported_per_strategy() -> None:
     assert set(result) == {f"alpha:{SYMBOL}", f"beta:{SYMBOL}"}
 
 
+def test_two_strategies_in_one_symbol_do_not_double_count() -> None:
+    """The regression this file needed.
+
+    Both strategies hold 300 shares of the same symbol at 10, marked at 11.
+    Each is up 300 -- not 600.  An earlier version divided the work by symbol
+    only, so every strategy reported the whole position and two strategies
+    holding one symbol counted its shares twice.
+
+    The original test only asserted that the keys existed, which is why the
+    doubling survived a green suite: asserting the *numbers* is what catches
+    it, and asserting that they add up to the whole is what proves the split
+    is exhaustive rather than merely small.
+    """
+    snap = snapshot(
+        tx("b1", side="buy", day=21, strategy_id="alpha"),
+        tx("b2", side="buy", day=21, strategy_id="beta"),
+    )
+    result = compute_pnl_by_strategy(snap, current_price=Decimal("11"))
+
+    alpha = result[f"alpha:{SYMBOL}"]
+    beta = result[f"beta:{SYMBOL}"]
+    assert alpha.unrealized_pnl == Decimal("300")
+    assert beta.unrealized_pnl == Decimal("300")
+    # Together they must reproduce the whole position, not exceed it.
+    assert alpha.unrealized_pnl + beta.unrealized_pnl == Decimal("600")
+    assert compute_pnl(
+        snap, symbol=SYMBOL, current_price=Decimal("11")
+    ).unrealized_pnl == Decimal("600")
+
+
+def test_a_strategy_only_pays_for_its_own_fills() -> None:
+    """Fees follow the lots: one strategy's trade does not charge another."""
+    snap = snapshot(
+        tx("b1", side="buy", day=21, strategy_id="alpha", fee="30"),
+        tx("b2", side="buy", day=21, strategy_id="beta", fee="5"),
+    )
+    result = compute_pnl_by_strategy(snap, current_price=Decimal("10"))
+
+    assert result[f"alpha:{SYMBOL}"].fees_paid == Decimal("30")
+    assert result[f"beta:{SYMBOL}"].fees_paid == Decimal("5")
+
+
+def test_selling_one_strategy_leaves_the_other_unaffected() -> None:
+    """Realised P&L belongs to the strategy that owned the lots sold."""
+    snap = snapshot(
+        tx("b1", side="buy", day=21, strategy_id="alpha"),
+        tx("b2", side="buy", day=21, strategy_id="beta"),
+        tx("s1", side="sell", day=22, price="13", strategy_id="alpha"),
+    )
+    result = compute_pnl_by_strategy(snap, current_price=Decimal("11"))
+
+    alpha = result[f"alpha:{SYMBOL}"]
+    beta = result[f"beta:{SYMBOL}"]
+    # alpha sold out: 300 * (13 - 10), and holds nothing more.
+    assert alpha.realized_pnl == Decimal("900")
+    assert alpha.unrealized_pnl == Decimal("0")
+    # beta never sold and still holds its 300 at 10, marked at 11.
+    assert beta.realized_pnl == Decimal("0")
+    assert beta.unrealized_pnl == Decimal("300")
+
+
 def test_the_same_snapshot_always_produces_the_same_breakdown() -> None:
     snap = snapshot(
         tx("b", side="buy", day=21, quantity=500, fee="10"),
@@ -378,7 +467,9 @@ def test_a_fully_closed_position_still_costs_what_it_cost() -> None:
     Reading the cost from the lot consumptions is what keeps this honest: the
     answer here is 900, not the 3900 you get by forgetting the entry price.
     """
-    snap = snapshot(tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13"))
+    snap = snapshot(
+        tx("b", side="buy", day=21), tx("s", side="sell", day=22, price="13")
+    )
 
     assert snap.position(SYMBOL) is None  # the trap: no Position survives
 

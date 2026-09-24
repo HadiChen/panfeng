@@ -92,6 +92,25 @@ def cost_basis(self) -> Decimal:
 
 门禁：`pytest` 全量 **1750 passed**、`ruff` 全清、`mypy` 全清。
 
+## 4.1 后续复查（批次 14）
+
+批次 14 对本模块做了对抗式复查，修掉一个**必修缺陷**：
+
+`compute_pnl_by_strategy` 只按 symbol 过滤，导致同一 symbol 被两个 strategy 持有时，
+整份持仓被归到每个 strategy 名下。实测两个 strategy 各持 300 股（成本 10、现价 11），
+合计应涨 600，实际各报 600、总和 1200。
+
+**原测试只断言 key 存在、没验数值**，所以它在一个 P&L 翻倍的实现上保持绿灯 ——
+又一次"测试验证了自己构造的期望，而不是生产组件的输出"。
+
+修复：`compute_pnl` 增加 `strategy_id` 过滤，并**同时过滤 lots**（否则未实现盈亏会从
+全量 `Position` 二次翻倍）。
+
+另修：`sell_off_cost` 在往返交易（卖掉又买回）下会用一个从未同时持有的数量计算收益，
+现改为返回 `None` 并标注 `sell_off_cost_unknown:repeated_round_trips`。
+
+详情见 `../batch-14-review-fixes/README.md`。
+
 ## 5. 保留缺口
 
 - **滑点的实际记录**：账本不存决策参考价，滑点只能靠调用方事后提供 `reference_prices`

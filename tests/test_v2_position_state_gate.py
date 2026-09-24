@@ -275,7 +275,6 @@ def test_ma20_platform_support_blocks_new_entry(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "state,action,expected",
     [
-        # Exited: anything but exit/no_action becomes an exit.
         ("exited", ActionType.HOLD, ActionType.EXIT),
         ("exited", ActionType.ADD, ActionType.EXIT),
         ("exited", ActionType.OPEN, ActionType.EXIT),
@@ -298,11 +297,48 @@ def test_ma20_platform_support_blocks_new_entry(tmp_path: Path) -> None:
         ("holding", ActionType.HOLD, ActionType.HOLD),
         ("holding", ActionType.REDUCE, ActionType.REDUCE),  # managing is allowed
         ("holding", ActionType.EXIT, ActionType.EXIT),
+        # A positive T's first leg buys, so it counts as new exposure.
+        # A healthy position manages itself with either T - that is what
+        # hold_manage is for.
+        ("holding", ActionType.POSITIVE_T, ActionType.POSITIVE_T),
+        ("holding", ActionType.INVERSE_T, ActionType.INVERSE_T),
+        # A position that may not take new exposure may not open a buy leg,
+        # but may still sell first.
+        ("ma20_platform_support", ActionType.POSITIVE_T, ActionType.HOLD),
+        ("ma20_platform_support", ActionType.INVERSE_T, ActionType.INVERSE_T),
+        ("risk_combination", ActionType.POSITIVE_T, ActionType.HOLD),
+        ("ma5_break_watch", ActionType.POSITIVE_T, ActionType.HOLD),
+        # Being lightened means no buying back either.
+        ("temporary_exit", ActionType.INVERSE_T, ActionType.REDUCE),
+        ("temporary_exit", ActionType.POSITIVE_T, ActionType.REDUCE),
     ],
 )
 def test_the_gate_only_ever_tightens(state, action, expected) -> None:
     constrained, _classification, _reasons = constrain_action_by_state(action, state)
     assert constrained is expected
+
+
+def test_the_gate_never_allows_an_entry_the_machine_forbids() -> None:
+    """One-way consistency between ``allows_new_entry`` and the gate.
+
+    The two answer different questions - the machine's set is a floor, the gate
+    may be stricter - but the dangerous direction is fixed: a state the machine
+    calls closed must never come out of the gate still opening.  This caught a
+    real split when ``ma5_break_watch`` and ``ma20_platform_support`` were in
+    the gate's set but not the machine's.
+    """
+    from panfeng.portfolio.position_state import _ALL_STATES, allows_new_entry
+
+    for state in _ALL_STATES:
+        if allows_new_entry(state):
+            continue
+        constrained, _classification, reasons = constrain_action_by_state(
+            ActionType.OPEN, state
+        )
+        assert constrained is not ActionType.OPEN, (
+            f"{state} forbids new entries but the gate left an open in place"
+        )
+        assert reasons
 
 
 def test_an_unknown_state_leaves_the_action_alone() -> None:
@@ -370,3 +406,146 @@ def test_the_gate_reads_role_off_the_lots_not_the_candidate() -> None:
     # core/cycle_position rather than the candidate's trading/swing.
     assert gated.state == "holding"
     assert gated.transition.trigger_facts == ()
+
+
+def test_a_mixed_position_is_guarded_as_the_most_protected_role() -> None:
+    """Core + trading lots in one symbol must not depend on lot ordering.
+
+    Taking whichever lot came first meant a trading lot sorted first would drop
+    the core guard entirely -- protection that depends on ordering is not
+    protection.  With both present the position is treated as core, so
+    short-term damage keeps it watched instead of cutting the core exposure.
+    """
+    snapshot = snapshot_with(
+        _buy(
+            "tx-trading",
+            role="trading",
+            strategy_id="swing_trade",
+            horizon="swing_position",
+        ),
+        _buy(
+            "tx-core",
+            role="core",
+            strategy_id="trend_core",
+            horizon="cycle_position",
+            price="12",
+        ),
+    )
+    position = snapshot.position(SYMBOL)
+    assert position is not None
+
+    from panfeng.portfolio.position_gate import held_horizon, held_role
+
+    assert held_role(position, default="trading") == "core_position"
+    assert held_horizon(position, default="swing_position") == "cycle_position"
+
+
+def test_a_position_with_only_trading_lots_is_still_trading() -> None:
+    """The conservative read must not turn every position into a core one."""
+    snapshot = snapshot_with(
+        _buy("tx-trading", role="trading", strategy_id="swing_trade")
+    )
+    position = snapshot.position(SYMBOL)
+    assert position is not None
+
+    from panfeng.portfolio.position_gate import held_horizon, held_role
+
+    assert held_role(position, default="trading") == "trading_position"
+    assert held_horizon(position, default="swing_position") == "swing_position"
+
+
+# --------------------------------------------------------------------------- #
+# Honesty about what is not persisted
+# --------------------------------------------------------------------------- #
+
+
+def test_the_gate_reports_when_it_had_to_assume_the_previous_state() -> None:
+    """``transition.previous`` is an assumption unless history was supplied.
+
+    Nothing persists a position's state yet, so a consumer that reads
+    ``previous`` as a record would be reading a constant.  The gate says which
+    it is.
+    """
+    snapshot = snapshot_with(_buy("tx-base"))
+    position = snapshot.position(SYMBOL)
+    assert position is not None
+
+    without_history = gate_position_action(
+        action=ActionType.HOLD,
+        position=position,
+        candidate=candidate(),
+        assessment=None,
+        trade_date=TRADE_DATE,
+    )
+    assert without_history.previous_state_known is False
+    assert without_history.transition.previous == "established"
+
+    with_history = gate_position_action(
+        action=ActionType.HOLD,
+        position=position,
+        candidate=candidate(),
+        assessment=None,
+        trade_date=TRADE_DATE,
+        previous_state="temporary_exit",
+    )
+    assert with_history.previous_state_known is True
+    assert with_history.transition.previous == "temporary_exit"
+
+
+def test_reentry_is_not_reachable_from_the_chain_today() -> None:
+    """Re-entry needs two things the chain does not have, so it cannot fire.
+
+    The state machine only re-enters from ``temporary_exit`` or ``reentry``
+    *and* with intraday confirmation.  Nothing persists a previous state, and
+    the signal input carries no positive intraday confirmation (only negative
+    evidence like ``vwap_lost``).  This test states that limit instead of
+    leaving it to be discovered as a silent dead branch.
+
+    The machine itself does support re-entry - that is covered in
+    ``tests/test_position_state.py`` - so closing this gap is a matter of
+    supplying the two inputs, not of changing the machine.
+    """
+    snapshot = snapshot_with(_buy("tx-base"))
+    position = snapshot.position(SYMBOL)
+    assert position is not None
+
+    # No previous state, no confirmation.
+    assert (
+        gate_position_action(
+            action=ActionType.HOLD,
+            position=position,
+            candidate=candidate(intraday_confirmed=True),
+            assessment=None,
+            trade_date=TRADE_DATE,
+        ).state
+        == "holding"
+    )
+
+    # A previous state alone is still not enough: the confirmation input is
+    # never mapped, so the branch has nothing to fire on.
+    assert (
+        gate_position_action(
+            action=ActionType.HOLD,
+            position=position,
+            candidate=candidate(intraday_confirmed=True),
+            assessment=None,
+            trade_date=TRADE_DATE,
+            previous_state="temporary_exit",
+        ).state
+        == "holding"
+    )
+
+    # The machine does re-enter once both inputs are actually present.
+    from panfeng.portfolio.position_state import (
+        PositionStateInput,
+        next_position_state,
+    )
+
+    assert (
+        next_position_state(
+            "temporary_exit",
+            PositionStateInput(intraday_confirmed=True),
+            trade_date=TRADE_DATE,
+        ).current
+        == "reentry"
+    )
