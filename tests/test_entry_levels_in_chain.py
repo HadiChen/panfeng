@@ -360,12 +360,13 @@ def run_chain(
     *,
     cand: dict[str, object],
     snapshot: Any | None = None,
+    policy: Any | None = None,
 ) -> dict[str, Any]:
     """Run the chain and hand back the decision payload.
 
     Typed loosely because the assertions walk the heterogeneous report the
     pipeline publishes.  ``snapshot`` overrides the default flat account so a
-    test can hold a position.
+    test can hold a position; ``policy`` overrides the budget caps.
     """
     from panfeng.portfolio.ledger import LotLedger
 
@@ -386,7 +387,7 @@ def run_chain(
         budget_context=BudgetContext(
             as_of=GENERATED_AT, available_cash=snapshot.cash_balance
         ),
-        budget_policy=_policy(),
+        budget_policy=policy if policy is not None else _policy(),
     )
     return result.bundle.to_dict()["payload"]
 
