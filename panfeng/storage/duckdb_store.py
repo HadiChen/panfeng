@@ -809,6 +809,11 @@ class DuckDBStore:
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "005_suspension.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "006_portfolio_annotations.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(

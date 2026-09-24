@@ -26,6 +26,11 @@ _POSITION_ROLES = frozenset({"core", "trading", "core_position", "trading_positi
 _HOLDING_HORIZONS = frozenset({"cycle_position", "swing_position", "tactical_position"})
 _RECONCILIATION_STATUSES = frozenset({"pending", "reconciled", "mismatch", "unknown"})
 
+# Distinguishes "leave this annotation alone" from "clear it to None".  Without
+# a sentinel the two are the same call, and clearing a value would be
+# impossible to express.
+_UNSET = object()
+
 
 @dataclass(frozen=True)
 class HoldingAccount:
@@ -129,6 +134,30 @@ def import_account_snapshot(
     return ImportedAccountSnapshot(account=account, portfolio=portfolio)
 
 
+def _annotation_overrides(
+    connection: Any, account_id: str
+) -> dict[str, dict[str, object]]:
+    """Effective annotation values per transaction, oldest revision first.
+
+    Module level rather than a repository method because ``load_account_payload``
+    is deliberately usable from a read-only connection (the heartbeat account
+    bridge), and the overrides have to be applied on that path too - otherwise a
+    correction would be visible to the repository and invisible to the run.
+    """
+    rows = connection.execute(
+        """SELECT transaction_id, field, new_value
+           FROM portfolio_annotation_revisions
+           WHERE account_id = ?
+           ORDER BY transaction_id, revised_at, revision_id""",
+        [account_id],
+    ).fetchall()
+    overrides: dict[str, dict[str, object]] = {}
+    for transaction_id, field, new_value in rows:
+        if field in ANNOTATION_FIELDS:
+            overrides.setdefault(transaction_id, {})[field] = new_value
+    return overrides
+
+
 def load_account_payload(connection: Any, account_id: str) -> dict[str, object]:
     """Read a persisted account into the JSON payload shape the importer accepts.
 
@@ -155,6 +184,7 @@ def load_account_payload(connection: Any, account_id: str) -> dict[str, object]:
            ORDER BY executed_at, transaction_id""",
         [account_id],
     ).fetchall()
+    annotations = _annotation_overrides(connection, account_id)
     return {
         "account": {
             "account_id": row[0],
@@ -176,12 +206,16 @@ def load_account_payload(connection: Any, account_id: str) -> dict[str, object]:
                 "quantity": item[3],
                 "price": str(item[4]),
                 "executed_at": _timestamp_text(item[5]),
-                "role": item[6],
-                "strategy_id": item[7],
+                "role": annotations.get(item[0], {}).get("role", item[6]),
+                "strategy_id": annotations.get(item[0], {}).get("strategy_id", item[7]),
                 "reconciliation_source": item[8],
                 "account_id": item[9],
-                "holding_horizon": item[10],
-                "source_action_id": item[11],
+                "holding_horizon": annotations.get(item[0], {}).get(
+                    "holding_horizon", item[10]
+                ),
+                "source_action_id": annotations.get(item[0], {}).get(
+                    "source_action_id", item[11]
+                ),
                 "fee": str(item[12] if item[12] is not None else 0),
             }
             for item in transaction_rows
@@ -394,6 +428,173 @@ class PortfolioRepository:
             for row in rows
         )
 
+    def effective_annotations(
+        self,
+        *,
+        account_id: str,
+        transaction_id: str,
+        fallback: Mapping[str, object],
+    ) -> dict[str, Any]:
+        """The stored annotations with every revision applied, oldest first.
+
+        Later rows win, so the last correction made is the one in force.  Only
+        annotation fields are read: a revision aimed at a fact could not have
+        been written (``revise_annotations`` refuses those), and ignoring it
+        here keeps the reader honest about that.
+        """
+        result = {field: fallback.get(field) for field in ANNOTATION_FIELDS}
+        rows = self.store.connection.execute(
+            """SELECT field, new_value FROM portfolio_annotation_revisions
+               WHERE account_id = ? AND transaction_id = ?
+               ORDER BY revised_at, revision_id""",
+            [account_id, transaction_id],
+        ).fetchall()
+        for field, new_value in rows:
+            if field in ANNOTATION_FIELDS:
+                result[field] = new_value
+        return result
+
+    def revise_annotations(
+        self,
+        *,
+        account_id: str,
+        transaction_id: str,
+        reason: str,
+        revised_at: datetime,
+        revised_by: str | None = None,
+        role: object = _UNSET,
+        holding_horizon: object = _UNSET,
+        strategy_id: object = _UNSET,
+        source_action_id: object = _UNSET,
+    ) -> tuple[str, ...]:
+        """Correct business annotations without touching the trade facts.
+
+        Append-only: each changed field gets a row recording the previous
+        value, the new value, why, when and by whom.  ``portfolio_transactions``
+        is never updated, so the facts stay exactly as they were recorded and
+        "why does this lot say core" always has an answer.
+
+        A field left unset is not touched.  Clearing a value is expressed by
+        passing ``None`` explicitly, which is why the default has to be a
+        sentinel rather than ``None``.
+
+        Facts are refused outright: ``quantity`` is not an annotation, and an
+        interface that could quietly rewrite it would be the problem it is
+        meant to fix.
+        """
+        if not isinstance(transaction_id, str) or not transaction_id.strip():
+            raise ValueError("transaction_id must be a non-empty string")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("reason must be a non-empty string")
+        if not isinstance(revised_at, datetime) or revised_at.tzinfo is None:
+            raise ValueError("revised_at must be a timezone-aware datetime")
+
+        existing = self.store.connection.execute(
+            """SELECT role, strategy_id, holding_horizon, source_action_id
+               FROM portfolio_transactions
+               WHERE transaction_id = ? AND account_id = ?""",
+            [transaction_id, account_id],
+        ).fetchone()
+        if existing is None:
+            raise ValueError("transaction not found for this account")
+
+        current = self.effective_annotations(
+            account_id=account_id,
+            transaction_id=transaction_id,
+            fallback={
+                "role": existing[0],
+                "strategy_id": existing[1],
+                "holding_horizon": existing[2],
+                "source_action_id": existing[3],
+            },
+        )
+
+        requested: dict[str, object] = {
+            "role": role,
+            "holding_horizon": holding_horizon,
+            "strategy_id": strategy_id,
+            "source_action_id": source_action_id,
+        }
+        for field in ("role", "holding_horizon", "strategy_id", "source_action_id"):
+            if field not in requested:
+                continue
+            value = requested[field]
+            if value is _UNSET:
+                continue
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{field} must be a string or None")
+            if value is None and field in _REQUIRED_ANNOTATIONS:
+                raise ValueError(f"{field} cannot be cleared")
+            # ``role`` is stored canonically, so a caller passing the alias
+            # ("trading") has to be recognized as the same value.  Without
+            # this, a no-op revision reads as a change and writes an audit line
+            # for something that did not happen.
+            if field == "role" and isinstance(value, str):
+                requested[field] = canonical_position_role(value)
+
+        revisions: list[str] = []
+        for field in ANNOTATION_FIELDS:
+            value = requested[field]
+            if value is _UNSET:
+                continue
+            previous = current.get(field)
+            if previous == value:
+                continue
+            revision_id = _digest(
+                {
+                    "transaction_id": transaction_id,
+                    "field": field,
+                    "previous": previous,
+                    "new": value,
+                    "at": revised_at.astimezone(timezone.utc).isoformat(),
+                }
+            )
+            self.store.connection.execute(
+                """INSERT OR IGNORE INTO portfolio_annotation_revisions
+                (revision_id, account_id, transaction_id, field, previous_value,
+                 new_value, reason, revised_at, revised_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [
+                    revision_id,
+                    account_id,
+                    transaction_id,
+                    field,
+                    previous,
+                    value,
+                    reason.strip(),
+                    revised_at,
+                    revised_by,
+                ],
+            )
+            revisions.append(revision_id)
+        return tuple(revisions)
+
+    def annotation_revisions(
+        self, transaction_id: str
+    ) -> tuple[dict[str, object], ...]:
+        """Every recorded annotation change for a transaction, oldest first."""
+        rows = self.store.connection.execute(
+            """SELECT revision_id, field, previous_value, new_value, reason,
+                      CAST(revised_at AS VARCHAR), revised_by, account_id
+               FROM portfolio_annotation_revisions
+               WHERE transaction_id = ?
+               ORDER BY revised_at, revision_id""",
+            [transaction_id],
+        ).fetchall()
+        return tuple(
+            {
+                "revision_id": row[0],
+                "field": row[1],
+                "previous_value": row[2],
+                "new_value": row[3],
+                "reason": row[4],
+                "revised_at": row[5],
+                "revised_by": row[6],
+                "account_id": row[7],
+            }
+            for row in rows
+        )
+
     def _ensure_transaction_compatible(self, transaction: PortfolioTransaction) -> None:
         existing = self.store.connection.execute(
             """SELECT transaction_id, symbol, side, quantity, price,
@@ -408,8 +609,26 @@ class PortfolioRepository:
         incoming_payload = _transaction_payload(transaction)
         incoming_digest = _digest(incoming_payload)
         existing_digest = existing[13]
-        if existing_digest == incoming_digest:
-            return
+        # The stored ``content_hash`` is deliberately *not* used as a
+        # short-circuit.  It was written when the row was first saved, so after
+        # a revision it describes a state that is no longer in force - and a
+        # payload matching that stale hash would be waved through as idempotent
+        # even though it disagrees with the annotation actually in effect.
+        #
+        # The annotations compared here are the *effective* ones, i.e. the
+        # stored values with every revision applied.  Comparing the raw row
+        # would make a revised annotation look like a fresh disagreement on
+        # every subsequent save.
+        effective = self.effective_annotations(
+            account_id=existing[9] or transaction.account_id,
+            transaction_id=transaction.transaction_id,
+            fallback={
+                "role": existing[6],
+                "strategy_id": existing[7],
+                "holding_horizon": existing[10] or "swing_position",
+                "source_action_id": existing[11],
+            },
+        )
         existing_transaction = PortfolioTransaction(
             transaction_id=existing[0],
             symbol=existing[1],
@@ -417,12 +636,12 @@ class PortfolioRepository:
             quantity=existing[3],
             price=existing[4],
             executed_at=_timestamp(existing[5], "executed_at"),
-            role=existing[6],
-            strategy_id=existing[7],
+            role=effective["role"],
+            strategy_id=effective["strategy_id"],
             reconciliation_source=existing[8],
             account_id=existing[9] or "default",
-            holding_horizon=existing[10] or "swing_position",
-            source_action_id=existing[11],
+            holding_horizon=effective["holding_horizon"],
+            source_action_id=effective["source_action_id"],
             fee=existing[12] if existing[12] is not None else Decimal("0"),
         )
         derived_existing_digest = _digest(_transaction_payload(existing_transaction))
@@ -434,6 +653,22 @@ class PortfolioRepository:
                 [incoming_digest, transaction.transaction_id],
             )
             return
+
+        # Facts and annotations are checked separately.  A facts disagreement
+        # is a falsified record and is refused.  An annotations disagreement is
+        # a correction, which has its own channel and its own audit trail - it
+        # is not accepted silently here, because a silent acceptance would make
+        # an accidental relabelling indistinguishable from a deliberate one.
+        if _digest(_transaction_facts(existing_transaction)) == _digest(
+            _transaction_facts(transaction)
+        ) and _transaction_annotations(existing_transaction) != (
+            _transaction_annotations(transaction)
+        ):
+            raise ValueError(
+                "transaction annotations differ from the persisted record; "
+                "use revise_annotations() so the change is audited"
+            )
+
         audited_existing_digest = existing_digest or derived_existing_digest
         conflict_id = _digest(
             {
@@ -635,6 +870,45 @@ def _transaction_payload(transaction: PortfolioTransaction) -> dict[str, object]
         "source_action_id": transaction.source_action_id,
         "fee": _decimal_text(transaction.fee),
     }
+
+
+# A trade carries two kinds of information, and they have opposite rules.
+#
+# FACTS are what happened: what was traded, when, how much, at what price, for
+# which account.  Under a given transaction_id these can never change without
+# the record being falsified, so a disagreement is a conflict.
+FACT_FIELDS = (
+    "transaction_id",
+    "symbol",
+    "side",
+    "quantity",
+    "price",
+    "executed_at",
+    "account_id",
+    "fee",
+    "reconciliation_source",
+)
+
+# ANNOTATIONS are judgements about the lot: the role it plays, the horizon it
+# is held for, the strategy that owns it, the action that produced it.  These
+# get corrected, and a correction is not a falsification.
+ANNOTATION_FIELDS = ("role", "holding_horizon", "strategy_id", "source_action_id")
+
+# Annotations the transaction contract requires to be present.  They may be
+# corrected but not cleared, so ``revise_annotations`` refuses a ``None`` for
+# them here - at the point the caller made the mistake - rather than letting it
+# fail later inside the importer with a message about a different layer.
+_REQUIRED_ANNOTATIONS = frozenset({"role", "holding_horizon", "strategy_id"})
+
+
+def _transaction_facts(transaction: PortfolioTransaction) -> dict[str, object]:
+    payload = _transaction_payload(transaction)
+    return {field: payload[field] for field in FACT_FIELDS}
+
+
+def _transaction_annotations(transaction: PortfolioTransaction) -> dict[str, object]:
+    payload = _transaction_payload(transaction)
+    return {field: payload[field] for field in ANNOTATION_FIELDS}
 
 
 def _digest(value: object) -> str:
