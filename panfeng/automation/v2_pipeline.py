@@ -43,7 +43,15 @@ from panfeng.data.source_status import SourceObservation, source_observation_fro
 from panfeng.data.time_context import TimeContext, TradingCalendar
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
-from panfeng.portfolio.t1 import NextDayScenarios, build_next_day_scenarios
+from panfeng.portfolio.t1 import (
+    MarketSession,
+    NextDayScenarios,
+    TActionPlan,
+    TRejection,
+    build_next_day_scenarios,
+    build_t1_position,
+    build_t_action_plan,
+)
 from panfeng.portfolio.budget import (
     BudgetContext,
     BudgetDecision,
@@ -1242,6 +1250,93 @@ def _cover_and_resolve_candidates(
             base_blocking_reasons = tuple(
                 dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
             )
+        # The three openings are derived once here: a T needs them to plan its
+        # legs, and the execution-plan projection needs them to say whether the
+        # plan is executable.  Deriving them twice would let the two disagree.
+        scenarios: NextDayScenarios | None = None
+        t_plan: TActionPlan | TRejection | None = None
+        try:
+            scenarios = _scenarios_for_action(action, winner_candidate)
+        except (ArithmeticError, ValueError):
+            scenarios = None
+        # A T is only a T when it can be grounded against the real account: a
+        # sellable, non-core base to trade against, and cash that can fund the
+        # buy leg before the sell leg settles.  The two-leg state machine plans
+        # both legs here, so a T that cannot be grounded fails closed with a
+        # specific reason instead of reaching the budget and being waved off
+        # with a generic "T needs legs".
+        if action in {ActionType.POSITIVE_T, ActionType.INVERSE_T}:
+            desired = winner_candidate.get("desired_quantity")
+            if (
+                portfolio_snapshot is None
+                or isinstance(desired, bool)
+                or not isinstance(desired, int)
+                or desired < 1
+            ):
+                base_blocking_reasons = tuple(
+                    dict.fromkeys(
+                        (
+                            *base_blocking_reasons,
+                            "t_action_requires_accounted_base",
+                        )
+                    )
+                )
+            else:
+                t_plan = build_t_action_plan(
+                    kind=action.value,
+                    state=build_t1_position(portfolio_snapshot, symbol),
+                    market=MarketSession(
+                        symbol=symbol,
+                        as_of=generated_at,
+                        last_price=Decimal(
+                            str(winner_candidate.get("current_price") or 0)
+                        ),
+                    ),
+                    desired_quantity=desired,
+                    # A T may trade against any sellable lot except a core one,
+                    # so the core share of the sellable base is carved out
+                    # before the legs are matched.
+                    sellable_core=(
+                        0
+                        if position is None
+                        else position.sellable_quantity_for(role="core_position")
+                    ),
+                    entry_band=_decimal_band(winner_candidate.get("entry_band")),
+                    pressure=_decimal_level(winner_candidate.get("pressure")),
+                    invalidation=_decimal_level(
+                        winner_candidate.get(
+                            "invalidation", winner_candidate.get("invalidation_price")
+                        )
+                    ),
+                    next_day_scenarios=scenarios,
+                )
+                if isinstance(t_plan, TRejection):
+                    base_blocking_reasons = tuple(
+                        dict.fromkeys((*base_blocking_reasons, *t_plan.reason_codes))
+                    )
+                else:
+                    # The buy leg is what draws cash; the budget confirms the
+                    # funding against it rather than re-deriving the plan.
+                    buy_leg = (
+                        t_plan.first_leg
+                        if action is ActionType.POSITIVE_T
+                        else t_plan.second_leg
+                    )
+                    winner_candidate["t_buy_leg_quantity"] = buy_leg.quantity
+                    winner_candidate["t_legs"] = (
+                        {
+                            "side": t_plan.first_leg.side,
+                            "quantity": t_plan.first_leg.quantity,
+                            "cash_impact": str(t_plan.first_leg.cash_impact),
+                            "exposure_impact": str(t_plan.first_leg.exposure_impact),
+                        },
+                        {
+                            "side": t_plan.second_leg.side,
+                            "quantity": t_plan.second_leg.quantity,
+                            "cash_impact": str(t_plan.second_leg.cash_impact),
+                            "exposure_impact": str(t_plan.second_leg.exposure_impact),
+                        },
+                    )
         plan_arguments = {
             "action_plan_id": f"{run_id}:{symbol}:risk-resolved",
             "candidate_id": _optional_text(winner_candidate.get("candidate_id")),
@@ -1294,6 +1389,8 @@ def _cover_and_resolve_candidates(
                 "locked_quantity": locked_quantity,
                 "plan_arguments": plan_arguments,
                 "base_blocking_reasons": base_blocking_reasons,
+                "scenarios": scenarios,
+                "t_plan": t_plan,
             }
         )
 
@@ -1407,10 +1504,6 @@ def _cover_and_resolve_candidates(
         # three regardless.  Executability never depends on this label.
         sized_budget = decisions_by_index.get(index)
         size = 0 if sized_budget is None else sized_budget.proposed_quantity
-        try:
-            scenarios = _next_day_scenarios_for(plan)
-        except (ArithmeticError, ValueError):
-            scenarios = None
         execution = project_execution_plan(
             plan,
             portfolio_snapshot,
@@ -1419,7 +1512,10 @@ def _cover_and_resolve_candidates(
             locked_quantity=item["locked_quantity"],
             intraday_evidence_status=plan.evidence_status.value,
             next_day_plan="flat_open",
-            next_day_scenarios=scenarios,
+            next_day_scenarios=item["scenarios"],
+            t_action=(
+                item["t_plan"] if isinstance(item["t_plan"], TActionPlan) else None
+            ),
         )
         execution_plans.append({"symbol": item["symbol"], "plan": execution})
         conflict_resolutions.append(_conflict_payload(item["symbol"], item["decision"]))
@@ -1448,28 +1544,47 @@ def _cover_and_resolve_candidates(
     )
 
 
-def _next_day_scenarios_for(plan: ActionPlan) -> NextDayScenarios | None:
-    """The three openings a plan owes, or ``None`` when it owes none.
+def _decimal_band(value: object) -> tuple[Decimal, Decimal] | None:
+    """The candidate's band as Decimals, or ``None`` when it is not a pair."""
+    band = _entry_band(value)
+    if band is None:
+        return None
+    return Decimal(str(band[0])), Decimal(str(band[1]))
+
+
+def _decimal_level(value: object) -> Decimal | None:
+    level = _optional_number(value)
+    return None if level is None else Decimal(str(level))
+
+
+def _scenarios_for_action(
+    action: ActionType, candidate: Mapping[str, object]
+) -> NextDayScenarios | None:
+    """The three openings this action owes, from the candidate's own levels.
 
     Only actions that create or lock a lot owe a next-day plan; projecting one
     for a sell would describe a lot that does not exist.  Missing levels mean
     the plan cannot honestly describe tomorrow either, so that is ``None`` too
     and the contract records ``next_day_scenarios_missing``.
     """
-    if plan.action_type not in {
+    if action not in {
         ActionType.OPEN,
         ActionType.ADD,
         ActionType.POSITIVE_T,
         ActionType.INVERSE_T,
     }:
         return None
-    band = plan.entry_band
-    if band is None or plan.pressure is None or plan.invalidation is None:
+    band = _entry_band(candidate.get("entry_band"))
+    pressure = _optional_number(candidate.get("pressure"))
+    invalidation = _optional_number(
+        candidate.get("invalidation", candidate.get("invalidation_price"))
+    )
+    if band is None or pressure is None or invalidation is None:
         return None
     return build_next_day_scenarios(
         entry_band=(Decimal(str(band[0])), Decimal(str(band[1]))),
-        pressure=Decimal(str(plan.pressure)),
-        invalidation=Decimal(str(plan.invalidation)),
+        pressure=Decimal(str(pressure)),
+        invalidation=Decimal(str(invalidation)),
     )
 
 
@@ -1677,6 +1792,12 @@ def _budget_request_or_decision(
         has_fresh_setup=candidate.get("has_fresh_setup") is True,
         core_maintenance=candidate.get("core_maintenance") is True,
         position=position,
+        t_buy_leg_quantity=(
+            leg
+            if isinstance(leg := candidate.get("t_buy_leg_quantity"), int)
+            and not isinstance(leg, bool)
+            else None
+        ),
     )
 
 

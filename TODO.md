@@ -331,8 +331,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 资金优先级固定为硬风险处理 -> 核心仓维护 -> 已确认机会 -> 预启动小仓 -> 可选机会。
 - [x] 亏损仓不得因成本压力获得额外预算；保留现金缓冲。
 - [x] 只有 open/add 买入腿扣现金和增加暴露；reduce、exit 卖出腿释放暴露；hold、no_action、watch、reject 不创建资金请求。
-- [ ] `inverse_t` 卖出腿和 `positive_t` 买入腿进入批次 7 两腿状态机后，再验证现金、暴露和失败腿补偿语义。
-- [ ] 正 T 买入腿受现金和新增暴露约束，后续卖出腿只消费历史可卖批次。
+- [ ] `inverse_t` 卖出腿和 `positive_t` 买入腿进入批次 7 两腿状态机后，再验证现金、暴露和失败腿补偿语义。（**部分（批次 25）**：两腿已在生产链上对真实账户状态规划——拒绝即 fail-closed（`missing_sellable_base`/`insufficient_cash` 等），腿进报告；预算按买入腿核准资金且**净暴露为零**（同尺寸同会话）。**失败腿补偿未做**：第二腿真未成交时现金/暴露的补偿核算（第一腿已成交持仓如何入账、踏空如何记录）尚未接进链，属 P2-7 复盘计量。`second_leg_risk` 已记录 `SECOND_LEG_UNFILLED`）
+- [x] 正 T 买入腿受现金和新增暴露约束，后续卖出腿只消费历史可卖批次。（批次 25：`build_t_action_plan` 在链上运行——买入腿经 `_affordable(available_cash)` 封顶、卖出腿只在 `sellable - sellable_core` 内匹配（**core 可卖部分配腿前先扣除**，与 P1.1.a 同一规则应用到规划而非成交）；预算再确认资金（减硬性风险保留额），净暴露为零。8 条回归 `tests/test_t_legs_in_chain.py`，含 300 core + 800 trading 并存时配腿只用 800；`evidence/batch-25-t-legs-in-chain/`）
 - [x] 预算结果与输入顺序无关，可重放并输出裁减和拒绝原因。
 - [ ] **风控参数应自适应而非静态**：`risk_budget` / `symbol_cap` / `strategy_cap` / `sector_cap` / `correlation_cap` / `hard_risk_cash_reserve` 目前是 `configs/automation.yaml` 的 `portfolio.budget_policy` 里**人工设定的一次性常量**（2026-09-22 启用，绑定模拟账户 `paper-account-001`：symbol_cap 20000 / strategy_cap 40000 / sector_cap 40000 / correlation_cap 20000 / cash_reserve 10000 / risk_budget 2000）。但这些值的合理区间取决于**长期交易统计**（实际胜率、盈亏比、单笔最大不利偏移、组合回撤、止损执行率），开跑前无法拍定。计划：积累模拟交易样本后由统计反推建议值，并提供「参数随统计滚动调整」的机制，而不是让人每次手改 YAML。
 - [ ] **模拟交易需要固定的每日节奏**：时点护栏（`point-in-time fact provenance`）要求 `fact_provenance.checked_at ≤ generated_at` 且 `generated_at` 落在 `trade_date` 当天，因此**只能在收盘后抓当天数据并立即跑当天决策**；补抓历史再回放会被正确地拒绝（实测 2026-09-22 用次日数据回放 → `000001.SH point-in-time fact provenance is missing`）。需要把「交易日收盘后抓取 + 跑决策」固化成可重复的流程（定时任务或脚本），否则模拟样本会因漏跑而出现空洞。

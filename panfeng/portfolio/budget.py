@@ -42,6 +42,12 @@ class BudgetRequest:
     has_fresh_setup: bool
     core_maintenance: bool = False
     position: Position | None = None
+    # The buy leg of a planned T, already matched to the sellable base and the
+    # available cash by the two-leg state machine.  ``None`` means no such plan
+    # exists - which is exactly why a T without one is refused below: a T with
+    # no legs is not a T, and budgeting it as if it were one would invent
+    # liquidity the account does not have.
+    t_buy_leg_quantity: int | None = None
 
 
 @dataclass(frozen=True)
@@ -130,8 +136,35 @@ def propose_budget(
     }:
         return BudgetDecision("rejected", 0, reason_codes=("action_has_no_budget_leg",))
     if action_type in {ActionType.POSITIVE_T, ActionType.INVERSE_T}:
+        # Both kinds of T reverse part of an existing position inside one
+        # session: the buy leg draws cash and the same-size sell leg gives it
+        # back, so the *net* exposure change over the day is zero and the real
+        # question is whether the account can fund the buy leg before the sell
+        # leg settles.  The two-leg state machine has already matched the legs
+        # to the sellable base and the cash; the budget's job is to confirm the
+        # funding, not to re-derive the plan.
+        legs = request.t_buy_leg_quantity
+        if isinstance(legs, bool) or not isinstance(legs, int) or legs < 1:
+            return BudgetDecision(
+                "rejected", 0, reason_codes=("t_action_execution_legs_required",)
+            )
+        leg_notional = request.price * legs
+        available = context.available_cash - policy.hard_risk_cash_reserve
+        if leg_notional > available:
+            return BudgetDecision(
+                "rejected",
+                0,
+                reason_codes=("t_action_insufficient_cash",),
+            )
         return BudgetDecision(
-            "rejected", 0, reason_codes=("t_action_execution_legs_required",)
+            "proposed",
+            legs,
+            reason_codes=("t_legs_matched",),
+            cash_delta=-leg_notional,
+            # Net zero: the legs are the same size and the same session.  Bumping
+            # the symbol exposure here would double-count a position the account
+            # ends the day holding exactly as much of as it started with.
+            exposure_delta=Decimal("0"),
         )
     if action_type in {ActionType.REDUCE, ActionType.EXIT}:
         sellable = request.action_plan.sellable_quantity
