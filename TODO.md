@@ -70,9 +70,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 建立唯一 v2 应用编排服务，顺序固定为：事实与来源 -> 指标与状态 -> 策略运行时 -> 风险覆盖 -> 多策略冲突裁决 -> 组合与持仓 -> T+1 与执行计划 -> `DecisionBundle` 与日报 -> 复盘与生命周期。
 - [ ] 心跳任务、CLI、FastAPI 复用同一个 v2 应用服务，不得分别维护决策逻辑。
 - [ ] 每层只处理自己的职责，禁止下游动作反向修改上游事实、市场状态、板块状态或结构阶段。
-- [ ] 策略运行时只生成候选和交易设定，不直接修改账户或发布最终动作。
+- [x] 策略运行时只生成候选和交易设定，不直接修改账户或发布最终动作。
 - [ ] 组合与持仓层成为账户动作唯一汇总入口。
-- [ ] 报告层只能序列化最终裁决，禁止重新排序、升级、降级或补造事实。
+- [x] 报告层只能序列化最终裁决，禁止重新排序、升级、降级或补造事实。
 - [x] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
 - [ ] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。
 - [ ] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。
@@ -84,6 +84,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 心跳任务、CLI 和 API 对同一冻结输入产生语义一致、可关联的结果。
 - [ ] 注入任意阶段异常后，状态停留在正确阶段，后续阶段不得被伪造为成功。
 - [ ] 离线模式完成断网验证；报告阶段不得临时联网。
+
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：主链缺少「指标与状态」层（`market_state` / `sector_state` 恒为 `unknown`）与「复盘与生命周期」层（主链零调用）；`tools/decision_report.py` 绕开主链直接从外部 manifest 铸造 bundle；组合与预算层写回候选字典；`mode` 在主链内无语义且 `offline` / `review` 两个模式不可达；v2 链缺少候选时效分类维度，因此「盘前没有当日分时证据不得输出今天可试」目前无法在主链内表达。
 
 ### P0-2 建立唯一规范领域契约
 
@@ -99,21 +101,21 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 统一 ActionType：open、add、hold、reduce、temporary_exit_watch、positive_t、inverse_t、exit、no_action。
 - [x] 统一账户动作分类：starter_only、confirmed_entry、hold_manage、temporary_exit_watch、reject、watch_only。
 - [x] 统一候选时效分类：today_actionable、tomorrow_confirm、watch_only、reject。
-- [ ] 统一证据类型：market、sector、structure、momentum、divergence、chip、volatility、intraday。
+- [x] 统一证据类型：market、sector、structure、momentum、divergence、chip、volatility、intraday。
 - [x] 统一来源状态：available、stale、single_source、diverged、conflict、unavailable、unknown。
 - [x] 合并 `ActionDirective` 与重复 `ActionPlan`，最终只保留一个规范 `action_plan`。
-- [ ] `research_thesis` 完整包含 `thesis_id`、`title`、`scope`、`horizon`、`evidence_refs`、`assumptions`、`invalidation_conditions`、`status`、`created_at`、`version`；只决定看什么和看多长，不直接产生买点。
-- [ ] `sector_view` 完整包含 `sector_id`、`trade_date`、`market_regime`、`sector_stage`、`relative_strength`、`breadth_evidence`、`core_symbols`、`source_gate`、`evidence_refs`、`status`，并绑定 `thesis`、版本、`as_of` 和 `generated_at`。
+- [x] `research_thesis` 完整包含 `thesis_id`、`title`、`scope`、`horizon`、`evidence_refs`、`assumptions`、`invalidation_conditions`、`status`、`created_at`、`version`；只决定看什么和看多长，不直接产生买点。
+- [x] `sector_view` 完整包含 `sector_id`、`trade_date`、`market_regime`、`sector_stage`、`relative_strength`、`breadth_evidence`、`core_symbols`、`source_gate`、`evidence_refs`、`status`，并绑定 `thesis`、版本、`as_of` 和 `generated_at`。
 - [ ] `strategy_candidate` 完整包含 `candidate_id`、`symbol`、`asset_type`、`strategy_id`、`strategy_version`、`signal_stage`、`candidate_classification`、`action_strength`、`structure_snapshot`、`setup`、`risk_snapshot`、`source_gate`、`evidence_refs`、`trade_date`、`generated_at` 和状态迁移历史。
-- [ ] `signal_evidence` 公共字段包含 `evidence_id`、`kind`、`status`、`as_of`、`source`、`data_date`、`confidence`、`is_hard_constraint`、`evidence_refs`、`generated_at`、`research_only`；数据缺失必须是 `unknown`，不得写成 0、偏强或偏弱。
-- [ ] `SourceGate` 完整包含 `gate_id`、`status`、`reason_codes`、`evidence_refs`、`source_identity`、`last_success_at`、`data_date`、`adjustment_mode`、`error_refs`，并保留盘中原始 `ok`、`single_source`、`diverged`、`unavailable` 状态。
+- [x] `signal_evidence` 公共字段包含 `evidence_id`、`kind`、`status`、`as_of`、`source`、`data_date`、`confidence`、`is_hard_constraint`、`evidence_refs`、`generated_at`、`research_only`；数据缺失必须是 `unknown`，不得写成 0、偏强或偏弱。
+- [x] `SourceGate` 完整包含 `gate_id`、`status`、`reason_codes`、`evidence_refs`、`source_identity`、`last_success_at`、`data_date`、`adjustment_mode`、`error_refs`，并保留盘中原始 `ok`、`single_source`、`diverged`、`unavailable` 状态。
 - [ ] `holding_account` 和 `position_lot` 使用统一字段并保存交易与对账来源追溯；`cost_basis` 仅用于盈亏和管理。
 - [ ] `review_record` 完整包含 `review_id`、`candidate_id`、`action_plan_id`、`review_date`、`expected_path`、`actual_path`、`outcome`、`miss_reason`、`data_issue`、`strategy_issue`、`execution_issue`、`lessons`，并绑定原 `DecisionBundle` 摘要、实际行情来源追溯、复盘周期和版本。
 - [ ] 规范 `action_plan` 包含动作标识、候选/账户关联、动作类型、动作分类、决策状态、结构阶段、交易设定、风险覆盖、来源闸门、入场区间、禁追位、压力位、失效位、仓位前提、可卖数量、锁定数量、T+1 计划、原因码、证据引用、日期、时间、置信度、可执行标志和安全标志。
 - [x] 规范 `RiskOverlay` 包含状态、风险类型、原因码、证据族、证据引用、时间、来源闸门、是否硬否决、覆盖前动作和覆盖后动作。
-- [ ] `BudgetRequest` 直接消费规范 `action_plan`，并显式表达每条执行腿的现金影响和暴露影响。
-- [ ] DecisionBundle 为强类型、不可变、schema_version=2 的顶层契约，至少包含 data_integrity、market_state、sector_state、strategy_candidates、position_actions、execution_plan、t1_plan、review_hooks。
-- [ ] DecisionBundle 同时包含 report_id、input_manifest_hash、status、research_only、offline、canonical_objects、source_dates、evidence_refs、transition_history、account_constraints、strategy_identity、lifecycle_scope 和 preregistration_artifact 的明确类型与必填条件。
+- [x] `BudgetRequest` 直接消费规范 `action_plan`，并显式表达每条执行腿的现金影响和暴露影响。
+- [x] DecisionBundle 为强类型、不可变、schema_version=2 的顶层契约，至少包含 data_integrity、market_state、sector_state、strategy_candidates、position_actions、execution_plan、t1_plan、review_hooks。
+- [x] DecisionBundle 同时包含 report_id、input_manifest_hash、status、research_only、offline、canonical_objects、source_dates、evidence_refs、transition_history、account_constraints、strategy_identity、lifecycle_scope 和 preregistration_artifact 的明确类型与必填条件。
 - [ ] 全局不变量固定为：报告日期、行情日期和来源日期可追溯；一个计划不能同时买入和退出；当日买入不得计入当日可卖；阻断来源或硬否决下不得 executable=true；同一报告 ID 不可覆盖；同标的多策略冲突必须显式记录。
 
 验收标准：
@@ -122,6 +124,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 每个 DTO 完成构造、不可变性、JSON 往返、JSON Schema、时区、ISO 日期、有限数值、稳定 ID、版本和必填证据引用测试。
 - [ ] 非法枚举、分类混用、互斥动作共存、阻断状态可执行等反例全部失败即拒绝。
 - [ ] `DecisionBundle` 每个分区都反序列化为强类型 DTO，不能只检查分区键存在。
+
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：只有 `ActionPlan` 有 JSON Schema；`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 没有规范 DTO（主链用 dict，后两者全仓无定义）；证据 DTO 尚未接入生产链（生产证据走候选字段与 `RiskAssessment.evidence_families`，后者是 `sector` / `risk` / `momentum` 另一套更粗的词表）；契约入口未收敛（DTO 分散在 `contracts.py` / `research.py` / `reports/decision_bundle.py` / `portfolio/budget.py`）；`DecisionBundle` 只有 `position_actions` 分区反序列化为强类型 DTO。
 
 ### P0-3 完整实现事实、来源、资产类型和来源追溯
 

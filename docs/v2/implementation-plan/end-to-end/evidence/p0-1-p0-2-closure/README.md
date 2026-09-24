@@ -1,0 +1,155 @@
+# P0-1 / P0-2 收口审计
+
+老大问「P0-1、P0-2 还有很多没打钩，怎么回事」。这份证据回答两件事：每条到底是
+**已实现只是没勾**还是**真缺口**，以及据此勾掉的每一条的依据是什么。
+
+结论先说：**两种都有，而且真缺口比预想的多。** 不是"文档滞后"一句话能盖过去的。
+
+---
+
+## 一、按 TODO 条目逐条审计
+
+### P0-1 打通唯一的 v2 端到端生产链
+
+| TODO 行 | 条目 | 判定 | 依据 |
+|---|---|---|---|
+| 70 | 唯一编排服务，九层固定顺序 | **部分** | 主链 `v2_pipeline.py:684 run_minimal_v2_pipeline`；缺「指标与状态」层与「复盘与生命周期」层 |
+| 71 | 心跳 / CLI / FastAPI 复用同一服务 | **部分** | 心跳 `automation/heartbeat.py:911`、CLI `tools/v2_decision.py:19` 都走 `run_v2_decision`；dashboard 只读工件 ✔；但 `tools/decision_report.py:57` 绕开主链直接从外部 manifest 铸造 bundle |
+| 72 | 禁止下游反向修改上游 | **部分** | 未发现写回 market_state / sector_state / structure_stage；但 `v2_pipeline.py:1059`、`1126→921` 由组合层与预算层写回候选字典 |
+| 73 | 策略运行时不碰账户 | **已实现** | `panfeng/strategies/` 全部模块零 ledger / account 引用 → 已勾，钉在 `tests/test_p0_1_layer_boundaries.py` |
+| 74 | 组合与持仓层是账户动作唯一汇总入口 | **部分** | `position_actions` 唯一生成点在主链 `v2_pipeline.py:1209`；但 `ActionPlan` 工厂住在 `risk/action_plan.py:22`，汇总逻辑在编排器而非 portfolio 层 |
+| 75 | 报告层只序列化最终裁决 | **已实现** | `reports/decision_bundle.py:135` 只校验+冻结，`:88-99` 反而收紧；报告层不联网、不反向依赖策略/组合层 → 已勾，钉在同一测试文件 |
+| 76 | 运行时状态机覆盖八阶段 | 已勾（**本次发现实际不可达**） | 见第二节 |
+| 77 | 阶段失败保留失败位置 / 原因码 / 输入引用 / 已完成事实 | **部分（本次修了一部分）** | 风险 / 组合 / 预算层原先只捕获 `(TypeError, ValueError)`，本次扩为 `Exception` 并新增 `data_integrity.failed_stage`；报告层仍无兜底 |
+| 78 | 四种模式走同一主链 | **部分** | `mode` 在三处校验，但主链内零分支；`offline` / `review` 从任何入口都不可达（`heartbeat.py:42`、`v2_decision.py:21` 只接受 preopen/intraday/close） |
+| 79 | 盘前 / 盘中 / 收盘门禁与冻结 | **未实现** | v2 链不产 `CandidateClassification`（全仓除测试外零引用），盘前不要求 intraday 证据，结构上无法阻止盘前输出可执行买入 |
+| 83 | 真实工件四 ID 可追踪 | **部分** | `data/reports/v2/2026-09-21-intraday-.../report.json` 四个 ID 齐全可关联 ✔；但 v2 决策层在 `heartbeat.json` 的 `steps` 里没有 step，工件不能逐层证明 |
+| 84 | 心跳 / CLI / API 语义一致 | **未实现** | 全仓无任何测试把三个入口放同一冻结输入上比对 |
+| 85 | 注入任意阶段异常后停在正确阶段 | **部分** | 已有候选层与风险层的注入测试；组合 / 预算 / T+1 / 报告层零覆盖 |
+| 86 | 离线断网验证 + 报告不联网 | **部分** | 报告层不联网 ✔（已钉住）；断网验证未找到，且 `offline` 模式无入口可达 |
+
+### P0-2 建立唯一规范领域契约
+
+| TODO 行 | 条目 | 判定 | 依据 |
+|---|---|---|---|
+| 92 | 唯一版本化契约模块 + JSON Schema | **部分** | 只有 `ActionPlan` 有 schema（`contracts.py:913`） |
+| 93 | 交易设定统一指 `setup` | 待核 | — |
+| 94 | 删除或显式适配重复 DTO | 部分 | `ActionDirective = ActionPlan` 已合并（已勾）；v1 适配器仍在 `reports/compat.py` |
+| 102 | 统一证据类型 | **本次补上** | 新增 `contracts.py::EvidenceKind`，`SignalEvidence.kind` 从自由字符串收敛为闭合枚举 → 已勾 |
+| 105 | `research_thesis` 完整字段 | **已实现** | `research.py:30` 十字段齐全 → 已勾 |
+| 106 | `sector_view` 完整字段 | **已实现** | `research.py:97` 齐全且绑定 thesis / 版本 / as_of / generated_at → 已勾 |
+| 107 | `strategy_candidate` 完整字段 | **未实现** | 主链用 dict（`v2_pipeline.py:151`），缺 asset_type / strategy_version / action_strength / risk_snapshot / source_gate / trade_date / generated_at / 状态迁移历史；且 `classification` 装的是**账户动作分类**，与已勾的第 95 行「禁止混装」冲突 |
+| 108 | `signal_evidence` 公共字段 | **已实现（DTO 层）** | `contracts.py:345` 十一字段齐全，缺失必须 unknown → 已勾。**但生产零构造点**，见第三节 |
+| 109 | `SourceGate` 完整字段 | **已实现** | `contracts.py:416` 十字段齐全 → 已勾。口径说明：TODO 提到的原始 `ok` 在 v2 契约里规范为 `available`，不是缺失 |
+| 110 | `holding_account` / `position_lot` | **未实现** | 全仓除 `CANONICAL_OBJECT_TYPES` 定义外零命中，没有 DTO |
+| 111 | `review_record` | **未实现** | 同上，没有 DTO |
+| 112 | 规范 `action_plan` 完整字段 | **部分** | `contracts.py:612` 字段基本齐全，但缺 TODO 明列的「T+1 计划」（t1_plan 只在 DecisionBundle 分区，不在 action_plan 内） |
+| 114 | `BudgetRequest` 消费规范 action_plan | **已实现** | `budget.py:28` + `propose_budget` 首行 isinstance 硬校验，每条腿显式给 cash_delta / exposure_delta → 已勾 |
+| 115 | DecisionBundle 强类型不可变 v2 | **已实现** | `decision_bundle.py:38` frozen dataclass + `schema_version must be 2` → 已勾 |
+| 116 | DecisionBundle 扩展字段 | **已实现** | 五个 payload 分区在 `_REQUIRED_PAYLOAD_KEYS`；三个注册字段要么全给要么全无 → 已勾 |
+| 117 | 全局不变量 | 部分 | 单动作、阻断/否决下不可执行 ✔；「当日买入不计入当日可卖」等同标的多策略冲突记录在其它层 |
+| 121 | 契约单一入口 | **未实现** | DTO 分散在四个模块 |
+| 122 | 每个 DTO 的往返 / 时区 / 版本等测试 | **部分** | 多数 DTO 没有 `from_dict`，无法做 JSON 往返 |
+| 123 | 反例失败即拒绝 | 部分 | 已覆盖主要反例 |
+| 124 | 每个分区反序列化为强类型 DTO | **未实现** | 只有 `position_actions` 有 `_normalize_position_actions` |
+
+---
+
+## 二、本次修掉的一个真 bug：状态机在生产里走不完
+
+`run_minimal_v2_pipeline` 原来的阶段推进是：
+
+```python
+stage = _advance(..., "risk_covered", ...)
+if portfolio_snapshot is not None:
+    stage = _advance(..., "portfolio_resolved", ...)   # 到此为止，再也不动
+elif 全部动作都是 no_action:
+    一口气快进到 review_pending
+```
+
+双向失真：
+
+- **绑了账户**（生产的唯一形态）时，`plan_published` 和 `review_pending` **永远不可达**。真实工件
+  `data/reports/v2/2026-09-23-close-20260923T100557000000Z/report.json` 就是停在
+  `portfolio_resolved`，`transition_history` 只有 5 跳。也就是说，TODO 第 76 行声称的状态机
+  覆盖，在生产里是不成立的。
+- **没绑账户**时反过来凭空快进，把没做的工作记成已完成。
+
+修法（`v2_pipeline.py::_stages_after_risk`）：
+
+- `portfolio_resolved` **只在绑了账户时推进**——没有快照就没有可解析的东西，声称解析过就是
+  伪造跳过的阶段，违反第 77 行。
+- `plan_published` 和 `review_pending` **无条件推进**——execution_plan、t1_plan、review_hooks
+  在风险层之后本来就是无条件产出的。
+
+钉在 `tests/test_p0_1_stage_progression.py`（8 条）。
+
+## 三、本次补上的兜底
+
+风险 / 组合 / 预算层原先只捕获 `(TypeError, ValueError)`。一个 `AttributeError`（例如 sizing
+读到形状不对的输入）会一路穿透到心跳层，把当天已经产出的候选、证据引用、阶段历史**全部丢掉**，
+只剩一个 failed。第 77 行要求的是降级保留，不是整轮报废。
+
+改动：扩为 `except Exception`，并在 `data_integrity` 新增 `failed_stage` 显式记录失败发生在
+哪个阶段（`pipeline_stage` 只说明停在哪，两者语义不同）。
+
+钉在 `tests/test_p0_1_stage_progression.py::test_unexpected_exception_in_coverage_degrades_instead_of_discarding`
+等 3 条。
+
+## 四、本次补上的证据类型枚举
+
+`contracts.py::EvidenceKind` 为闭合枚举（market / sector / structure / momentum / divergence /
+chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛为枚举，未知值构造即拒绝。
+
+**必须说明的剩余缺口**：生产链目前**不构造** `SignalEvidence`。生产证据走两条路——候选 dict 的
+字段，以及 `RiskAssessment.evidence_families`，后者用的是 `sector` / `risk` / `momentum` 另一套
+**更粗的词表**，与本枚举并不一致。把两套词表统一是独立的工作，本次没有假装做过。
+
+## 五、测试与辨别力
+
+新增 / 修改：
+
+- `tests/test_p0_2_contract_closure.py`（19 条）——钉住 P0-2 的 102 / 105 / 106 / 108 / 109 / 114 / 115 / 116
+- `tests/test_p0_1_stage_progression.py`（11 条）——钉住阶段推进与失败兜底
+- `tests/test_p0_1_layer_boundaries.py`（4 条）——钉住第 73 / 75 行的层职责边界
+- 更新 4 条既有断言（`test_v2_setup_integration.py` 3 处、`test_portfolio_resolution.py` 1 处）：
+  它们固化的是「绑账户停在 portfolio_resolved」「未绑账户停在 risk_covered」这个 bug 行为，
+  按「新约束让旧测试变红就更新用例」处理，改动方向是**更强**（要求走完），不是放松。
+
+变异测试（改生产代码看测试是否变红）：
+
+| 变异 | 结果 |
+|---|---|
+| 去掉 confidence 上下界校验 | caught |
+| 去掉 SectorView 的 source_gate 类型校验 | caught |
+| 去掉 BudgetRequest 的规范 ActionPlan 校验 | caught |
+| 买入腿现金影响符号翻转 | caught |
+| 去掉 schema_version 必须为 2 | caught |
+| 从必需分区删掉 t1_plan | caught |
+| 去掉注册绑定残缺检查 | caught |
+| 去掉 canonical object 身份一致性检查 | caught |
+| 绑账户只推进到 portfolio_resolved（旧行为） | caught |
+| 未绑账户也声称 portfolio_resolved | caught |
+| 异常捕获收窄回 (TypeError, ValueError) | caught |
+| 不记录失败位置 | caught |
+| kind 退回自由字符串 | caught |
+| strategies/ 注入 ledger import | caught |
+| reports/ 注入 requests import | caught |
+
+15/15 全捕获。全量回归通过。
+
+## 六、仍然没做的部分（不是漏勾）
+
+按优先级排：
+
+1. **`tools/decision_report.py` 绕链铸造 bundle** —— 它有配套测试，产出会被 dashboard 当正式
+   v2 决策读。TODO 第 58 行已勾的那条断言（"无外部预制载荷注入面"）与代码不符。
+2. **主链缺「指标与状态」层** —— `signal_input.py:446 / 609` 算出了 market_regime 与
+   sector_stage，但从未进入 bundle，`market_state` / `sector_state` 恒为 `unknown`。
+3. **主链缺「复盘与生命周期」层** —— 复盘只有独立 CLI `tools/review_signals.py`，主链零调用。
+4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。
+5. **`mode` 在主链内无语义，`offline` / `review` 不可达**。
+6. **候选时效分类维度缺失** —— 第 79 行的盘前 / 盘中门禁在主链内无从表达。
+7. **契约单一入口（121）** —— 需跨十余个文件收敛 import，与并发进行的批次 15/16
+   在同一批文件上冲突，建议独立批次做。
+8. **`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 的规范 DTO**。
