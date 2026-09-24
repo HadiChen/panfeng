@@ -42,6 +42,7 @@ from panfeng.data.fact_provenance import validate_daily_bar_fact_raw
 from panfeng.data.source_status import SourceObservation, source_observation_from_dict
 from panfeng.data.time_context import TimeContext, TradingCalendar
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
+from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
 from panfeng.portfolio.t1 import build_next_day_scenarios
 from panfeng.portfolio.budget import (
     BudgetContext,
@@ -932,6 +933,54 @@ def _size_candidate(
     shares = int(min(by_risk, by_cash) // 100) * 100
     if shares >= 100:
         candidate["desired_quantity"] = shares
+
+    # Assessed after sizing on purpose: budget consumption is a property of the
+    # position, not of one share, so the quantity has to exist first.  This
+    # records rather than resizes - shrinking every main-board position by a
+    # full limit move would be a far bigger change than the problem reported.
+    _record_execution_risk(candidate, risk_budget=risk_budget, quantity=shares)
+
+
+def _record_execution_risk(
+    candidate: dict[str, Any],
+    *,
+    risk_budget: Decimal,
+    quantity: int,
+) -> None:
+    """Attach the limit-move / T+1 assessment to the candidate.
+
+    ``t1_locked`` is passed as ``True`` because this runs while *planning* a
+    buy: under T+1 the lot bought today cannot be sold today, so the first day
+    of every new position is unhedgeable by construction.  That is not an
+    assumption about this particular name, it is the rule.
+
+    Failures are swallowed: an assessment is evidence, and evidence that cannot
+    be produced must not take a run down.  The candidate simply carries no
+    ``execution_risk`` key, which downstream reads as unknown.
+    """
+    code = candidate.get("code")
+    price = candidate.get("current_price")
+    invalidation = candidate.get("invalidation_price")
+    if not isinstance(code, str) or not code.strip():
+        return
+    if isinstance(price, bool) or not isinstance(price, (int, float)) or price <= 0:
+        return
+    if isinstance(invalidation, bool) or not isinstance(invalidation, (int, float)):
+        return
+    if quantity <= 0:
+        return
+    try:
+        risk = assess_execution_risk(
+            ticker=ticker_of(code),
+            entry=Decimal(str(price)),
+            invalidation=Decimal(str(invalidation)),
+            risk_budget=risk_budget,
+            quantity=quantity,
+            t1_locked=True,
+        )
+    except ValueError:
+        return
+    candidate["execution_risk"] = risk.to_dict()
 
 
 def _volatility_floor(
