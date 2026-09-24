@@ -17,6 +17,7 @@ from typing import Any
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.position_state import StateTransition, record_state
+from panfeng.portfolio.reduction import plan_reductions
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.reports.positions import build_holding_view, order_report
 from panfeng.reports.artifacts import (
@@ -1121,7 +1122,14 @@ def _build_holdings_report(
                 },
             )
         )
-    return order_report(holdings=holdings, opportunities=[])
+    report = order_report(holdings=holdings, opportunities=[])
+    # The order lots would be cut in if the book went over a limit.  Emitted
+    # unconditionally as a standing answer rather than only when a breach is
+    # detected: the operator deciding how to get back under a cap should not
+    # have to wait for the system to notice, and the order does not depend on
+    # how far over the book is.
+    report["reduction_order"] = plan_reductions(portfolio_snapshot).to_dict()
+    return report
 
 
 def _load_position_states(database: str | Path, *, account_id: str) -> dict[str, str]:

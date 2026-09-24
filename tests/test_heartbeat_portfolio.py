@@ -282,6 +282,19 @@ def test_a_bound_run_publishes_a_holdings_first_report(tmp_path: Path) -> None:
         assert "t1_unlock" in first["monitoring"]
 
 
+def test_the_holdings_report_carries_the_reduction_order(tmp_path: Path) -> None:
+    """If the book goes over a limit, the report already says what gets cut."""
+    database_with_account(tmp_path)
+
+    result = run(tmp_path, configured=binding())
+
+    report = json.loads((tmp_path / result["artifacts"]["holdings"]).read_text())
+    assert "reduction_order" in report
+    order = report["reduction_order"]
+    assert isinstance(order["targets"], list)
+    assert isinstance(order["needs_human_decision"], bool)
+
+
 def test_an_unbound_run_publishes_no_holdings_section(tmp_path: Path) -> None:
     """No account means no holdings, so the section is absent rather than empty."""
     result = run(tmp_path, configured=None)
