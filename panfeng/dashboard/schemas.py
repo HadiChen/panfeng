@@ -6,13 +6,9 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
+from panfeng.contracts import DecisionStatus
+
 from pydantic import BaseModel, ConfigDict, Field
-
-
-class DecisionStatus(StrEnum):
-    READY = "ready"
-    PARTIAL = "partial"
-    BLOCKED = "blocked"
 
 
 class SourceGateStatus(StrEnum):
@@ -97,7 +93,7 @@ class SourceObservation(DashboardModel):
     error: str | None = None
 
 
-class SourceGate(DashboardModel):
+class SourceGateView(DashboardModel):
     status: SourceGateStatus
     allowed: bool
     reason: str | None = None
@@ -106,7 +102,7 @@ class SourceGate(DashboardModel):
 
 class DataIntegrity(DashboardModel):
     status: str
-    source_gates: dict[str, SourceGate] = Field(default_factory=dict)
+    source_gates: dict[str, SourceGateView] = Field(default_factory=dict)
     reason_codes: list[str] = Field(default_factory=list)
     blocked_sections: list[str] = Field(default_factory=list)
     failed_ingestions: list[dict[str, Any]] = Field(default_factory=list)

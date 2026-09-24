@@ -5,7 +5,12 @@ from typing import Any, cast
 
 import pytest
 
-from panfeng.data.source_status import SourceGate, SourceObservation, evaluate, observe
+from panfeng.data.source_status import (
+    SourceGateVerdict,
+    SourceObservation,
+    evaluate,
+    observe,
+)
 from panfeng.risk.levels import compute_risk_levels
 from panfeng.strategies.rules import scan_records, scan_symbol
 import tools.signal_scan as signal_scan_module
@@ -163,7 +168,7 @@ def test_daily_source_gate_failure_rejects_candidate():
 
 
 def test_inconsistent_allowed_flag_cannot_bypass_nonavailable_status():
-    inconsistent = SourceGate("unavailable", True, "bad input", ())
+    inconsistent = SourceGateVerdict("unavailable", True, "bad input", ())
     result = scan_symbol(
         base_row(), daily_gate=inconsistent, intraday_gate=ready_intraday()
     )
@@ -172,7 +177,7 @@ def test_inconsistent_allowed_flag_cannot_bypass_nonavailable_status():
 
 
 def test_available_gate_without_source_observation_fails_closed():
-    unverifiable = SourceGate("available", True, "unverifiable input", ())
+    unverifiable = SourceGateVerdict("available", True, "unverifiable input", ())
     result = scan_symbol(
         base_row(), daily_gate=unverifiable, intraday_gate=ready_intraday()
     )
@@ -183,7 +188,9 @@ def test_available_gate_without_source_observation_fails_closed():
 @pytest.mark.parametrize("allowed", [1, "true"])
 def test_programmatic_non_boolean_gate_allowed_fails_closed(allowed):
     valid_observation = ready_daily().observations[0]
-    forged = SourceGate("available", allowed, "manually forged", (valid_observation,))
+    forged = SourceGateVerdict(
+        "available", allowed, "manually forged", (valid_observation,)
+    )
     result = scan_symbol(base_row(), daily_gate=forged, intraday_gate=ready_intraday())
 
     assert result.classification == "reject"
@@ -193,7 +200,7 @@ def test_programmatic_non_boolean_gate_allowed_fails_closed(allowed):
 def test_conflicted_observation_blocks_even_if_gate_claims_available():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
     # Construct the inconsistent external object explicitly to bypass evaluate().
-    inconsistent = SourceGate(
+    inconsistent = SourceGateVerdict(
         "available",
         True,
         "bad aggregate",
@@ -217,7 +224,7 @@ def test_conflicted_observation_blocks_even_if_gate_claims_available():
 
 def test_duplicate_intraday_source_cannot_satisfy_dual_source_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    duplicate = SourceGate(
+    duplicate = SourceGateVerdict(
         "available",
         True,
         "bad aggregate",
@@ -233,7 +240,7 @@ def test_duplicate_intraday_source_cannot_satisfy_dual_source_gate():
 
 def test_wrong_source_identity_cannot_open_intraday_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    wrong_sources = SourceGate(
+    wrong_sources = SourceGateVerdict(
         "available",
         True,
         "wrong providers",
@@ -251,7 +258,7 @@ def test_wrong_source_identity_cannot_open_intraday_gate():
 
 def test_intraday_data_date_must_match_signal_trade_date():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    wrong_date = SourceGate(
+    wrong_date = SourceGateVerdict(
         "available",
         True,
         "bad aggregate",
@@ -307,7 +314,7 @@ def test_malformed_signal_trade_date_fails_closed():
 
 def test_stale_observation_cannot_hide_behind_available_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    stale = SourceGate(
+    stale = SourceGateVerdict(
         "available",
         True,
         "bad aggregate",
@@ -363,14 +370,14 @@ def test_stale_observation_cannot_hide_behind_available_gate():
     ],
 )
 def test_programmatic_observation_cannot_bypass_gate_validation(observation):
-    gate = SourceGate("available", True, "manually forged", (observation,))
+    gate = SourceGateVerdict("available", True, "manually forged", (observation,))
     result = scan_symbol(base_row(), daily_gate=gate, intraday_gate=ready_intraday())
     assert result.classification == "reject"
     assert result.source_status["daily"]["allowed"] is False
 
 
 def test_malformed_programmatic_timestamp_fails_closed_without_crashing_report():
-    forged = SourceGate(
+    forged = SourceGateVerdict(
         "available",
         True,
         "manually forged",

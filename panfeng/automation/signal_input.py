@@ -15,9 +15,10 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from panfeng.contracts import EvidenceStatus, SourceGate as CanonicalSourceGate
+from panfeng.contracts import EvidenceStatus
+from panfeng.contracts import SourceGate as CanonicalSourceGate
 from panfeng.data.source_status import (
-    SourceGate,
+    SourceGateVerdict,
     SourceObservation,
     evaluate,
     source_gate_to_dict,
@@ -1565,7 +1566,7 @@ def _intraday_gate_from_artifact(
         return _blocked_gate(
             "persisted intraday confirmation has unsupported source pair"
         )
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         status="available",
         allowed=True,
         reason="persisted intraday confirmation is available",

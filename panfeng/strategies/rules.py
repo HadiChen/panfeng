@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from panfeng.data.source_status import SourceGate, observation_issue
+from panfeng.data.source_status import SourceGateVerdict, observation_issue
 from panfeng.risk.levels import compute_risk_levels
 
 
@@ -99,7 +99,7 @@ def _number(row: Mapping[str, Any], key: str) -> float | None:
 
 
 def _gate_allowed(
-    gate: SourceGate | None,
+    gate: SourceGateVerdict | None,
     *,
     required_sources: frozenset[str],
     expected_data_date: str | None = None,
@@ -141,7 +141,7 @@ def _gate_allowed(
 
 
 def _daily_required_sources(
-    gate: SourceGate | None, row: Mapping[str, Any] | None = None
+    gate: SourceGateVerdict | None, row: Mapping[str, Any] | None = None
 ) -> frozenset[str]:
     source = row.get("source") if isinstance(row, Mapping) else None
     if isinstance(source, str) and source.strip().lower() in {"hithink", "akshare"}:
@@ -159,7 +159,7 @@ def _daily_required_sources(
 
 
 def _gate_dict(
-    gate: SourceGate | None,
+    gate: SourceGateVerdict | None,
     *,
     required_sources: frozenset[str],
     expected_data_date: str | None = None,
@@ -222,8 +222,8 @@ def _indicators(row: Mapping[str, Any]) -> dict[str, Any]:
 def _candidate(
     row: Mapping[str, Any],
     *,
-    daily_gate: SourceGate | None,
-    intraday_gate: SourceGate | None,
+    daily_gate: SourceGateVerdict | None,
+    intraday_gate: SourceGateVerdict | None,
     signal_stage: str,
     setup: str | None,
     base_classification: str,
@@ -313,8 +313,8 @@ def _candidate(
 def scan_symbol(
     row: Mapping[str, Any],
     *,
-    daily_gate: SourceGate | None,
-    intraday_gate: SourceGate | None,
+    daily_gate: SourceGateVerdict | None,
+    intraday_gate: SourceGateVerdict | None,
 ) -> SignalCandidate:
     """Evaluate one feature row in deterministic, priority-ordered rule order."""
 
@@ -637,8 +637,8 @@ def scan_symbol(
 def scan_records(
     rows: Iterable[Mapping[str, Any]],
     *,
-    daily_gate: SourceGate | None,
-    intraday_gate: SourceGate | None,
+    daily_gate: SourceGateVerdict | None,
+    intraday_gate: SourceGateVerdict | None,
     max_candidates: int = 5,
     max_actionable: int = 2,
 ) -> dict[str, Any]:
@@ -662,10 +662,10 @@ def scan_records(
             scan_symbol(
                 row,
                 daily_gate=row_daily_gate
-                if isinstance(row_daily_gate, SourceGate)
+                if isinstance(row_daily_gate, SourceGateVerdict)
                 else None,
                 intraday_gate=row_intraday_gate
-                if isinstance(row_intraday_gate, SourceGate)
+                if isinstance(row_intraday_gate, SourceGateVerdict)
                 else None,
             )
         )

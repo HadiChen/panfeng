@@ -5,7 +5,7 @@ from typing import Any, cast
 import pytest
 
 from panfeng.data.source_status import (
-    SourceGate,
+    SourceGateVerdict,
     SourceObservation,
     evaluate,
     observe,
@@ -104,7 +104,7 @@ def test_coverage_etf_gate_accepts_akshare_controlled_fallback():
 
 def test_coverage_signal_gate_reuses_shared_fail_closed_gate_semantics():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    forged = SourceGate(
+    forged = SourceGateVerdict(
         "available",
         True,
         "forged",

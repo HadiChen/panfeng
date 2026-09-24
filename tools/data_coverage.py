@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config
 from panfeng.data.source_status import (
-    SourceGate,
+    SourceGateVerdict,
     source_gate_to_dict,
     source_observation_to_dict,
 )
@@ -22,7 +22,10 @@ from panfeng.storage.duckdb_store import DuckDBStore
 
 
 def _required_sources(
-    data_kind: str, *, asset_type: str | None = None, gate: SourceGate | None = None
+    data_kind: str,
+    *,
+    asset_type: str | None = None,
+    gate: SourceGateVerdict | None = None,
 ) -> frozenset[str]:
     if data_kind == "daily_history" and asset_type == "etf" and gate is not None:
         available = {
@@ -42,7 +45,7 @@ def _required_sources(
 def summarize_signal_gate(
     thscode: str,
     data_kind: str,
-    gate: SourceGate,
+    gate: SourceGateVerdict,
     *,
     asset_type: str | None = None,
 ) -> dict[str, object]:

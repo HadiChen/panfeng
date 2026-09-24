@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from panfeng.data.source_status import (
-    SourceGate,
+    SourceGateVerdict,
     SourceGateError,
     SourceObservation,
     evaluate,
@@ -155,7 +155,7 @@ def test_evaluate_revalidates_forged_available_observations(observation):
 
 def test_require_signal_ready_revalidates_forged_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    forged = SourceGate(
+    forged = SourceGateVerdict(
         "available",
         True,
         "manually forged",
@@ -498,7 +498,7 @@ def test_source_observation_to_dict_rejects_forged_naive_timestamp():
 
 def test_source_gate_to_dict_revalidates_required_sources():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged",
@@ -514,7 +514,7 @@ def test_source_gate_to_dict_revalidates_required_sources():
 
 def test_source_gate_to_dict_recomputes_reason_for_allowed_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged reason",
@@ -530,7 +530,7 @@ def test_source_gate_to_dict_recomputes_reason_for_allowed_gate():
 
 def test_source_gate_to_dict_reports_only_missing_required_sources():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged reason",
@@ -549,7 +549,7 @@ def test_source_gate_to_dict_reports_only_missing_required_sources():
 
 def test_source_gate_to_dict_revalidates_expected_data_date():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged",

@@ -39,7 +39,7 @@ class SourceObservation:
 
 
 @dataclass(frozen=True)
-class SourceGate:
+class SourceGateVerdict:
     status: SourceStatus
     allowed: bool
     reason: str
@@ -153,7 +153,7 @@ def source_observation_to_dict(observation: SourceObservation) -> dict[str, obje
 
 
 def _gate_block_reason(
-    gate: SourceGate,
+    gate: SourceGateVerdict,
     *,
     required_sources: frozenset[str],
     expected_data_date: str | None,
@@ -206,7 +206,7 @@ def _gate_block_reason(
 
 
 def source_gate_to_dict(
-    gate: SourceGate | None,
+    gate: SourceGateVerdict | None,
     *,
     required_sources: frozenset[str] = frozenset(),
     expected_data_date: str | None = None,
@@ -264,7 +264,9 @@ def source_observation_from_dict(value: Mapping[str, object]) -> SourceObservati
     return observation
 
 
-def source_gate_from_dict(value: Mapping[str, object] | None) -> SourceGate | None:
+def source_gate_from_dict(
+    value: Mapping[str, object] | None,
+) -> SourceGateVerdict | None:
     """Parse a serialized source gate without reopening a fail-closed status."""
 
     if value is None:
@@ -287,11 +289,11 @@ def source_gate_from_dict(value: Mapping[str, object] | None) -> SourceGate | No
     )
     reason = str(value.get("reason", "input source status"))
     if status != "available" or not allowed_value:
-        return SourceGate(status, False, reason, observations)
+        return SourceGateVerdict(status, False, reason, observations)
     derived = evaluate(observations)
     if derived.status != "available":
         return derived
-    return SourceGate("available", True, derived.reason, observations)
+    return SourceGateVerdict("available", True, derived.reason, observations)
 
 
 def observation_issue(
@@ -405,7 +407,7 @@ def evaluate(
     *,
     require_dual: bool = False,
     conflict: bool = False,
-) -> SourceGate:
+) -> SourceGateVerdict:
     """Aggregate source observations into the only status signal code needs.
 
     A single source is useful for diagnostics, but never passes a dual-source
@@ -414,30 +416,30 @@ def evaluate(
 
     items = tuple(observations)
     if any(observation_issue(item) is not None for item in items):
-        return SourceGate(
+        return SourceGateVerdict(
             "conflict", False, "invalid source observation metadata", items
         )
     if conflict or any(item.status == "conflict" for item in items):
-        return SourceGate("conflict", False, "source values conflict", items)
+        return SourceGateVerdict("conflict", False, "source values conflict", items)
     if any(item.status == "diverged" for item in items):
-        return SourceGate("diverged", False, "source values diverged", items)
+        return SourceGateVerdict("diverged", False, "source values diverged", items)
     available = tuple(item for item in items if item.status == "available")
     available_sources = {
         item.source.strip().lower() for item in available if item.source.strip()
     }
     if require_dual and len(available_sources) < 2 and available:
-        return SourceGate(
+        return SourceGateVerdict(
             "single_source", False, "dual-source confirmation is incomplete", items
         )
     if len(available_sources) >= (2 if require_dual else 1):
-        return SourceGate(
+        return SourceGateVerdict(
             "available", True, "required source coverage is available", items
         )
     if any(item.status == "stale" for item in items):
-        return SourceGate(
+        return SourceGateVerdict(
             "stale", False, "only stale source coverage is available", items
         )
-    return SourceGate(
+    return SourceGateVerdict(
         "unavailable", False, "no usable source coverage is available", items
     )
 
@@ -447,16 +449,16 @@ def evaluate_executable_gate(
     *,
     required_sources: frozenset[str],
     conflict: bool = False,
-) -> SourceGate:
+) -> SourceGateVerdict:
     """Evaluate a stricter executable gate that distinguishes divergence."""
 
     items = tuple(observations)
     if any(observation_issue(item) is not None for item in items):
-        return SourceGate(
+        return SourceGateVerdict(
             "conflict", False, "invalid source observation metadata", items
         )
     if conflict or any(item.status == "conflict" for item in items):
-        return SourceGate("conflict", False, "source values conflict", items)
+        return SourceGateVerdict("conflict", False, "source values conflict", items)
     normalized_required = frozenset(
         _canonical_source_name(source) for source in required_sources
     )
@@ -480,46 +482,46 @@ def evaluate_executable_gate(
     )
     available_sources = {_canonical_source_name(item.source) for item in available}
     if not available_sources and stale_sources:
-        return SourceGate(
+        return SourceGateVerdict(
             "stale", False, "only stale source coverage is available", items
         )
     if normalized_required and available_sources != normalized_required:
         status: SourceStatus = "single_source" if available_sources else "unavailable"
-        return SourceGate(
+        return SourceGateVerdict(
             status, False, "required executable sources are missing", items
         )
     available_dates = {
         item.data_date for item in available if item.data_date is not None
     }
     if len(available_dates) > 1:
-        return SourceGate(
+        return SourceGateVerdict(
             "diverged", False, "available sources disagree on data_date", items
         )
     content_hashes = {item.content_hash for item in available if item.content_hash}
     if len(content_hashes) > 1:
-        return SourceGate("diverged", False, "available sources diverged", items)
+        return SourceGateVerdict("diverged", False, "available sources diverged", items)
     if available and (
         not normalized_required or available_sources == normalized_required
     ):
-        return SourceGate(
+        return SourceGateVerdict(
             "available", True, "required executable source coverage is available", items
         )
     if stale_sources:
-        return SourceGate(
+        return SourceGateVerdict(
             "stale", False, "only stale source coverage is available", items
         )
-    return SourceGate(
+    return SourceGateVerdict(
         "unavailable", False, "no executable source coverage is available", items
     )
 
 
-def require_executable_gate(gate: SourceGate) -> None:
+def require_executable_gate(gate: SourceGateVerdict) -> None:
     """Raise when an executable gate is not fully available."""
 
     require_signal_ready(gate)
 
 
-def require_signal_ready(gate: SourceGate) -> None:
+def require_signal_ready(gate: SourceGateVerdict) -> None:
     """Raise instead of allowing an unsafe signal to be emitted."""
 
     if (

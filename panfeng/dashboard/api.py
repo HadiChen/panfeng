@@ -35,9 +35,9 @@ from panfeng.dashboard.decision_api import (
     DecisionReviewHooks,
 )
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
+from panfeng.contracts import DecisionStatus
 from panfeng.dashboard.schemas import (
     DataQualityResponse,
-    DecisionStatus,
     ErrorBody,
     ErrorResponse,
     HealthResponse,

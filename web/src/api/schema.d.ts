@@ -14,7 +14,7 @@ export interface components {
       blocked_sections?: Array<string>;
       failed_ingestions?: Array<{ [key: string]: unknown }>;
       reason_codes?: Array<string>;
-      source_gates?: { [key: string]: components["schemas"]["SourceGate"] };
+      source_gates?: { [key: string]: components["schemas"]["SourceGateView"] };
       status: string;
       [key: string]: unknown;
     };
@@ -267,19 +267,19 @@ export interface components {
       total_count?: number;
       [key: string]: unknown;
     };
-    SourceGate: {
-      allowed: boolean;
-      observations?: Array<components["schemas"]["SourceObservation"]>;
-      reason?: string | null;
-      status: components["schemas"]["SourceGateStatus"];
-      [key: string]: unknown;
-    };
     SourceGateStatus:
       | "available"
       | "unavailable"
       | "stale"
       | "conflict"
       | "single_source";
+    SourceGateView: {
+      allowed: boolean;
+      observations?: Array<components["schemas"]["SourceObservation"]>;
+      reason?: string | null;
+      status: components["schemas"]["SourceGateStatus"];
+      [key: string]: unknown;
+    };
     SourceObservation: {
       adjustment?: string | null;
       checked_at?: string | null;

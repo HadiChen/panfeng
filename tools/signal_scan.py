@@ -7,23 +7,27 @@ import argparse
 import html
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from panfeng.data.source_status import SourceGate, SourceObservation
+from panfeng.data.source_status import (
+    SourceGateVerdict,
+    SourceObservation,
+    SourceStatus,
+)
 from panfeng.strategies.rules import scan_records
 
 
-def _gate(value: Any) -> SourceGate | None:
+def _gate(value: Any) -> SourceGateVerdict | None:
     if value is None:
         return None
     if not isinstance(value, Mapping):
         raise ValueError("source gate must be an object")
-    status = str(value.get("status", "unavailable"))
+    status = cast(SourceStatus, str(value.get("status", "unavailable")))
     if status not in {"available", "stale", "unavailable", "conflict", "single_source"}:
         raise ValueError(f"unsupported source gate status: {status}")
     if status == "available" and "allowed" not in value:
@@ -37,27 +41,47 @@ def _gate(value: Any) -> SourceGate | None:
     if not isinstance(raw_observations, list):
         raise ValueError("source gate observations must be a list")
     observations = tuple(_observation(item) for item in raw_observations)
-    return SourceGate(status, allowed, reason, observations)
+    return SourceGateVerdict(status, allowed, reason, observations)
 
 
 def _observation(value: Any) -> SourceObservation:
     if not isinstance(value, Mapping):
         raise ValueError("source observation must be an object")
-    status = str(value.get("status", "unavailable"))
+    status = cast(SourceStatus, str(value.get("status", "unavailable")))
     if status not in {"available", "stale", "unavailable", "conflict", "single_source"}:
         raise ValueError(f"unsupported source observation status: {status}")
     checked_at = _datetime(value.get("checked_at"), "checked_at")
     last_success = value.get("last_success_at")
-    last_success_at = _datetime(last_success, "last_success_at") if last_success is not None else None
+    last_success_at = (
+        _datetime(last_success, "last_success_at") if last_success is not None else None
+    )
     if status == "available" and last_success_at is None:
-        raise ValueError("source observation last_success_at is required for available status")
+        raise ValueError(
+            "source observation last_success_at is required for available status"
+        )
     if last_success_at is not None and last_success_at > checked_at:
-        raise ValueError("source observation last_success_at cannot be after checked_at")
-    if status == "available" and checked_at - last_success_at > timedelta(days=1):
-        raise ValueError("available source observation last_success_at is older than one day")
+        raise ValueError(
+            "source observation last_success_at cannot be after checked_at"
+        )
+    if (
+        status == "available"
+        and last_success_at is not None
+        and checked_at - last_success_at > timedelta(days=1)
+    ):
+        raise ValueError(
+            "available source observation last_success_at is older than one day"
+        )
     error = str(value["error"]) if value.get("error") is not None else None
-    requested_adjust = str(value["requested_adjust"]) if value.get("requested_adjust") is not None else None
-    effective_adjust = str(value["effective_adjust"]) if value.get("effective_adjust") is not None else None
+    requested_adjust = (
+        str(value["requested_adjust"])
+        if value.get("requested_adjust") is not None
+        else None
+    )
+    effective_adjust = (
+        str(value["effective_adjust"])
+        if value.get("effective_adjust") is not None
+        else None
+    )
     data_date = value.get("data_date")
     if data_date is not None:
         if not isinstance(data_date, str):
@@ -65,15 +89,25 @@ def _observation(value: Any) -> SourceObservation:
         try:
             parsed_data_date = date.fromisoformat(data_date)
         except ValueError as exc:
-            raise ValueError("source observation data_date must be an ISO date") from exc
+            raise ValueError(
+                "source observation data_date must be an ISO date"
+            ) from exc
         if parsed_data_date.isoformat() != data_date:
             raise ValueError("source observation data_date must be an ISO date")
     if status == "available" and error:
         raise ValueError("available source observation cannot include an error")
     if requested_adjust is not None and effective_adjust is None:
-        raise ValueError("source observation effective_adjust is required when requested_adjust is set")
-    if requested_adjust is not None and requested_adjust.lower() != effective_adjust.lower():
-        raise ValueError("source observation requested and effective adjustments must match")
+        raise ValueError(
+            "source observation effective_adjust is required when requested_adjust is set"
+        )
+    if (
+        requested_adjust is not None
+        and effective_adjust is not None
+        and requested_adjust.lower() != effective_adjust.lower()
+    ):
+        raise ValueError(
+            "source observation requested and effective adjustments must match"
+        )
     return SourceObservation(
         source=str(value.get("source") or "unknown"),
         status=status,
@@ -93,13 +127,17 @@ def _datetime(value: Any, field: str) -> datetime:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
-        raise ValueError(f"source observation {field} must be an ISO timestamp") from exc
+        raise ValueError(
+            f"source observation {field} must be an ISO timestamp"
+        ) from exc
     if parsed.tzinfo is None:
         raise ValueError(f"source observation {field} must include a timezone")
     return parsed
 
 
-def load_input(path: str | Path) -> tuple[list[dict[str, Any]], SourceGate | None, SourceGate | None]:
+def load_input(
+    path: str | Path,
+) -> tuple[list[dict[str, Any]], SourceGateVerdict | None, SourceGateVerdict | None]:
     payload = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(payload, list):
         rows = payload
@@ -157,7 +195,9 @@ def render_markdown(report: Mapping[str, Any]) -> str:
             f"{cell(item['sector_stage'])} | {cell(item['no_chase'])} | "
             f"daily={cell(daily)}; intraday={cell(intraday)} |"
         )
-    lines.extend(["", "> 本报告不包含订单接口；可执行分类仍必须同时通过日线和盘中 source gate。"])
+    lines.extend(
+        ["", "> 本报告不包含订单接口；可执行分类仍必须同时通过日线和盘中 source gate。"]
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -173,19 +213,22 @@ def _iso_trade_date(value: Any) -> str:
     return value
 
 
-def derive_trade_date(rows: list[Mapping[str, Any]]) -> str:
+def derive_trade_date(rows: Sequence[Mapping[str, Any]]) -> str:
     if not rows:
-        raise ValueError("signal artifact requires a single ISO trade_date across input rows")
-    trade_dates = {
-        _iso_trade_date(row.get("trade_date"))
-        for row in rows
-    }
+        raise ValueError(
+            "signal artifact requires a single ISO trade_date across input rows"
+        )
+    trade_dates = {_iso_trade_date(row.get("trade_date")) for row in rows}
     if len(trade_dates) != 1:
-        raise ValueError("signal artifact requires a single ISO trade_date across input rows")
+        raise ValueError(
+            "signal artifact requires a single ISO trade_date across input rows"
+        )
     return next(iter(trade_dates))
 
 
-def build_signal_artifact(scan_report: Mapping[str, Any], *, trade_date: str) -> dict[str, Any]:
+def build_signal_artifact(
+    scan_report: Mapping[str, Any], *, trade_date: str
+) -> dict[str, Any]:
     if not isinstance(scan_report, Mapping):
         raise ValueError("scan_report must be an object")
     normalized_trade_date = _iso_trade_date(trade_date)
@@ -201,7 +244,9 @@ def build_signal_artifact(scan_report: Mapping[str, Any], *, trade_date: str) ->
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, help="JSON file containing rows and optional gates")
+    parser.add_argument(
+        "--input", required=True, help="JSON file containing rows and optional gates"
+    )
     parser.add_argument("--output-json", default=None)
     parser.add_argument("--output-markdown", default=None)
     args = parser.parse_args()
@@ -213,7 +258,9 @@ def main() -> int:
     if args.output_json:
         output = Path(args.output_json)
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8")
+        output.write_text(
+            json.dumps(artifact, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     if args.output_markdown:
         output = Path(args.output_markdown)
         output.parent.mkdir(parents=True, exist_ok=True)

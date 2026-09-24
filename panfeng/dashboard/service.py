@@ -23,11 +23,11 @@ from panfeng.dashboard.repository import (
     ReportIndexRecord,
     ReviewIndexRecord,
 )
+from panfeng.contracts import DecisionStatus
 from panfeng.dashboard.schemas import (
     DataIntegrity,
     DataQualityResponse,
     DataQualityRow,
-    DecisionStatus,
     ReportDetail,
     ReportListResponse,
     ReportSummary,
@@ -35,7 +35,7 @@ from panfeng.dashboard.schemas import (
     ReviewDetail,
     ReviewListResponse,
     ReviewSummary,
-    SourceGate,
+    SourceGateView,
     SourceObservation,
 )
 
@@ -250,10 +250,10 @@ def _review_detail(
 def _project_data_integrity(value: Any) -> DataIntegrity:
     plain = _sanitize_json(_plain_json(value))
     gates = plain.get("source_gates", {})
-    projected_gates: dict[str, SourceGate] = {}
+    projected_gates: dict[str, SourceGateView] = {}
     for gate_key in sorted(gates):
         gate = gates[gate_key]
-        projected_gates[gate_key] = SourceGate(
+        projected_gates[gate_key] = SourceGateView(
             status=gate.get("status"),
             allowed=gate.get("allowed", False),
             reason=gate.get("reason"),

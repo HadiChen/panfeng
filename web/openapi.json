@@ -60,7 +60,7 @@
           },
           "source_gates": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/SourceGate"
+              "$ref": "#/components/schemas/SourceGateView"
             },
             "title": "Source Gates",
             "type": "object"
@@ -1380,7 +1380,18 @@
         "title": "ReviewSummaryCounts",
         "type": "object"
       },
-      "SourceGate": {
+      "SourceGateStatus": {
+        "enum": [
+          "available",
+          "unavailable",
+          "stale",
+          "conflict",
+          "single_source"
+        ],
+        "title": "SourceGateStatus",
+        "type": "string"
+      },
+      "SourceGateView": {
         "additionalProperties": true,
         "properties": {
           "allowed": {
@@ -1410,19 +1421,8 @@
           }
         },
         "required": ["status", "allowed"],
-        "title": "SourceGate",
+        "title": "SourceGateView",
         "type": "object"
-      },
-      "SourceGateStatus": {
-        "enum": [
-          "available",
-          "unavailable",
-          "stale",
-          "conflict",
-          "single_source"
-        ],
-        "title": "SourceGateStatus",
-        "type": "string"
       },
       "SourceObservation": {
         "additionalProperties": true,

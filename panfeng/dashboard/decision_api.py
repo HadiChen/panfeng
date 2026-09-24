@@ -23,7 +23,7 @@ from panfeng.dashboard.decision_schemas import (
     DecisionReviewHooks,
     DecisionSummary,
 )
-from panfeng.dashboard.schemas import DecisionStatus
+from panfeng.contracts import DecisionStatus
 from panfeng.reports.artifacts import (
     REPORT_SESSIONS,
     REPORT_SESSION_ORDER,

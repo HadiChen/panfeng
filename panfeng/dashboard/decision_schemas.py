@@ -7,7 +7,8 @@ from typing import Any
 
 from pydantic import Field
 
-from panfeng.dashboard.schemas import DashboardModel, DecisionStatus
+from panfeng.contracts import DecisionStatus
+from panfeng.dashboard.schemas import DashboardModel
 
 
 class DecisionSummary(DashboardModel):
