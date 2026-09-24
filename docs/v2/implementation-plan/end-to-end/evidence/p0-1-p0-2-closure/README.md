@@ -150,6 +150,34 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
 4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。
 5. **`mode` 在主链内无语义，`offline` / `review` 不可达**。
 6. **候选时效分类维度缺失** —— 第 79 行的盘前 / 盘中门禁在主链内无从表达。
-7. **契约单一入口（121）** —— 需跨十余个文件收敛 import，与并发进行的批次 15/16
-   在同一批文件上冲突，建议独立批次做。
+7. ~~**契约单一入口（121）**~~ —— **2026-09-24 已收口**（见第七节）。
 8. **`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 的规范 DTO**。
+
+## 七、契约单一入口收口（2026-09-24 补记）
+
+批次 15~21 完成后重新取证，发现 121 的真实问题不是「DTO 分散在四个文件」——
+批次 1 文档的口径是「领域模块可以返回领域结果，但**不得重新定义同名动作、风险
+和状态 DTO**」，验收方式是 rg 证明唯一性。按这个口径查到了三处真违规：
+
+| 重复定义 | 处置 |
+|---|---|
+| `DecisionStatus` 在 `dashboard/schemas.py` 重新定义（与 `contracts.py` 同名同值） | 删除本地定义，改为引用规范枚举；API schema 名与值不变，前端零影响 |
+| `SourceGate` 三处同名：规范契约（`contracts.py`）+ 采集侧判定（`data/source_status.py`）+ 展示投影（`dashboard/schemas.py`） | 后两者分别更名 `SourceGateVerdict` / `SourceGateView`；`signal_input.py` 里被迫存在的 `SourceGate as CanonicalSourceGate` 别名随之删除 |
+| 5 处 re-export 转发（dashboard 4 处 + `reports/action_plan.py`） | 改为直连 `panfeng.contracts` |
+
+`dashboard.schemas.SourceGate` 更名牵动 API schema：`export_dashboard_openapi.py`
+→ `generate-api-types.mjs` → biome format 全链重跑，`schema.d.ts` 中引用自动更新
+为 `SourceGateView`，`tsc -b --noEmit` 通过。
+
+结构断言：`tests/test_p0_2_contract_single_entry.py`。两条核心断言——
+① AST 扫描证明每个规范类型（`contracts.__all__` 中的类）在生产代码里只有一个
+定义且定义处是 `contracts.py`；② 生产模块导入规范类型只允许来自
+`panfeng.contracts`。辨别力经变异验证：
+
+| 变异 | 结果 |
+|---|---|
+| 在 `schemas.py` 注入第二个 `DecisionStatus` 类定义 | caught |
+| 注入「从 schemas 导入 DecisionStatus」违规 | caught |
+
+已知保留项：`ActionDirective` 按批次 1 文档保留为 `ActionPlan` 的弃用别名
+（"只能作为别名，不得形成第二个类"），结构测试通过 `__name__` 判定将其排除。

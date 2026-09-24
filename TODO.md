@@ -120,12 +120,12 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 验收标准：
 
-- [ ] 所有 v2 生产模块只从一个契约入口导入 DTO 和枚举。
+- [x] 所有 v2 生产模块只从一个契约入口导入 DTO 和枚举。（2026-09-24 收口：同名重复定义全部消除——`dashboard/schemas.py` 重定义的 `DecisionStatus` 删除改为引用规范枚举；三处同名 `SourceGate` 消歧为规范 `contracts.SourceGate` + 采集侧 `data/source_status.SourceGateVerdict` + 展示投影 `dashboard.schemas.SourceGateView`（前端 API 类型已重生成）；5 处 re-export 转为直连契约入口。结构断言钉在 `tests/test_p0_2_contract_single_entry.py`：AST 扫描证明规范类型全仓只有一份定义、生产模块只从 `panfeng.contracts` 导入它们，两条断言均经注入变异验证辨别力。`ActionDirective` 按批次 1 文档保留为弃用别名。）
 - [ ] 每个 DTO 完成构造、不可变性、JSON 往返、JSON Schema、时区、ISO 日期、有限数值、稳定 ID、版本和必填证据引用测试。
 - [ ] 非法枚举、分类混用、互斥动作共存、阻断状态可执行等反例全部失败即拒绝。
 - [ ] `DecisionBundle` 每个分区都反序列化为强类型 DTO，不能只检查分区键存在。
 
-收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：只有 `ActionPlan` 有 JSON Schema；`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 没有规范 DTO（主链用 dict，后两者全仓无定义）；证据 DTO 尚未接入生产链（生产证据走候选字段与 `RiskAssessment.evidence_families`，后者是 `sector` / `risk` / `momentum` 另一套更粗的词表）；契约入口未收敛（DTO 分散在 `contracts.py` / `research.py` / `reports/decision_bundle.py` / `portfolio/budget.py`）；`DecisionBundle` 只有 `position_actions` 分区反序列化为强类型 DTO。
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：只有 `ActionPlan` 有 JSON Schema；`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 没有规范 DTO（主链用 dict，后两者全仓无定义）；证据 DTO 尚未接入生产链（生产证据走候选字段与 `RiskAssessment.evidence_families`，后者是 `sector` / `risk` / `momentum` 另一套更粗的词表）；`DecisionBundle` 只有 `position_actions` 分区反序列化为强类型 DTO。（契约入口已于 2026-09-24 收口，见第 123 行。）
 
 ### P0-3 完整实现事实、来源、资产类型和来源追溯
 
