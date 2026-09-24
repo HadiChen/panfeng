@@ -41,6 +41,7 @@ from panfeng.data.facts import (
 from panfeng.data.fact_provenance import validate_daily_bar_fact_raw
 from panfeng.data.source_status import SourceObservation, source_observation_from_dict
 from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.t1 import build_next_day_scenarios
 from panfeng.portfolio.budget import (
     BudgetContext,
@@ -158,6 +159,12 @@ def build_v2_candidates_from_signal_input(
             "structure_rule": decision.winning_rule,
             "trigger_price": row.get("structure_trigger_price"),
             "invalidation_price": row.get("invalidation_price"),
+            # Volatility, carried through so sizing can tell a stop inside the
+            # noise band from one that has real room (P1-2).  Absent when the
+            # data layer could not produce it; sizing then says so rather than
+            # guessing a value.
+            "atr": row.get("atr"),
+            "atr_pct": row.get("atr_pct"),
             "setup_type": setup.value,
             "setup_status": evaluation.status,
             "setup_evaluation": evaluation.to_dict(),
@@ -914,11 +921,57 @@ def _size_candidate(
     per_share_risk = abs(Decimal(str(price)) - Decimal(str(invalidation)))
     if per_share_risk <= 0:
         return
-    by_risk = risk_budget / per_share_risk
+
+    effective_risk = _volatility_floor(candidate, per_share_risk=per_share_risk)
+    by_risk = risk_budget / effective_risk
     by_cash = available_cash / Decimal(str(price))
     shares = int(min(by_risk, by_cash) // 100) * 100
     if shares >= 100:
         candidate["desired_quantity"] = shares
+
+
+def _volatility_floor(
+    candidate: dict[str, Any],
+    *,
+    per_share_risk: Decimal,
+) -> Decimal:
+    """Widen the risk denominator when the stop sits inside ordinary noise.
+
+    A stop closer than one ATR gets hit by movement that says nothing about the
+    trade being wrong.  Measured on the real watchlist, the same 3% stop is 1.0
+    ATR on the calmest name and 0.40 ATR on the most volatile one - so a fixed
+    notional sizes the volatile name *larger* on the trade that is most likely
+    to be stopped out for no reason.
+
+    Substituting one ATR as the risk per share when the actual stop is tighter
+    than that makes the position smaller.  It never makes it larger: a stop
+    wider than an ATR keeps its own distance, because widening it further would
+    be inventing risk rather than measuring it.
+
+    Without an ATR the calculation falls back to the actual stop distance and
+    records that it did, so a missing input degrades to the previous behaviour
+    instead of silently normalising on a guess.
+    """
+    atr_value = candidate.get("atr")
+    if (
+        isinstance(atr_value, bool)
+        or not isinstance(atr_value, (int, float))
+        or atr_value <= 0
+    ):
+        candidate["volatility_normalised"] = False
+        candidate["volatility_normalisation_reason"] = "atr_unknown"
+        return per_share_risk
+
+    floor = Decimal(str(atr_value)) * NOISE_FLOOR_ATR
+    if per_share_risk < floor:
+        candidate["volatility_normalised"] = True
+        candidate["volatility_normalisation_reason"] = "stop_inside_one_atr"
+        candidate["effective_risk_per_share"] = float(floor)
+        return floor
+
+    candidate["volatility_normalised"] = False
+    candidate["volatility_normalisation_reason"] = "stop_wider_than_one_atr"
+    return per_share_risk
 
 
 def _cover_and_resolve_candidates(

@@ -35,7 +35,7 @@ from panfeng.indicators.top_structure import (
     WEAK_CLOSE_THRESHOLD,
     top_structure,
 )
-from panfeng.indicators.volatility import bollinger
+from panfeng.indicators.volatility import atr, bollinger
 from panfeng.indicators.volume import vwap
 from panfeng.portfolio.resolution import PortfolioBinding, parse_portfolio_binding
 from panfeng.regime import market_regime, sector_stage
@@ -1937,6 +1937,22 @@ def _extended_indicator_fields(
     )
     fields.update(chip_fields)
     provenance.update(chip_provenance)
+
+    # --- ATR：仓位按波动率归一化的输入（P1-2）---
+    # 只有 ATR 一件事需要它：同一个百分比止损在不同股性上不是同一个止损，
+    # 高波动标的的"3% 止损"可能只有 0.4 个 ATR，落在日常噪声里。把 ATR 带进
+    # row，下游才能把这个差异显式化，而不是藏在百分比后面。
+    atr_result = atr(
+        high=highs,
+        low=lows,
+        close=closes,
+        data_date=data_date,
+        adjustment_mode=adjust,
+    )
+    _record("atr", atr_result)
+    if atr_result.status is IndicatorStatus.OK:
+        fields["atr"] = atr_result.values["atr"]
+        fields["atr_pct"] = atr_result.values["atr_pct"]
 
     fields["extended_indicators"] = provenance
     return fields
