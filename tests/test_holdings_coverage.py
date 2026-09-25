@@ -140,6 +140,24 @@ def test_a_stock_is_looked_up_in_the_stock_table(tmp_path: Path) -> None:
     assert stock["covered"] is True
 
 
+def test_a_fully_sold_lot_stops_demanding_bars(tmp_path: Path) -> None:
+    """Closed lots stay in the table as history; they are not holdings.
+
+    Asking for bars on a position that no longer exists would keep that symbol
+    in the coverage gap forever.
+    """
+    with _store(tmp_path, stock_rows=80, etf_rows=80) as store:
+        store.connection.execute(
+            "UPDATE position_lots SET remaining_quantity = 0 WHERE symbol = '600360.SH'"
+        )
+        report = build_report(store, min_rows=60)
+
+    assert report["holdings"] and all(
+        item["thscode"] != "600360.SH" for item in report["holdings"]
+    )
+    assert report["all_covered"] is True
+
+
 def test_a_holding_with_no_bars_is_missing(tmp_path: Path) -> None:
     with _store(tmp_path) as store:
         report = build_report(store, min_rows=60)

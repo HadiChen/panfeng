@@ -40,7 +40,6 @@ from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.risk.levels import (
     MISSED_LOW_RISK_ENTRY_MA5_PCT,
     compute_risk_levels,
-    describe_entry_quality,
 )
 
 
@@ -173,7 +172,6 @@ def test_a_stock_far_from_ma5_reports_a_missed_low_risk_entry() -> None:
     )
 
     assert levels["missed_low_risk_entry"] is True
-    assert describe_entry_quality(levels) == ("missed_low_risk_entry",)
 
 
 def test_a_stock_near_ma5_is_not_reported_as_missed() -> None:
@@ -182,7 +180,6 @@ def test_a_stock_near_ma5_is_not_reported_as_missed() -> None:
     )
 
     assert levels["missed_low_risk_entry"] is False
-    assert describe_entry_quality(levels) == ()
 
 
 def test_an_unknown_distance_is_not_reported_as_missed() -> None:
@@ -392,13 +389,22 @@ def run_chain(
     return result.bundle.to_dict()["payload"]
 
 
-def test_a_missed_low_risk_entry_blocks_the_buy(tmp_path: Path) -> None:
-    """The chain refuses it, and the reason is auditable."""
+def test_a_missed_low_risk_entry_is_labelled_not_vetoed(tmp_path: Path) -> None:
+    """It is a label, not a refusal.
+
+    The product requirement is to *show* that the low-risk entry is gone and
+    refuse to widen the band — not to veto the trade.  Refusing is
+    ``chase_forbidden_above``'s job, and it asks the precise question: is the
+    price inside the band the plan allows?
+
+    A veto here would bite exactly where the band is still valid: MA5=10 /
+    MA20=11 / price 10.8 is eight percent above MA5 yet still under MA20,
+    which is a recovering pullback rather than an extended chase.
+    """
     payload = run_chain(tmp_path, cand=candidate(missed_low_risk_entry=True))
 
-    action = payload["position_actions"][0]
-    assert action["executable"] is False
-    assert "missed_low_risk_entry" in action["reason_codes"]
+    assert payload["strategy_candidates"][0]["missed_low_risk_entry"] is True
+    assert "missed_low_risk_entry" not in payload["position_actions"][0]["reason_codes"]
 
 
 def test_a_normal_candidate_is_not_blocked_by_the_new_reason(tmp_path: Path) -> None:

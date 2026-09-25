@@ -102,15 +102,3 @@ def compute_risk_levels(
             "note": "T+1: same-day buys are not eligible for same-day selling",
         },
     }
-
-
-def describe_entry_quality(levels: Mapping[str, Any]) -> tuple[str, ...]:
-    """Reason codes describing why the entry is or is not risk-defined.
-
-    Kept next to the numbers so the report, the contract and the tests all read
-    one definition of "the entry is gone" instead of three.
-    """
-    reasons: list[str] = []
-    if levels.get("missed_low_risk_entry") is True:
-        reasons.append("missed_low_risk_entry")
-    return tuple(reasons)

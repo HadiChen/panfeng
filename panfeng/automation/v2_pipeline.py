@@ -1155,14 +1155,17 @@ def _cover_and_resolve_candidates(
         classification = _resolved_classification(winner_candidate, assessment)
         action = decision.action.canonical_action
         base_blocking_reasons = tuple(dict.fromkeys((*assessment.reason_codes,)))
-        # The low-risk entry may already be gone even though the setup and the
-        # risk overlay are both fine.  That is a reason not to take the trade at
-        # today's price, not a reason to doubt the position - so it blocks the
-        # action while leaving the classification and the structure alone.
-        if winner_candidate.get("missed_low_risk_entry") is True:
-            base_blocking_reasons = tuple(
-                dict.fromkeys((*base_blocking_reasons, "missed_low_risk_entry"))
-            )
+        # ``missed_low_risk_entry`` is deliberately NOT added to the blocking
+        # reasons.  It is a label, not a refusal: the product requirement is to
+        # *show* that the low-risk entry is gone and refuse to widen the band,
+        # not to veto the trade.  Whether the trade is refused is decided by
+        # ``chase_forbidden_above``, which asks the precise question — is the
+        # price inside the band the plan allows?
+        #
+        # Adding it here would over-block: the veto only bites in the one case
+        # where the band *is* valid, e.g. MA5=10 / MA20=11 / price 10.8 — eight
+        # percent above MA5 yet still under MA20, which is a recovering
+        # pullback, not an extended chase.
         role = canonical_position_role(
             _candidate_text(winner_candidate, "role", default="trading")
         )
@@ -1267,17 +1270,30 @@ def _cover_and_resolve_candidates(
         # with a generic "T needs legs".
         if action in {ActionType.POSITIVE_T, ActionType.INVERSE_T}:
             desired = winner_candidate.get("desired_quantity")
+            price = winner_candidate.get("current_price")
+            # A price is checked here rather than left to default to zero: with
+            # a zero price the two-leg machine cannot fund any buy leg and
+            # reports ``insufficient_cash``, which sends whoever reads the
+            # report chasing cash when what is actually missing is the quote.
+            price_usable = (
+                not isinstance(price, bool)
+                and isinstance(price, (int, float))
+                and price > 0
+            )
             if (
                 portfolio_snapshot is None
                 or isinstance(desired, bool)
                 or not isinstance(desired, int)
                 or desired < 1
+                or not price_usable
             ):
                 base_blocking_reasons = tuple(
                     dict.fromkeys(
                         (
                             *base_blocking_reasons,
-                            "t_action_requires_accounted_base",
+                            "t_action_requires_accounted_base"
+                            if price_usable
+                            else "t_current_price_missing",
                         )
                     )
                 )
@@ -1288,9 +1304,7 @@ def _cover_and_resolve_candidates(
                     market=MarketSession(
                         symbol=symbol,
                         as_of=generated_at,
-                        last_price=Decimal(
-                            str(winner_candidate.get("current_price") or 0)
-                        ),
+                        last_price=Decimal(str(price)),
                     ),
                     desired_quantity=desired,
                     # A T may trade against any sellable lot except a core one,

@@ -164,6 +164,23 @@ def test_a_t_never_trades_against_a_core_lot(tmp_path: Path) -> None:
     assert legs[0]["quantity"] == legs[1]["quantity"] == 800
 
 
+def test_a_t_without_a_price_says_so_rather_than_blaming_cash(tmp_path: Path) -> None:
+    """A missing quote must not be reported as missing cash.
+
+    With a zero price the two-leg machine cannot fund any buy leg and reports
+    ``insufficient_cash`` — which sends whoever reads the report chasing cash
+    when what is actually absent is the quote.
+    """
+    payload = run_chain(
+        tmp_path,
+        cand=t_candidate(current_price=None),
+        snapshot=held_snapshot(),
+    )
+
+    assert "t_current_price_missing" in payload["position_actions"][0]["reason_codes"]
+    assert "insufficient_cash" not in payload["position_actions"][0]["reason_codes"]
+
+
 def test_a_t_the_cash_cannot_fund_is_refused(tmp_path: Path) -> None:
     """Cash is checked before the legs are matched, so this fails specifically.
 

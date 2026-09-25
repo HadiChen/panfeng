@@ -86,7 +86,14 @@ schema 取自 `DuckDBStore.initialize()` 的真实迁移，不在测试里手写
 - `pytest` 全量 **2047 passed**、零失败（本批次 +7）
 - `ruff` / `mypy` 全清
 
-## 8. 保留缺口（诚实标注）
+## 8. review 后追加的修正
+
+- **已平仓批次不再索求行情**：初版用 `SELECT DISTINCT symbol FROM position_lots`，
+  而完全卖出的批次作为历史仍留在表里 —— 一个已不存在的持仓会让该标的**永远留在缺口
+  里**。改为按 `remaining_quantity > 0` 判定（真正"仍持有"的条件，不依赖 status 的
+  命名）。当前 8 个批次全是 open 所以问题尚未暴露，属 latent 缺陷。
+
+## 9. 保留缺口（诚实标注）
 
 - `configs/watchlist.holdings.local.yaml` 是**生成物**，随持仓变化重新生成；它不在
   版本控制里，重跑工具即可重建。

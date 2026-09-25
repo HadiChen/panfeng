@@ -230,15 +230,20 @@ def test_a_sell_plan_reports_the_sell_side(tmp_path: Path) -> None:
 
 
 def test_a_blocked_plan_is_not_executable_in_the_report(tmp_path: Path) -> None:
-    """The contract's own refusals reach the report, not just the action."""
+    """The contract's own refusals reach the report, not just the action.
+
+    ``chase_forbidden`` is the refusal that matters here — the price is above
+    the level the plan forbids chasing above.  ``missed_low_risk_entry`` is
+    only a label and must not be mistaken for one.
+    """
     payload = run_chain(
         tmp_path,
-        cand=candidate(missed_low_risk_entry=True),
+        cand=candidate(no_chase=True, current_price=11.5, chase_forbidden_above=10.2),
     )
 
     plan = payload["execution_plans"][0]["plan"]
     assert plan["executable"] is False
-    assert "missed_low_risk_entry" in plan["reason_codes"]
+    assert "chase_forbidden" in plan["reason_codes"]
     assert payload["execution_plan"]["executable"] is False
 
 

@@ -57,9 +57,16 @@ _GROUP_FOR_ASSET = {
 
 
 def _holdings(store: DuckDBStore) -> list[str]:
-    """Every symbol the account currently holds a lot of."""
+    """Every symbol the account *still* holds.
+
+    Lots that have been fully sold stay in the table as history.  Asking for
+    bars on a position that no longer exists would keep that symbol in the
+    gap forever, so the lot's remaining quantity — not merely its presence —
+    is what makes a symbol a holding.
+    """
     rows = store.connection.execute(
-        "SELECT DISTINCT symbol FROM position_lots ORDER BY symbol"
+        "SELECT DISTINCT symbol FROM position_lots "
+        "WHERE remaining_quantity > 0 ORDER BY symbol"
     ).fetchall()
     return [str(row[0]) for row in rows]
 
