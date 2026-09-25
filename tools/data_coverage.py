@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import argparse
 import json
 import sys
@@ -90,6 +92,17 @@ def summarize_signal_gate(
     }
 
 
+def build_holdings_report(store: DuckDBStore, *, min_rows: int) -> dict[str, Any]:
+    """Whether every held symbol has bars to price against.
+
+    Shared with the fetch tool so the report and the fetcher can never disagree
+    about which holdings are short - one definition, two consumers.
+    """
+    from tools.fetch_holdings_coverage import build_report
+
+    return build_report(store, min_rows=min_rows)
+
+
 def build_coverage_report(
     store: DuckDBStore, config, generated_at: datetime
 ) -> dict[str, object]:
@@ -161,6 +174,12 @@ def build_coverage_report(
         ],
         "source_status": source_status,
         "source_gates": source_gates,
+        # A table-count report cannot see this: it knows how many rows exist,
+        # not whether the symbols the account actually holds are among them.
+        # Holdings without bars cannot be priced, so the holdings side of a
+        # decision has nothing to work from - and nothing in the counts above
+        # would say so.
+        "holdings_coverage": build_holdings_report(store, min_rows=60),
     }
 
 
