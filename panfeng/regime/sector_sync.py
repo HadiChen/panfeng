@@ -24,6 +24,38 @@ class SectorSyncDecision:
         }
 
 
+# 下游真正读取的 probe 字段。日内极值（high/low）不在此列：两个供应商能对
+# **同一分钟的同一种极值**给出不同数值（2026-09-23 002185.SZ 的 day high 双方
+# 都定位在 14:03:00，tencent 报 18.59、akshare 报 18.62），而收盘价与 VWAP 分毫
+# 不差 —— 这是报价精度差异，不是对当日行情的分歧。
+#
+# 顶层 `cross_validate` 的 status 是 last/high/low 的最严合取，且被
+# tests/test_a_share_intraday_probe.py 明确钉住不得放松。所以粒度修正只能落在
+# 消费端：这里按被消费字段判定，极值分歧不再连坐，而 vwap / last_above_vwap /
+# made_new_low / last 任一分歧照旧阻断（made_new_low 由 low 推导，low 因此在
+# 真正影响决策时仍被把关）。
+CONSUMED_PROBE_FIELDS: tuple[str, ...] = (
+    "last",
+    "vwap",
+    "last_above_vwap",
+    "new_low_15m",
+    "new_low_30m",
+)
+
+
+def _probe_consumable(probe: Mapping[str, object]) -> bool:
+    """Whether this probe is usable, judged by the fields downstream reads."""
+
+    if probe.get("validation") == "available":
+        return True
+    field_status = probe.get("field_status")
+    if not isinstance(field_status, Mapping):
+        return False
+    return all(
+        field_status.get(field) == "available" for field in CONSUMED_PROBE_FIELDS
+    )
+
+
 def evaluate_sector_sync(
     *,
     sector_code: str,
@@ -49,7 +81,7 @@ def evaluate_sector_sync(
         if (
             probe is not None
             and probe.get("trade_date") == expected_date
-            and probe.get("validation") == "available"
+            and _probe_consumable(probe)
         ):
             probe_ref = probe.get("probe_ref")
             if isinstance(probe_ref, str) and probe_ref:
@@ -89,7 +121,7 @@ def evaluate_sector_sync(
                 ("probe_date_mismatch",),
                 tuple(refs),
             )
-        if probe.get("validation") != "available":
+        if not _probe_consumable(probe):
             return SectorSyncDecision(
                 "unknown",
                 sector_code,

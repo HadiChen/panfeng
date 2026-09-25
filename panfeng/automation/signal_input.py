@@ -1736,6 +1736,10 @@ def _sector_probe_snapshot(
             "thscode": thscode,
             "trade_date": expected_date,
             "validation": validation.get("status"),
+            # 逐字段可比性一并带上：顶层 status 是 last/high/low 的最严合取，
+            # 极值分歧会连坐。消费端（evaluate_sector_sync）需要按它真正读取的
+            # 字段判定，而不是被极值的供应商精度差异一票否决。
+            "field_status": validation.get("field_status"),
             "probe_ref": probe_ref,
             "last_above_vwap": first.get("last_above_vwap"),
             "windows": windows,
