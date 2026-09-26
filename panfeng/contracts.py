@@ -823,6 +823,14 @@ class ActionPlan:
         return self.action_type.value
 
     def to_dict(self) -> dict[str, object]:
+        # Re-checked here, at the boundary where the plan is published, because
+        # ``__post_init__`` is not the only writer: this module itself uses
+        # ``object.__setattr__`` to normalise fields, so a tampered or
+        # hand-constructed object can reach a serializer carrying a flag the
+        # constructor would have refused.  The report is what ships, so the
+        # report is where the claim has to hold.
+        if self.research_only is not True:
+            raise ValueError("research_only must remain true")
         return {
             "object_type": self.object_type,
             "action_type": self.action_type.value,
