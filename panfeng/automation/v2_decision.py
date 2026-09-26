@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from panfeng.contracts import ActionType
+from panfeng.portfolio.tradability import TradabilityEvidence
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.reports.artifacts import project_relative_path
@@ -88,6 +89,7 @@ def run_v2_decision(
     risk_budget: Decimal | None = None,
     sector_by_symbol: Mapping[str, str] | None = None,
     previous_position_states: Mapping[str, str] | None = None,
+    tradability: Mapping[str, TradabilityEvidence] | None = None,
 ) -> V2DecisionResult:
     """Run the v2 decision from a frozen signal-input artifact.
 
@@ -116,6 +118,7 @@ def run_v2_decision(
             budget_policy=budget_policy,
             risk_budget=risk_budget,
             previous_position_states=previous_position_states,
+            tradability=tradability,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])

@@ -358,6 +358,7 @@ def run_chain(
     cand: dict[str, object],
     snapshot: Any | None = None,
     policy: Any | None = None,
+    tradability: Any | None = None,
 ) -> dict[str, Any]:
     """Run the chain and hand back the decision payload.
 
@@ -385,6 +386,7 @@ def run_chain(
             as_of=GENERATED_AT, available_cash=snapshot.cash_balance
         ),
         budget_policy=policy if policy is not None else _policy(),
+        tradability=tradability,
     )
     return result.bundle.to_dict()["payload"]
 

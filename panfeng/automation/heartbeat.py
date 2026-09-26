@@ -19,6 +19,10 @@ from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.position_state import StateTransition, record_state
 from panfeng.portfolio.reduction import plan_reductions
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
+from panfeng.portfolio.tradability import (
+    TradabilityEvidence,
+    load_tradability,
+)
 from panfeng.reports.positions import build_holding_view, order_report
 from panfeng.reports.artifacts import (
     _bundle_lock,
@@ -927,6 +931,7 @@ def run_heartbeat(
             if portfolio_binding is not None
             else None
         ),
+        tradability=_load_tradability(db, trade_date=trade_date),
         previous_position_states=(
             _load_position_states(db, account_id=portfolio_binding.account_id)
             if portfolio_binding is not None
@@ -1000,6 +1005,25 @@ def run_heartbeat(
         final_actions=report_actions if status != "failed" else [],
         errors=errors,
     )
+
+
+def _load_tradability(
+    database: Path | str | None, *, trade_date: str
+) -> Mapping[str, TradabilityEvidence] | None:
+    """Whether each symbol can be traded on this date, from stored evidence.
+
+    A halted name or one sealed at the limit cannot be filled, so no risk
+    verdict downstream can rescue it.  A failure to read the evidence yields
+    ``None``, which refuses nothing — the absence of evidence is not the
+    absence of a halt, and refusing on a read error would be a guess.
+    """
+    if database is None:
+        return None
+    try:
+        with DuckDBStore(database, read_only=True) as store:
+            return load_tradability(store.connection, trade_date=trade_date)
+    except Exception:
+        return None
 
 
 def _write_immutable(path: Path, content: bytes) -> None:

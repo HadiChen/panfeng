@@ -65,6 +65,10 @@ from panfeng.portfolio.ledger import (
     canonical_position_role,
 )
 from panfeng.portfolio.position_gate import gate_position_action
+from panfeng.portfolio.tradability import (
+    TradabilityEvidence,
+    refuse_untradable,
+)
 from panfeng.reports.decision_bundle import (
     DecisionBundle,
     build_decision_bundle,
@@ -538,6 +542,7 @@ def run_frozen_v2_pipeline(
     budget_policy: BudgetPolicy | None = None,
     risk_budget: Decimal | None = None,
     previous_position_states: Mapping[str, str] | None = None,
+    tradability: Mapping[str, TradabilityEvidence] | None = None,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -748,6 +753,7 @@ def run_minimal_v2_pipeline(
     budget_policy: BudgetPolicy | None = None,
     risk_budget: Decimal | None = None,
     previous_position_states: Mapping[str, str] | None = None,
+    tradability: Mapping[str, TradabilityEvidence] | None = None,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -836,6 +842,7 @@ def run_minimal_v2_pipeline(
                         budget_policy=budget_policy,
                         risk_budget=risk_budget,
                         previous_position_states=previous_position_states,
+                        tradability=tradability,
                     )
                 except Exception:
                     # TODO.md:77: a stage failure must keep the failure
@@ -1089,6 +1096,7 @@ def _cover_and_resolve_candidates(
     budget_policy: BudgetPolicy | None,
     risk_budget: Decimal | None = None,
     previous_position_states: Mapping[str, str] | None = None,
+    tradability: Mapping[str, TradabilityEvidence] | None = None,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, object]],
@@ -1252,6 +1260,18 @@ def _cover_and_resolve_candidates(
             )
             base_blocking_reasons = tuple(
                 dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
+            )
+        # Tradability is a prior question to both gates: a halted name or one
+        # sealed at the limit cannot be filled, so no risk verdict downstream
+        # can rescue it.  Unknown evidence refuses nothing and is recorded, not
+        # assumed clear.
+        evidence = (tradability or {}).get(symbol)
+        if evidence is not None:
+            winner_candidate["tradability"] = evidence.to_dict()
+        untradable = refuse_untradable(action, evidence)
+        if untradable:
+            base_blocking_reasons = tuple(
+                dict.fromkeys((*base_blocking_reasons, *untradable))
             )
         # The three openings are derived once here: a T needs them to plan its
         # legs, and the execution-plan projection needs them to say whether the
