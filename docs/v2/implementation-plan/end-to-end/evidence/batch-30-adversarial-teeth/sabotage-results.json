@@ -1,0 +1,61 @@
+{
+  "generated_at": "2026-09-26T05:41:09.577576+00:00",
+  "method": "each case runs its target test file twice in one process: control (no sabotage, must pass) then sabotage (implementation patched at every binding a consumer uses, must fail with ExitCode.TESTS_FAILED)",
+  "results": [
+    {
+      "sabotage": "role_canonicalisation_noop",
+      "bug_class": "批次 11：账本 canonical 后是 core_position，比较却用裸字符串 core —— 角色归一化失效使核心仓保护在测试里自洽、在生产里形同虚设",
+      "target_file": "tests/test_p1_position_and_t_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "band_clamped_to_price",
+      "bug_class": "批次 22 记录过的失败模式：把禁追位夹到现价，区间跟着价格上移 —— 这正是产品要求拒绝的「扩大入场区间」",
+      "target_file": "tests/test_entry_levels_in_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "market_risk_level_dropped",
+      "bug_class": "批次 23：阶梯顶端的总风险层不存在时，「先确定总风险，再决定单票仓位」是一句话而不是约束",
+      "target_file": "tests/test_budget_ladder_order.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "tradability_gate_noop",
+      "bug_class": "批次 28：停牌与涨停的数据在库里、评估也算出了最坏情况，却没有任何东西拒绝市场不会接受的单",
+      "target_file": "tests/test_tradability_gate.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "t_exposure_double_counted",
+      "bug_class": "批次 25：T 的两腿同尺寸同会话，净暴露变化为零；按买入腿记账会把当天只是反转过的持仓记两次",
+      "target_file": "tests/test_t_legs_in_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "suspension_ignored_on_unlock",
+      "bug_class": "批次 11 / 26：标的停牌时不得仅因交易日推进而把锁定批次转为可卖 —— 问了日历又把答案丢掉，锁定仓会提前解锁",
+      "target_file": "tests/test_suspension_unlock.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    }
+  ],
+  "all_proven": true
+}
