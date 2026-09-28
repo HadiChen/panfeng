@@ -21,9 +21,39 @@ from panfeng.data.hithink import DataSourceError, HithinkClient
 from panfeng.data.normalize import normalize_history, normalize_snapshot
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
-from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.duckdb_store import DuckDBStore, _sha256_file
 from panfeng.storage.write_coordinator import writer_lease
 from panfeng.symbols import Symbol, flatten_watchlist, normalize_thscode
+
+
+def _record_raw_ingestion(
+    store: DuckDBStore,
+    raw_path: str,
+    command: str,
+    ok: bool,
+    error_message: str | None = None,
+) -> None:
+    """Record an ingestion together with the digest the fact layer will cite.
+
+    Every fact cites its raw artifact as ``raw:sha256:<digest>``.  Storing the
+    same digest here — computed from the bytes we just wrote, in the same
+    spelling — is what turns that citation into a trace.  Recording without it
+    ships the index broken and quietly un-traces everything ingested after the
+    backfill.
+    """
+    kwargs: dict[str, str] = {}
+    if ok:
+        digest = _sha256_file(raw_path)
+        if digest is not None:
+            kwargs["content_hash"] = digest
+    store.record_raw_ingestion(
+        raw_path,
+        "hithink",
+        command,
+        ok,
+        error_message,
+        **kwargs,
+    )
 
 
 TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
@@ -121,7 +151,7 @@ def _record_hithink_failure(store, response, command: str, exc: Exception) -> No
     if not raw_path and "raw=" in str(exc):
         raw_path = str(exc).split("raw=")[-1]
     if raw_path:
-        store.record_raw_ingestion(str(raw_path), "hithink", command, False, str(exc))
+        _record_raw_ingestion(store, str(raw_path), command, False, str(exc))
 
 
 def _write_status(
@@ -285,8 +315,8 @@ def main() -> int:
                         ),
                     )
                     coverage["history"] += len(history_frame)
-                    store.record_raw_ingestion(
-                        history.raw_path, "hithink", history.command, True
+                    _record_raw_ingestion(
+                        store, history.raw_path, history.command, True
                     )
                     _write_status(
                         store,
@@ -400,8 +430,8 @@ def main() -> int:
                                 ),
                             )
                             coverage["snapshot"] += len(snapshot_frame)
-                    store.record_raw_ingestion(
-                        snapshot.raw_path, "hithink", snapshot.command, True
+                    _record_raw_ingestion(
+                        store, snapshot.raw_path, snapshot.command, True
                     )
                     _write_status(
                         store,
@@ -473,9 +503,7 @@ def main() -> int:
                         ["trade_date", "thscode", "source"],
                     )
                 coverage["limit_up_pool"] = len(rows)
-                store.record_raw_ingestion(
-                    response.raw_path, "hithink", response.command, True
-                )
+                _record_raw_ingestion(store, response.raw_path, response.command, True)
                 store.write_source_status(
                     "__market__",
                     "limit_up_pool",

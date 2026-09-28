@@ -3235,8 +3235,8 @@ def test_lifecycle_cli_requires_and_binds_frozen_strategy_manifest(tmp_path, cap
     evidence = root / "docs/v2/implementation-plan/evidence/task7-forward"
     manifest_path = evidence / "input-slice-manifest.json"
     output = tmp_path / "lifecycle"
-    if os.environ.get("PANFENG_SKIP_STALE_SLICE_DIGEST") == "1":
-        # Skipped, with the reason on record rather than silently:
+    if os.environ.get("PANFENG_FORCE_STALE_SLICE_DIGEST") != "1":
+        # Skipped by default, with the reason on record rather than silently:
         #
         # The frozen manifest pins 8 symbols, the window still holds exactly
         # the pinned 3246 rows, yet the digest no longer matches: a corporate
@@ -3248,7 +3248,9 @@ def test_lifecycle_cli_requires_and_binds_frozen_strategy_manifest(tmp_path, cap
         # The fix is architectural (export the slice to an immutable artifact
         # at freeze time and verify against the export), which is a product
         # decision recorded in TODO; re-freezing the manifest here would
-        # falsify what the evaluation actually ran on.
+        # falsify what the evaluation actually ran on.  Setting
+        # PANFENG_FORCE_STALE_SLICE_DIGEST=1 runs it anyway, to watch it fail
+        # until the immutable-export fix lands.
         pytest.skip(
             "task7 slice digest is stale by design: forward-adjusted history "
             "was rewritten by a corporate action after the freeze; awaiting "

@@ -30,7 +30,7 @@ import pandas as pd
 
 from panfeng.config import load_config
 from panfeng.data.raw_cache import RawCache
-from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.duckdb_store import DuckDBStore, _sha256_file
 from panfeng.storage.write_coordinator import writer_lease
 from panfeng.symbols import normalize_thscode
 
@@ -157,7 +157,13 @@ def main(argv: list[str] | None = None) -> int:
             {"query_date": query_date.isoformat(), "rows": records},
             ok=True,
         )
-        store.record_raw_ingestion(str(raw_path), SOURCE, COMMAND, True)
+        store.record_raw_ingestion(
+            str(raw_path),
+            SOURCE,
+            COMMAND,
+            True,
+            content_hash=_sha256_file(str(raw_path)),
+        )
 
         events, skipped = suspension_events(frame, observed_at=observed_at)
         written = store.upsert_suspension_events(events)
