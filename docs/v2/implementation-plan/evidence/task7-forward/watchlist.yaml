@@ -1,0 +1,21 @@
+# 独立、随 task7-forward 证据冻结的本地标的池清单。
+#
+# 这份文件是 task7-forward 验收证据的组成部分，与默认配置 configs/watchlist.yaml
+# 解耦：扩展或改写默认池不会让本清单或其 sha256 失配，因而不会再废掉已冻结的
+# 前向验收证据（原缺口 TODO 343）。
+#
+# 它只包含 task7-forward 实际依赖的三个组及其冻结时的精确标的；清单的 groups
+# 解析后必须恰好等于 input-slice-manifest.json 中 stock_slice.symbols。
+# 任何对这份文件的改动都会改变其 sha256，复现时会被工具拒绝——这正是冻结证据
+# 应有的行为（篡改即拒绝，而非静默跟随默认配置漂移）。
+metals:
+  - 000603.SZ
+  - 000426.SZ
+  - 601899.SH
+technology_holdings:
+  - 002185.SZ
+  - 600183.SH
+  - 600584.SH
+  - 002156.SZ
+communication_liquid_cooling:
+  - 002837.SZ

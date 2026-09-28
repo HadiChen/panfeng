@@ -3524,6 +3524,65 @@ def test_export_slices_reanchors_manifest_to_immutable_artifacts(tmp_path):
     )
 
 
+def test_task7_forward_watchlist_is_independent_of_default_pool(tmp_path):
+    """Expanding the default watchlist must not invalidate task7-forward.
+
+    Regression for TODO 343. The frozen evaluation's watchlist is now an
+    independent local manifest frozen alongside the evidence, not
+    configs/watchlist.yaml. So expanding or editing the default pool cannot
+    change the digest the manifest cites, and reproduction still passes.
+    """
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    repo_root = Path(__file__).resolve().parents[1]
+    evidence_dir = repo_root / "docs/v2/implementation-plan/evidence/task7-forward"
+    manifest_path = evidence_dir / "input-slice-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    # The frozen evidence must not depend on the default config file.
+    assert manifest["watchlist"]["path"] != "configs/watchlist.yaml"
+    independent_path = repo_root / manifest["watchlist"]["path"]
+    assert independent_path.is_file()
+
+    stock_symbols = set(manifest["stock_slice"]["symbols"])
+    # Real project: the frozen watchlist still verifies.
+    module._verify_watchlist(
+        manifest["watchlist"],
+        stock_symbols=stock_symbols,
+        project_root=repo_root,
+    )
+
+    # Build a temp project where the DEFAULT pool is expanded, but the
+    # independent frozen watchlist and manifest are copied verbatim.
+    proj = tmp_path / "proj"
+    (proj / "configs").mkdir(parents=True)
+    frozen_rel = Path(manifest["watchlist"]["path"])
+    (proj / frozen_rel).parent.mkdir(parents=True, exist_ok=True)
+    # Expanded default pool: extra symbols injected into every group.
+    (proj / "configs" / "watchlist.yaml").write_text(
+        "metals:\n"
+        "  - 000603.SZ\n  - 000426.SZ\n  - 601899.SH\n  - 999001.SZ\n  - 999002.SZ\n"
+        "technology_holdings:\n"
+        "  - 002185.SZ\n  - 600183.SH\n  - 600584.SH\n  - 002156.SZ\n  - 999003.SZ\n"
+        "communication_liquid_cooling:\n"
+        "  - 002837.SZ\n  - 999004.SZ\n",
+        encoding="utf-8",
+    )
+    # Copy the independent frozen watchlist verbatim.
+    (proj / frozen_rel).write_bytes(independent_path.read_bytes())
+    # Copy the manifest verbatim into the same evidence directory.
+    copied_manifest_path = proj / frozen_rel.parent / "input-slice-manifest.json"
+    copied_manifest_path.write_bytes(manifest_path.read_bytes())
+
+    copied = json.loads(copied_manifest_path.read_text(encoding="utf-8"))
+    # Even with the default pool expanded, the frozen watchlist verifies
+    # because the manifest reads the independent file, not configs/watchlist.yaml.
+    module._verify_watchlist(
+        copied["watchlist"],
+        stock_symbols=stock_symbols,
+        project_root=proj,
+    )
+
+
 def test_lifecycle_cli_rejects_manifest_strategy_version_drift(tmp_path, capsys):
     module = __import__("tools.lifecycle_report", fromlist=["main"])
     paths = _lifecycle_cli_sources(tmp_path)
