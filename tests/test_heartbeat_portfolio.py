@@ -335,6 +335,7 @@ def test_a_persisted_account_supplies_the_run_constraints(tmp_path: Path):
             "symbol": HELD_SYMBOL,
             "role": "trading_position",
             "strategy_id": CANDIDATE_DEFAULT_STRATEGY,
+            "lot_ids": ["deal-0001:lot"],
             "total_quantity": 500,
             "sellable_quantity": 500,
             "locked_quantity": 0,

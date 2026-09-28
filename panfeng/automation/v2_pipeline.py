@@ -1485,13 +1485,20 @@ def _cover_and_resolve_candidates(
         else:
             budget_decision = decisions_by_index[index]
             budget_decisions.append(
-                _budget_decision_payload(item["symbol"], budget_decision)
+                _budget_decision_payload(run_id, item["symbol"], budget_decision)
             )
             position_constraints.append(
                 {
                     "symbol": item["symbol"],
                     "role": item["role"],
                     "strategy_id": item["strategy_id"],
+                    # The lots behind the aggregates, so a report's quantities
+                    # can be traced to the exact records that produced them.
+                    "lot_ids": (
+                        []
+                        if item["position"] is None
+                        else [lot.lot_id for lot in item["position"].lots]
+                    ),
                     "total_quantity": (
                         0
                         if item["position"] is None
@@ -1835,10 +1842,43 @@ def _budget_request_or_decision(
     )
 
 
+def _citable_budget_decisions(
+    account_constraints: Mapping[str, object] | None,
+) -> list[Mapping[str, object]]:
+    """Budget decisions that carry a stable id and may therefore be cited."""
+    if not isinstance(account_constraints, Mapping):
+        return []
+    decisions = account_constraints.get("budget_decisions", [])
+    if not isinstance(decisions, list):
+        return []
+    return [
+        decision
+        for decision in decisions
+        if isinstance(decision, Mapping) and decision.get("decision_id")
+    ]
+
+
+def _canonical_object_entries(
+    candidates: Sequence[Mapping[str, Any]], object_type: str
+) -> list[dict[str, object]]:
+    """Registry entries for the candidates a run produced."""
+    entries: list[dict[str, object]] = []
+    for candidate in candidates:
+        candidate_id = candidate.get("candidate_id")
+        if isinstance(candidate_id, str) and candidate_id:
+            entries.append(
+                {"object_type": object_type, "object_id": candidate_id, "version": 2}
+            )
+    return entries
+
+
 def _budget_decision_payload(
-    symbol: str, decision: BudgetDecision
+    run_id: str, symbol: str, decision: BudgetDecision
 ) -> dict[str, object]:
     return {
+        # Stable within the run and unique per symbol, so a budget refusal can
+        # be cited the way an action plan is.
+        "decision_id": f"{run_id}:{symbol}:budget",
         "symbol": symbol,
         "status": decision.status,
         "proposed_quantity": decision.proposed_quantity,
@@ -1846,6 +1886,10 @@ def _budget_decision_payload(
         "reason_codes": list(decision.reason_codes),
         "cash_delta": str(decision.cash_delta),
         "exposure_delta": str(decision.exposure_delta),
+        "level_headrooms": [
+            {"level": level, "headroom": None if value is None else str(value)}
+            for level, value in decision.level_headrooms
+        ],
     }
 
 
@@ -1985,6 +2029,9 @@ def _payload(
         stage=stage,
         reason_codes=reason_codes,
     )
+    # The budget decisions worth citing, narrowed once so the registry below
+    # does not have to re-derive their type from an untyped mapping.
+    citable_budget_decisions = _citable_budget_decisions(account_constraints)
     return {
         "run_id": run_id,
         "mode": mode,
@@ -2014,17 +2061,41 @@ def _payload(
         "t1_plan": t1_plan_block,
         "review_hooks": [
             {
+                "review_id": f"{run_id}:review",
                 "status": ("pending" if status is DecisionStatus.READY else "blocked"),
                 "reason_codes": list(reason_codes),
             }
         ],
+        # One registry entry per object a reader may want to cite, each with a
+        # stable id and the version of the contract that produced it.  Evidence
+        # is cited by digest in ``evidence_refs`` rather than registered here -
+        # a digest is already a stable id, and duplicating it would just give
+        # the same fact two names.
         "canonical_objects": [
+            *[entry for entry in _canonical_object_entries(candidates, "candidate")],
+            *[
+                {
+                    "object_type": "budget_decision",
+                    "object_id": decision.get("decision_id"),
+                    "version": 2,
+                }
+                for decision in citable_budget_decisions
+                if decision.get("decision_id")
+            ],
+            *[
+                {
+                    "object_type": "action_plan",
+                    "object_id": action["action_plan_id"],
+                    "version": 2,
+                }
+                for action in position_actions
+                if action.get("action_plan_id")
+            ],
             {
-                "object_type": "action_plan",
-                "object_id": action["action_plan_id"],
+                "object_type": "review_hook",
+                "object_id": f"{run_id}:review",
                 "version": 2,
-            }
-            for action in position_actions
+            },
         ],
         "source_dates": {"facts": trade_date, "signal": trade_date},
         "evidence_refs": list(evidence_refs),

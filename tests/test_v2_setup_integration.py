@@ -297,6 +297,7 @@ def test_pipeline_resolves_account_budget_before_execution_plan(tmp_path):
     assert payload["account_constraints"]["cash_reserved"] == "2000"
     assert payload["account_constraints"]["budget_decisions"] == [
         {
+            "decision_id": f"{payload['run_id']}:000603.SZ:budget",
             "symbol": "000603.SZ",
             "status": "proposed",
             "proposed_quantity": 300,
@@ -304,6 +305,13 @@ def test_pipeline_resolves_account_budget_before_execution_plan(tmp_path):
             "reason_codes": [],
             "cash_delta": "-3000.0",
             "exposure_delta": "3000.0",
+            "level_headrooms": [
+                {"level": "market_risk", "headroom": None},
+                {"level": "correlation", "headroom": "5000"},
+                {"level": "sector", "headroom": "5000"},
+                {"level": "strategy", "headroom": "5000"},
+                {"level": "symbol", "headroom": "5000"},
+            ],
         }
     ]
 

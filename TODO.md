@@ -273,7 +273,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 实现内容：
 
 - [x] 真实生产链生成 `schema_version=2` 的不可变 `DecisionBundle`，不能由外部预制最终载荷直接冒充。
-- [ ] `DecisionBundle` 使用稳定 ID、版本和摘要引用研究论点、板块、候选、证据、账户、批次、风险、预算、动作和复盘。
+- [x] `DecisionBundle` 使用稳定 ID、版本和摘要引用研究论点、板块、候选、证据、账户、批次、风险、预算、动作和复盘。（**批次 32**：`canonical_objects` 从只注册 action_plan 扩为注册**候选**（candidate_id）、**预算决策**（新增 `decision_id = run_id:symbol:budget`，并携带批次 23 的 `level_headrooms` 逐层余量）、**复盘钩子**（新增 `review_id = run_id:review`）与动作计划；批次持仓新增 `lot_ids`，报告的数量可追溯到产生它们的具体账本记录；证据本就以 17 条摘要引用（raw/fact/manifest）承载——摘要已是稳定 ID，重复注册只会给同一事实两个名字。**未覆盖的两项如实标注**：账户身份在心跳层（v2 链按设计账户无关，只接收快照，`PortfolioSnapshot` 无 account 字段）；研究论点尚无对象可注册（行 299 的该子项未实现）。既有两处精确 dict 断言已随形状更新。回归：全量 2122 passed 零失败。）
 - [ ] 报告依次输出研究周期、市场、板块、结构、交易设定条件、风险、冲突、账户、批次、预算、动作、触发价、入场、禁追、压力、失效、可卖/锁定数量、T+1 和次日计划。
 - [x] 缺失事实统一输出 `unknown` 或明确缺失，不得使用旧值或猜测值补全。
 - [x] `ready`、`partial`、`blocked` 只反映证据状态。

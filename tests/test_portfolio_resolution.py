@@ -666,6 +666,9 @@ def test_resolved_portfolio_reaches_the_pipeline_account_constraints(tmp_path: P
             "symbol": "600000.SH",
             "role": "core_position",
             "strategy_id": "trend_core",
+            # The lots behind the aggregate, so the report's quantities can be
+            # traced to the records that produced them.
+            "lot_ids": ["deal-0002:lot"],
             "total_quantity": 500,
             "sellable_quantity": 500,
             "locked_quantity": 0,
