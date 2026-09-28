@@ -110,7 +110,12 @@ export function DecisionPage() {
   const actions = decision.position_actions ?? [];
   const execution = asRecord(decision.execution_plan);
   const t1 = asRecord(decision.t1_plan);
-  const nextDayPaths = asRecord(execution.next_day_paths);
+  // The next-day detail lives in ``t1_plan``, one entry per opening, each a
+  // bundle of fields.  ``execution.next_day_paths`` does not exist — no
+  // backend path emits it — so reading it rendered three permanently empty
+  // rows while the e2e mock and the test fixture quietly supplied the field
+  // the real payload never carries.
+  const nextDayPaths = asRecord(decision.t1_plan);
   const integrity = asRecord(decision.data_integrity);
   const gates = asRecord(integrity.source_gates);
   const blocked = decision.status !== "ready" || execution.executable !== true;
@@ -212,7 +217,7 @@ export function DecisionPage() {
                   {(["high_open", "flat_open", "low_open"] as const).map(
                     (path) => (
                       <Descriptions.Item itemKey={path} key={path}>
-                        {textValue(nextDayPaths[path])}
+                        {textValue(asRecord(nextDayPaths[path]).trigger)}
                       </Descriptions.Item>
                     ),
                   )}

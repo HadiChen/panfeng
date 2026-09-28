@@ -111,19 +111,29 @@ def load_tradability(
     # reported halted.  A caller that already knows its symbols narrows to
     # them, but the caller does not have to know them: the gate looks evidence
     # up per symbol and treats an absent entry as unknown.
-    halted: set[str] = set()
+    halted: set[str] | None = None
     if calendar is not None and hasattr(calendar, "windows_for"):
-        halted = _text_set(connection, "SELECT DISTINCT symbol FROM suspension_events")
+        candidates = _text_set(
+            connection, "SELECT DISTINCT symbol FROM suspension_events"
+        )
         halted = {
-            symbol for symbol in halted if _is_suspended_on(calendar, symbol, target)
+            symbol
+            for symbol in candidates
+            if _is_suspended_on(calendar, symbol, target)
         }
 
-    known = list(symbols.keys()) if symbols else sorted(halted | limit_up)
+    known = list(symbols.keys()) if symbols else sorted((halted or set()) | limit_up)
 
     result: dict[str, TradabilityEvidence] = {}
     for symbol in known:
+        # ``halted is None`` means the calendar could not be read, so the
+        # honest answer for every symbol is unknown — not "not halted".  A
+        # limit-up symbol would otherwise be handed a clearance nobody
+        # actually established, which is the one failure this three-valued
+        # design exists to prevent.
+        suspended: bool | None = None if halted is None else symbol in halted
         result[symbol] = TradabilityEvidence(
-            suspended=symbol in halted,
+            suspended=suspended,
             limit_up=symbol in limit_up,
             limit_down=None,
         )

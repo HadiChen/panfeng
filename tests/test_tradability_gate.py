@@ -151,6 +151,28 @@ def test_a_missing_table_refuses_nothing(tmp_path: Path) -> None:
     assert all(item.limit_up is False for item in evidence.values())
 
 
+def test_an_unreadable_calendar_leaves_suspension_unknown(
+    store: Any, monkeypatch: Any
+) -> None:
+    """A calendar that could not be read is not a calendar that said no.
+
+    The store has a limit-up row for 600183.SH.  With the calendar unavailable,
+    that symbol must be recorded as *unknown* on suspension rather than being
+    handed a clearance nobody established — the one failure the three-valued
+    design exists to prevent.
+    """
+    from panfeng.portfolio import tradability
+
+    monkeypatch.setattr(tradability, "_load_calendar", lambda connection: None)
+
+    evidence = load_tradability(store.connection, trade_date="2026-09-24")
+
+    assert "600183.SH" in evidence
+    assert evidence["600183.SH"].suspended is None
+    # The limit-up fact is still reported: it came from a different store.
+    assert evidence["600183.SH"].limit_up is True
+
+
 def test_a_suspended_candidate_is_refused_in_the_chain(tmp_path: Path) -> None:
     """End to end: the gate refuses before any risk verdict is consulted."""
     from tests.test_entry_levels_in_chain import candidate, run_chain

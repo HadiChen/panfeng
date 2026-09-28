@@ -125,19 +125,36 @@ def build_decision_artifacts(root: Path) -> None:
             "locked_quantity": 100,
             "intraday_evidence_status": "single_source",
             "next_day_plan": "flat_open",
-            "next_day_paths": {
-                "high_open": "追踪压力位，不追高",
-                "flat_open": "等待确认",
-                "low_open": "跌破失效位则减仓",
-            },
+            # No ``next_day_paths`` here on purpose: no backend path emits it.
+            # The mock used to supply it, which is how the page kept reading a
+            # field the real payload never carries and silently rendered three
+            # empty rows in production.
             "canonical_action": "no_action",
             "executable": False,
             "reason_codes": ["intraday_confirmation_missing"],
         },
         "t1_plan": {
-            "buy_day": "tomorrow",
-            "sell_earliest": "not_applicable",
-            "note": "等待次日确认",
+            "high_open": {
+                "trigger": "追踪压力位，不追高",
+                "wait": "等待换手确认",
+                "cancel": "跌回区间内取消",
+                "invalidation": "跌破失效位",
+                "becomes_sellable": "次日可卖",
+            },
+            "flat_open": {
+                "trigger": "等待确认",
+                "wait": "观察 VWAP 与 MA5",
+                "cancel": "失守则取消",
+                "invalidation": "跌破失效位",
+                "becomes_sellable": "次日可卖",
+            },
+            "low_open": {
+                "trigger": "跌破失效位则减仓",
+                "wait": "等待企稳",
+                "cancel": "站回失效位上方",
+                "invalidation": "继续新低",
+                "becomes_sellable": "次日可卖",
+            },
         },
         "review_hooks": {"review_due": "2026-09-08", "horizon": 3},
         "canonical_objects": [
