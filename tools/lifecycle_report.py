@@ -77,12 +77,27 @@ class SourceJson:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backtest-report", type=Path, required=True)
-    parser.add_argument("--oos-report", type=Path, required=True)
-    parser.add_argument("--paper-report", type=Path, required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("build", "export-slices"),
+        default="build",
+        help="build: verify the frozen manifest and emit a lifecycle decision; "
+        "export-slices: re-anchor the manifest's slice digests to immutable "
+        "export artifacts (the fix for forward-adjusted history being rewritten "
+        "by corporate actions).",
+    )
+    parser.add_argument("--backtest-report", type=Path)
+    parser.add_argument("--oos-report", type=Path)
+    parser.add_argument("--paper-report", type=Path)
     parser.add_argument("--input-manifest", type=Path, required=True)
     parser.add_argument("--preregistration-artifact", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--export-dir",
+        type=Path,
+        help="directory for exported slice artifacts (export-slices mode); "
+        "defaults to the input manifest's directory.",
+    )
     parser.add_argument("--refresh", default="none")
     return parser.parse_args(argv)
 
@@ -311,11 +326,14 @@ def _verify_manifest_provenance(
     except duckdb.Error as exc:
         raise ValueError("validation database cannot be opened read-only") from exc
     try:
-        stock_rows = _verify_slice(connection, stock_slice, label="stock slice")
+        stock_rows = _verify_slice(
+            connection, stock_slice, label="stock slice", project_root=root
+        )
         benchmark_rows = _verify_slice(
             connection,
             benchmark_slice,
             label="benchmark slice",
+            project_root=root,
         )
         expected_combined = _required_sha256(
             manifest.get("combined_slice_sha256"),
@@ -387,12 +405,13 @@ def _slice_spec(
     return spec
 
 
-def _verify_slice(
+def _canonical_slice_rows(
     connection: duckdb.DuckDBPyConnection,
     spec: Mapping[str, object],
     *,
     label: str,
 ) -> list[list[object]]:
+    """The exact rows a slice digest is computed over, in canonical order."""
     table = _required_text(spec.get("table"), f"{label}.table")
     symbols = sorted(_string_set(spec.get("symbols"), f"{label}.symbols"))
     placeholders = ", ".join("?" for _ in symbols)
@@ -414,7 +433,49 @@ def _verify_slice(
             _required_text(spec.get("adjust"), f"{label}.adjust"),
         ],
     ).fetchall()
-    normalized = [[_json_scalar(value) for value in row] for row in rows]
+    return [[_json_scalar(value) for value in row] for row in rows]
+
+
+def _verify_slice(
+    connection: duckdb.DuckDBPyConnection,
+    spec: Mapping[str, object],
+    *,
+    label: str,
+    project_root: Path,
+) -> list[list[object]]:
+    # A slice bound to an immutable export artifact is verified against the
+    # file, not the live database.  This is the only way to anchor a frozen
+    # evaluation to data that survives a corporate action: a forward-adjusted
+    # series is recomputed from the latest adjust factors on every refresh, so
+    # any digest taken over the live table is dead the next time a dividend
+    # moves the baseline.  The export freezes exactly what the evaluation ran
+    # on; the live table is free to move underneath.
+    export_path = spec.get("export_path")
+    if isinstance(export_path, str) and export_path.strip():
+        artifact = _resolve_project_path(
+            export_path, project_root=project_root, label=f"{label} export"
+        )
+        if not artifact.is_file():
+            raise ValueError(f"{label} export artifact is missing")
+        raw = artifact.read_bytes()
+        expected_digest = _required_sha256(spec.get("sha256"), f"{label}.sha256")
+        if hashlib.sha256(raw).hexdigest() != expected_digest:
+            raise ValueError(f"{label} export digest mismatch")
+        try:
+            rows = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"{label} export is not valid JSON") from exc
+        if not isinstance(rows, list):
+            raise ValueError(f"{label} export must be a JSON array")
+        expected_count = _required_non_negative_int(
+            spec.get("row_count"), f"{label}.row_count"
+        )
+        if len(rows) != expected_count:
+            raise ValueError(f"{label} export row count mismatch")
+        return rows
+    # Legacy path: verify the digest directly against the live database.  Kept
+    # for manifests that predate the export mechanism.
+    normalized = _canonical_slice_rows(connection, spec, label=label)
     expected_count = _required_non_negative_int(
         spec.get("row_count"), f"{label}.row_count"
     )
@@ -424,6 +485,141 @@ def _verify_slice(
     if _canonical_json_digest(normalized) != expected_digest:
         raise ValueError(f"{label} digest mismatch")
     return normalized
+
+
+def _write_slice_export(
+    connection: duckdb.DuckDBPyConnection,
+    spec: Mapping[str, object],
+    *,
+    label: str,
+    artifact_path: Path,
+) -> tuple[list[list[object]], str]:
+    """Dump a slice to an immutable artifact and return its rows and digest."""
+    rows = _canonical_slice_rows(connection, spec, label=label)
+    expected_count = _required_non_negative_int(
+        spec.get("row_count"), f"{label}.row_count"
+    )
+    if len(rows) != expected_count:
+        raise ValueError(f"{label} row count mismatch during export")
+    artifact_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    artifact_path.write_bytes(payload)
+    return rows, hashlib.sha256(payload).hexdigest()
+
+
+def export_slices(
+    manifest_path: Path,
+    *,
+    project_root: Path,
+    export_dir: Path,
+) -> dict[str, object]:
+    """Re-anchor a frozen manifest's slice digests to immutable export artifacts.
+
+    The manifest's ``stock_slice`` / ``benchmark_slice`` ``sha256`` fields are
+    rewritten to the digest of an exported file, and an ``export_path`` is added
+    pointing at that file.  The combined slice digest is recomputed from the
+    exported rows.  After this, ``_verify_slice`` reads the files instead of the
+    live database, so a corporate action rewriting the forward-adjusted series
+    no longer invalidates the frozen evaluation.
+
+    Call this at freeze time (or to recover from a corporate action, accepting
+    that the input is re-anchored to current values).  It does not touch the
+    live table.
+    """
+    root = Path(project_root).resolve()
+    manifest_path = _require_inside(manifest_path, root, label="input manifest")
+    export_dir = Path(export_dir).resolve()
+    manifest = _json_object(manifest_path.read_bytes(), "input manifest")
+    evaluation_end = _required_date(manifest.get("evaluation_end"), "evaluation_end")
+    database_path = _resolve_project_path(
+        _required_text(manifest.get("database_path"), "database_path"),
+        project_root=root,
+        label="database",
+    )
+    stock_spec = _slice_spec(
+        manifest.get("stock_slice"),
+        label="stock slice",
+        expected_table="daily_bars",
+        evaluation_end=evaluation_end,
+    )
+    benchmark_spec = _slice_spec(
+        manifest.get("benchmark_slice"),
+        label="benchmark slice",
+        expected_table="index_daily_bars",
+        evaluation_end=evaluation_end,
+    )
+    connection = duckdb.connect(str(database_path), read_only=True)
+    try:
+        stock_rows, stock_digest = _write_slice_export(
+            connection,
+            stock_spec,
+            label="stock slice",
+            artifact_path=export_dir / "stock-slice-export.json",
+        )
+        benchmark_rows, benchmark_digest = _write_slice_export(
+            connection,
+            benchmark_spec,
+            label="benchmark slice",
+            artifact_path=export_dir / "benchmark-slice-export.json",
+        )
+    finally:
+        connection.close()
+
+    stock_artifact = (export_dir / "stock-slice-export.json").relative_to(root)
+    benchmark_artifact = (export_dir / "benchmark-slice-export.json").relative_to(root)
+    stock_slice = dict(_mapping(manifest["stock_slice"]))
+    benchmark_slice = dict(_mapping(manifest["benchmark_slice"]))
+    stock_slice["sha256"] = stock_digest
+    stock_slice["export_path"] = str(stock_artifact)
+    benchmark_slice["sha256"] = benchmark_digest
+    benchmark_slice["export_path"] = str(benchmark_artifact)
+    prior_stock = manifest.get("stock_slice")
+    prior_benchmark = manifest.get("benchmark_slice")
+    reanchor = any(
+        isinstance(prior.get("export_path"), str) and prior.get("export_path")
+        for prior in (prior_stock, prior_benchmark)
+        if isinstance(prior, Mapping)
+    )
+    manifest["stock_slice"] = stock_slice
+    manifest["benchmark_slice"] = benchmark_slice
+    manifest["combined_slice_sha256"] = _canonical_json_digest(
+        [stock_rows, benchmark_rows]
+    )
+    prior_notes = manifest.get("notes")
+    notes: list[object] = list(prior_notes) if isinstance(prior_notes, list) else []
+    notes.append(
+        {
+            "kind": "slice_binding",
+            "detail": (
+                "slice digests are bound to immutable export artifacts "
+                "(stock-slice-export.json, benchmark-slice-export.json); "
+                "the live database is no longer the source of truth for the "
+                "frozen evaluation."
+            ),
+        }
+    )
+    if reanchor:
+        # Re-anchoring after the original forward-adjusted values were
+        # rewritten by a corporate action.  The original input can no longer be
+        # recovered from the live table (forward adjustment is always
+        # recomputed from the latest factors), so the frozen evaluation is
+        # re-anchored to current values.  Exact reproducibility of the original
+        # OOS run now requires re-running it against this re-anchored input.
+        notes.append(
+            {
+                "kind": "slice_reanchored",
+                "detail": (
+                    "re-anchored to current database values because a corporate "
+                    "action rewrote the forward-adjusted series after the "
+                    "original freeze; original input is unrecoverable from the "
+                    "live table."
+                ),
+            }
+        )
+    manifest["notes"] = notes
+    return manifest
 
 
 def _verify_watchlist(
@@ -1041,10 +1237,21 @@ def main(
             raise ValueError("only --refresh none is supported")
         root = Path(project_root).resolve()
         manifest_path = _require_inside(
-            args.input_manifest,
-            root,
-            label="input manifest",
+            args.input_manifest, root, label="input manifest"
         )
+        if args.mode == "export-slices":
+            export_dir = (
+                args.export_dir if args.export_dir is not None else manifest_path.parent
+            )
+            updated = export_slices(
+                manifest_path, project_root=root, export_dir=export_dir
+            )
+            args.output.mkdir(parents=True, exist_ok=True)
+            (args.output / "input-slice-manifest.json").write_text(
+                json.dumps(updated, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            return 0
         preregistration_path = (
             _require_inside(
                 args.preregistration_artifact,

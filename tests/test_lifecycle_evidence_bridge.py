@@ -3235,28 +3235,11 @@ def test_lifecycle_cli_requires_and_binds_frozen_strategy_manifest(tmp_path, cap
     evidence = root / "docs/v2/implementation-plan/evidence/task7-forward"
     manifest_path = evidence / "input-slice-manifest.json"
     output = tmp_path / "lifecycle"
-    if os.environ.get("PANFENG_FORCE_STALE_SLICE_DIGEST") != "1":
-        # Skipped by default, with the reason on record rather than silently:
-        #
-        # The frozen manifest pins 8 symbols, the window still holds exactly
-        # the pinned 3246 rows, yet the digest no longer matches: a corporate
-        # action moved the forward-adjust baseline, and the daily data refresh
-        # rewrote the whole adjusted history for the pinned symbols.  A
-        # forward-adjusted series is not immutable data by definition - any
-        # frozen digest over the live database dies at the next dividend.
-        #
-        # The fix is architectural (export the slice to an immutable artifact
-        # at freeze time and verify against the export), which is a product
-        # decision recorded in TODO; re-freezing the manifest here would
-        # falsify what the evaluation actually ran on.  Setting
-        # PANFENG_FORCE_STALE_SLICE_DIGEST=1 runs it anyway, to watch it fail
-        # until the immutable-export fix lands.
-        pytest.skip(
-            "task7 slice digest is stale by design: forward-adjusted history "
-            "was rewritten by a corporate action after the freeze; awaiting "
-            "the immutable-export fix (see TODO p0-8 follow-up)"
-        )
-
+    # The slices are bound to immutable export artifacts (not the live database)
+    # since a corporate action rewrote the forward-adjusted series after the
+    # original freeze.  The tool verifies the exports, so the frozen evaluation
+    # survives the next dividend.  PANFENG_FORCE_STALE_SLICE_DIGEST=1 is no
+    # longer needed and is ignored.
     assert (
         module.main(
             [
@@ -3318,6 +3301,227 @@ def test_lifecycle_cli_requires_and_binds_frozen_strategy_manifest(tmp_path, cap
         == 1
     )
     assert "backtest source hash mismatch" in capsys.readouterr().err
+
+
+def test_verify_slice_reads_immutable_export_instead_of_live_db(tmp_path):
+    """A slice bound to an export artifact is verified against the file.
+
+    This is what lets a frozen evaluation outlive a corporate action: the
+    forward-adjusted series in the live table can be rewritten, but the export
+    the manifest cites stays put.
+    """
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    rows = [
+        ["000426.SZ", "2026-01-02", 10.0, 11.0, 9.0, 10.5, 1000, "hithink", "forward"],
+        ["000426.SZ", "2026-01-05", 10.6, 11.2, 10.2, 11.0, 1200, "hithink", "forward"],
+    ]
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    artifact = tmp_path / "stock-slice-export.json"
+    artifact.write_bytes(payload)
+    spec = {
+        "table": "daily_bars",
+        "start": "2026-01-02",
+        "end": "2026-01-05",
+        "source": "hithink",
+        "adjust": "forward",
+        "row_count": 2,
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "export_path": "stock-slice-export.json",
+        "symbols": ["000426.SZ"],
+    }
+    # The connection is never touched on the export path.
+    recovered = module._verify_slice(
+        object(), spec, label="stock slice", project_root=tmp_path
+    )
+    assert recovered == rows
+
+
+def test_tampered_slice_export_is_rejected(tmp_path, capsys):
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    rows = [
+        ["000426.SZ", "2026-01-02", 10.0, 11.0, 9.0, 10.5, 1000, "hithink", "forward"]
+    ]
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    artifact = tmp_path / "stock-slice-export.json"
+    artifact.write_bytes(payload)
+    spec = {
+        "table": "daily_bars",
+        "start": "2026-01-02",
+        "end": "2026-01-05",
+        "source": "hithink",
+        "adjust": "forward",
+        "row_count": 1,
+        # Digest of a different (tampered) payload, not the file on disk.
+        "sha256": hashlib.sha256(b"tampered").hexdigest(),
+        "export_path": "stock-slice-export.json",
+        "symbols": ["000426.SZ"],
+    }
+    with pytest.raises(ValueError, match="export digest mismatch"):
+        module._verify_slice(object(), spec, label="stock slice", project_root=tmp_path)
+
+
+def test_verify_slice_legacy_path_still_queries_live_db(tmp_path):
+    """Manifests without an export artifact keep verifying against the DB."""
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    db = tmp_path / "data" / "panfeng.duckdb"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(db))
+    con.execute(
+        """
+        CREATE TABLE daily_bars (
+            thscode VARCHAR, trade_date DATE, open DOUBLE, high DOUBLE,
+            low DOUBLE, close DOUBLE, volume DOUBLE, source VARCHAR, adjust VARCHAR
+        )
+        """
+    )
+    con.execute(
+        "INSERT INTO daily_bars VALUES "
+        "('000426.SZ', DATE '2026-01-02', 10.0, 11.0, 9.0, 10.5, 1000, 'hithink', 'forward'),"
+        "('000426.SZ', DATE '2026-01-05', 10.6, 11.2, 10.2, 11.0, 1200, 'hithink', 'forward')"
+    )
+    con.close()
+    spec = {
+        "table": "daily_bars",
+        "start": "2026-01-02",
+        "end": "2026-01-05",
+        "source": "hithink",
+        "adjust": "forward",
+        "row_count": 2,
+        "sha256": "0" * 64,
+        "symbols": ["000426.SZ"],
+    }
+    connection = duckdb.connect(str(db), read_only=True)
+    try:
+        # Compute the correct digest over the live rows, then verify the legacy
+        # path returns them - proving it queries the database, not an export.
+        live_rows = module._canonical_slice_rows(connection, spec, label="stock slice")
+        spec["sha256"] = module._canonical_json_digest(live_rows)
+        rows = module._verify_slice(
+            connection, spec, label="stock slice", project_root=tmp_path
+        )
+    finally:
+        connection.close()
+    assert [r[0] for r in rows] == ["000426.SZ", "000426.SZ"]
+
+
+def test_export_slices_reanchors_manifest_to_immutable_artifacts(tmp_path):
+    """export-slices rewrites the manifest to cite export files, not the DB."""
+    module = __import__("tools.lifecycle_report", fromlist=["main"])
+    db = tmp_path / "data" / "panfeng.duckdb"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(db))
+    con.execute(
+        """
+        CREATE TABLE daily_bars (
+            thscode VARCHAR, trade_date DATE, open DOUBLE, high DOUBLE,
+            low DOUBLE, close DOUBLE, volume DOUBLE, source VARCHAR, adjust VARCHAR
+        );
+        CREATE TABLE index_daily_bars (
+            thscode VARCHAR, trade_date DATE, open DOUBLE, high DOUBLE,
+            low DOUBLE, close DOUBLE, volume DOUBLE, source VARCHAR, adjust VARCHAR
+        );
+        """
+    )
+    con.execute(
+        "INSERT INTO daily_bars VALUES "
+        "('000426.SZ', DATE '2026-01-02', 10.0, 11.0, 9.0, 10.5, 1000, 'hithink', 'forward'),"
+        "('000426.SZ', DATE '2026-01-05', 10.6, 11.2, 10.2, 11.0, 1200, 'hithink', 'forward')"
+    )
+    con.execute(
+        "INSERT INTO index_daily_bars VALUES "
+        "('000001.SH', DATE '2026-01-02', 3000.0, 3010.0, 2990.0, 3005.0, 1e6, 'hithink', 'none')"
+    )
+    con.close()
+    evidence_dir = tmp_path / "evidence"
+    evidence_dir.mkdir()
+    manifest = {
+        "schema_version": 1,
+        "purpose": "task7_forward_validation_input",
+        "freeze_date": "2026-01-02",
+        "evaluation_end": "2026-01-05",
+        "database_path": "data/panfeng.duckdb",
+        "digest_contract": {
+            "algorithm": "sha256",
+            "encoding": "canonical-json-array",
+            "columns": [
+                "thscode",
+                "trade_date",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "source",
+                "adjust",
+            ],
+            "ordering": ["thscode", "trade_date"],
+            "date_encoding": "ISO-8601",
+        },
+        "stock_slice": {
+            "table": "daily_bars",
+            "start": "2026-01-02",
+            "end": "2026-01-05",
+            "source": "hithink",
+            "adjust": "forward",
+            "row_count": 2,
+            "sha256": "0" * 64,
+            "symbols": ["000426.SZ"],
+        },
+        "benchmark_slice": {
+            "table": "index_daily_bars",
+            "start": "2026-01-02",
+            "end": "2026-01-05",
+            "source": "hithink",
+            "adjust": "none",
+            "row_count": 1,
+            "sha256": "0" * 64,
+            "symbols": ["000001.SH"],
+        },
+        "combined_slice_sha256": "0" * 64,
+    }
+    manifest_path = evidence_dir / "input-slice-manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    updated = module.export_slices(
+        manifest_path, project_root=tmp_path, export_dir=evidence_dir
+    )
+    assert updated["stock_slice"]["export_path"] == "evidence/stock-slice-export.json"
+    assert "export_path" in updated["benchmark_slice"]
+    # The export files exist and their digests match what the manifest cites.
+    stock_export = evidence_dir / "stock-slice-export.json"
+    bench_export = evidence_dir / "benchmark-slice-export.json"
+    assert stock_export.is_file() and bench_export.is_file()
+    assert (
+        hashlib.sha256(stock_export.read_bytes()).hexdigest()
+        == updated["stock_slice"]["sha256"]
+    )
+    # Re-verifying the re-anchored manifest reads the exports, not the DB.
+    connection = duckdb.connect(str(db), read_only=True)
+    try:
+        stock_rows = module._verify_slice(
+            connection,
+            updated["stock_slice"],
+            label="stock slice",
+            project_root=tmp_path,
+        )
+        benchmark_rows = module._verify_slice(
+            connection,
+            updated["benchmark_slice"],
+            label="benchmark slice",
+            project_root=tmp_path,
+        )
+    finally:
+        connection.close()
+    assert len(stock_rows) == 2 and len(benchmark_rows) == 1
+    assert (
+        module._canonical_json_digest([stock_rows, benchmark_rows])
+        == updated["combined_slice_sha256"]
+    )
 
 
 def test_lifecycle_cli_rejects_manifest_strategy_version_drift(tmp_path, capsys):

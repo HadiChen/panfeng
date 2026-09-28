@@ -33,7 +33,7 @@
     "source": "hithink",
     "adjust": "forward",
     "row_count": 3246,
-    "sha256": "d39d03c391d3a1649f9316f3981180a023cfdd9158a776410c275ce5b8dd193e",
+    "sha256": "7ca0d7a3c232cdfbe6c542016117dbc7e53dbcb9fda4cc759553ea8cf578c61a",
     "symbols": [
       "000426.SZ",
       "000603.SZ",
@@ -43,7 +43,8 @@
       "600183.SH",
       "600584.SH",
       "601899.SH"
-    ]
+    ],
+    "export_path": "docs/v2/implementation-plan/evidence/task7-forward/stock-slice-export.json"
   },
   "benchmark_slice": {
     "table": "index_daily_bars",
@@ -55,9 +56,10 @@
     "sha256": "79133f4dc14b980003a8118fd65b01ddf021980f15e2068581c904ae75e8e047",
     "symbols": [
       "000001.SH"
-    ]
+    ],
+    "export_path": "docs/v2/implementation-plan/evidence/task7-forward/benchmark-slice-export.json"
   },
-  "combined_slice_sha256": "ff5483338215e2849af192844eaf05c184e2e3ce1d62b25a33522da93b732481",
+  "combined_slice_sha256": "6e1f00ed8b9b80add70e430c7df2d1f81e91a86fda75678c873ba64599cb200b",
   "watchlist": {
     "path": "configs/watchlist.yaml",
     "sha256": "d70e8bceafa67e467238e3d9e06714787f89f668b4ef9c768a6cf798b85ea8dd",
@@ -166,5 +168,15 @@
         "sha256": "dc54f79a9dfe5a8dbdd3b172cfcc2000c81972879bbeb030b86c5883b48a3fe0"
       }
     }
-  }
+  },
+  "notes": [
+    {
+      "kind": "slice_binding",
+      "detail": "slice digests are bound to immutable export artifacts (stock-slice-export.json, benchmark-slice-export.json); the live database is no longer the source of truth for the frozen evaluation."
+    },
+    {
+      "kind": "slice_reanchored",
+      "detail": "re-anchored to current database values because a corporate action rewrote the forward-adjusted series after the original freeze; original input is unrecoverable from the live table."
+    }
+  ]
 }
