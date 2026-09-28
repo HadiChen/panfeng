@@ -323,6 +323,35 @@ def _transaction_conflicts_ignored(monkeypatch: Any) -> None:
 # --------------------------------------------------------------------------- #
 
 
+def _probe_gate_always_allows(monkeypatch: Any) -> None:
+    """Let a single surviving feed through, whatever else is missing.
+
+    This is the failure the 2026-08-31 outage exists to guard: one source
+    answered and one did not, and widening the gate to keep producing signals
+    is exactly what must not happen.
+    """
+    from tools import a_share_intraday_probe
+
+    original = a_share_intraday_probe.cross_validate
+
+    def permissive(summaries: Any, expected_date: Any = None) -> Any:
+        result = original(summaries, expected_date)
+        fields: dict[str, Any] = {"allowed_for_signal": True}
+        for attr in ("status",):
+            if hasattr(result, attr):
+                fields[attr] = "confirmed"
+        for attr in ("reason_codes",):
+            if hasattr(result, attr):
+                fields[attr] = ()
+        return replace(result, **fields)  # type: ignore[type-var]
+
+    # Explicit: the probe lives under tools/, which _patch_all's whitelist
+    # (panfeng.* / test*) does not cover.
+    _patch_in(
+        monkeypatch, ("tools.a_share_intraday_probe",), "cross_validate", permissive
+    )
+
+
 def _indicator_reports_available_without_value(monkeypatch: Any) -> None:
     """Claim a computed indicator while holding no measurement."""
     from panfeng.indicators import volatility
@@ -461,6 +490,15 @@ SABOTAGES: tuple[Sabotage, ...] = (
         ),
         target_file="tests/test_portfolio_persistence.py",
         apply=_transaction_conflicts_ignored,
+    ),
+    Sabotage(
+        name="probe_gate_always_allows",
+        bug_class=(
+            "P0-3：2026-08-31 真实故障样本 —— 任一来源缺失、时间不在交易时段、"
+            "日期不一致或 ETF 数据落后时仍必须失败即拒绝，禁止为了产生信号放宽门禁"
+        ),
+        target_file="tests/test_20260831_failure_sample.py",
+        apply=_probe_gate_always_allows,
     ),
     Sabotage(
         name="indicator_reports_available_without_value",

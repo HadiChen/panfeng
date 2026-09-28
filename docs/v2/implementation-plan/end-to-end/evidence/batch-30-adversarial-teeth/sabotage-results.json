@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-28T02:41:01.353006+00:00",
+  "generated_at": "2026-09-28T03:12:19.486678+00:00",
   "method": "each case runs its target test file twice in one process: control (no sabotage, must pass) then sabotage (implementation patched at every binding a consumer uses, must fail with ExitCode.TESTS_FAILED)",
   "results": [
     {
@@ -123,6 +123,15 @@
       "sabotage": "transaction_conflicts_ignored",
       "bug_class": "第二节 18：重复 transaction_id 内容相同才幂等，内容不同必须拒绝并记录冲突",
       "target_file": "tests/test_portfolio_persistence.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "probe_gate_always_allows",
+      "bug_class": "P0-3：2026-08-31 真实故障样本 —— 任一来源缺失、时间不在交易时段、日期不一致或 ETF 数据落后时仍必须失败即拒绝，禁止为了产生信号放宽门禁",
+      "target_file": "tests/test_20260831_failure_sample.py",
       "control_exit": 0,
       "sabotage_exit": 1,
       "caught": true,
