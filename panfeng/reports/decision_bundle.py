@@ -161,6 +161,13 @@ def build_decision_bundle(
 
 def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
     payload = bundle.to_dict() if isinstance(bundle, DecisionBundle) else dict(bundle)
+    # Section order is pinned to the documented reading order (review horizon
+    # first, then market, sector, structure, conditions, risk, conflicts,
+    # account, lots, budget, actions, levels, T+1, next-day plan).  The
+    # per-action risk assessment has no separate section in the payload - it
+    # rides in each action's overlay and reason codes - so it renders with the
+    # actions, and the per-symbol execution plans (the contract-projected ones,
+    # not the hand-built envelope) render between the envelope and the T1 plan.
     sections = [
         "# Decision Bundle",
         "",
@@ -184,6 +191,10 @@ def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
         "",
         _json_block(payload.get("data_integrity")),
         "",
+        "## Review Hooks",
+        "",
+        _json_block(payload.get("review_hooks")),
+        "",
         "## Market State",
         "",
         _json_block(payload.get("market_state")),
@@ -196,6 +207,14 @@ def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
         "",
         _json_block(payload.get("strategy_candidates")),
         "",
+        "## Conflict Resolutions",
+        "",
+        _json_block(payload.get("conflict_resolutions")),
+        "",
+        "## Account Constraints",
+        "",
+        _json_block(payload.get("account_constraints")),
+        "",
         "## Position Actions",
         "",
         _json_block(payload.get("position_actions")),
@@ -204,13 +223,13 @@ def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
         "",
         _json_block(payload.get("execution_plan")),
         "",
+        "## Execution Plans",
+        "",
+        _json_block(payload.get("execution_plans")),
+        "",
         "## T1 Plan",
         "",
         _json_block(payload.get("t1_plan")),
-        "",
-        "## Review Hooks",
-        "",
-        _json_block(payload.get("review_hooks")),
         "",
         "## Canonical Objects",
         "",
@@ -227,10 +246,6 @@ def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
         "## Transition History",
         "",
         _json_block(payload.get("transition_history")),
-        "",
-        "## Account Constraints",
-        "",
-        _json_block(payload.get("account_constraints")),
     ]
     return "\n".join(sections)
 

@@ -8,7 +8,8 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -21,6 +22,99 @@ from panfeng.validation.preregistration import load_preregistration_binding
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _resolve_json_pointer(payload: Mapping[str, Any], pointer: str) -> bool:
+    """Whether a ``#/a/b/0`` style reference resolves inside the payload."""
+    if pointer in ("#", ""):
+        return True
+    node: Any = payload
+    for token in pointer.removeprefix("#/").split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(node, Mapping) and token in node:
+            node = node[token]
+        elif isinstance(node, Sequence) and not isinstance(node, (str, bytes)):
+            try:
+                node = node[int(token)]
+            except (ValueError, IndexError):
+                return False
+        else:
+            return False
+    return True
+
+
+def _verify_evidence_refs(
+    payload: Mapping[str, Any],
+    *,
+    project_root: Path,
+) -> None:
+    """Re-verify the input's own references before the bundle is frozen.
+
+    Two kinds of reference can be checked here, and each is checked the only
+    way that means something:
+
+    - ``#/...`` pointers claim a location *inside* the payload; they are
+      resolved, not trusted.  A ref that points nowhere would freeze into the
+      bundle as provenance for a fact that does not exist.
+    - ``raw:sha256:<digest>`` refs claim an ingested file exists and is
+      unchanged.  The storage index resolves the digest to a path and the file
+      is re-hashed - resolution alone proves the index, not the bytes.
+
+    Ref kinds with no local verifier (``fact:``, ``source-history:``,
+    ``universe-manifest:``) are passed through: the report layer that produced
+    them validated them against the fact store, and guessing a verifier here
+    would add a second, weaker check pretending to be the same guarantee.
+    """
+    refs = payload.get("evidence_refs")
+    if not isinstance(refs, Sequence) or isinstance(refs, (str, bytes)):
+        return
+    raw_digests = [
+        ref for ref in refs if isinstance(ref, str) and ref.startswith("raw:sha256:")
+    ]
+    if not raw_digests:
+        # Nothing index-backed to verify; pointer refs are still checked below
+        # against the payload itself, which needs no database.
+        for ref in refs:
+            if (
+                isinstance(ref, str)
+                and ref.startswith("#/")
+                and not _resolve_json_pointer(payload, ref)
+            ):
+                raise ValueError(f"evidence ref does not resolve in payload: {ref}")
+        return
+    from panfeng.storage.duckdb_store import DuckDBStore
+
+    db_path = Path(project_root) / "data" / "panfeng.duckdb"
+    if not db_path.exists():
+        raise ValueError(
+            f"payload cites {len(raw_digests)} raw digests but no ingestion "
+            f"index exists at {db_path}"
+        )
+    store = DuckDBStore(db_path, read_only=True)
+    try:
+        for ref in raw_digests:
+            digest = ref.removeprefix("raw:sha256:")
+            path = store.resolve_raw_path(digest)
+            if path is None:
+                raise ValueError(f"raw evidence ref not found in index: {ref}")
+            raw_file = Path(path)
+            if not raw_file.exists():
+                raise ValueError(f"raw evidence file is missing: {path}")
+            actual = hashlib.sha256(raw_file.read_bytes()).hexdigest()
+            if actual != digest:
+                raise ValueError(
+                    f"raw evidence hash mismatch for {ref}: file re-hashes to "
+                    f"sha256:{actual}"
+                )
+    finally:
+        store.close()
+    for ref in refs:
+        if (
+            isinstance(ref, str)
+            and ref.startswith("#/")
+            and not _resolve_json_pointer(payload, ref)
+        ):
+            raise ValueError(f"evidence ref does not resolve in payload: {ref}")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -47,6 +141,10 @@ def main(
         if not isinstance(manifest, Mapping):
             raise ValueError("decision input must be a JSON object")
         payload = dict(manifest["payload"])
+        # Re-verify the input's own references before anything is frozen: a
+        # bundle that cites evidence must not outlive the check that the
+        # evidence is where the refs say and hashes to what they claim.
+        _verify_evidence_refs(payload, project_root=Path(project_root).resolve())
         strategy_identity, lifecycle_scope, preregistration_artifact = (
             _registered_binding_fields(
                 manifest,
