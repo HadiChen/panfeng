@@ -583,3 +583,52 @@ def test_sell_records_exact_lot_consumption_audit():
     assert consumption.cost_basis == Decimal("12")
     assert consumption.role == "trading_position"
     assert consumption.strategy_id == "swing_trade"
+
+
+def test_selling_more_than_one_strategy_holds_is_refused() -> None:
+    """The cross-strategy guard only matters once the sell exceeds one strategy.
+
+    Two strategies hold 100 and 200.  Selling 200 is within the second one, so
+    it passes whether or not the filter is applied — which is why the
+    sabotage harness found no teeth in the existing test.  Selling 300 is the
+    case the guard exists for: without the strategy filter the ledger would
+    happily consume the other strategy's lot.
+    """
+    ledger = LotLedger(starting_cash=Decimal("50000"))
+    ledger.record(
+        buy(
+            "tx-strategy-a",
+            quantity=100,
+            price="10",
+            executed_at=ts(1, 10),
+            role="trading",
+            strategy_id="strategy_a",
+        )
+    )
+    ledger.record(
+        buy(
+            "tx-strategy-b",
+            quantity=200,
+            price="12",
+            executed_at=ts(1, 11),
+            role="trading",
+            strategy_id="strategy_b",
+        )
+    )
+
+    with pytest.raises(ValueError, match="matching sellable"):
+        ledger.record(
+            sell(
+                "tx-sell-too-much",
+                quantity=300,
+                price="13",
+                executed_at=ts(2, 10),
+                role="trading",
+                strategy_id="strategy_b",
+            )
+        )
+
+    position = ledger.snapshot_at(ts(2, 15)).position("600000.SH")
+    assert position is not None
+    assert position.quantity_for_strategy("strategy_a") == 100
+    assert position.quantity_for_strategy("strategy_b") == 200

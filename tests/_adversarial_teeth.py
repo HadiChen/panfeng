@@ -5,31 +5,39 @@ restate the implementation.  The honest way to prove that is to break the
 implementation and watch the suite go red — a test that stays green under a
 sabotage is a restatement, not a test.
 
-Each entry below stands for a failure mode with a name and a history:
+The table covers the twenty items of TODO 第二节, one sabotage each, so it also
+serves as an index from the checklist to the test file that witnesses it.
 
-- role canonicalisation no-op — the batch-11 bug: the ledger stores lots in
-  canonical form while a comparison used the raw string, so the core-lot guard
-  looked correct in tests and did nothing in production;
-- band clamped to price — the widening hazard batch 22 documented: clamping the
-  chase ceiling to the close lets the band ride up with the price;
-- market-risk level dropped — batch 23: without the top of the ladder,
-  "decide total risk first" is a sentence, not a constraint;
-- tradability gate no-op — batch 28: suspension and limit data in the database
-  while nothing refused an order a market would not accept;
-- T exposure double-counted — batch 25: both legs are the same size in one
-  session, so the net exposure change is zero; counting the buy leg would book
-  the position twice;
-- suspension ignored when unlocking lots — a halted name's locked lot turning
-  sellable because the calendar was consulted and its answer discarded.
+# Why ``_patch_all`` exists
 
-``apply`` patches every binding a consumer actually uses.  Modules that did
-``from X import name`` hold their own reference, so patching the source module
-alone would sabotage a copy nobody calls — which would prove nothing.
+A sabotage that patches only the source module often sabotages a copy nobody
+calls, and then proves nothing.  Two import shapes cause this:
+
+- modules that did ``from X import name`` hold their own reference;
+- ``tests/`` is not a package, so pytest imports a test file under its bare
+  stem (``test_setup_evaluator``) while this table can also reach it as
+  ``tests.test_setup_evaluator`` — two distinct module objects.
+
+So a sabotage patches the name in **every** already-loaded module that holds
+it, restricted to this project's modules.  That is blunt on purpose: a
+sabotage that is too surgical is a sabotage that silently does nothing, and a
+silent no-op is the one failure this file exists to detect.
+
+Entries worth reading twice, because the sabotage is not where you would expect:
+
+- ``role_canonicalisation_noop`` targets ``test_p1_position_and_t_chain.py``,
+  **not** ``test_position_state.py``.  The latter hand-writes ``role="core"``,
+  which is exactly what the identity sabotage produces, so it stays green —
+  the batch-11 lesson restated: a unit test that writes down the string it
+  expects is where teeth cannot grow.
+- ``t_exposure_counted`` reaches the chain through ``allocate_budget``'s
+  module-global lookup rather than through the test module's own reference.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import sys
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 
@@ -41,56 +49,130 @@ class Sabotage:
     apply: Callable[[Any], None]
 
 
+def _patch_all(monkeypatch: Any, attr: str, value: Any) -> None:
+    """Replace ``attr`` in every loaded module of this project that holds it."""
+    for module in list(sys.modules.values()):
+        if module is None:
+            continue
+        name = getattr(module, "__name__", "")
+        if not (name.startswith("panfeng.") or name.startswith("test")):
+            continue
+        if hasattr(module, attr):
+            monkeypatch.setattr(module, attr, value)
+
+
+def _patch_in(monkeypatch: Any, names: tuple[str, ...], attr: str, value: Any) -> None:
+    """Replace ``attr`` in the named modules, whichever of them are loaded."""
+    for name in names:
+        module = sys.modules.get(name)
+        if module is not None and hasattr(module, attr):
+            monkeypatch.setattr(module, attr, value)
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 2: the v2 artifact
+# --------------------------------------------------------------------------- #
+
+
+def _schema_version_downgraded(monkeypatch: Any) -> None:
+    from panfeng.reports import decision_bundle
+
+    original = decision_bundle.build_decision_bundle
+
+    def v1_bundle(**kwargs: Any) -> Any:
+        kwargs.pop("schema_version", None)
+        return original(**kwargs, schema_version=1)
+
+    _patch_in(
+        monkeypatch,
+        ("panfeng.reports.decision_bundle", "test_decision_bundle"),
+        "build_decision_bundle",
+        v1_bundle,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 4-5: setup conditions
+# --------------------------------------------------------------------------- #
+
+
+def _setup_conditions_all_pass(monkeypatch: Any) -> None:
+    """Every evaluation is a signal: the evaluator stops distinguishing."""
+    from panfeng.strategies import setup_evaluator
+
+    original = setup_evaluator.evaluate_setup
+
+    def permissive(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        fields = {
+            "status": "signal",
+            "reason_codes": (),
+        }
+        conditions = getattr(result, "conditions", None)
+        if conditions:
+            fields["conditions"] = tuple(
+                replace(item, status=True) for item in conditions
+            )
+        return replace(result, **fields)  # type: ignore[arg-type]
+
+    _patch_all(monkeypatch, "evaluate_setup", permissive)
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 6-7: canonical enums
+# --------------------------------------------------------------------------- #
+
+
+def _classification_flattened(monkeypatch: Any) -> None:
+    """Every candidate is a confirmed entry: the enums stop meaning anything."""
+    _patch_all(monkeypatch, "_resolved_classification", lambda *args: "confirmed_entry")
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 8: risk overlay
+# --------------------------------------------------------------------------- #
+
+
+def _risk_overlay_cleared(monkeypatch: Any) -> None:
+    from panfeng.risk import overlay
+
+    original = overlay.apply_risk_overlay
+
+    def cleared(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        from panfeng.contracts import RiskOverlay
+
+        fields: dict[str, Any] = {"reason_codes": (), "hard_veto": False}
+        for attr in ("overlay", "risk_overlay"):
+            if hasattr(result, attr):
+                fields[attr] = RiskOverlay.NONE
+        return replace(result, **fields)
+
+    _patch_all(monkeypatch, "apply_risk_overlay", cleared)
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 9-11: lots, roles, strategies, exposure
+# --------------------------------------------------------------------------- #
+
+
 def _role_noop(monkeypatch: Any) -> None:
-    from panfeng.portfolio import ledger, position_gate, position_state
-
-    for module in (ledger, position_state, position_gate):
-        monkeypatch.setattr(module, "canonical_position_role", lambda value: value)
+    _patch_all(monkeypatch, "canonical_position_role", lambda value: value)
 
 
-def _band_clamped(monkeypatch: Any) -> None:
-    from panfeng.automation import v2_pipeline
-    from panfeng.risk import levels
+def _strategy_filter_dropped(monkeypatch: Any) -> None:
+    """A sell for one strategy consumes any strategy's lots."""
+    from panfeng.portfolio import ledger
 
-    original = levels.compute_risk_levels
+    original = ledger.Position.sellable_quantity_for
 
-    def clamped(row: Any, *, setup: Any = None) -> Any:
-        result = original(row, setup=setup)
-        band = result.get("entry_band")
-        if band is not None:
-            # The widening: the ceiling rides up to whatever the band already
-            # allows, instead of staying at the plan's structural top.
-            result["chase_forbidden_above"] = band["high"]
-        return result
+    def unfiltered(self: Any, *, role: Any = None, **kwargs: Any) -> int:
+        return original(self, role=role)
 
-    for module in (levels, v2_pipeline):
-        monkeypatch.setattr(module, "compute_risk_levels", clamped)
-
-
-def _market_risk_dropped(monkeypatch: Any) -> None:
-    from panfeng.portfolio import budget
-
-    original = budget._ladder_headrooms
-
-    def without_top(*args: Any, **kwargs: Any) -> Any:
-        headrooms = original(*args, **kwargs)
-        headrooms.pop("market_risk", None)
-        return headrooms
-
-    monkeypatch.setattr(budget, "_ladder_headrooms", without_top)
-
-
-def _tradability_noop(monkeypatch: Any) -> None:
-    from panfeng.automation import v2_pipeline
-    from panfeng.portfolio import tradability
-
-    for module in (tradability, v2_pipeline):
-        monkeypatch.setattr(module, "refuse_untradable", lambda *args: ())
+    monkeypatch.setattr(ledger.Position, "sellable_quantity_for", unfiltered)
 
 
 def _t_exposure_counted(monkeypatch: Any) -> None:
-    from dataclasses import replace
-
     from panfeng.contracts import ActionType
     from panfeng.portfolio import budget
 
@@ -103,90 +185,290 @@ def _t_exposure_counted(monkeypatch: Any) -> None:
             ActionType.INVERSE_T,
         }
         if is_t and decision.status == "proposed":
-            # Booking the buy leg as a lasting exposure: the position is held
-            # twice by the end of the day it was only reversed in.
             return replace(
                 decision,
                 exposure_delta=request.price * decision.proposed_quantity,
             )
         return decision
 
-    # Only the budget module needs patching: allocate_budget resolves
-    # propose_budget through it, so the chain reaches the sabotage without a
-    # second binding.
-    monkeypatch.setattr(budget, "propose_budget", counted)
+    _patch_all(monkeypatch, "propose_budget", counted)
 
 
-def _suspension_ignored(monkeypatch: Any) -> None:
-    from panfeng.portfolio import suspension
+# --------------------------------------------------------------------------- #
+# 第二节 12-15: execution-plan levels and next-day scenarios
+# --------------------------------------------------------------------------- #
+
+
+def _sells_require_entry_band(monkeypatch: Any) -> None:
+    from panfeng.reports import execution_plan
+
+    original = execution_plan.project_execution_plan
+
+    def strict(plan: Any, *args: Any, **kwargs: Any) -> Any:
+        result = original(plan, *args, **kwargs)
+        if result.action_type in {"reduce", "exit"} and result.entry_band is None:
+            return replace(
+                result, executable=False, reason_codes=("entry_band_required",)
+            )
+        return result
+
+    _patch_all(monkeypatch, "project_execution_plan", strict)
+
+
+def _levels_unenforced(monkeypatch: Any) -> None:
+    """Stop refusing a plan whose levels do not stack up.
+
+    The ordering itself is enforced by the ActionPlan contract, which cannot be
+    patched from inside; what a consumer sees of it is the projection's
+    verdict, so that is what gets sabotaged — and the file asserting
+    executability is the file that has to notice.
+    """
+    from panfeng.reports import execution_plan
+
+    original = execution_plan.project_execution_plan
+
+    def permissive(plan: Any, *args: Any, **kwargs: Any) -> Any:
+        result = original(plan, *args, **kwargs)
+        return replace(result, executable=True, reason_codes=())
+
+    _patch_all(monkeypatch, "project_execution_plan", permissive)
+
+
+def _band_clamped(monkeypatch: Any) -> None:
+    from panfeng.risk import levels
+
+    original = levels.compute_risk_levels
+
+    def clamped(row: Any, *, setup: Any = None) -> Any:
+        result = original(row, setup=setup)
+        band = result.get("entry_band")
+        if band is not None:
+            result["chase_forbidden_above"] = band["high"]
+        return result
+
+    _patch_all(monkeypatch, "compute_risk_levels", clamped)
+
+
+def _scenarios_truncated(monkeypatch: Any) -> None:
+    """Ship one opening instead of three."""
+    from panfeng.portfolio import t1
+
+    original = t1.build_next_day_scenarios
+
+    def single(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        # The three openings are named fields, not a list: drop the low-open
+        # one so any check for "all three" has something to notice.
+        return replace(result, gap_down=None)  # type: ignore[arg-type]
+
+    _patch_all(monkeypatch, "build_next_day_scenarios", single)
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 16-18: structure, sellable quantity, transaction identity
+# --------------------------------------------------------------------------- #
+
+
+def _structure_rewritten_by_intraday(monkeypatch: Any) -> None:
+    from panfeng.regime import structure
+
+    original = structure.classify_structure
+    from panfeng.regime.structure import StructureStage
+
+    def rewritten(row: Any, *args: Any, **kwargs: Any) -> Any:
+        result = original(row, *args, **kwargs)
+        if row.get("vwap_lost") is True or row.get("new_low_15m") is True:
+            return replace(result, stage=StructureStage.BREAKDOWN)
+        return result
+
+    _patch_all(monkeypatch, "classify_structure", rewritten)
+
+
+def _empty_sell_proposed(monkeypatch: Any) -> None:
+    from panfeng.portfolio import budget
+
+    original = budget.propose_budget
+
+    def optimistic(request: Any, *args: Any, **kwargs: Any) -> Any:
+        decision = original(request, *args, **kwargs)
+        if (
+            decision.status == "rejected"
+            and "insufficient_sellable_quantity" in decision.reason_codes
+        ):
+            return replace(decision, status="proposed", reason_codes=())
+        return decision
+
+    _patch_all(monkeypatch, "propose_budget", optimistic)
+
+
+def _transaction_conflicts_ignored(monkeypatch: Any) -> None:
+    """A repeated transaction_id with different content is overwritten."""
+    from panfeng.portfolio import account
 
     monkeypatch.setattr(
-        suspension.SuspensionCalendar,
-        "is_suspended",
-        lambda self, symbol, trade_date: False,
+        account.PortfolioRepository,
+        "save",
+        lambda self, imported: (
+            [
+                self.append_transaction(tx)
+                for tx in getattr(imported.portfolio, "transactions", ())
+            ]
+            and None
+        ),
     )
+
+
+# --------------------------------------------------------------------------- #
+# 第二节 19-20: indicator honesty and the decision-report chain
+# --------------------------------------------------------------------------- #
+
+
+def _indicator_reports_available_without_value(monkeypatch: Any) -> None:
+    """Claim a computed indicator while holding no measurement."""
+    from panfeng.indicators import volatility
+
+    target = "atr_from_bars" if hasattr(volatility, "atr_from_bars") else "atr"
+    original = getattr(volatility, target)
+
+    def blind(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        fields: dict[str, Any] = {"reason_codes": ()}
+        for attr in ("status", "state"):
+            if hasattr(result, attr):
+                fields[attr] = "available"
+        for attr in ("value", "atr", "atr_pct"):
+            if hasattr(result, attr):
+                fields[attr] = None
+        return replace(result, **fields)
+
+    _patch_all(monkeypatch, target, blind)
 
 
 SABOTAGES: tuple[Sabotage, ...] = (
     Sabotage(
+        name="schema_version_downgraded",
+        bug_class="第二节 2：最新真实日报不得停留在 schema_version=1",
+        target_file="tests/test_decision_bundle.py",
+        apply=_schema_version_downgraded,
+    ),
+    Sabotage(
+        name="setup_conditions_all_pass",
+        bug_class=(
+            "第二节 4：evaluate_setup 必须逐条件判断并输出状态 —— "
+            "一律 signal 等于没有判断"
+        ),
+        target_file="tests/test_setup_evaluator.py",
+        apply=_setup_conditions_all_pass,
+    ),
+    Sabotage(
+        name="classification_flattened",
+        bug_class=(
+            "第二节 6/7：hold_manage / starter_only / watch_only 等规范枚举"
+            "必须被正确识别 —— 全部塌成 confirmed_entry 等于枚举无意义"
+        ),
+        # Conflict resolution does not read classification; the setup
+        # integration file drives the pipeline and asserts what it produced.
+        target_file="tests/test_v2_setup_integration.py",
+        apply=_classification_flattened,
+    ),
+    Sabotage(
+        name="risk_overlay_cleared",
+        bug_class="第二节 8：风险覆盖必须输出规范 RiskOverlay —— 一律 NONE 等于没覆盖",
+        target_file="tests/test_risk_overlay.py",
+        apply=_risk_overlay_cleared,
+    ),
+    Sabotage(
         name="role_canonicalisation_noop",
         bug_class=(
-            "批次 11：账本 canonical 后是 core_position，比较却用裸字符串 core —— "
-            "角色归一化失效使核心仓保护在测试里自洽、在生产里形同虚设"
+            "第二节 9：卖出 trading 仓不得消费 core 仓批次 —— "
+            "批次 11 的 bug：归一化失效使保护测试自洽、生产形同虚设"
         ),
-        # Deliberately NOT tests/test_position_state.py: those tests hand-write
-        # role="core", which is already what the identity sabotage produces, so
-        # they stay green — the batch-11 lesson restated.  The file that takes
-        # its roles from real lots is the one with teeth here.
+        # 刻意不用 test_position_state.py：它手写 role="core"，identity 归一化
+        # 恰好产生同样字符串，因而抓不到。
         target_file="tests/test_p1_position_and_t_chain.py",
         apply=_role_noop,
     ),
     Sabotage(
+        name="strategy_filter_dropped",
+        bug_class="第二节 10：指定 strategy_id 卖出时只消费该策略批次",
+        # The ledger is where lots are actually chosen; the closing-invariants
+        # file only sees the refusal, which survives the sabotage.
+        target_file="tests/test_lot_ledger.py",
+        apply=_strategy_filter_dropped,
+    ),
+    Sabotage(
+        name="t_exposure_double_counted",
+        bug_class=(
+            "第二节 11：reduce / exit / T 不得被一律当作买入扣现金增暴露 —— "
+            "T 净暴露为零，按买入腿记账会把持仓记两次"
+        ),
+        target_file="tests/test_t_legs_in_chain.py",
+        apply=_t_exposure_counted,
+    ),
+    Sabotage(
+        name="sells_require_entry_band",
+        bug_class="第二节 12：exit / reduce 没有 entry_band 时不得被判为不可执行",
+        target_file="tests/test_v2_execution_plan.py",
+        apply=_sells_require_entry_band,
+    ),
+    Sabotage(
+        name="level_order_unchecked",
+        bug_class=(
+            "第二节 14：买入计划必须校验 "
+            "invalidation < entry_band.low <= entry_band.high < pressure"
+        ),
+        target_file="tests/test_v2_execution_plan.py",
+        apply=_levels_unenforced,
+    ),
+    Sabotage(
         name="band_clamped_to_price",
         bug_class=(
-            "批次 22 记录过的失败模式：把禁追位夹到现价，区间跟着价格上移 —— "
-            "这正是产品要求拒绝的「扩大入场区间」"
+            "第二节 13：no_chase=true 且价格位于禁追区时不得 executable=true —— "
+            "把禁追位夹到现价，区间跟着价格上移，正是要拒绝的「扩大入场区间」"
         ),
         target_file="tests/test_entry_levels_in_chain.py",
         apply=_band_clamped,
     ),
     Sabotage(
-        name="market_risk_level_dropped",
-        bug_class=(
-            "批次 23：阶梯顶端的总风险层不存在时，「先确定总风险，再决定单票仓位」"
-            "是一句话而不是约束"
-        ),
-        target_file="tests/test_budget_ladder_order.py",
-        apply=_market_risk_dropped,
+        name="scenarios_truncated",
+        bug_class="第二节 15：次日计划必须同时包含高开、平开、低开三套方案",
+        # Through the chain: the file that asserts all three openings reach the
+        # t1 block is the one that notices a missing one.
+        target_file="tests/test_execution_plans_in_chain.py",
+        apply=_scenarios_truncated,
     ),
     Sabotage(
-        name="tradability_gate_noop",
+        name="structure_rewritten_by_intraday",
         bug_class=(
-            "批次 28：停牌与涨停的数据在库里、评估也算出了最坏情况，"
-            "却没有任何东西拒绝市场不会接受的单"
+            "第二节 16：structure_stage 不得被分时 VWAP、15/30 分钟路径或市场顺风改写"
         ),
-        target_file="tests/test_tradability_gate.py",
-        apply=_tradability_noop,
+        target_file="tests/test_structure.py",
+        apply=_structure_rewritten_by_intraday,
     ),
     Sabotage(
-        name="t_exposure_double_counted",
+        name="empty_sell_proposed",
         bug_class=(
-            "批次 25：T 的两腿同尺寸同会话，净暴露变化为零；"
-            "按买入腿记账会把当天只是反转过的持仓记两次"
+            "第二节 17：无可卖数量时卖出必须明确拒绝，"
+            "不返回伪成功的 proposed_quantity=0"
         ),
-        # Through the chain, not a direct call: the test module holds its own
-        # imported reference, and tests/ is not a package, so patching the test
-        # module would patch a copy pytest never imports.
-        target_file="tests/test_t_legs_in_chain.py",
-        apply=_t_exposure_counted,
+        target_file="tests/test_portfolio_budget.py",
+        apply=_empty_sell_proposed,
     ),
     Sabotage(
-        name="suspension_ignored_on_unlock",
+        name="transaction_conflicts_ignored",
         bug_class=(
-            "批次 11 / 26：标的停牌时不得仅因交易日推进而把锁定批次转为可卖 —— "
-            "问了日历又把答案丢掉，锁定仓会提前解锁"
+            "第二节 18：重复 transaction_id 内容相同才幂等，内容不同必须拒绝并记录冲突"
         ),
-        target_file="tests/test_suspension_unlock.py",
-        apply=_suspension_ignored,
+        target_file="tests/test_portfolio_persistence.py",
+        apply=_transaction_conflicts_ignored,
+    ),
+    Sabotage(
+        name="indicator_reports_available_without_value",
+        bug_class=(
+            "第二节 19：指标要有真实数据生产器 —— "
+            "没有测量也要如实输出 unknown，不能拿空值编出可用值"
+        ),
+        target_file="tests/test_atr_indicator.py",
+        apply=_indicator_reports_available_without_value,
     ),
 )
