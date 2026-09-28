@@ -763,6 +763,20 @@ def load_suspension_calendar(
     return SuspensionCalendar(windows=tuple(windows))
 
 
+def _sha256_file(raw_path: str) -> str | None:
+    """The digest the fact layer cites, or ``None`` if the file is gone.
+
+    Same spelling as the fact layer's own hash — ``sha256:<hex>`` — so the two
+    can be compared without a translation step that could disagree.
+    """
+    path = Path(raw_path)
+    try:
+        content = path.read_bytes()
+    except (OSError, ValueError):
+        return None
+    return "sha256:" + hashlib.sha256(content).hexdigest()
+
+
 class DuckDBStore:
     def __init__(self, path: str | Path, *, read_only: bool = False):
         self.path = Path(path)
@@ -817,6 +831,11 @@ class DuckDBStore:
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "007_position_states.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "008_raw_ingestion_digest.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -834,7 +853,13 @@ class DuckDBStore:
                 [name, datetime.now()],
             )
             return
-        self.connection.execute(_load_sql(migration_path))
+        # Already applied: do nothing.  The fall-through that used to be here
+        # re-executed the SQL on every open, which only went unnoticed because
+        # every earlier migration happened to be idempotent.  A migration that
+        # is not (an ALTER TABLE, say) failed on the second open of any store,
+        # and a migration whose application had crashed halfway would have been
+        # re-run anyway — which is the case this branch exists to handle, and
+        # the unrecorded one is handled by the branch above.
 
     def close(self) -> None:
         self.connection.close()
@@ -905,11 +930,57 @@ class DuckDBStore:
         command: str,
         ok: bool,
         error_message: str | None = None,
+        content_hash: str | None = None,
     ) -> None:
+        """Record an ingestion, and how to recognise it again.
+
+        ``content_hash`` is the digest the fact layer cites as
+        ``raw:<digest>``.  Storing it here is what turns that citation into a
+        trace: without it, going from a report's raw reference back to the file
+        means re-hashing every artifact on disk.
+        """
         self.connection.execute(
-            "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?)",
-            [raw_path, source, command, datetime.now(), ok, error_message],
+            "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                raw_path,
+                source,
+                command,
+                datetime.now(),
+                ok,
+                error_message,
+                content_hash,
+            ],
         )
+
+    def backfill_raw_ingestion_digests(self) -> int:
+        """Compute the digest for ingestions recorded before the column existed.
+
+        Older rows keep their provenance value but cannot be looked up by hash
+        until they are filled in.  A file that has since vanished is left NULL
+        rather than being guessed at.
+        """
+        rows = self.connection.execute(
+            "SELECT raw_path FROM raw_ingestions WHERE content_hash IS NULL"
+        ).fetchall()
+        filled = 0
+        for (raw_path,) in rows:
+            digest = _sha256_file(raw_path)
+            if digest is None:
+                continue
+            self.connection.execute(
+                "UPDATE raw_ingestions SET content_hash = ? WHERE raw_path = ?",
+                [digest, raw_path],
+            )
+            filled += 1
+        return filled
+
+    def resolve_raw_path(self, content_hash: str) -> str | None:
+        """The file backing a ``raw:<digest>`` evidence reference."""
+        row = self.connection.execute(
+            "SELECT raw_path FROM raw_ingestions WHERE content_hash = ? LIMIT 1",
+            [content_hash],
+        ).fetchone()
+        return None if row is None else str(row[0])
 
     def upsert_suspension_events(self, events: Iterable[Mapping[str, Any]]) -> int:
         """Record suspension windows, closing open ones as evidence arrives.
