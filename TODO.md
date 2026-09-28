@@ -282,7 +282,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 验收标准：
 
-- [ ] `data/reports/v2` 中存在真实心跳任务生成的 v2 报告，并能反向追踪全部原始响应和中间工件。
+- [x] `data/reports/v2` 中存在真实心跳任务生成的 v2 报告，并能反向追踪全部原始响应和中间工件。（**批次 31**：先纠正自己上一轮的误判——报告**本就**携带 `raw:sha256:<digest>` 引用（`_frozen_fact_evidence_refs` 每个 fact 一条），此前只看前 4 条就误判为不可追溯。真正缺的是**反查的路**：`raw_ingestions` 记路径不记摘要。修复：迁移 008 加 `content_hash` 列、`record_raw_ingestion` 带摘要写入、`backfill_raw_ingestion_digests()` 回填历史（真实库 3587 行）、`resolve_raw_path(digest)` 反查。真实报告验证：2026-09-23 收盘报告 15 条 `raw:` 引用全部解析到真实文件。回归 `tests/test_raw_evidence_traceability.py`（6 条）：只有五份 2026-09-09/09-10 历史报告缺引用（逐个具名，新报告缺会失败）；**解析后重算文件哈希与引用比对**——索引可能陈旧，哈希一致才算可追溯；未摄取摘要→None、文件消失→回填保持 NULL。**顺带修掉被此迁移暴露的迁移器既有 bug**：`_apply_sql_migration` 在迁移已应用时仍 fall-through 重跑 SQL——此前未暴露只因 001-007 恰好全幂等，这次 `ALTER TABLE ADD COLUMN` 使第二次打开任何库即报错，全量一度 102 failed；改为已应用即跳过，SQL 亦改 `ADD COLUMN IF NOT EXISTS` 双保险。另：P0-3 那条「2026-08-31 故障样本」经查**数据随仓库一直在**（`probes/002185.SZ.json`：腾讯可用/东财全 None=curl 52 吻合，裁决 single_source 拒绝），已补 6 条回归并加破坏项 `probe_gate_always_allows`，破坏表升至 17 项。）
 - [x] 同一冻结输入重跑，规范 JSON、Markdown 和摘要逐字一致。
 - [ ] `decision_report.py` 的输入来源链、路径和摘要被重新验证。
 - [x] 数据不完整报告为 `partial`/`blocked` 且没有可执行动作。
