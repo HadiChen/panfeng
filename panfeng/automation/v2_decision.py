@@ -75,6 +75,76 @@ class V2DecisionResult:
     position_states: tuple[Mapping[str, Any], ...] = ()
 
 
+def _aggregate_market_state(
+    rows: object,
+    trade_date: str,
+) -> dict[str, object]:
+    """Project the indicator/state layer's market regime into the bundle.
+
+    The frozen signal input already computed ``market_regime`` once from the
+    benchmark index; every row carries the same value.  We surface it instead of
+    leaving ``market_state`` hard-coded to ``unknown`` (P0-1 gap 1).  When no row
+    carries a usable regime the state fails closed to ``unknown``.
+    """
+
+    if not isinstance(rows, list):
+        return {"status": "unknown", "trade_date": trade_date}
+    regimes: set[str] = set()
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        regime = row.get("market_regime")
+        if isinstance(regime, str) and regime:
+            regimes.add(regime)
+    if not regimes:
+        return {"status": "unknown", "trade_date": trade_date}
+    if len(regimes) == 1:
+        return {
+            "status": next(iter(regimes)),
+            "trade_date": trade_date,
+        }
+    # Multiple, conflicting market regimes in one run is itself a data-integrity
+    # signal; report it rather than silently picking one.
+    return {
+        "status": "conflict",
+        "trade_date": trade_date,
+        "regimes": sorted(regimes),
+    }
+
+
+def _aggregate_sector_state(
+    rows: object,
+    trade_date: str,
+) -> dict[str, object]:
+    """Project the per-sector stages evaluated by the signal input.
+
+    ``sector_stage`` is computed per sector; the bundle's ``sector_state`` carries
+    the full per-sector map so a reader sees every sector the run actually
+    evaluated (P0-1 gap 1).
+    """
+
+    sectors: dict[str, str] = {}
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, Mapping):
+                continue
+            code = row.get("sector_code")
+            stage = row.get("sector_stage")
+            if isinstance(code, str) and isinstance(stage, str) and code:
+                sectors[code] = stage
+    if not sectors:
+        return {
+            "status": "unknown",
+            "trade_date": trade_date,
+            "sectors": {},
+        }
+    return {
+        "status": "available",
+        "trade_date": trade_date,
+        "sectors": sectors,
+    }
+
+
 def run_v2_decision(
     *,
     final_input_path: Path,
@@ -106,6 +176,9 @@ def run_v2_decision(
         )
         if frozen_input.run_id != run_dir.name or frozen_input.trade_date != trade_date:
             raise ValueError("frozen fact input identity mismatch")
+        rows = signal_input_payload.get("rows")
+        market_state = _aggregate_market_state(rows, trade_date)
+        sector_state = _aggregate_sector_state(rows, trade_date)
         v2_result = run_frozen_v2_pipeline(
             frozen_input=frozen_input,
             generated_at=generated_at,
@@ -119,6 +192,8 @@ def run_v2_decision(
             risk_budget=risk_budget,
             previous_position_states=previous_position_states,
             tradability=tradability,
+            market_state=market_state,
+            sector_state=sector_state,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])

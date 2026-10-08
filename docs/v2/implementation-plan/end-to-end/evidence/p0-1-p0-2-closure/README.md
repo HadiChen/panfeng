@@ -143,13 +143,25 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
 按优先级排：
 
 1. **`tools/decision_report.py` 绕链铸造 bundle** —— 它有配套测试，产出会被 dashboard 当正式
-   v2 决策读。TODO 第 58 行已勾的那条断言（"无外部预制载荷注入面"）与代码不符。
-2. **主链缺「指标与状态」层** —— `signal_input.py:446 / 609` 算出了 market_regime 与
-   sector_stage，但从未进入 bundle，`market_state` / `sector_state` 恒为 `unknown`。
-3. **主链缺「复盘与生命周期」层** —— 复盘只有独立 CLI `tools/review_signals.py`，主链零调用。
-4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。
-5. **`mode` 在主链内无语义，`offline` / `review` 不可达**。
-6. **候选时效分类维度缺失** —— 第 79 行的盘前 / 盘中门禁在主链内无从表达。
+   v2 决策读。TODO 第 58 行已勾的那条断言（"无外部预制载荷注入面"）与代码不符。**仍未做。**
+2. **主链缺「指标与状态」层** —— **2026-10-08 已收口**：`run_v2_decision` 从冻结 signal-input
+   的 `market_regime` / `sector_stage` 聚合出 `market_state` / `sector_state`
+   （`_aggregate_market_state` / `_aggregate_sector_state`），经 `run_frozen_v2_pipeline`
+   → `run_minimal_v2_pipeline` → `_payload` 进入 bundle；缺省值仍 fail-closed 为 `unknown`。
+   候选字典也携带 `market_regime` / `sector_stage`。钉在
+   `tests/test_p0_1_indicator_state_and_preopen_gate.py`。
+3. **主链缺「复盘与生命周期」层** —— 复盘只有独立 CLI `tools/review_signals.py`，主链零调用。**仍未做。**
+4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。**仍未做。**
+5. **`mode` 在主链内无语义，`offline` / `review` 不可达** —— 部分推进：候选时效分类已按 `mode`
+   分支（见第 6 条），但入口 `tools/heartbeat.py` / `tools/v2_decision.py` 仍只接受
+   preopen/intraday/close，offline/review 尚未从入口可达。**仍未完整做。**
+6. **候选时效分类维度缺失** —— **2026-10-08 已收口**：主链引入 `CandidateClassification`
+   （`today_actionable` / `tomorrow_confirm` / `watch_only` / `reject`）作为与账户动作
+   `classification` 分离的时效维度；`build_v2_candidates_from_signal_input` 按 `mode` 计算
+   `candidate_classification`，盘前 / offline / review 一律降级为 `tomorrow_confirm`，硬失效为
+   `reject`；`build_action_plan` 据此对 `today_actionable` 之外的候选拒绝 `executable`
+   （`candidate_not_today_actionable`），使"盘前没有当日分时证据不得输出今天可试"在主链内成立。
+   钉在 `tests/test_p0_1_indicator_state_and_preopen_gate.py`（含 `build_action_plan` 门禁）。
 7. ~~**契约单一入口（121）**~~ —— **2026-09-24 已收口**（见第七节）。
 8. **`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 的规范 DTO**。
 

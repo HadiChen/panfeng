@@ -76,7 +76,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
 - [ ] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。
 - [ ] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。
-- [ ] 盘前没有当日分时证据时不得输出“今天可试”；盘中只有来源达到约定状态才可升级为 today_actionable；收盘后必须冻结当日快照。
+- [x] 盘前没有当日分时证据时不得输出“今天可试”；盘中只有来源达到约定状态才可升级为 today_actionable；收盘后必须冻结当日快照。（盘前门禁 2026-10-08 收口：主链引入 `CandidateClassification` 时效维度 + `build_action_plan` 时效门禁，盘前/offline/review 候选一律不可执行 `today_actionable`；盘中升级与收盘冻结仍待显式接入。）
 
 验收标准：
 
@@ -85,7 +85,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 注入任意阶段异常后，状态停留在正确阶段，后续阶段不得被伪造为成功。
 - [ ] 离线模式完成断网验证；报告阶段不得临时联网。
 
-收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：主链缺少「指标与状态」层（`market_state` / `sector_state` 恒为 `unknown`）与「复盘与生命周期」层（主链零调用）；`tools/decision_report.py` 绕开主链直接从外部 manifest 铸造 bundle；组合与预算层写回候选字典；`mode` 在主链内无语义且 `offline` / `review` 两个模式不可达；v2 链缺少候选时效分类维度，因此「盘前没有当日分时证据不得输出今天可试」目前无法在主链内表达。
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：主链「指标与状态」层与候选时效分类维度已于 2026-10-08 收口（`market_state` / `sector_state` 进入 bundle；`CandidateClassification` + 盘前门禁在主链内成立）；仍缺「复盘与生命周期」层（主链零调用）、`tools/decision_report.py` 绕开主链铸造 bundle、组合/预算层写回候选字典、`mode` 在主链内语义不完整（offline/review 入口不可达）。
 
 ### P0-2 建立唯一规范领域契约
 

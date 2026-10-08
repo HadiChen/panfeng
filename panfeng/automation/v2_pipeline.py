@@ -19,6 +19,7 @@ import json
 from panfeng.contracts import (
     ActionPlan,
     ActionType,
+    CandidateClassification,
     Classification,
     ConflictClassification,
     DecisionStatus,
@@ -230,6 +231,20 @@ def build_v2_candidates_from_signal_input(
             ):
                 classification = "watch_only"
                 reason_codes.append("early_window_no_trigger_above")
+        # Hard invalidation (or a breached one) is an explicit reject regardless
+        # of the account-action classification above.
+        hard_invalidation = bool(row.get("hard_invalidation")) or bool(
+            row.get("invalidation_breached")
+        )
+        # Time-validity is a separate dimension from the account-action
+        # ``classification``.  It is what lets the preopen gate live inside the
+        # main chain: an actionable setup in a non-today mode degrades to
+        # ``tomorrow_confirm`` rather than being mislabeled actionable.
+        candidate_classification = _candidate_time_validity(
+            account_classification=classification,
+            hard_invalidation=hard_invalidation,
+            mode=mode,
+        )
         candidate: dict[str, object] = {
             "candidate_id": f"{row.get('code', 'unknown')}:{row.get('trade_date', 'unknown')}:{setup.value}",
             "code": row.get("code"),
@@ -249,10 +264,20 @@ def build_v2_candidates_from_signal_input(
             # tell "price is under the short average" without re-deriving it
             # from a series it does not have (P1-3).
             "ma5": row.get("ma5"),
+            # The indicator/state layer's verdict travels with the candidate so
+            # downstream readers (and the bundle's market_state / sector_state
+            # sections) see the same regime the strategy ran against, not a
+            # recomputed guess (P0-1 gap 1).
+            "market_regime": row.get("market_regime"),
+            "sector_stage": row.get("sector_stage"),
             "setup_type": setup.value,
             "setup_status": evaluation.status,
             "setup_evaluation": evaluation.to_dict(),
             "classification": classification,
+            # Time-validity dimension, distinct from ``classification`` above
+            # (TODO.md:79).  ``today_actionable`` only when a real same-day mode
+            # admits execution; otherwise ``tomorrow_confirm`` / ``watch_only``.
+            "candidate_classification": candidate_classification,
             # P0-6: a starter probe locks under T+1 the moment it fills, so the
             # overnight invalidation plan travels with the candidate instead of
             # being reconstructed after the fact.  Early-window starters are
@@ -434,6 +459,41 @@ def _apply_strategy_gate(
     if registry.is_eligible(setup.value):
         return setup, None
     return SetupType.WATCH_OR_REJECT, setup.value
+
+
+#: Run modes that by definition cannot output a live "trade today" candidate.
+#: ``preopen`` has no same-day intraday evidence yet; ``offline`` and ``review``
+#: are research/analysis modes.  In any of them an otherwise actionable setup
+#: may only be scheduled for tomorrow, never marked ``today_actionable``.
+_NON_TODAY_MODES = frozenset({"preopen", "offline", "review"})
+
+
+def _candidate_time_validity(
+    *,
+    account_classification: str,
+    hard_invalidation: bool,
+    mode: object,
+) -> str:
+    """Classify a candidate's time validity (TODO.md:79 / closure gap 6).
+
+    This is a *separate dimension* from the account-action ``classification``
+    (starter_only / confirmed_entry / ...).  A candidate is ``today_actionable``
+    only when it is an actionable account action, carries no hard invalidation,
+    and the run mode admits same-day execution.  Otherwise it degrades to
+    ``tomorrow_confirm`` or ``watch_only`` so the preopen gate can be expressed
+    inside the main chain rather than guessed at by the reader.
+    """
+
+    if hard_invalidation:
+        return CandidateClassification.REJECT.value
+    if account_classification in (
+        Classification.WATCH_ONLY.value,
+        Classification.REJECT.value,
+    ):
+        return CandidateClassification.WATCH_ONLY.value
+    if not isinstance(mode, str) or mode in _NON_TODAY_MODES:
+        return CandidateClassification.TOMORROW_CONFIRM.value
+    return CandidateClassification.TODAY_ACTIONABLE.value
 
 
 def _candidate_evidence_refs(row: Mapping[str, object]) -> tuple[str, ...]:
@@ -661,6 +721,8 @@ def run_frozen_v2_pipeline(
     risk_budget: Decimal | None = None,
     previous_position_states: Mapping[str, str] | None = None,
     tradability: Mapping[str, TradabilityEvidence] | None = None,
+    market_state: Mapping[str, object] | None = None,
+    sector_state: Mapping[str, object] | None = None,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -690,6 +752,8 @@ def run_frozen_v2_pipeline(
         budget_policy=budget_policy,
         risk_budget=risk_budget,
         previous_position_states=previous_position_states,
+        market_state=market_state,
+        sector_state=sector_state,
     )
 
 
@@ -872,6 +936,8 @@ def run_minimal_v2_pipeline(
     risk_budget: Decimal | None = None,
     previous_position_states: Mapping[str, str] | None = None,
     tradability: Mapping[str, TradabilityEvidence] | None = None,
+    market_state: Mapping[str, object] | None = None,
+    sector_state: Mapping[str, object] | None = None,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -1042,6 +1108,8 @@ def run_minimal_v2_pipeline(
         account_constraints=account_constraints,
         failed_stage=failed_stage,
         position_states=recorded_states,
+        market_state=market_state,
+        sector_state=sector_state,
     )
     bundle = build_decision_bundle(
         report_id=identity,
@@ -1517,6 +1585,13 @@ def _cover_and_resolve_candidates(
             "as_of": generated_at,
             "source": "v2_risk_conflict_pipeline",
             "data_date": trade_date,
+            # Time-validity rides into the action plan so the executable gate can
+            # refuse a "today" action the mode does not permit (preopen / offline
+            # / review).  Absent on the legacy no-action path, which is already
+            # non-executable.
+            "candidate_classification": winner_candidate.get(
+                "candidate_classification"
+            ),
             "confidence": 1.0,
             "is_hard_constraint": assessment.hard_veto,
             "entry_band": _entry_band(winner_candidate.get("entry_band")),
@@ -2140,6 +2215,8 @@ def _payload(
     account_constraints: Mapping[str, object] | None = None,
     failed_stage: str | None = None,
     position_states: Sequence[Mapping[str, object]] = (),
+    market_state: Mapping[str, object] | None = None,
+    sector_state: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     evidence_refs = _unique_strings(
         (*source_gate.evidence_refs, *additional_evidence_refs),
@@ -2169,8 +2246,21 @@ def _payload(
         "mode": mode,
         "pipeline_stage": stage,
         "data_integrity": data_integrity,
-        "market_state": {"status": "unknown", "trade_date": trade_date},
-        "sector_state": {"status": "unknown", "trade_date": trade_date},
+        # The indicator/state layer's verdict.  Fail-closed: when the runner did
+        # not supply a computed state it stays ``unknown`` rather than a guessed
+        # regime (P0-1 gap 1).  ``run_v2_decision`` aggregates these from the
+        # frozen signal input; direct ``run_minimal_v2_pipeline`` callers that
+        # omit them (e.g. unit tests) leave them unknown on purpose.
+        "market_state": (
+            dict(market_state)
+            if market_state is not None
+            else {"status": "unknown", "trade_date": trade_date}
+        ),
+        "sector_state": (
+            dict(sector_state)
+            if sector_state is not None
+            else {"status": "unknown", "trade_date": trade_date}
+        ),
         "strategy_candidates": candidates,
         "position_actions": position_actions,
         # One execution plan per held-or-considered symbol, projected through

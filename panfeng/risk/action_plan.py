@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from panfeng.contracts import (
     ActionPlan,
     ActionType,
+    CandidateClassification,
     Classification,
     DecisionStatus,
     EvidenceStatus,
@@ -48,6 +49,7 @@ def build_action_plan(
     chase_forbidden_above: float | None = None,
     sellable_quantity: int = 0,
     locked_quantity: int = 0,
+    candidate_classification: str | None = None,
 ) -> ActionPlan:
     action_type = ActionType(action)
     classification_value = Classification(classification)
@@ -60,6 +62,17 @@ def build_action_plan(
         entry_band is None or pressure is None or invalidation is None
     ):
         reasons = tuple(dict.fromkeys(reasons + ("required_action_levels_missing",)))
+    # Time-validity gate: a candidate the run classified as anything other than
+    # ``today_actionable`` may not become an executable action.  This is the
+    # concrete expression of the preopen gate (TODO.md:79) - the main chain must
+    # be able to say "no same-day action without same-day evidence".  When the
+    # classification is unknown (legacy no-action path) this adds nothing.
+    if (
+        candidate_classification is not None
+        and CandidateClassification(candidate_classification)
+        is not CandidateClassification.TODAY_ACTIONABLE
+    ):
+        reasons = tuple(dict.fromkeys(reasons + ("candidate_not_today_actionable",)))
     executable = (
         not reasons and action_type is not ActionType.NO_ACTION and bool(evidence_refs)
     )
