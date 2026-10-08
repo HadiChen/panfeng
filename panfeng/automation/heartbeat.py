@@ -42,7 +42,7 @@ AUTOMATION_TYPE = "heartbeat_daily_report"
 SCHEMA_VERSION = 1
 STATUSES = frozenset({"completed", "degraded", "failed"})
 DECISION_STATUSES = frozenset({"ready", "partial", "blocked", "unavailable"})
-SESSIONS = frozenset({"preopen", "intraday", "close"})
+SESSIONS = frozenset({"preopen", "intraday", "close", "offline", "review"})
 MAX_ERROR_ITEMS = 20
 MAX_TEXT_CHARS = 240
 MAX_ACTIONS = 3
@@ -713,6 +713,7 @@ def run_heartbeat(
     if history_lookback_calendar_days <= 0:
         raise ValueError("history_lookback_calendar_days must be positive")
     run_dir.mkdir(parents=True, exist_ok=True)
+    offline_or_review = session in {"offline", "review"}
     steps: list[dict[str, Any]] = []
     errors: list[str] = []
     failed_layer: str | None = None
@@ -742,7 +743,8 @@ def run_heartbeat(
         steps.append(step)
         return result
 
-    # Refresh is optional; all later commands consume local artifacts.
+    # Refresh is optional; all later commands consume local artifacts.  Offline /
+    # review runs replay a frozen signal input and must never fetch live data.
     refresh_plan = build_refresh_commands(
         trade_date=trade_date,
         refresh=refresh,
@@ -751,6 +753,8 @@ def run_heartbeat(
         history_lookback_calendar_days=history_lookback_calendar_days,
         adjust=adjust,
     )
+    if offline_or_review:
+        refresh_plan = []
     for argv in refresh_plan:
         execute(argv, "data_refresh")
 
@@ -762,109 +766,17 @@ def run_heartbeat(
         if refreshed_at > decision_generated_at:
             decision_generated_at = refreshed_at
 
-    decision_plan = build_command_plan(
-        trade_date=trade_date,
-        session=session,
-        refresh="none",
-        root=root,
-        db=db,
-        watchlist=watchlist,
-        automation_config=automation_config,
-        run_dir=run_dir,
-        generated_at=decision_generated_at,
-        history_lookback_calendar_days=history_lookback_calendar_days,
-        adjust=adjust,
-        probe_codes=(),
-    )
-    pre_builder = decision_plan[0]
-    pre_result = execute(pre_builder, "signal_input")
-    pre_scan_result = (
-        execute(decision_plan[1], "pre_scan")
-        if pre_result.returncode == 0
-        else CommandResult(1)
-    )
-    if pre_scan_result.returncode == 0:
-        try:
-            pre_scan_path = run_dir / "signal-scan-pre.json"
-            pre_scan = json.loads(pre_scan_path.read_text(encoding="utf-8"))
-            if isinstance(pre_scan, Mapping):
-                probe_codes = select_probe_candidates(
-                    pre_scan, cap=max_probe_candidates
-                )
-                pre_input = json.loads(
-                    (run_dir / "signal-input-pre.json").read_text(encoding="utf-8")
-                )
-                if isinstance(pre_input, Mapping):
-                    probe_codes = _expand_sector_probe_codes(
-                        probe_codes,
-                        signal_input=pre_input,
-                        watchlist_path=watchlist,
-                        automation_config_path=automation_config,
-                        root=root,
-                    )
-            else:
-                raise ValueError("pre-scan artifact must be an object")
-        except Exception:
-            failed_layer = failed_layer or "pre_scan"
-            errors.append("signal_scan_failed")
-            probe_codes = []
-            pre_scan_result = CommandResult(1)
-    for code in probe_codes:
-        probe_dir = run_dir / "probes"
-        probe_dir.mkdir(parents=True, exist_ok=True)
-        probe_path = (probe_dir / f"{code}.json").resolve()
-        try:
-            probe_path.relative_to(probe_dir.resolve())
-        except ValueError:
-            errors.append("probe_path_invalid")
-            failed_layer = failed_layer or "probe"
-            continue
-        result = execute(
-            [
-                sys.executable,
-                "tools/a_share_intraday_probe.py",
-                code,
-                "--date",
-                datetime.fromisoformat(trade_date).strftime("%Y%m%d"),
-                "--period",
-                "1",
-                "--source",
-                "both",
-                "--raw-dir",
-                str(run_dir / "probes" / "raw" / code),
-            ],
-            "probe",
-        )
-        if result.returncode != 0:
-            continue
-        try:
-            json.loads(result.stdout.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            errors.append("probe_invalid_output")
-            failed_layer = failed_layer or "probe"
-            continue
-        # This is the only time gate between a raw quote and a real decision:
-        # ``tools/build_signal_input.py`` forwards ``--probe-json`` into the v2
-        # fact input verbatim, so once a bad probe is persisted nothing else
-        # re-checks it.  Validate before anyone can consume it.
-        try:
-            _write_probe_immutable(probe_path, result.stdout)
-            _validate_probe_artifact(
-                probe_path, trade_date=date.fromisoformat(trade_date)
+    final_input_path = run_dir / "signal-input-final.json"
+    if offline_or_review:
+        # Replay the frozen signal input; never fetch live data or rebuild it.
+        # The frozen artifact must already exist in the run directory.
+        if not final_input_path.exists():
+            raise ValueError(
+                f"{session} run requires a frozen {final_input_path.name} in {run_dir}"
             )
-        except ValueError:
-            # Not applicable to this run (wrong date, out-of-session quote,
-            # inconsistent validation block).  Never leave it on disk: a later
-            # consumer would trust the file blindly.
-            probe_path.unlink(missing_ok=True)
-            errors.append("probe_artifact_rejected")
-            failed_layer = failed_layer or "probe"
-            continue
-        persisted_probe_codes.append(code)
-
-    can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
-    if can_finalize:
-        final_builder = build_command_plan(
+        can_finalize = True
+    else:
+        decision_plan = build_command_plan(
             trade_date=trade_date,
             session=session,
             refresh="none",
@@ -876,17 +788,119 @@ def run_heartbeat(
             generated_at=decision_generated_at,
             history_lookback_calendar_days=history_lookback_calendar_days,
             adjust=adjust,
-            probe_codes=persisted_probe_codes,
-        )[-1]
-        execute(final_builder, "final_input")
-    # The v1 final scan only fed the retired daily report; the v2 decision reads
-    # ``signal-input-final.json`` directly, so running it would be a no-op step.
+            probe_codes=(),
+        )
+        pre_builder = decision_plan[0]
+        pre_result = execute(pre_builder, "signal_input")
+        pre_scan_result = (
+            execute(decision_plan[1], "pre_scan")
+            if pre_result.returncode == 0
+            else CommandResult(1)
+        )
+        if pre_scan_result.returncode == 0:
+            try:
+                pre_scan_path = run_dir / "signal-scan-pre.json"
+                pre_scan = json.loads(pre_scan_path.read_text(encoding="utf-8"))
+                if isinstance(pre_scan, Mapping):
+                    probe_codes = select_probe_candidates(
+                        pre_scan, cap=max_probe_candidates
+                    )
+                    pre_input = json.loads(
+                        (run_dir / "signal-input-pre.json").read_text(encoding="utf-8")
+                    )
+                    if isinstance(pre_input, Mapping):
+                        probe_codes = _expand_sector_probe_codes(
+                            probe_codes,
+                            signal_input=pre_input,
+                            watchlist_path=watchlist,
+                            automation_config_path=automation_config,
+                            root=root,
+                        )
+                else:
+                    raise ValueError("pre-scan artifact must be an object")
+            except Exception:
+                failed_layer = failed_layer or "pre_scan"
+                errors.append("signal_scan_failed")
+                probe_codes = []
+                pre_scan_result = CommandResult(1)
+        for code in probe_codes:
+            probe_dir = run_dir / "probes"
+            probe_dir.mkdir(parents=True, exist_ok=True)
+            probe_path = (probe_dir / f"{code}.json").resolve()
+            try:
+                probe_path.relative_to(probe_dir.resolve())
+            except ValueError:
+                errors.append("probe_path_invalid")
+                failed_layer = failed_layer or "probe"
+                continue
+            result = execute(
+                [
+                    sys.executable,
+                    "tools/a_share_intraday_probe.py",
+                    code,
+                    "--date",
+                    datetime.fromisoformat(trade_date).strftime("%Y%m%d"),
+                    "--period",
+                    "1",
+                    "--source",
+                    "both",
+                    "--raw-dir",
+                    str(run_dir / "probes" / "raw" / code),
+                ],
+                "probe",
+            )
+            if result.returncode != 0:
+                continue
+            try:
+                json.loads(result.stdout.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                errors.append("probe_invalid_output")
+                failed_layer = failed_layer or "probe"
+                continue
+            # This is the only time gate between a raw quote and a real decision:
+            # ``tools/build_signal_input.py`` forwards ``--probe-json`` into the v2
+            # fact input verbatim, so once a bad probe is persisted nothing else
+            # re-checks it.  Validate before anyone can consume it.
+            try:
+                _write_probe_immutable(probe_path, result.stdout)
+                _validate_probe_artifact(
+                    probe_path, trade_date=date.fromisoformat(trade_date)
+                )
+            except ValueError:
+                # Not applicable to this run (wrong date, out-of-session quote,
+                # inconsistent validation block).  Never leave it on disk: a later
+                # consumer would trust the file blindly.
+                probe_path.unlink(missing_ok=True)
+                errors.append("probe_artifact_rejected")
+                failed_layer = failed_layer or "probe"
+                continue
+            persisted_probe_codes.append(code)
+
+        can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
+        if can_finalize:
+            final_builder = build_command_plan(
+                trade_date=trade_date,
+                session=session,
+                refresh="none",
+                root=root,
+                db=db,
+                watchlist=watchlist,
+                automation_config=automation_config,
+                run_dir=run_dir,
+                generated_at=decision_generated_at,
+                history_lookback_calendar_days=history_lookback_calendar_days,
+                adjust=adjust,
+                probe_codes=persisted_probe_codes,
+            )[-1]
+            execute(final_builder, "final_input")
+        # The v1 final scan only fed the retired daily report; the v2 decision
+        # reads ``signal-input-final.json`` directly, so running it would be a
+        # no-op step.
 
     # The unified v2 decision is the only decision source.  The v1 scan above is
     # diagnostics only: it selects probe candidates and never feeds final_actions.
     # If the v2 decision cannot run, the run degrades and publishes no actions
     # rather than falling back to a v1 executable action.
-    final_input_path = run_dir / "signal-input-final.json"
     portfolio_snapshot: PortfolioSnapshot | None = None
     budget_context: BudgetContext | None = None
     budget_policy: BudgetPolicy | None = None

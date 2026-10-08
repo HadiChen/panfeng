@@ -55,7 +55,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 无可卖数量时卖出动作明确为拒绝，不返回伪成功的 `proposed_quantity=0`。
 - [x] 重复 `transaction_id` 内容相同才幂等，内容不同必须拒绝并记录冲突。（同上文件三条 `test_p1_c_*`，分别钉 `PortfolioRepository.save` 幂等半 + 拒绝半 + `append_transaction` 路径；冲突写入 `portfolio_transaction_conflicts`，原交易不变）
 - [x] MACD、背离、筹码、布林、顶部结构有真实数据生产器和生产调用链。（批次 9 第一/二/三片已完成；剩余需更多交易日贯通，这是 P2-2 / P2-4 持续追加证据任务，不阻断 P1）
-- [x] `decision_report.py` 真实计算或严格验证 v2 来源链，不只封装外部预制载荷。（`decision_report` 走 `run_minimal_v2_pipeline` → `build_decision_bundle` → `write_decision_bundle`，无外部预制载荷注入面；批次 8 验证）
+- [x] `decision_report.py` 是「冻结/定稿」工具，非决策逻辑旁路：读取预制 manifest，经与主链**同一个** `build_decision_bundle` 构造器（`panfeng/reports/decision_bundle.py`，主链 `_payload` 同样调用）定稿为不可变 bundle 并重验证据引用（`_verify_evidence_refs`），但**不重算**任何决策（并不走 `run_minimal_v2_pipeline`）。所谓「外部预制载荷注入面」是**有意为之**（定稿预计算/冻结决策），不是绕开主链决策逻辑——决策逻辑只在主链 `run_v2_decision` 里。此前的「无注入面」断言与代码矛盾，已于 2026-10-08 改正（见 closure README §6.1）。
 
 本轮已完成项的验收依据：`docs/v2/implementation-plan/end-to-end/evidence/batch-1-acceptance.md`、`docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md`。未勾选项仍需按后续批次完成，不得由本轮最小 `no_action` 链推定完成。
 

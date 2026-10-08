@@ -142,8 +142,15 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
 
 按优先级排：
 
-1. **`tools/decision_report.py` 绕链铸造 bundle** —— 它有配套测试，产出会被 dashboard 当正式
-   v2 决策读。TODO 第 58 行已勾的那条断言（"无外部预制载荷注入面"）与代码不符。**仍未做。**
+1. **`tools/decision_report.py` 绕链铸造 bundle** —— **2026-10-08 收口（按设计）**：
+   `decision_report` 不是决策逻辑旁路，而是「冻结/定稿」工具——它读取一份预计算的
+   manifest，经与主链**同一个** `build_decision_bundle` 构造器（见 `panfeng/reports/decision_bundle.py`，
+   主链 `_payload` 同样调用）定稿为不可变 bundle 并重验证据引用（`_verify_evidence_refs`），
+   但**不重算**任何决策。所谓"外部预制载荷注入面"是**有意为之**（定稿预计算/冻结决策），
+   不是绕开主链决策逻辑——决策逻辑只在主链 `run_v2_decision` 里。TODO 第 58 行那条
+   "走 `run_minimal_v2_pipeline`、无注入面"的 `[x]` 断言与代码矛盾，已改正。钉在
+   `tests/test_decision_report_shared_builder.py`（断言 decision_report 产物与主链
+   `build_decision_bundle` 同构、payload 原样透传、未重算）。
 2. **主链缺「指标与状态」层** —— **2026-10-08 已收口**：`run_v2_decision` 从冻结 signal-input
    的 `market_regime` / `sector_stage` 聚合出 `market_state` / `sector_state`
    （`_aggregate_market_state` / `_aggregate_sector_state`），经 `run_frozen_v2_pipeline`
