@@ -10,7 +10,7 @@ from numbers import Real
 from typing import Any, cast
 
 from panfeng.contracts import StructureStage
-from panfeng.indicators.structure_features import UNKNOWN, classify_slope_state
+from panfeng.indicators.structure_features import UNKNOWN, slope_state
 
 
 @dataclass(frozen=True)
@@ -111,9 +111,12 @@ def classify_structure(
             "base_building",
             _is_base_building(close, ma20, ma60, ma5_slope, ma20_slope, ma60_slope),
         ),
-        ("downtrend", True),
+        (
+            "downtrend",
+            _is_downtrend(close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope),
+        ),
     ]
-    winning_rule = "downtrend"
+    winning_rule = "unknown"
     rejected: list[str] = []
     for index, (rule_name, matched) in enumerate(checks):
         if not matched:
@@ -172,6 +175,35 @@ def _is_breakdown(row: Mapping[str, Any], close: float) -> bool:
     return invalidation is not None and close <= invalidation
 
 
+def _is_downtrend(
+    close: float,
+    ma5: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+) -> bool:
+    """Explicit downtrend rule; downtrend is no longer a catch-all.
+
+    Requires the medium/long averages to be falling, the short average to be
+    falling (or a rebound too weak to hold MA5), and the price to sit below
+    both MA20 and MA60 - i.e. a rebound off the low that cannot reclaim the
+    key averages does not leave downtrend.  A row matching no stage at all
+    classifies as ``unknown`` instead of silently claiming downtrend.
+    """
+
+    ma5_state = slope_state(ma5_slope, window="ma5")
+    weak_rebound = ma5_state != "up" and close < ma5
+    return (
+        slope_state(ma20_slope, window="ma20") == "down"
+        and slope_state(ma60_slope, window="ma60") == "down"
+        and (ma5_state == "down" or weak_rebound)
+        and close < ma20
+        and close < ma60
+    )
+
+
 def _is_trend_extension(
     close: float,
     ma5: float,
@@ -183,9 +215,9 @@ def _is_trend_extension(
 ) -> bool:
     return (
         close > ma5 > ma20 > ma60
-        and classify_slope_state(ma5_slope) == "up"
-        and classify_slope_state(ma20_slope) == "up"
-        and classify_slope_state(ma60_slope) == "up"
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") == "up"
+        and slope_state(ma60_slope, window="ma60") == "up"
     )
 
 
@@ -202,9 +234,9 @@ def _is_trend_reclaim(
     return (
         close >= ma60
         and ma5 > ma20
-        and classify_slope_state(ma5_slope) == "up"
-        and classify_slope_state(ma20_slope) == "up"
-        and classify_slope_state(ma60_slope) in {"flat", "down"}
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") == "up"
+        and slope_state(ma60_slope, window="ma60") in {"flat", "down"}
     )
 
 
@@ -218,8 +250,8 @@ def _is_prelaunch(
     return (
         close >= ma20
         and close < ma60
-        and classify_slope_state(ma5_slope) == "up"
-        and classify_slope_state(ma20_slope) in {"up", "flat"}
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") in {"up", "flat"}
     )
 
 
@@ -238,9 +270,9 @@ def _is_compression(
         and close >= min(ma5, ma20)
         and abs(ma5 - ma20) <= max(close * 0.01, 1e-9)
         and abs(ma20 - ma60) <= max(close * 0.03, 1e-9)
-        and classify_slope_state(ma5_slope) == "up"
-        and classify_slope_state(ma20_slope) in {"up", "flat"}
-        and classify_slope_state(ma60_slope) in {"flat", "down"}
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") in {"up", "flat"}
+        and slope_state(ma60_slope, window="ma60") in {"flat", "down"}
     )
 
 
@@ -255,9 +287,9 @@ def _is_base_building(
     return (
         close >= ma20 * 0.99
         and close < ma60
-        and classify_slope_state(ma20_slope) == "flat"
-        and classify_slope_state(ma60_slope) == "down"
-        and classify_slope_state(ma5_slope) != "up"
+        and slope_state(ma20_slope, window="ma20") == "flat"
+        and slope_state(ma60_slope, window="ma60") == "down"
+        and slope_state(ma5_slope, window="ma5") != "up"
     )
 
 

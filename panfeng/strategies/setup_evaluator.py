@@ -30,6 +30,7 @@ class SetupEvaluation:
     veto: tuple[str, ...]
     t1_required: bool
     conditions: tuple[dict[str, object], ...] = ()
+    exit_record: dict[str, object] | None = None
 
     @property
     def has_signal(self) -> bool:
@@ -48,6 +49,7 @@ class SetupEvaluation:
             "veto": list(self.veto),
             "t1_required": self.t1_required,
             "conditions": [dict(item) for item in self.conditions],
+            "exit_record": dict(self.exit_record) if self.exit_record else None,
         }
 
 
@@ -231,6 +233,7 @@ def evaluate_setup(
         no_chase = True
 
     _evaluate_semantics(resolved, features, condition)
+    exit_record = _temporary_exit_record(resolved, features, conditions)
     if (
         resolved is SetupType.REVERSAL_STARTER
         and close is not None
@@ -273,7 +276,48 @@ def evaluate_setup(
         spec.veto,
         t1_required,
         tuple(conditions),
+        exit_record,
     )
+
+
+def _temporary_exit_record(
+    setup: SetupType,
+    features: Mapping[str, object],
+    conditions: list[dict[str, object]],
+) -> dict[str, object] | None:
+    """Record why a temporary exit was called and how to come back (P0-6).
+
+    Without this record a撤离 is an unlabeled state: nothing says what broke,
+    whether the name keeps its longer-term watch eligibility, or what a
+    re-entry must see before it can be considered again.
+    """
+
+    if setup is not SetupType.TEMPORARY_EXIT_WATCH:
+        return None
+    states = {item["name"]: item["state"] for item in conditions}
+    distance = _number(features.get("distance_ma5_pct"))
+    above_vwap = _bool_or_unknown(features.get("last_above_intraday_vwap"))
+    if distance is not None and distance >= 5.0:
+        exit_reason = "overextended_above_ma5"
+    elif above_vwap is False:
+        exit_reason = "vwap_lost"
+    else:
+        exit_reason = "unknown"
+    longer_term_broken = states.get("longer_term_not_broken") == "failed"
+    return {
+        "exit_reason": exit_reason,
+        "observation_eligibility": (
+            "longer_term_broken" if longer_term_broken else "eligible_watch"
+        ),
+        "reentry_condition": (
+            "close back above session vwap and no new 15/30-minute low"
+        ),
+        "hard_invalidation": _number(features.get("invalidation_price")),
+    }
+
+
+def _is_decelerating(current: float, previous: float) -> bool:
+    return current > previous
 
 
 def _evaluate_semantics(
@@ -287,6 +331,7 @@ def _evaluate_semantics(
     slope5 = _number(features.get("ma5_slope_pct_5d"))
     slope20 = _number(features.get("ma20_slope_pct_5d"))
     slope60 = _number(features.get("ma60_slope_pct_5d"))
+    prev_slope60 = _number(features.get("ma60_slope_pct_5d_prev"))
     close = _number(features.get("close"))
     ma5 = _number(features.get("ma5"))
     ma20 = _number(features.get("ma20"))
@@ -305,8 +350,17 @@ def _evaluate_semantics(
             required=True,
         )
         check(
-            "ma60_slope_not_accelerating_down",
-            None if slope60 is None else slope60 > -0.25,
+            "ma60_slope_decelerating",
+            None
+            if slope60 is None
+            else (
+                slope60 > -0.25
+                # "下行斜率变缓": with the previous day's slope persisted the
+                # turn must be visible as a rising slope, not just a level
+                # that is not yet deeply negative.  Without history the static
+                # bound is the documented fallback, not a silent weakening.
+                and (prev_slope60 is None or _is_decelerating(slope60, prev_slope60))
+            ),
             required=True,
         )
         check(

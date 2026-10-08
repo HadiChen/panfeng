@@ -144,7 +144,17 @@ def build_v2_candidates_from_signal_input(
             # Older signal-input artifacts remain valid but do not claim the
             # batch-4 structure/setup capability.
             continue
-        decision = classify_structure(row)
+        previous_stage = row.get("previous_structure_stage")
+        decision = classify_structure(
+            row,
+            previous_stage=(
+                previous_stage
+                if isinstance(previous_stage, str) and previous_stage != "unknown"
+                else None
+            ),
+            previous_transition=row.get("previous_structure_transition"),
+            previous_trade_date=row.get("previous_structure_trade_date"),
+        )
         stage = decision.stage.value
         routed_setup = _setup_for_stage(stage)
         setup, suppressed_setup = _apply_strategy_gate(routed_setup, active_registry)
@@ -193,6 +203,18 @@ def build_v2_candidates_from_signal_input(
                 else "confirmed_entry"
                 if evaluation.status == "signal"
                 else "watch_only"
+            ),
+            # P0-6: a starter probe locks under T+1 the moment it fills, so the
+            # overnight invalidation plan travels with the candidate instead of
+            # being reconstructed after the fact.
+            "t1_overnight_plan": (
+                {
+                    "rule": "exit_on_invalidation_breach",
+                    "invalidation_price": row.get("invalidation_price"),
+                    "scope": "starter_only",
+                }
+                if evaluation.status == "signal" and setup is SetupType.REVERSAL_STARTER
+                else None
             ),
             "reason_codes": reason_codes,
             "evidence_refs": list(candidate_evidence),
@@ -283,6 +305,9 @@ _RISK_INPUT_FIELDS = (
     # so the position state machine has something to re-enter on instead of a
     # branch it can never reach (P1-3).
     "last_above_vwap",
+    # Independent acceleration grade (P0-5): never a veto, only a downgrade
+    # that makes chasing expensive positions smaller.
+    "acceleration_risk",
 )
 
 
@@ -986,10 +1011,19 @@ def _size_candidate(
 
     effective_risk = _volatility_floor(candidate, per_share_risk=per_share_risk)
     by_risk = risk_budget / effective_risk
+    starter_only = candidate.get("classification") == "starter_only"
+    if starter_only:
+        # P0-6: a first structural probe (starter_only) may never exceed one
+        # third of the planned risk position.  Confirmation is a separate
+        # gate; the starter exists to be wrong cheaply, not to front-run the
+        # confirmed size.
+        by_risk = by_risk / Decimal(3)
     by_cash = available_cash / Decimal(str(price))
     shares = int(min(by_risk, by_cash) // 100) * 100
     if shares >= 100:
         candidate["desired_quantity"] = shares
+        if starter_only:
+            candidate["starter_position_cap"] = "planned_risk_position_third"
 
     # Assessed after sizing on purpose: budget consumption is a property of the
     # position, not of one share, so the quantity has to exist first.  This

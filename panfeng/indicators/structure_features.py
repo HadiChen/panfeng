@@ -19,6 +19,17 @@ from .ma import (
 
 UNKNOWN = "unknown"
 
+#: Per-moving-average slope thresholds in percent-per-day.  The default keeps
+#: the historical behaviour (up >= +0.10, down <= -0.10, in between flat) for
+#: every window, but the classifier reads each window's own entry so a window
+#: may tighten or loosen its deadband without touching the others.
+SLOPE_THRESHOLDS: dict[str, tuple[float, float]] = {
+    "ma5": (0.10, -0.10),
+    "ma10": (0.10, -0.10),
+    "ma20": (0.10, -0.10),
+    "ma60": (0.10, -0.10),
+}
+
 
 @dataclass(frozen=True)
 class FeatureFact:
@@ -26,7 +37,12 @@ class FeatureFact:
     provenance: tuple[str, ...]
 
 
-def classify_slope_state(value: float | str) -> str:
+def classify_slope_state(
+    value: float | str,
+    *,
+    up_threshold: float = 0.10,
+    down_threshold: float = -0.10,
+) -> str:
     if (
         value == UNKNOWN
         or not isinstance(value, Real)
@@ -34,11 +50,52 @@ def classify_slope_state(value: float | str) -> str:
     ):
         return UNKNOWN
     slope_value = float(value)
-    if slope_value >= 0.10:
+    if slope_value >= up_threshold:
         return "up"
-    if slope_value <= -0.10:
+    if slope_value <= down_threshold:
         return "down"
     return "flat"
+
+
+def slope_state(value: float | str, *, window: str) -> str:
+    """Classify a slope with its own moving average's thresholds."""
+
+    try:
+        up_threshold, down_threshold = SLOPE_THRESHOLDS[window]
+    except KeyError as exc:
+        raise ValueError(f"no slope thresholds registered for {window}") from exc
+    return classify_slope_state(
+        value, up_threshold=up_threshold, down_threshold=down_threshold
+    )
+
+
+def cross_state_fact(
+    fast: pd.Series, slow: pd.Series, *, provenance: Sequence[str]
+) -> FeatureFact:
+    """Describe the fast/slow MA relationship and the latest crossing event.
+
+    Needs the previous and current difference to be finite; with fewer than
+    two usable points the state is ``unknown`` rather than guessed from one
+    observation.
+    """
+
+    difference = pd.to_numeric(fast, errors="coerce") - pd.to_numeric(
+        slow, errors="coerce"
+    )
+    valid = difference.dropna()
+    if len(valid) < 2 or not _series_is_finite(valid.tail(2)):
+        return FeatureFact(UNKNOWN, tuple(provenance))
+    current = float(valid.iloc[-1])
+    previous = float(valid.iloc[-2])
+    if previous <= 0 < current:
+        return FeatureFact("golden_cross", tuple(provenance))
+    if previous >= 0 > current:
+        return FeatureFact("dead_cross", tuple(provenance))
+    if current > 0:
+        return FeatureFact("above", tuple(provenance))
+    if current < 0:
+        return FeatureFact("below", tuple(provenance))
+    return FeatureFact("level", tuple(provenance))
 
 
 def slope_pct_5d_fact(values: pd.Series, *, provenance: Sequence[str]) -> FeatureFact:
@@ -102,7 +159,7 @@ def build_structure_feature_snapshot(
         snapshot.update(_intraday_snapshot(intraday, provenance=intraday_refs))
         return snapshot
     close = pd.to_numeric(frame["close"], errors="coerce")
-    moving = moving_averages(close, windows=(5, 20, 60))
+    moving = moving_averages(close, windows=(5, 10, 20, 60))
     slopes = moving_average_slopes(moving, columns=("ma5", "ma20", "ma60"), lookback=5)
     distances = distance_from_moving_averages(close, windows=(5, 20, 60))
     combined = pd.concat(
@@ -117,6 +174,7 @@ def build_structure_feature_snapshot(
     latest = combined.iloc[-1]
     snapshot = {
         "ma5": _fact(latest["ma5"], daily_refs),
+        "ma10": _fact(latest["ma10"], daily_refs),
         "ma20": _fact(latest["ma20"], daily_refs),
         "ma60": _fact(latest["ma60"], daily_refs),
         "ma5_slope_pct_5d": _fact(latest["ma5_slope_pct_5d"], daily_refs),
@@ -126,6 +184,12 @@ def build_structure_feature_snapshot(
         "distance_ma5_pct": _fact(latest["distance_ma5_pct"], daily_refs),
         "distance_ma20_pct": _fact(latest["distance_ma20_pct"], daily_refs),
         "distance_ma60_pct": _fact(latest["distance_ma60_pct"], daily_refs),
+        "ma5_ma20_cross": cross_state_fact(
+            moving["ma5"], moving["ma20"], provenance=daily_refs
+        ),
+        "ma20_ma60_cross": cross_state_fact(
+            moving["ma20"], moving["ma60"], provenance=daily_refs
+        ),
     }
     snapshot.update(_intraday_snapshot(intraday, provenance=intraday_refs))
     return snapshot
@@ -210,6 +274,7 @@ def _unknown_daily_snapshot(provenance: tuple[str, ...]) -> dict[str, FeatureFac
     unknown = FeatureFact(UNKNOWN, provenance)
     return {
         "ma5": unknown,
+        "ma10": unknown,
         "ma20": unknown,
         "ma60": unknown,
         "ma5_slope_pct_5d": unknown,
@@ -219,6 +284,8 @@ def _unknown_daily_snapshot(provenance: tuple[str, ...]) -> dict[str, FeatureFac
         "distance_ma5_pct": unknown,
         "distance_ma20_pct": unknown,
         "distance_ma60_pct": unknown,
+        "ma5_ma20_cross": unknown,
+        "ma20_ma60_cross": unknown,
     }
 
 

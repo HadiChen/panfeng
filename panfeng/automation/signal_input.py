@@ -30,7 +30,12 @@ from panfeng.indicators import build_features
 from panfeng.indicators.chip_context import build_chip_context
 from panfeng.indicators.momentum import macd, macd_divergence
 from panfeng.indicators.protocol import IndicatorResult, IndicatorStatus
-from panfeng.indicators.structure_features import build_structure_feature_snapshot
+from panfeng.indicators.structure_features import (
+    build_structure_feature_snapshot,
+    slope_state,
+)
+from panfeng.regime.acceleration import assess_acceleration_risk
+from panfeng.regime.structure import classify_structure
 from panfeng.indicators.top_structure import (
     VOLUME_EXPANSION_THRESHOLD,
     WEAK_CLOSE_THRESHOLD,
@@ -56,6 +61,23 @@ from panfeng.automation.v2_pipeline import (
 )
 
 DAILY_HISTORY_STATUS_KIND = "daily_history"
+
+#: Version of the derived-indicator snapshot computation.  Bump when a formula
+#: or threshold changes so stored snapshots stay interpretable alongside the
+#: code that produced them.
+INDICATOR_SNAPSHOT_ALGORITHM_VERSION = "1.0.0"
+
+
+def _snapshot_number(value: object) -> float | str | None:
+    """Numeric columns must receive numbers or NULL, never the "unknown" text."""
+
+    if value is None or value == "unknown":
+        return None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
 
 
 class _AutomationLoader(yaml.SafeLoader):
@@ -452,6 +474,7 @@ def build_signal_input(
         )
 
         rows: list[dict[str, Any]] = []
+        indicator_snapshot_rows: list[dict[str, Any]] = []
         required_facts: dict[str, tuple[Symbol, str, str]] = {
             "000001.SH": (
                 normalize_thscode("000001.SH", "index"),
@@ -554,6 +577,9 @@ def build_signal_input(
                 else close_value
             )
             structure_invalidation = low20_value
+            previous_snapshot = store.read_previous_indicator_snapshot(
+                thscode=code, before_date=requested_date.isoformat()
+            )
             _require_finite_fields(
                 feature_row,
                 symbol=code,
@@ -675,6 +701,7 @@ def build_signal_input(
                     "close": _json_number(feature_row.get("close")),
                     "low": _json_number(feature_row.get("low")),
                     "ma5": _json_number(feature_row.get("ma5")),
+                    "ma10": _feature_value(structure_snapshot, "ma10"),
                     "ma20": _json_number(feature_row.get("ma20")),
                     "ma60": _json_number(feature_row.get("ma60")),
                     "rsi6": _json_number(feature_row.get("rsi6")),
@@ -721,17 +748,115 @@ def build_signal_input(
                     "ma_convergence_score": _feature_value(
                         structure_snapshot, "ma_convergence_score"
                     ),
+                    "ma5_ma20_cross": _feature_value(
+                        structure_snapshot, "ma5_ma20_cross"
+                    ),
+                    "ma20_ma60_cross": _feature_value(
+                        structure_snapshot, "ma20_ma60_cross"
+                    ),
                     "structure_provenance": list(structure_snapshot["ma5"].provenance),
                     "structure_trigger_price": structure_trigger,
                     "invalidation_price": structure_invalidation,
                     "market_regime": market_state,
                     "sector_stage": sector_state,
+                    "previous_structure_stage": (
+                        previous_snapshot.get("structure_stage")
+                        if previous_snapshot
+                        else None
+                    ),
+                    "previous_structure_transition": (
+                        previous_snapshot.get("structure_transition")
+                        if previous_snapshot
+                        else None
+                    ),
+                    "previous_structure_trade_date": (
+                        str(previous_snapshot.get("trade_date"))
+                        if previous_snapshot
+                        else None
+                    ),
                     "gates": {
                         "daily": daily_gate,
                         "intraday": intraday_gate,
                     },
                 }
             )
+            latest_row = rows[-1]
+            previous_stage = latest_row["previous_structure_stage"]
+            structure_decision = classify_structure(
+                latest_row,
+                previous_stage=None
+                if previous_stage in (None, "unknown")
+                else previous_stage,
+                previous_transition=latest_row["previous_structure_transition"],
+                previous_trade_date=latest_row["previous_structure_trade_date"],
+            )
+            latest_row["acceleration_risk"] = assess_acceleration_risk(
+                distance_ma5_pct=feature_row.get("distance_ma5_pct"),
+                rsi14=feature_row.get("rsi14"),
+                bollinger_percent_b=extended_fields.get("bollinger_percent_b"),
+            )
+            # Persisted under the same classifier and the same previous state
+            # the v2 pipeline will see, so the stored stage cannot drift from
+            # the one reports publish.
+            latest_row["indicator_structure_stage"] = structure_decision.stage.value
+            latest_row["indicator_structure_transition"] = structure_decision.transition
+            latest_row["indicator_structure_rule"] = structure_decision.winning_rule
+            indicator_snapshot_rows.append(
+                {
+                    "thscode": code,
+                    "trade_date": requested_date.isoformat(),
+                    "algorithm_version": INDICATOR_SNAPSHOT_ALGORITHM_VERSION,
+                    "session": mode,
+                    "close": _snapshot_number(latest_row.get("close")),
+                    "ma5": _snapshot_number(latest_row.get("ma5")),
+                    "ma10": _snapshot_number(latest_row.get("ma10")),
+                    "ma20": _snapshot_number(latest_row.get("ma20")),
+                    "ma60": _snapshot_number(latest_row.get("ma60")),
+                    "ma5_slope_pct_5d": _snapshot_number(
+                        latest_row.get("ma5_slope_pct_5d")
+                    ),
+                    "ma20_slope_pct_5d": _snapshot_number(
+                        latest_row.get("ma20_slope_pct_5d")
+                    ),
+                    "ma60_slope_pct_5d": _snapshot_number(
+                        latest_row.get("ma60_slope_pct_5d")
+                    ),
+                    "ma5_slope_state": slope_state(
+                        latest_row.get("ma5_slope_pct_5d", "unknown"), window="ma5"
+                    ),
+                    "ma20_slope_state": slope_state(
+                        latest_row.get("ma20_slope_pct_5d", "unknown"), window="ma20"
+                    ),
+                    "ma60_slope_state": slope_state(
+                        latest_row.get("ma60_slope_pct_5d", "unknown"), window="ma60"
+                    ),
+                    "ma5_ma20_cross": latest_row.get("ma5_ma20_cross"),
+                    "ma20_ma60_cross": latest_row.get("ma20_ma60_cross"),
+                    "ma_convergence_score": _snapshot_number(
+                        latest_row.get("ma_convergence_score")
+                    ),
+                    "distance_ma5_pct": _snapshot_number(
+                        latest_row.get("distance_ma5_pct")
+                    ),
+                    "distance_ma20_pct": _snapshot_number(
+                        latest_row.get("distance_ma20_pct")
+                    ),
+                    "distance_ma60_pct": _snapshot_number(
+                        latest_row.get("distance_ma60_pct")
+                    ),
+                    "structure_stage": structure_decision.stage.value,
+                    "structure_transition": structure_decision.transition,
+                    "structure_rule": structure_decision.winning_rule,
+                    "acceleration_risk": latest_row["acceleration_risk"],
+                }
+            )
+
+        # Persist the derived indicator snapshots so the next trading day can
+        # read the previous stage (stage_confirmed) and the previous MA60
+        # slope (deceleration).  First write per (symbol, date, version) wins.
+        store.record_indicator_snapshots(
+            indicator_snapshot_rows, computed_at=generated_at
+        )
 
         facts = store.read_fact_provenance_as_of(
             thscodes=tuple(required_facts),

@@ -15,7 +15,14 @@ class MA5PullbackRightSideStrategy(AShareStrategyBase):
         ma20 = self._line_value(data.ma20)
         rsi14 = self._line_value(data.rsi14)
         distance_ma20_pct = self._distance_ma20_pct(data)
-        if None in (close_price, low_price, ma5, ma20, rsi14, distance_ma20_pct):
+        if (
+            close_price is None
+            or low_price is None
+            or ma5 is None
+            or ma20 is None
+            or rsi14 is None
+            or distance_ma20_pct is None
+        ):
             return False
         if ma20 <= 0 or ma5 <= 0:
             return False

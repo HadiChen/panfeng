@@ -91,6 +91,13 @@ def apply_risk_overlay(
             family_reasons.setdefault("risk", "capital_escape_suspected")
     elif capital_escape_state == "confirmed_swing":
         family_reasons.setdefault("risk", "capital_escape_unconfirmed_swing")
+    # Independent acceleration grade (P0-5): deliberately a downgrade, never a
+    # veto - it makes chasing expensive, it does not claim the trend is over.
+    acceleration_risk = candidate.get("acceleration_risk")
+    if acceleration_risk == "confirmed":
+        family_reasons.setdefault("risk", "acceleration_risk_confirmed")
+    elif acceleration_risk == "suspected":
+        family_reasons.setdefault("risk", "acceleration_risk_suspected")
 
     ordered_families = _ordered_families(family_reasons)
     reasons = tuple(family_reasons[family] for family in ordered_families)

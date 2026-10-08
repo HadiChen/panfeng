@@ -97,7 +97,9 @@ def summarize_trades(closed_trades: Iterable[Mapping[str, Any]]) -> dict[str, An
                 "holding_days": (exit_date - entry_date).days,
             }
         )
-    normalized.sort(key=lambda item: (item["exit_date"], item["symbol"], item["entry_date"]))
+    normalized.sort(
+        key=lambda item: (item["exit_date"], item["symbol"], item["entry_date"])
+    )
 
     result = _basic_trade_metrics(normalized)
     losing_run = max_losing_run = 0
@@ -106,9 +108,13 @@ def summarize_trades(closed_trades: Iterable[Mapping[str, Any]]) -> dict[str, An
         max_losing_run = max(max_losing_run, losing_run)
     result["max_consecutive_losses"] = max_losing_run
     result["average_holding_days"] = (
-        sum(item["holding_days"] for item in normalized) / len(normalized) if normalized else 0.0
+        sum(item["holding_days"] for item in normalized) / len(normalized)
+        if normalized
+        else 0.0
     )
-    result["annual"] = _slice_trades(normalized, lambda item: str(item["exit_date"].year))
+    result["annual"] = _slice_trades(
+        normalized, lambda item: str(item["exit_date"].year)
+    )
     result["by_symbol"] = _slice_trades(normalized, lambda item: item["symbol"])
     result["by_group"] = _slice_trades(normalized, lambda item: item["group"])
     result["by_regime"] = _slice_trades(normalized, lambda item: item["entry_regime"])
@@ -145,7 +151,11 @@ def summarize_equity(equity_curve: Iterable[Mapping[str, Any]]) -> dict[str, Any
     if not rows:
         return {
             "max_drawdown_pct": 0.0,
-            "worst_period": {"peak_date": None, "trough_date": None, "recovery_date": None},
+            "worst_period": {
+                "peak_date": None,
+                "trough_date": None,
+                "recovery_date": None,
+            },
             "annual": {},
         }
 
@@ -164,7 +174,12 @@ def summarize_equity(equity_curve: Iterable[Mapping[str, Any]]) -> dict[str, Any
             worst_peak, worst_trough = peak_date, current_date
             worst_peak_value = peak_value
             recovery_date = None
-        elif worst_pct > 0 and recovery_date is None and current_date > worst_trough and equity >= worst_peak_value:
+        elif (
+            worst_pct > 0
+            and recovery_date is None
+            and current_date > worst_trough
+            and equity >= worst_peak_value
+        ):
             recovery_date = current_date
 
     annual: dict[str, dict[str, float]] = {}
@@ -173,13 +188,18 @@ def summarize_equity(equity_curve: Iterable[Mapping[str, Any]]) -> dict[str, Any
     for current_date, equity in rows:
         bucket = by_year.setdefault(
             current_date.year,
-            {"base": previous_equity if previous_equity is not None else equity, "end": equity},
+            {
+                "base": previous_equity if previous_equity is not None else equity,
+                "end": equity,
+            },
         )
         bucket["end"] = equity
         previous_equity = equity
     for year in sorted(by_year):
         bucket = by_year[year]
-        annual[str(year)] = {"return_pct": (bucket["end"] / bucket["base"] - 1.0) * 100.0}
+        annual[str(year)] = {
+            "return_pct": (bucket["end"] / bucket["base"] - 1.0) * 100.0
+        }
     return {
         "max_drawdown_pct": worst_pct,
         "worst_period": {
@@ -221,8 +241,16 @@ def build_backtest_report(
     """Build the stable JSON/Markdown report contract."""
 
     required = {
-        "strategy", "strategy_params", "data_start", "data_end", "source", "adjust",
-        "start_cash", "end_cash", "end_value", "open_position_count",
+        "strategy",
+        "strategy_params",
+        "data_start",
+        "data_end",
+        "source",
+        "adjust",
+        "start_cash",
+        "end_cash",
+        "end_value",
+        "open_position_count",
     }
     missing = sorted(required.difference(metadata))
     if missing:
@@ -231,14 +259,21 @@ def build_backtest_report(
     end_cash = _finite(metadata["end_cash"], "end_cash")
     end_value = _finite(metadata["end_value"], "end_value")
     open_positions = metadata["open_position_count"]
-    if isinstance(open_positions, bool) or not isinstance(open_positions, int) or open_positions < 0:
+    if (
+        isinstance(open_positions, bool)
+        or not isinstance(open_positions, int)
+        or open_positions < 0
+    ):
         raise ValueError("open_position_count must be a nonnegative integer")
 
     trades = summarize_trades(closed_trades)
     equity = summarize_equity(equity_curve)
     annual: dict[str, dict[str, Any]] = {}
     for year in sorted(set(trades["annual"]) | set(equity["annual"])):
-        annual[year] = {**trades["annual"].get(year, _basic_trade_metrics([])), **equity["annual"].get(year, {"return_pct": 0.0})}
+        annual[year] = {
+            **trades["annual"].get(year, _basic_trade_metrics([])),
+            **equity["annual"].get(year, {"return_pct": 0.0}),
+        }
 
     reasons: Counter[str] = Counter()
     for item in rejected_orders:
@@ -255,7 +290,9 @@ def build_backtest_report(
     limitations = list(DEFAULT_LIMITATIONS)
     extra_limitations = metadata.get("data_limitations")
     if extra_limitations is not None:
-        if isinstance(extra_limitations, (str, bytes)) or not isinstance(extra_limitations, Iterable):
+        if isinstance(extra_limitations, (str, bytes)) or not isinstance(
+            extra_limitations, Iterable
+        ):
             raise ValueError("data_limitations must be a non-string iterable")
         limitations.extend(str(item) for item in extra_limitations)
 
@@ -278,7 +315,11 @@ def build_backtest_report(
             "open_position_count": open_positions,
         },
         "performance": {
-            **{key: value for key, value in trades.items() if not key.startswith("by_") and key != "annual"},
+            **{
+                key: value
+                for key, value in trades.items()
+                if not key.startswith("by_") and key != "annual"
+            },
             "max_drawdown_pct": equity["max_drawdown_pct"],
             "worst_period": equity["worst_period"],
         },
@@ -286,7 +327,10 @@ def build_backtest_report(
         "by_symbol": trades["by_symbol"],
         "by_group": trades["by_group"],
         "by_regime": trades["by_regime"],
-        "orders": {"rejected_count": sum(reasons.values()), "rejected_reasons": dict(sorted(reasons.items()))},
+        "orders": {
+            "rejected_count": sum(reasons.values()),
+            "rejected_reasons": dict(sorted(reasons.items())),
+        },
         "assumptions": assumptions,
         "data_limitations": limitations,
     }
@@ -316,27 +360,44 @@ class BacktestAnalyzer(bt.Analyzer):
         symbol = str(getattr(order.data, "panfeng_symbol", order.data._name))
         if order.status == order.Completed and order.isbuy():
             strategy_meta = getattr(self.strategy, "_order_meta", {}).get(order.ref, {})
-            recorded_event = next(
+            recorded_event: dict[str, object] | None = next(
                 (
                     item
                     for item in reversed(getattr(self.strategy, "order_events", []))
-                    if item.get("symbol") == symbol and item.get("side") == "buy" and item.get("status") == "Completed"
+                    if item.get("symbol") == symbol
+                    and item.get("side") == "buy"
+                    and item.get("status") == "Completed"
                 ),
                 {},
             )
+            event_meta = recorded_event or {}
             self._entry_context[symbol] = {
                 "entry_date": bt.num2date(order.executed.dt).date().isoformat(),
                 "entry_regime": order.info.get(
                     "entry_regime",
-                    strategy_meta.get("entry_regime", recorded_event.get("entry_regime", "unavailable")),
+                    strategy_meta.get(
+                        "entry_regime",
+                        event_meta.get("entry_regime", "unavailable"),
+                    ),
                 ),
                 "group": strategy_meta.get(
-                    "group", recorded_event.get("group", getattr(order.data, "panfeng_group", None))
+                    "group",
+                    event_meta.get("group", getattr(order.data, "panfeng_group", None)),
                 ),
             }
-        if order.status in (order.Rejected, order.Margin, order.Canceled, order.Expired):
+        if order.status in (
+            order.Rejected,
+            order.Margin,
+            order.Canceled,
+            order.Expired,
+        ):
             self.rejected_orders.append(
-                {"symbol": symbol, "status": order.getstatusname(), "reject_reason": order.info.get("reject_reason") or order.getstatusname()}
+                {
+                    "symbol": symbol,
+                    "status": order.getstatusname(),
+                    "reject_reason": order.info.get("reject_reason")
+                    or order.getstatusname(),
+                }
             )
 
     def notify_trade(self, trade: bt.Trade) -> None:
@@ -347,11 +408,15 @@ class BacktestAnalyzer(bt.Analyzer):
         self.closed_trades.append(
             {
                 "symbol": symbol,
-                "entry_date": context.get("entry_date", bt.num2date(trade.dtopen).date().isoformat()),
+                "entry_date": context.get(
+                    "entry_date", bt.num2date(trade.dtopen).date().isoformat()
+                ),
                 "exit_date": bt.num2date(trade.dtclose).date().isoformat(),
                 "net_pnl": float(trade.pnlcomm),
                 "entry_regime": context.get("entry_regime", "unavailable"),
-                "group": context.get("group", getattr(trade.data, "panfeng_group", None)),
+                "group": context.get(
+                    "group", getattr(trade.data, "panfeng_group", None)
+                ),
             }
         )
 
@@ -360,7 +425,11 @@ class BacktestAnalyzer(bt.Analyzer):
             "start_cash": self.start_cash,
             "end_cash": float(self.strategy.broker.getcash()),
             "end_value": float(self.strategy.broker.getvalue()),
-            "open_position_count": sum(1 for data in self.strategy.datas if self.strategy.getposition(data).size),
+            "open_position_count": sum(
+                1
+                for data in self.strategy.datas
+                if self.strategy.getposition(data).size
+            ),
             "closed_trades": list(self.closed_trades),
             "equity_curve": list(self.equity_curve),
             "rejected_orders": list(self.rejected_orders),

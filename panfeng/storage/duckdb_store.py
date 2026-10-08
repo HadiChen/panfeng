@@ -836,6 +836,11 @@ class DuckDBStore:
             / "migrations"
             / "008_raw_ingestion_digest.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "009_indicator_snapshots.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -981,6 +986,95 @@ class DuckDBStore:
             [content_hash],
         ).fetchone()
         return None if row is None else str(row[0])
+
+    _INDICATOR_SNAPSHOT_COLUMNS = (
+        "thscode",
+        "trade_date",
+        "algorithm_version",
+        "session",
+        "close",
+        "ma5",
+        "ma10",
+        "ma20",
+        "ma60",
+        "ma5_slope_pct_5d",
+        "ma20_slope_pct_5d",
+        "ma60_slope_pct_5d",
+        "ma5_slope_state",
+        "ma20_slope_state",
+        "ma60_slope_state",
+        "ma5_ma20_cross",
+        "ma20_ma60_cross",
+        "ma_convergence_score",
+        "distance_ma5_pct",
+        "distance_ma20_pct",
+        "distance_ma60_pct",
+        "structure_stage",
+        "structure_transition",
+        "structure_rule",
+        "acceleration_risk",
+        "computed_at",
+    )
+
+    def record_indicator_snapshots(
+        self, rows: Iterable[Mapping[str, Any]], *, computed_at: datetime | None = None
+    ) -> int:
+        """Persist derived indicator snapshots; the first write for a date wins.
+
+        These are derived, recomputable features, but a later refresh of the
+        same trade date must not rewrite the stage a previous run recorded -
+        downstream reads "the previous trade date's classification" against
+        this table, so silent rewrites would move that anchor.  An anti-join
+        keeps the write append-only.
+        """
+
+        stamp = computed_at or datetime.now()
+        columns = self._INDICATOR_SNAPSHOT_COLUMNS
+        placeholders = ", ".join(["?"] * (len(columns) - 1))
+        written = 0
+        for row in rows:
+            values = [row.get(column) for column in columns[:-1]]
+            values.append(stamp)
+            self.connection.execute(
+                f"""
+                INSERT INTO indicator_snapshots ({", ".join(columns)})
+                SELECT {placeholders}, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM indicator_snapshots
+                    WHERE thscode = ?
+                      AND trade_date = ?
+                      AND algorithm_version = ?
+                )
+                """,
+                [
+                    *values,
+                    row.get("thscode"),
+                    row.get("trade_date"),
+                    row.get("algorithm_version"),
+                ],
+            )
+            written += 1
+        return written
+
+    def read_previous_indicator_snapshot(
+        self, *, thscode: str, before_date: str
+    ) -> Mapping[str, Any] | None:
+        """The latest snapshot for a symbol strictly before ``before_date``."""
+
+        cursor = self.connection.execute(
+            """
+            SELECT * FROM indicator_snapshots
+            WHERE thscode = ? AND trade_date < CAST(? AS DATE)
+            ORDER BY trade_date DESC
+            LIMIT 1
+            """,
+            [thscode, before_date],
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return None
+        names = [item[0] for item in cursor.description]
+        return dict(zip(names, rows[0]))
 
     def upsert_suspension_events(self, events: Iterable[Mapping[str, Any]]) -> int:
         """Record suspension windows, closing open ones as evidence arrives.

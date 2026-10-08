@@ -213,3 +213,63 @@ def test_legacy_sector_stage_adapter_is_explicit_and_compatible():
         )
         == "acceleration_climax"
     )
+
+
+def test_downtrend_requires_its_own_explicit_conditions():
+    """P0-5: downtrend is a rule, not a catch-all."""
+
+    # All three averages falling, price below MA20/MA60: downtrend.
+    explicit = classify_structure(
+        _row(
+            close=90.0,
+            ma5=92.0,
+            ma20=95.0,
+            ma60=100.0,
+            ma5_slope_pct_5d=-0.40,
+            ma20_slope_pct_5d=-0.30,
+            ma60_slope_pct_5d=-0.15,
+            invalidation_price=85.0,
+        )
+    )
+    assert explicit.stage is StructureStage.DOWNTREND
+    assert explicit.winning_rule == "downtrend"
+
+    # A rebound too weak to hold MA5 still reads downtrend while the medium
+    # and long averages keep falling.
+    weak_rebound = classify_structure(
+        _row(
+            close=90.0,
+            ma5=92.0,
+            ma20=95.0,
+            ma60=100.0,
+            ma5_slope_pct_5d=0.0,
+            ma20_slope_pct_5d=-0.30,
+            ma60_slope_pct_5d=-0.15,
+            invalidation_price=85.0,
+        )
+    )
+    assert weak_rebound.stage is StructureStage.DOWNTREND
+
+
+def test_row_matching_no_stage_classifies_unknown_not_downtrend():
+    """Price above MA60 with broken short averages matches nothing.
+
+    The old catch-all would have called this downtrend; fail-closed says
+    unknown instead of silently claiming a stage the row does not have.
+    """
+
+    decision = classify_structure(
+        _row(
+            close=110.0,
+            ma5=100.0,
+            ma20=105.0,
+            ma60=108.0,
+            ma5_slope_pct_5d=-0.40,
+            ma20_slope_pct_5d=-0.30,
+            ma60_slope_pct_5d=0.50,
+            ma_convergence_score=6.0,
+            invalidation_price=85.0,
+        )
+    )
+    assert decision.stage is StructureStage.UNKNOWN
+    assert decision.winning_rule == "unknown"

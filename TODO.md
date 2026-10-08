@@ -174,30 +174,30 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [ ] 研究顺序固定为产业周期 -> 市场 -> 板块 -> MA60 -> MA20 -> MA5 -> 分时；执行顺序固定为分时/VWAP -> MA5 -> MA20 -> MA60 -> 长周期 研究论点。
 - [ ] 最小内核包含 `market_regime`、`sector_stage`、MA60/MA20/MA5 斜率与关系、交易设定（`setup`）、价格失效位、持仓和资金状态。
-- [ ] 生产计算并持久化 MA5、MA10、MA20、MA60、最近 5 个交易日百分比斜率、均线价差、均线黏合度、交叉、价格距离、成交状态和新低状态。
-- [ ] 斜率保留原始值，初始状态支持 up >= +0.10%、down <= -0.10%、中间为 flat；不同均线允许独立阈值。
-- [ ] 均线黏合度按最大均线与最小均线相对收盘价的距离计算；样本不足输出 unknown。
-- [ ] 斜率公式固定记录为“最近 5 个交易日均线序列的线性回归斜率 / 最新均线值 * 100”；黏合度公式固定记录为“(MA5、MA20、MA60 最大值 - 最小值) / 收盘价 * 100”。
-- [ ] 结构阶段按明确日线/波段失效 -> trend_extension -> trend_reclaim -> prelaunch_turn -> compression_turn -> base_building -> downtrend 的价格结构优先级选择。
-- [ ] downtrend 要求 MA60、MA20 下行，MA5 下行或反弹无力，价格位于 MA20/MA60 下方，反弹不过关键均线；VWAP 和分时路径只作为风险覆盖与执行证据，动作不得接刀或补仓摊低。
+- [x] 生产计算并持久化 MA5、MA10、MA20、MA60、最近 5 个交易日百分比斜率、均线价差、均线黏合度、交叉、价格距离、成交状态和新低状态。（**本批次**：结构特征快照补 MA10 与显式交叉状态 `ma5_ma20_cross`/`ma20_ma60_cross`（golden_cross/dead_cross/above/below/level，需前后两日差值、不足即 unknown）；新迁移 009 `indicator_snapshots` 表按 `(thscode, trade_date, algorithm_version)` 持久化 MA/斜率/斜率三值状态/交叉/黏合度/距离/结构阶段/加速度评级，写入走反连接**首写即定、后续刷新不改写历史**；成交状态与新低状态持久化于 signal-input 工件（既有）。MA10 与交叉此前缺失，本批补齐）
+- [x] 斜率保留原始值，初始状态支持 up >= +0.10%、down <= -0.10%、中间为 flat；不同均线允许独立阈值。（**本批次**：原始斜率随快照持久化；阈值收敛为 `SLOPE_THRESHOLDS` 按均线独立注册（默认维持 0.10/-0.10 不变），分类器经 `slope_state(value, window=...)` 读取本均线阈值，改一条均线的死区不再牵动其它均线）
+- [x] 均线黏合度按最大均线与最小均线相对收盘价的距离计算；样本不足输出 unknown。（核定：`convergence_score` 早已按 `(max-min)/close*100` 实现且任一均线缺失即 unknown，测试钉住；本批未改）
+- [x] 斜率公式固定记录为“最近 5 个交易日均线序列的线性回归斜率 / 最新均线值 * 100”；黏合度公式固定记录为“(MA5、MA20、MA60 最大值 - 最小值) / 收盘价 * 100”。（**本批次**：两公式已按上述实现并有 docstring 固定记录；新增 `INDICATOR_SNAPSHOT_ALGORITHM_VERSION` 随每条快照持久化，公式或阈值变更必须升版本，历史快照保持可解释）
+- [x] 结构阶段按明确日线/波段失效 -> trend_extension -> trend_reclaim -> prelaunch_turn -> compression_turn -> base_building -> downtrend 的价格结构优先级选择。（核定：`structure.py` 的 checks 序列早已与该优先级逐条一致且测试钉住；本批把末位 downtrend 从兜底恒真改为显式规则后，优先级语义完整）
+- [x] downtrend 要求 MA60、MA20 下行，MA5 下行或反弹无力，价格位于 MA20/MA60 下方，反弹不过关键均线；VWAP 和分时路径只作为风险覆盖与执行证据，动作不得接刀或补仓摊低。（**本批次**：downtrend 从兜底恒真改为显式规则 `_is_downtrend`——MA20/MA60 斜率下行、MA5 下行或（非上行且价在 MA5 下的弱势反弹）、收盘价低于 MA20 与 MA60；六条显式规则全不匹配时输出 `unknown`（fail-closed），不再把「价在 MA60 上但短均破位」这类含糊行静默标成 downtrend）
 - [ ] base_building 要求 MA20/MA5 从下行转平、价格围绕 MA20 或平台震荡且不再持续新低；只能观察，等待 MA5、分时和板块确认。
 - [ ] compression_turn 要求 MA60/20/5 黏合、MA60 下行斜率放缓、MA20 横住或上拐、MA5 上拐并接近或上穿 MA20、价格站回密集区；只能小仓试错并给近失效位。
 - [ ] prelaunch_turn 要求 MA20 横住或上拐、MA5 明显上拐、价格站回 MA20/平台，MACD 或成交改善；板块或核心股进一步验证后才可确认。
 - [ ] trend_reclaim 要求短中期均线转强、价格挑战或站回 MA60/平台、板块或核心股同步修复；执行可使用 MA60、VWAP、平台换手，不能机械等待深回 MA5。
 - [ ] trend_extension 要求 MA5/10/20 同向上行、价格位于主要均线上方、板块延续、动能未明显衰竭且无顶部组合；沿 MA5 管理但不是无条件追高。
 - [ ] breakdown 要求关键日线/波段突破位、前低/平台、MA20 等结构失效并无法站回；短均和板块转弱可作为确认和风险证据。单独的 VWAP 失守或 15/30 分钟创新低不得直接改写结构阶段；从机会池删除或降为观察，已有仓按 T+1 计划处理。
-- [ ] acceleration_risk 独立于结构阶段，识别距离 MA5 约 8%-10%、连续加速、布林上轨外扩张、尾盘抢筹或高位分歧；只降低新增性价比和仓位，不自动看空。
+- [ ] acceleration_risk 独立于结构阶段，识别距离 MA5 约 8%-10%、连续加速、布林上轨外扩张、尾盘抢筹或高位分歧；只降低新增性价比和仓位，不自动看空。（**部分（本批次）**：新增独立模块 `panfeng/regime/acceleration.py`——分级 suspected/confirmed/none/unknown，distance_ma5>=8% 或 RSI>=80 为 suspected，>=10% 或（>=8% 且 RSI>=80 或布林 %B>=1）为 confirmed，缺距离输入即 unknown；经 `_RISK_INPUT_FIELDS` 进候选，风险覆盖层只 **DOWNGRADE**（`acceleration_risk_confirmed/suspected`），永不 veto——与「不自动看空」一致。**剩余**：连续加速、尾盘抢筹、高位分歧需要序列级/盘中证据，日线快照不携带，未评估也未伪装成已评估）
 - [ ] 日内支撑按 VWAP、窗口 VWAP、MA5/MA20、平台/前高、成交密集区分层；状态分为 confirmed、testing、broken，必须由价格停止失速及成交量/VWAP 等不同证据确认。
-- [ ] 每次只输出一个 structure_stage，风险覆盖和动作状态独立输出。
-- [ ] 支持 stage_candidate 和 stage_confirmed；候选阶段当天可产生 starter_only，确认阶段用于升级或加仓。
+- [x] 每次只输出一个 structure_stage，风险覆盖和动作状态独立输出。（核定：分类器单一 `winning_rule` 输出唯一阶段、`StructureDecision` 不含动作字段，风险覆盖独立于结构层；本批未改）
+- [x] 支持 stage_candidate 和 stage_confirmed；候选阶段当天可产生 starter_only，确认阶段用于升级或加仓。（**本批次**：分类器的两段式迁移逻辑此前已实现并有单测，但生产主链调用 `classify_structure(row)` 从不传前日状态，实际永远 stage_candidate；现由 `indicator_snapshots` 持久化前一交易日的阶段/迁移/日期，signal_input 每行携带 `previous_structure_stage/transition/trade_date`，主链投影时传入——同阶段跨日真正产出 `stage_confirmed`；`unknown` 前值按无状态处理）
 - [x] 分时、市场顺风、背离、加速风险和撤离动作不得参与结构阶段抢占；硬日线/波段失效必须转为 breakdown，盘中走弱应进入风险覆盖或持仓动作层（批次 4 已锁定结构分类边界）。
 
 验收标准：
 
-- [ ] 真实行情覆盖能够取得的结构阶段，并为其余阶段保留可重放边界测试。
-- [ ] 时间截断重放证明不使用未来数据；预热不足不得前向填充。
-- [ ] 修改分时、市场顺风或单一辅助指标时，`structure_stage` 保持不变。
-- [ ] 价格硬失效时，任何长期叙事或辅助指标都不能维持旧阶段。
+- [x] 真实行情覆盖能够取得的结构阶段，并为其余阶段保留可重放边界测试。（核定：生产 signal-input 对真实 watchlist 每日分类结构阶段并随工件落盘（批次 4/8 等真实工件）；`test_structure.py` 对全部八个阶段（含本批新增的显式 downtrend 与 unknown 兜底）保留可重放边界测试；本批新增 `test_row_matching_no_stage_classifies_unknown_not_downtrend` 钉住兜底移除后的 fail-closed 行为）
+- [x] 时间截断重放证明不使用未来数据；预热不足不得前向填充。（核定：`test_signal_input_builder.py` 未来行字节等价重放（本批新增字段后仍通过）；`test_structure_features.py` 预热不足全 unknown、`rolling(min_periods)` 无前向填充；本批未改这些语义）
+- [x] 修改分时、市场顺风或单一辅助指标时，`structure_stage` 保持不变。（核定：`test_intraday_path_does_not_rewrite_daily_structure_stage`、`test_market_context_does_not_rewrite_daily_structure_stage` 钉住；分时/顺风字段根本不进分类器输入）
+- [x] 价格硬失效时，任何长期叙事或辅助指标都不能维持旧阶段。（核定：breakdown 在优先级序列首位、先于 trend_extension 等一切规则命中，`test_structure_classifier_prioritizes_hard_invalidation_and_propagates_unknown` 钉住）
 
 ### P0-6 将交易设定求值器实现为真实的必需、辅助和否决条件求值器
 
@@ -206,9 +206,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 每个交易设定显式声明必需条件（`required`）、辅助条件（`supporting`）和否决条件（`veto`）；未标为必需条件的指标不得自动变成全量“且”条件。
 - [x] 求值器对每个条件输出通过（`passed`）、失败（`failed`）或未知（`unknown`）、证据引用和原因码。
 - [x] 辅助条件缺失不阻断交易设定；核心必需条件未知时降为观察，否决条件拒绝。
-- [ ] `reversal_starter` 必需条件：MA60 下行斜率变缓、MA20 横住或上拐、MA5 上拐并接近或上穿 MA20、价格站回密集均线区、板块不退潮。
-- [ ] `reversal_starter` 辅助条件：MACD 零轴附近改善或底背离、当前窗口不再创新低或站回 VWAP、板块修复或核心股先行转强。
-- [ ] `reversal_starter` 否决条件：跌破结构失效位、板块确认退潮、强风险组合；只能输出 `starter_only`，仓位不超过计划风险仓位三分之一。
+- [x] `reversal_starter` 必需条件：MA60 下行斜率变缓、MA20 横住或上拐、MA5 上拐并接近或上穿 MA20、价格站回密集均线区、板块不退潮。（**本批次补强**：MA60「下行斜率变缓」由静态阈值改为双条件——`> -0.25` 静态界 + 有前日斜率快照时必须 `slope > prev`（升坡），无历史时以静态界为明示回退；其余四条（MA20 横住/上拐、MA5 上拐、价格站回均线密集区、板块不退潮）此前已实现并有正反例测试）
+- [ ] `reversal_starter` 辅助条件：MACD 零轴附近改善或底背离、当前窗口不再创新低或站回 VWAP、板块修复或核心股先行转强。（**部分**：不再创新低/站回 VWAP 已作为辅助条件实现；MACD 改善/底背离与「板块修复或核心股先行」尚未接入辅助条件——现有辅助只有 relative_strength/intraday 系列，接入需先补 MACD 事实字段入候选行）
+- [x] `reversal_starter` 否决条件：跌破结构失效位、板块确认退潮、强风险组合；只能输出 `starter_only`，仓位不超过计划风险仓位三分之一。（**本批次补齐**：跌破失效位/板块退潮 veto 已有；starter_only 仓位上限在本批落地——`_size_candidate` 对 `classification=starter_only` 的风险仓除以 3 并记录 `starter_position_cap=planned_risk_position_third`，confirmed_entry 不受影响）
 - [ ] `ma_pullback_confirm` 必需条件：MA5 上行或走平、回踩 MA5/MA10/平台/前高不破、缩量回踩或拉回放量、15/30 分钟不创新低、重新站回 VWAP、压力空间和失效风险合理。
 - [ ] `ma_pullback_confirm` 辅助条件：板块同步转强、成交量配合、MACD 动能改善；辅助条件缺失不能替代必需条件，也不能单独否决。
 - [ ] `ma_pullback_confirm` 否决条件：放量跌破 MA20/平台、反抽不过 VWAP、板块确认退潮。
@@ -219,10 +219,10 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] `breakout_follow` 必需条件：市场和板块容错率高、突破后不快速回落、放量但未透支、分时站上 VWAP、板块指数和核心股同步确认。
 - [ ] `breakout_follow` 辅助条件：相对强度提升、突破后浅回踩、量能未明显透支；不机械要求完整 30 分钟回踩。
 - [ ] `breakout_follow` 否决条件：高位假突破、放量滞涨后跌回突破位、强风险覆盖；只能小仓试错。
-- [ ] `temporary_exit_watch` 和重新接回记录撤离原因、长期观察资格、接回条件和硬失效位。
+- [x] `temporary_exit_watch` 和重新接回记录撤离原因、长期观察资格、接回条件和硬失效位。（**本批次**：`SetupEvaluation` 新增 `exit_record`——`exit_reason`（overextended_above_ma5 / vwap_lost / unknown）、`observation_eligibility`（longer_term_not_broken 通过为 eligible_watch，失败为 longer_term_broken）、`reentry_condition`（站回盘中 VWAP 且 15/30 分钟不再创新低）、`hard_invalidation`（失效位），随 `to_dict()` 落入候选与报告）
 - [x] `watch_or_reject` 明确缺失条件和重新观察触发价，不输出自动可执行入场区间。
-- [ ] `starter_only` 与 `confirmed_entry` 使用独立门禁，确认加仓条件不得反向阻断第一笔结构试仓。
-- [ ] 开盘早期窗口不足时，只能在明确触发价以上给出 `starter_only`，仓位上限不超过计划风险仓位三分之一，并写清 T+1 隔夜失效计划。
+- [x] `starter_only` 与 `confirmed_entry` 使用独立门禁，确认加仓条件不得反向阻断第一笔结构试仓。（**本批次**：两者分类独立（reversal_starter 信号→starter_only，其余 setup 信号→confirmed_entry）；starter_only 有自己的仓位上限（风险仓 1/3）与随行的 T+1 隔夜失效计划，不依赖 confirmed_entry 的确认条件——确认条件缺失只会让加仓不发生，不会回过头阻断第一笔试仓；风险覆盖降级 CONFIRMED_ENTRY→STARTER_ONLY 的既有路径与本门禁衔接）
+- [ ] 开盘早期窗口不足时，只能在明确触发价以上给出 `starter_only`，仓位上限不超过计划风险仓位三分之一，并写清 T+1 隔夜失效计划。（**部分（本批次）**：仓位 1/3 上限与 `t1_overnight_plan`（rule=exit_on_invalidation_breach + 失效位 + scope=starter_only）已随 starter_only 候选落地；**剩余**：「开盘早期窗口不足」的判定需用 probe 窗口时间戳做盘中窗口判定，尚未接入分类门禁）
 - [ ] `confirmed_entry` 按具体交易设定验证：回踩类要求 15/30 分钟停止创新低并站回 VWAP；趋势收复要求 MA60/平台/VWAP 换手和板块同步；突破跟随要求站稳且未快速跌回；反转加仓要求触发位保持、MA5 未重新下拐且板块进一步确认。
 
 验收标准：

@@ -24,14 +24,23 @@ def _timestamp(value: Any) -> int | None:
     return int(number) if math.isfinite(number) else None
 
 
-def _row(record: dict[str, Any], thscode: str, source: str, adjust: str | None, trade_date: date, timestamp: int | None) -> dict[str, Any]:
+def _row(
+    record: dict[str, Any],
+    thscode: str,
+    source: str,
+    adjust: str | None,
+    trade_date: date,
+    timestamp: int | None,
+) -> dict[str, Any]:
     return {
         "thscode": thscode,
         "trade_date": trade_date,
         "open": record.get("open_price", record.get("开盘")),
         "high": record.get("high_price", record.get("最高")),
         "low": record.get("low_price", record.get("最低")),
-        "close": record.get("close_price", record.get("last_price", record.get("收盘"))),
+        "close": record.get(
+            "close_price", record.get("last_price", record.get("收盘"))
+        ),
         "volume": record.get("volume", record.get("成交量")),
         "turnover": record.get("turnover", record.get("成交额")),
         "source": source,
@@ -68,7 +77,13 @@ def normalize_history(
     return pd.DataFrame(rows)
 
 
-def normalize_snapshot(payload: dict[str, Any], thscode: str, trade_date: date, source: str = "hithink", adjust: str | None = "none") -> pd.DataFrame:
+def normalize_snapshot(
+    payload: dict[str, Any],
+    thscode: str,
+    trade_date: date,
+    source: str = "hithink",
+    adjust: str | None = "none",
+) -> pd.DataFrame:
     if not isinstance(payload, dict):
         raise ValueError("snapshot payload must be an object")
     data = payload.get("data") or {}
@@ -78,11 +93,16 @@ def normalize_snapshot(payload: dict[str, Any], thscode: str, trade_date: date, 
     timestamp = _timestamp(data.get("timestamp"))
     if any(not isinstance(record, dict) for record in records):
         raise ValueError("snapshot item must be an object")
-    rows = [_row(record, thscode, source, adjust, trade_date, timestamp) for record in records]
+    rows = [
+        _row(record, thscode, source, adjust, trade_date, timestamp)
+        for record in records
+    ]
     return pd.DataFrame(rows)
 
 
-def normalize_akshare(frame: pd.DataFrame, thscode: str, source: str, adjust: str | None) -> pd.DataFrame:
+def normalize_akshare(
+    frame: pd.DataFrame, thscode: str, source: str, adjust: str | None
+) -> pd.DataFrame:
     if frame is None:
         return pd.DataFrame()
     if not isinstance(frame, pd.DataFrame):
@@ -95,10 +115,20 @@ def normalize_akshare(frame: pd.DataFrame, thscode: str, source: str, adjust: st
     if "amount" in frame.columns and "turnover" in frame.columns:
         frame = frame.drop(columns=["turnover"])
     rename = {
-        "日期": "trade_date", "开盘": "open", "最高": "high", "最低": "low",
-        "收盘": "close", "成交量": "volume", "成交额": "turnover",
-        "date": "trade_date", "open": "open", "high": "high", "low": "low",
-        "close": "close", "volume": "volume", "amount": "turnover",
+        "日期": "trade_date",
+        "开盘": "open",
+        "最高": "high",
+        "最低": "low",
+        "收盘": "close",
+        "成交量": "volume",
+        "成交额": "turnover",
+        "date": "trade_date",
+        "open": "open",
+        "high": "high",
+        "low": "low",
+        "close": "close",
+        "volume": "volume",
+        "amount": "turnover",
     }
     result = frame.rename(columns=rename).copy()
     result = result.loc[:, ~result.columns.duplicated()]
@@ -111,7 +141,24 @@ def normalize_akshare(frame: pd.DataFrame, thscode: str, source: str, adjust: st
     result["source"] = source
     result["adjust"] = adjust
     result["timestamp"] = result["trade_date"].map(
-        lambda value: int(pd.Timestamp(value).tz_localize("Asia/Shanghai").timestamp() * 1000)
+        lambda value: int(
+            pd.Timestamp(value).tz_localize("Asia/Shanghai").timestamp() * 1000
+        )
     )
     result["ingested_at"] = datetime.now()
-    return result[["thscode", "trade_date", "open", "high", "low", "close", "volume", "turnover", "source", "adjust", "timestamp", "ingested_at"]]
+    return result[
+        [
+            "thscode",
+            "trade_date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "turnover",
+            "source",
+            "adjust",
+            "timestamp",
+            "ingested_at",
+        ]
+    ]
