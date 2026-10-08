@@ -162,13 +162,15 @@ _SETUP_METADATA: dict[SetupType, dict[str, object]] = {
     },
     SetupType.MA_PULLBACK_CONFIRM: {
         "family": "trend_structure",
-        "candidate_rules": ("unrouted: no structure stage selects this setup",),
+        "candidate_rules": (
+            "route: trend_reclaim with MA5 pullback proximity (|close/ma5-1| <= 2%)",
+        ),
         "invalidation_policy": ("invalidation_price", "failed_reclaim"),
         "validation_status": ValidationStatus.UNVALIDATED.value,
     },
     SetupType.MA20_SUPPORT_RECLAIM: {
         "family": "trend_structure",
-        "candidate_rules": ("unrouted: no structure stage selects this setup",),
+        "candidate_rules": ("route: base_building (price holding MA20 support)",),
         "invalidation_policy": ("invalidation_price", "ma20_break"),
         "validation_status": ValidationStatus.UNVALIDATED.value,
     },

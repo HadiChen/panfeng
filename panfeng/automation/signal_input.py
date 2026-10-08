@@ -1715,6 +1715,7 @@ def _intraday_features_from_artifacts(
         "new_low_15m": "unknown",
         "new_low_30m": "unknown",
         "probe_validation": "unknown",
+        "probe_window_end": "unknown",
         "intraday_provenance": [],
     }
     expected_date = trade_date.strftime("%Y%m%d")
@@ -1781,6 +1782,12 @@ def _intraday_features_from_artifacts(
             "new_low_15m": low_15[0],
             "new_low_30m": low_30[0],
             "probe_validation": "available",
+            # How far into the session the probe evidence actually reaches.
+            # The 30m window end is the coarsest horizon both sources agree
+            # on; the pipeline uses it to detect an early session window.
+            "probe_window_end": _window_end(
+                (source_rows[0].get("windows") or {}).get("30m")
+            ),
             "intraday_provenance": refs,
         }
     return fallback
@@ -2027,6 +2034,11 @@ def _extended_indicator_fields(
     if divergence_result.status is IndicatorStatus.OK:
         bearish = divergence_result.values["divergence"] == "bearish"
         fields["bearish_divergence"] = bearish
+        # 底背离 has its own supporting role in ma20_support_reclaim; only a
+        # confirmed bullish reading is recorded, absence stays absent.
+        fields["bullish_divergence"] = (
+            divergence_result.values["divergence"] == "bullish"
+        )
         if bearish:
             fields["divergence_grade"] = _divergence_grade(divergence_result)
         fields["divergence_price_pivot_new"] = divergence_result.values[

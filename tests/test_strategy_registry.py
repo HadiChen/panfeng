@@ -140,8 +140,9 @@ def test_setup_applicable_structures_follow_the_router():
 def test_unrouted_setups_stay_candidates():
     """A setup nothing routes to must not advertise itself as active.
 
-    These three have complete specs and evaluation code, so they look like live
-    strategies in review. They cannot be selected by any structure stage.
+    ma_pullback_confirm and ma20_support_reclaim gained routes (trend_reclaim
+    pullback context / base_building); temporary_exit_watch stays unrouted -
+    it is a holding state a position enters, not a signal a stage produces.
     """
 
     unrouted = {
@@ -149,11 +150,7 @@ def test_unrouted_setups_stay_candidates():
         for item in SETUP_DEFINITIONS
         if not structures_for_setup(SetupType(item.strategy_id))
     }
-    assert unrouted == {
-        "ma_pullback_confirm",
-        "ma20_support_reclaim",
-        "temporary_exit_watch",
-    }
+    assert unrouted == {"temporary_exit_watch"}
     registry = default_registry()
     for strategy_id in unrouted:
         assert registry.latest(strategy_id).is_eligible is False

@@ -151,7 +151,11 @@ SETUP_STRUCTURE_MAP: dict[str, "SetupType"] = {
     "prelaunch_turn": SetupType.REVERSAL_STARTER,
     "trend_extension": SetupType.BREAKOUT_FOLLOW,
     "trend_reclaim": SetupType.TREND_RECLAIM_VWAP,
-    "base_building": SetupType.WATCH_OR_REJECT,
+    # Base building *is* the MA20-support context: price holding at/above a
+    # flat MA20 while the long average still falls.  Whether the row actually
+    # earns the setup is the evaluator's job (VWAP reclaim, no new low,
+    # volume, sector) - routing only decides who evaluates it.
+    "base_building": SetupType.MA20_SUPPORT_RECLAIM,
     "downtrend": SetupType.WATCH_OR_REJECT,
     "breakdown": SetupType.WATCH_OR_REJECT,
 }
@@ -170,10 +174,53 @@ def setup_for_stage(stage: str) -> SetupType:
 
 
 def structures_for_setup(setup: SetupType) -> tuple[str, ...]:
-    """Every structure stage that routes to ``setup``."""
-    return tuple(
-        stage for stage, target in SETUP_STRUCTURE_MAP.items() if target is setup
+    """Every structure stage that routes to ``setup``.
+
+    Includes both the unconditional stage map and the context-conditional
+    routes below, so the registry's declared applicability covers every way a
+    candidate can actually be produced.
+    """
+
+    stages = {stage for stage, target in SETUP_STRUCTURE_MAP.items() if target is setup}
+    stages |= {stage for (stage, target) in CONTEXTUAL_SETUP_ROUTES if target is setup}
+    return tuple(sorted(stages))
+
+
+def _is_ma5_pullback_context(features: Mapping[str, object]) -> bool:
+    """True when a trend-reclaim row is a pullback to MA5, not a reclaim follow."""
+
+    close = _number(features.get("close"))
+    ma5 = _number(features.get("ma5"))
+    if close is None or ma5 is None or ma5 <= 0:
+        return False
+    return abs(close / ma5 - 1.0) <= 0.02
+
+
+#: Context-conditional routes: a stage's default setup can be narrowed to a
+#: more specific one when the row itself carries the distinguishing evidence.
+#: The predicate must be deterministic on frozen row values only.
+CONTEXTUAL_SETUP_ROUTES: dict[
+    tuple[str, SetupType], Callable[[Mapping[str, object]], bool]
+] = {
+    # A trend reclaim whose price sits back at MA5 is a *pullback confirmation*
+    # inside the reclaim, not a VWAP reclaim follow: same stage, different
+    # setup, and the row itself says which one applies.
+    ("trend_reclaim", SetupType.MA_PULLBACK_CONFIRM): _is_ma5_pullback_context,
+}
+
+
+def route_setup(stage: str | None, features: Mapping[str, object]) -> SetupType:
+    """Route a row to its setup: stage map first, then context overrides."""
+
+    base = (
+        SETUP_STRUCTURE_MAP.get(stage, SetupType.WATCH_OR_REJECT)
+        if stage
+        else SetupType.WATCH_OR_REJECT
     )
+    for (route_stage, target), predicate in CONTEXTUAL_SETUP_ROUTES.items():
+        if stage == route_stage and predicate(features):
+            return target
+    return base
 
 
 def evaluate_setup(
@@ -246,6 +293,26 @@ def evaluate_setup(
         and features.get("sector_stage") == "retreat"
     ):
         reasons.append("veto:sector_retreat")
+    if resolved in {SetupType.MA_PULLBACK_CONFIRM, SetupType.MA20_SUPPORT_RECLAIM}:
+        # TODO 214/215 vetoes, shared by both pullback setups.
+        volume_ratio = _number(features.get("volume_ratio_5"))
+        ma20_value = _number(features.get("ma20"))
+        reclaim_vwap = _bool_or_unknown(features.get("last_above_intraday_vwap"))
+        if features.get("sector_stage") == "retreat":
+            reasons.append("veto:sector_retreat")
+        if reclaim_vwap is False:
+            # 反抽不过 VWAP: the reclaim failed - not a watch, a rejection.
+            reasons.append("veto:failed_reclaim_vwap")
+        if (
+            close is not None
+            and ma20_value is not None
+            and volume_ratio is not None
+            and close < ma20_value
+            and volume_ratio > 1.5
+        ):
+            # 放量跌破 MA20: heavy volume through the medium average ends the
+            # setup regardless of what the intraday windows did after.
+            reasons.append("veto:volume_break_ma20")
     if invalidation is None and resolved is not SetupType.WATCH_OR_REJECT:
         reasons.append("invalidation_missing")
     status = (
@@ -277,6 +344,87 @@ def evaluate_setup(
         t1_required,
         tuple(conditions),
         exit_record,
+    )
+
+
+def evaluate_starter_confirmation(
+    features: Mapping[str, object],
+    *,
+    t1_context: Mapping[str, object] | None = None,
+) -> SetupEvaluation:
+    """Reverse-starter add-on gate (TODO 226).
+
+    A ``starter_only`` probe earns an upgrade to ``confirmed_entry`` only when
+    the trigger still holds, MA5 has not turned back down, and the sector gives
+    further confirmation.  Missing evidence keeps the probe at starter size -
+    it never blocks the first structural position, and it never sizes the
+    add-on as if confirmation had happened.
+    """
+
+    reasons: list[str] = []
+    conditions: list[dict[str, object]] = []
+    evidence_refs = features.get("evidence_refs", ())
+    if not isinstance(evidence_refs, (list, tuple)):
+        evidence_refs = ()
+
+    def condition(name: str, passed: bool | None) -> None:
+        state = "unknown" if passed is None else ("passed" if passed else "failed")
+        conditions.append(
+            {
+                "name": name,
+                "state": state,
+                "required": True,
+                "evidence_refs": list(evidence_refs),
+                "reason_code": (
+                    None if state == "passed" else f"condition_{state}:{name}"
+                ),
+            }
+        )
+        if passed is False:
+            reasons.append(f"condition_failed:{name}")
+        elif passed is None:
+            reasons.append(f"condition_unknown:{name}")
+
+    close = _number(features.get("close"))
+    trigger = _number(features.get("trigger_price"))
+    slope5 = _number(features.get("ma5_slope_pct_5d"))
+    invalidation = _number(features.get("invalidation_price"))
+
+    condition(
+        "trigger_held",
+        None if close is None or trigger is None else close >= trigger,
+    )
+    condition("ma5_not_returned_down", None if slope5 is None else slope5 > 0.0)
+    condition(
+        "sector_further_confirmation",
+        features.get("sector_sync") is True
+        if features.get("sector_sync") is not None
+        else None,
+    )
+    if close is not None and invalidation is not None and close <= invalidation:
+        reasons.append("veto:price_below_invalidation")
+    status = (
+        "signal"
+        if not reasons
+        else "reject"
+        if any(
+            item.startswith("veto:") or item.startswith("condition_failed:")
+            for item in reasons
+        )
+        else "watch"
+    )
+    return SetupEvaluation(
+        SetupType.REVERSAL_STARTER,
+        status,
+        trigger,
+        invalidation,
+        False,
+        tuple(reasons),
+        ("close", "trigger_price", "ma5_slope_pct_5d"),
+        ("sector_sync",),
+        ("price_below_invalidation",),
+        True,
+        tuple(conditions),
     )
 
 
@@ -388,6 +536,9 @@ def _evaluate_semantics(
             required=False,
         )
     elif setup is SetupType.MA_PULLBACK_CONFIRM:
+        ma10 = _number(features.get("ma10"))
+        volume_ratio = _number(features.get("volume_ratio_5"))
+        macd_hist = _number(features.get("macd_histogram"))
         check(
             "ma5_not_down", None if slope5 is None else slope5 >= -0.10, required=True
         )
@@ -397,6 +548,17 @@ def _evaluate_semantics(
             if close is None or ma5 is None
             else abs(close / ma5 - 1.0) <= 0.02
             or features.get("pullback_confirmed") is True,
+            required=True,
+        )
+        pullback_anchor = ma10 if ma10 is not None else ma5
+        check(
+            # 回踩不破: the pullback must not have broken the shorter anchor
+            # (MA10 when measurable, otherwise MA5).  A dip through it is a
+            # pullback that failed, not one being confirmed.
+            "pullback_holds_ma10",
+            None
+            if close is None or pullback_anchor is None
+            else close >= pullback_anchor * 0.99,
             required=True,
         )
         check(
@@ -424,9 +586,41 @@ def _evaluate_semantics(
             None if close is None or pressure is None else pressure > close,
             required=True,
         )
+        invalidation_value = _number(features.get("invalidation_price"))
+        check(
+            # 失效风险合理: the invalidation must sit below price, otherwise
+            # the setup would be "confirmed" already inside its own stop.
+            "invalidation_below_price",
+            None
+            if close is None or invalidation_value is None
+            else close > invalidation_value,
+            required=True,
+        )
         check(
             "sector_not_retreat",
             sector != "retreat" if sector is not None else None,
+            required=False,
+        )
+        # Supporting (TODO 213): none of these can substitute for a required
+        # condition, and none can veto on its own.
+        check(
+            "sector_sync_strength",
+            features.get("sector_sync") is True
+            if features.get("sector_sync") is not None
+            else None,
+            required=False,
+        )
+        check(
+            "volume_confirms",
+            None if volume_ratio is None else volume_ratio >= 1.0,
+            required=False,
+        )
+        check(
+            # 动能改善: single-day proxy - histogram above zero means the
+            # momentum is not deteriorating; a true "improving" reading needs
+            # the previous day's histogram, which the row does not carry yet.
+            "macd_momentum_positive",
+            None if macd_hist is None else macd_hist > 0.0,
             required=False,
         )
     elif setup is SetupType.MA20_SUPPORT_RECLAIM:
@@ -466,6 +660,36 @@ def _evaluate_semantics(
         )
         if features.get("ma20_break") is True:
             condition("ma20_break_veto", False, required=True)
+        # Supporting (TODO 216): 缩量回踩、底背离、筹码潜在支撑、核心股先行.
+        # A chip reading explains where support *might* sit; it never confirms
+        # the stop and never replaces the required evidence above.
+        check(
+            "pullback_volume_shrink",
+            features.get("volume_price_state") == "pullback_volume_ok"
+            if features.get("volume_price_state") is not None
+            else None,
+            required=False,
+        )
+        check(
+            "bullish_divergence",
+            features.get("bullish_divergence") is True
+            if features.get("bullish_divergence") is not None
+            else None,
+            required=False,
+        )
+        chip_low = _number(features.get("chip_dense_zone_low"))
+        check(
+            "chip_support_below",
+            None if chip_low is None or close is None else close >= chip_low,
+            required=False,
+        )
+        check(
+            "sector_sync_strength",
+            features.get("sector_sync") is True
+            if features.get("sector_sync") is not None
+            else None,
+            required=False,
+        )
     elif setup is SetupType.TREND_RECLAIM_VWAP:
         check(
             "trend_structure",
@@ -509,6 +733,26 @@ def _evaluate_semantics(
             if isinstance(features.get("sector_sync"), bool)
             else None,
             required=True,
+        )
+        # Supporting (TODO 218): 成交量健康、MACD 未明显衰竭、锚定 VWAP 同向.
+        # These refine the entry, they cannot rescue a failed required gate.
+        reclaim_volume = _number(features.get("volume_ratio_5"))
+        reclaim_hist = _number(features.get("macd_histogram"))
+        anchored = _number(features.get("vwap_20"))
+        check(
+            "volume_healthy",
+            None if reclaim_volume is None else 0.8 <= reclaim_volume <= 3.0,
+            required=False,
+        )
+        check(
+            "macd_not_exhausted",
+            None if reclaim_hist is None else reclaim_hist >= 0.0,
+            required=False,
+        )
+        check(
+            "anchored_vwap_support",
+            None if anchored is None or close is None else close >= anchored,
+            required=False,
         )
     elif setup is SetupType.BREAKOUT_FOLLOW:
         prior = _number(features.get("prior_high_20"))

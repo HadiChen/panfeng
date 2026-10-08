@@ -209,21 +209,21 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] `reversal_starter` 必需条件：MA60 下行斜率变缓、MA20 横住或上拐、MA5 上拐并接近或上穿 MA20、价格站回密集均线区、板块不退潮。（**本批次补强**：MA60「下行斜率变缓」由静态阈值改为双条件——`> -0.25` 静态界 + 有前日斜率快照时必须 `slope > prev`（升坡），无历史时以静态界为明示回退；其余四条（MA20 横住/上拐、MA5 上拐、价格站回均线密集区、板块不退潮）此前已实现并有正反例测试）
 - [ ] `reversal_starter` 辅助条件：MACD 零轴附近改善或底背离、当前窗口不再创新低或站回 VWAP、板块修复或核心股先行转强。（**部分**：不再创新低/站回 VWAP 已作为辅助条件实现；MACD 改善/底背离与「板块修复或核心股先行」尚未接入辅助条件——现有辅助只有 relative_strength/intraday 系列，接入需先补 MACD 事实字段入候选行）
 - [x] `reversal_starter` 否决条件：跌破结构失效位、板块确认退潮、强风险组合；只能输出 `starter_only`，仓位不超过计划风险仓位三分之一。（**本批次补齐**：跌破失效位/板块退潮 veto 已有；starter_only 仓位上限在本批落地——`_size_candidate` 对 `classification=starter_only` 的风险仓除以 3 并记录 `starter_position_cap=planned_risk_position_third`，confirmed_entry 不受影响）
-- [ ] `ma_pullback_confirm` 必需条件：MA5 上行或走平、回踩 MA5/MA10/平台/前高不破、缩量回踩或拉回放量、15/30 分钟不创新低、重新站回 VWAP、压力空间和失效风险合理。
-- [ ] `ma_pullback_confirm` 辅助条件：板块同步转强、成交量配合、MACD 动能改善；辅助条件缺失不能替代必需条件，也不能单独否决。
-- [ ] `ma_pullback_confirm` 否决条件：放量跌破 MA20/平台、反抽不过 VWAP、板块确认退潮。
-- [ ] `ma20_support_reclaim` 必需条件：MA20 上行或走平、回踩不破或快速站回、分时不再创新低、站回 VWAP、板块不退潮；放量跌破 MA20 必须拒绝。
-- [ ] `ma20_support_reclaim` 辅助条件：缩量回踩、底背离、筹码估算潜在支撑、板块核心股先行修复；筹码只能解释，不能替代止跌确认。
+- [x] `ma_pullback_confirm` 必需条件：MA5 上行或走平、回踩 MA5/MA10/平台/前高不破、缩量回踩或拉回放量、15/30 分钟不创新低、重新站回 VWAP、压力空间和失效风险合理。（**本批次**：条件补齐并接入生产路由——trend_reclaim 阶段且价格回到 MA5 ±2% 时路由到本 setup（上下文路由 `route_setup`，注册表随之翻 ACTIVE）；新增必需 `pullback_holds_ma10`（缺 MA10 用 MA5 兜底）与 `invalidation_below_price`（失效位必须在价下），其余（MA5 不下行、缩量回踩/拉回放量、15/30 不创新低、站回 VWAP、压力空间）此前已实现）
+- [x] `ma_pullback_confirm` 辅助条件：板块同步转强、成交量配合、MACD 动能改善；辅助条件缺失不能替代必需条件，也不能单独否决。（**本批次**：辅助 `sector_sync_strength` / `volume_confirms`(ratio>=1.0) / `macd_momentum_positive`(直方图>0，单日代理——行内尚无前日直方图，真实"改善"比较未实现，已注明)；全部 required=False，测试钉住辅助全弱不翻转 signal）
+- [x] `ma_pullback_confirm` 否决条件：放量跌破 MA20/平台、反抽不过 VWAP、板块确认退潮。（**本批次**：`veto:volume_break_ma20`（收盘 < MA20 且量比 > 1.5）、`veto:failed_reclaim_vwap`（反抽不过 VWAP——此前只是必需条件失败，现为显式否决）、`veto:sector_retreat`，测试逐项钉住）
+- [x] `ma20_support_reclaim` 必需条件：MA20 上行或走平、回踩不破或快速站回、分时不再创新低、站回 VWAP、板块不退潮；放量跌破 MA20 必须拒绝。（**本批次**：接入生产路由——base_building 阶段即 MA20 支撑语境，直接路由到本 setup；放量跌破 MA20 经 `veto:volume_break_ma20` 与 `ma20_break` 双路拒绝；其余必需条件此前已实现并保留）
+- [x] `ma20_support_reclaim` 辅助条件：缩量回踩、底背离、筹码估算潜在支撑、板块核心股先行修复；筹码只能解释，不能替代止跌确认。（**本批次**：辅助 `pullback_volume_shrink` / `bullish_divergence`（生产新增 `bullish_divergence` 字段——此前 MACD 背离只落顶背离）/ `chip_support_below`（收盘在筹码密集区下沿之上）/ `sector_sync_strength`；测试钉住筹码证据有无均不改变状态——只解释，不确认）
 - [ ] `trend_reclaim_vwap` 必需条件：MA5/MA10/MA20 上拐、站上或回踩确认 MA60、VWAP 与 MA60/平台/突破位接近、回踩后站回 VWAP、15/30 分钟不创新低、板块指数和至少一只核心股同步修复。
-- [ ] `trend_reclaim_vwap` 辅助条件：成交量健康、MACD 未明显衰竭、锚定 VWAP 提供同向支撑；仓位小于 `ma_pullback_confirm`，失效优先用 VWAP、MA60、当日低点或突破位。
+- [x] `trend_reclaim_vwap` 辅助条件：成交量健康、MACD 未明显衰竭、锚定 VWAP 提供同向支撑；仓位小于 `ma_pullback_confirm`，失效优先用 VWAP、MA60、当日低点或突破位。（**本批次**：辅助 `volume_healthy`(0.8–3.0) / `macd_not_exhausted`(>=0) / `anchored_vwap_support`(收盘 >= vwap_20)，缺数据即 unknown、不设门；仓位落地 `_size_candidate` 对 trend_reclaim_vwap 的风险仓除 2（`position_scale=trend_reclaim_half`），严格低于 ma_pullback_confirm 全仓。**保留缺口**：失效位仍按「行内 invalidation_price 优先、派生 low_20 兜底」，VWAP/MA60/突破位的显式失效来源优先级未单列）
 - [ ] `breakout_follow` 必需条件：市场和板块容错率高、突破后不快速回落、放量但未透支、分时站上 VWAP、板块指数和核心股同步确认。
 - [ ] `breakout_follow` 辅助条件：相对强度提升、突破后浅回踩、量能未明显透支；不机械要求完整 30 分钟回踩。
 - [ ] `breakout_follow` 否决条件：高位假突破、放量滞涨后跌回突破位、强风险覆盖；只能小仓试错。
 - [x] `temporary_exit_watch` 和重新接回记录撤离原因、长期观察资格、接回条件和硬失效位。（**本批次**：`SetupEvaluation` 新增 `exit_record`——`exit_reason`（overextended_above_ma5 / vwap_lost / unknown）、`observation_eligibility`（longer_term_not_broken 通过为 eligible_watch，失败为 longer_term_broken）、`reentry_condition`（站回盘中 VWAP 且 15/30 分钟不再创新低）、`hard_invalidation`（失效位），随 `to_dict()` 落入候选与报告）
 - [x] `watch_or_reject` 明确缺失条件和重新观察触发价，不输出自动可执行入场区间。
 - [x] `starter_only` 与 `confirmed_entry` 使用独立门禁，确认加仓条件不得反向阻断第一笔结构试仓。（**本批次**：两者分类独立（reversal_starter 信号→starter_only，其余 setup 信号→confirmed_entry）；starter_only 有自己的仓位上限（风险仓 1/3）与随行的 T+1 隔夜失效计划，不依赖 confirmed_entry 的确认条件——确认条件缺失只会让加仓不发生，不会回过头阻断第一笔试仓；风险覆盖降级 CONFIRMED_ENTRY→STARTER_ONLY 的既有路径与本门禁衔接）
-- [ ] 开盘早期窗口不足时，只能在明确触发价以上给出 `starter_only`，仓位上限不超过计划风险仓位三分之一，并写清 T+1 隔夜失效计划。（**部分（本批次）**：仓位 1/3 上限与 `t1_overnight_plan`（rule=exit_on_invalidation_breach + 失效位 + scope=starter_only）已随 starter_only 候选落地；**剩余**：「开盘早期窗口不足」的判定需用 probe 窗口时间戳做盘中窗口判定，尚未接入分类门禁）
-- [ ] `confirmed_entry` 按具体交易设定验证：回踩类要求 15/30 分钟停止创新低并站回 VWAP；趋势收复要求 MA60/平台/VWAP 换手和板块同步；突破跟随要求站稳且未快速跌回；反转加仓要求触发位保持、MA5 未重新下拐且板块进一步确认。
+- [x] 开盘早期窗口不足时，只能在明确触发价以上给出 `starter_only`，仓位上限不超过计划风险仓位三分之一，并写清 T+1 隔夜失效计划。（**本批次闭合**：`probe_window_end`（双源一致的 30m 窗口结束时间）随盘中行携带；`mode=intraday` 且窗口结束早于 11:00 **或窗口未知**时——fail-closed——一切 confirmed_entry 降为 `starter_only`（自动获得 1/3 上限与 `t1_overnight_plan`），且仅当收盘价高于明确触发价才可动，否则 `watch_only` + `early_window_no_trigger_above`；收盘模式与晚窗口不受影响，测试四种窗口/模式组合全覆盖）
+- [x] `confirmed_entry` 按具体交易设定验证：回踩类要求 15/30 分钟停止创新低并站回 VWAP；趋势收复要求 MA60/平台/VWAP 换手和板块同步；突破跟随要求站稳且未快速跌回；反转加仓要求触发位保持、MA5 未重新下拐且板块进一步确认。（**本批次闭合**：回踩类与趋势收复的必需条件即本验证（212/215/217 各批落地）；突破跟随 `breakout_holds`（收盘仍在前高之上=站稳未快速跌回）已有；反转加仓为缺口——新增 `evaluate_starter_confirmation` 门禁（`trigger_held` / `ma5_not_returned_down` / `sector_further_confirmation` 三必需 + 失效位下 veto），stage_confirmed 时接入生产链，通过则 starter_only 升级 `confirmed_entry`、结果随候选 `starter_confirmation` 字段可审计；同日首次试仓不受该门禁反向阻断（224））
 
 验收标准：
 

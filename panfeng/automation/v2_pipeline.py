@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+import re
 from typing import Any
 import hashlib
 import json
@@ -86,7 +87,11 @@ from panfeng.risk.overlay import apply_risk_overlay
 from panfeng.regime.structure import classify_structure
 from panfeng.strategies.definitions import default_registry
 from panfeng.strategies.registry import StrategyRegistry
-from panfeng.strategies.setup_evaluator import evaluate_setup, setup_for_stage
+from panfeng.strategies.setup_evaluator import (
+    evaluate_setup,
+    evaluate_starter_confirmation,
+    route_setup,
+)
 
 
 _MODES = frozenset({"offline", "preopen", "intraday", "close", "review"})
@@ -156,8 +161,6 @@ def build_v2_candidates_from_signal_input(
             previous_trade_date=row.get("previous_structure_trade_date"),
         )
         stage = decision.stage.value
-        routed_setup = _setup_for_stage(stage)
-        setup, suppressed_setup = _apply_strategy_gate(routed_setup, active_registry)
         candidate_evidence = _candidate_evidence_refs(row)
         features = dict(row)
         features["structure_stage"] = stage
@@ -166,6 +169,8 @@ def build_v2_candidates_from_signal_input(
         features["market_context_direction"] = (
             "tailwind" if row.get("market_regime") == "trend" else "headwind"
         )
+        routed_setup = _setup_for_stage(stage, features)
+        setup, suppressed_setup = _apply_strategy_gate(routed_setup, active_registry)
         evaluation = evaluate_setup(
             setup, features, t1_context=t1_context or {"sellable_quantity": 0}
         )
@@ -175,6 +180,56 @@ def build_v2_candidates_from_signal_input(
             # downgraded, paused or retired).  Record that instead of quietly
             # evaluating a strategy that is not allowed to act.
             reason_codes.append(f"strategy_not_eligible:{suppressed_setup}")
+
+        mode = payload.get("mode")
+        early_window = (
+            isinstance(mode, str)
+            and mode == "intraday"
+            and _probe_window_is_early(row.get("probe_window_end"))
+        )
+        starter_setup = setup is SetupType.REVERSAL_STARTER
+        confirmed_starter = False
+        starter_confirmation: dict[str, object] | None = None
+        if (
+            evaluation.status == "signal"
+            and starter_setup
+            and decision.transition == "stage_confirmed"
+        ):
+            # TODO 226 反转加仓: a confirmed stage may upgrade the starter to a
+            # confirmed entry only through the explicit confirmation gate -
+            # trigger held, MA5 not turned back down, sector confirming.
+            confirmation = evaluate_starter_confirmation(
+                features, t1_context=t1_context or {"sellable_quantity": 0}
+            )
+            starter_confirmation = confirmation.to_dict()
+            if confirmation.status == "signal":
+                confirmed_starter = True
+                reason_codes.append("starter_confirmation_confirmed")
+            else:
+                reason_codes.extend(confirmation.reason_codes)
+
+        classification = (
+            "starter_only"
+            if evaluation.status == "signal" and starter_setup and not confirmed_starter
+            else "confirmed_entry"
+            if evaluation.status == "signal" and not early_window
+            else "starter_only"
+            if evaluation.status == "signal"
+            else "watch_only"
+        )
+        if evaluation.status == "signal" and early_window:
+            # TODO 225: an early session window has not accumulated enough
+            # intraday evidence for a confirmed entry - only a starter above
+            # an explicit trigger may act, anything else stays a watch.
+            close_number = _plain_number(row.get("close"))
+            trigger_number = _plain_number(row.get("structure_trigger_price"))
+            if (
+                close_number is None
+                or trigger_number is None
+                or close_number <= trigger_number
+            ):
+                classification = "watch_only"
+                reason_codes.append("early_window_no_trigger_above")
         candidate: dict[str, object] = {
             "candidate_id": f"{row.get('code', 'unknown')}:{row.get('trade_date', 'unknown')}:{setup.value}",
             "code": row.get("code"),
@@ -197,25 +252,23 @@ def build_v2_candidates_from_signal_input(
             "setup_type": setup.value,
             "setup_status": evaluation.status,
             "setup_evaluation": evaluation.to_dict(),
-            "classification": (
-                "starter_only"
-                if evaluation.status == "signal" and setup is SetupType.REVERSAL_STARTER
-                else "confirmed_entry"
-                if evaluation.status == "signal"
-                else "watch_only"
-            ),
+            "classification": classification,
             # P0-6: a starter probe locks under T+1 the moment it fills, so the
             # overnight invalidation plan travels with the candidate instead of
-            # being reconstructed after the fact.
+            # being reconstructed after the fact.  Early-window starters are
+            # held to the same rule (TODO 225).
             "t1_overnight_plan": (
                 {
                     "rule": "exit_on_invalidation_breach",
                     "invalidation_price": row.get("invalidation_price"),
                     "scope": "starter_only",
                 }
-                if evaluation.status == "signal" and setup is SetupType.REVERSAL_STARTER
+                if evaluation.status == "signal" and (starter_setup or early_window)
                 else None
             ),
+            # Present only when a confirmed stage actually ran the add-on gate;
+            # absent (not null-faked) when it never applied.
+            "starter_confirmation": starter_confirmation,
             "reason_codes": reason_codes,
             "evidence_refs": list(candidate_evidence),
             # What the budget request reads.  A new opportunity is always a
@@ -311,10 +364,50 @@ _RISK_INPUT_FIELDS = (
 )
 
 
-def _setup_for_stage(stage: str) -> SetupType:
+def _setup_for_stage(stage: str, features: Mapping[str, object]) -> SetupType:
     # Routing lives with the setup specs so declared applicability and actual
     # routing share one table (P0-4: the registry is not allowed to drift).
-    return setup_for_stage(stage)
+    # Context overrides read frozen row values only, so the choice stays
+    # deterministic on a frozen input.
+    return route_setup(stage, features)
+
+
+#: A probe window ending before this minute-of-day has not covered two full
+#: 30-minute bars since the 09:30 open - the early session window (TODO 225).
+_EARLY_WINDOW_CUTOFF_MINUTES = 11 * 60
+
+
+def _probe_window_is_early(value: object) -> bool:
+    """True when the probe window ends in the early session (before 11:00).
+
+    An unknown window end also reads as early: without knowing how far the
+    intraday evidence reaches, the chain must not hand out confirmed entries.
+    """
+
+    minutes = _window_end_minutes(value)
+    return True if minutes is None else minutes < _EARLY_WINDOW_CUTOFF_MINUTES
+
+
+def _window_end_minutes(value: object) -> int | None:
+    if isinstance(value, str):
+        text = value.strip()
+        clock = re.search(r"(\d{1,2}):(\d{2})", text)
+        if clock:
+            return int(clock.group(1)) * 60 + int(clock.group(2))
+        if re.fullmatch(r"\d{4}|\d{6}", text):
+            return int(text[:2]) * 60 + int(text[2:4])
+        return None
+    hour = getattr(value, "hour", None)
+    minute = getattr(value, "minute", None)
+    if isinstance(hour, int) and isinstance(minute, int):
+        return hour * 60 + minute
+    return None
+
+
+def _plain_number(value: object) -> float | int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
 
 
 #: The production registry.  Built once at import so every decision sees the
@@ -1018,6 +1111,11 @@ def _size_candidate(
         # gate; the starter exists to be wrong cheaply, not to front-run the
         # confirmed size.
         by_risk = by_risk / Decimal(3)
+    elif candidate.get("setup_type") == "trend_reclaim_vwap":
+        # TODO 218: a trend-reclaim follow sizes strictly below a pullback
+        # confirm - the reclaim has one fewer piece of structure behind it.
+        by_risk = by_risk / Decimal(2)
+        candidate["position_scale"] = "trend_reclaim_half"
     by_cash = available_cash / Decimal(str(price))
     shares = int(min(by_risk, by_cash) // 100) * 100
     if shares >= 100:
