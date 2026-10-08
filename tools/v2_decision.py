@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.automation.v2_decision import run_v2_decision
 
-SESSIONS = ("preopen", "intraday", "close")
+SESSIONS = ("preopen", "intraday", "close", "offline", "review")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

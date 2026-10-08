@@ -150,11 +150,23 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
    → `run_minimal_v2_pipeline` → `_payload` 进入 bundle；缺省值仍 fail-closed 为 `unknown`。
    候选字典也携带 `market_regime` / `sector_stage`。钉在
    `tests/test_p0_1_indicator_state_and_preopen_gate.py`。
-3. **主链缺「复盘与生命周期」层** —— 复盘只有独立 CLI `tools/review_signals.py`，主链零调用。**仍未做。**
+3. **主链缺「复盘与生命周期」层** —— **2026-10-08 已收口**：新增
+   `panfeng/automation/review_lifecycle.py` 作为主链第九层，编排器经 `_payload` 显式调用
+   `build_review_lifecycle` / `review_hook_object` 产出 `review_hooks` 与 `review_hook`
+   规范对象（不再是 `_payload` 里的匿名字面量）；并补齐规范 `ReviewRecord` DTO
+   （`contracts.py`，收口 TODO 111）。复盘*分析*仍需事后 `tools/review_signals.py` 填
+   `outcome`（因需事后实现价格），但生命周期钩子现在由主链拥有。钉在
+   `tests/test_p0_1_review_lifecycle_and_mode_entry.py`。
 4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。**仍未做。**
-5. **`mode` 在主链内无语义，`offline` / `review` 不可达** —— 部分推进：候选时效分类已按 `mode`
-   分支（见第 6 条），但入口 `tools/heartbeat.py` / `tools/v2_decision.py` 仍只接受
-   preopen/intraday/close，offline/review 尚未从入口可达。**仍未完整做。**
+5. **`mode` 在主链内无语义，`offline` / `review` 不可达** —— **2026-10-08 已收口**：
+   `offline` / `review` 从入口与 id 契约全部可达——`tools/heartbeat.py` 的 `RUN_ID_RE` 与
+   `--session`、`tools/v2_decision.py` 的 `SESSIONS`（该入口读冻结输入，正是 offline/review
+   的天然入口）均放开；`REPORT_SESSIONS`（`artifacts` / `dashboard/repository` /
+   `storage/duckdb_store` 三处拷贝）、`_REPORT_ID_RE`、`REPORT_SESSION_ORDER` 同步放开，使
+   offline/review 工件可被 dashboard 追踪、不被排序/枚举拒绝。离线/复盘模式下主链跑通且产物为
+   研究态、不可执行、带复盘钩子（候选时效维度降级为 `tomorrow_confirm`）。钉在同一测试文件。
+   注：`run_heartbeat` 的 live 抓取路径对 offline/review 仍待显式跳过抓取（offline 语义本应不联网），
+   但冻结输入入口已完整可达。
 6. **候选时效分类维度缺失** —— **2026-10-08 已收口**：主链引入 `CandidateClassification`
    （`today_actionable` / `tomorrow_confirm` / `watch_only` / `reject`）作为与账户动作
    `classification` 分离的时效维度；`build_v2_candidates_from_signal_input` 按 `mode` 计算

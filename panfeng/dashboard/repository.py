@@ -10,7 +10,7 @@ from typing import Any, Self
 import duckdb
 
 
-REPORT_SESSIONS = ("preopen", "intraday", "close")
+REPORT_SESSIONS = ("preopen", "intraday", "close", "offline", "review")
 DECISION_STATUSES = ("ready", "partial", "blocked")
 MAX_PAGE_SIZE = 500
 

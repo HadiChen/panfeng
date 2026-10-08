@@ -43,6 +43,10 @@ from panfeng.data.facts import (
 from panfeng.data.fact_provenance import validate_daily_bar_fact_raw
 from panfeng.data.source_status import SourceObservation, source_observation_from_dict
 from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.automation.review_lifecycle import (
+    build_review_lifecycle,
+    review_hook_object,
+)
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
 from panfeng.portfolio.t1 import (
@@ -2281,13 +2285,11 @@ def _payload(
         "conflict_resolutions": conflict_resolutions,
         "execution_plan": execution_plan_block,
         "t1_plan": t1_plan_block,
-        "review_hooks": [
-            {
-                "review_id": f"{run_id}:review",
-                "status": ("pending" if status is DecisionStatus.READY else "blocked"),
-                "reason_codes": list(reason_codes),
-            }
-        ],
+        # The review/lifecycle layer (ninth pipeline layer, TODO.md:70): the
+        # orchestrator delegates the pending review scaffolding to it instead of
+        # hand-rolling an anonymous dict, so the main chain owns the lifecycle
+        # rather than leaving it to a separate, unreferenced CLI.
+        "review_hooks": build_review_lifecycle(run_id, status, reason_codes),
         # One registry entry per object a reader may want to cite, each with a
         # stable id and the version of the contract that produced it.  Evidence
         # is cited by digest in ``evidence_refs`` rather than registered here -
@@ -2313,11 +2315,7 @@ def _payload(
                 for action in position_actions
                 if action.get("action_plan_id")
             ],
-            {
-                "object_type": "review_hook",
-                "object_id": f"{run_id}:review",
-                "version": 2,
-            },
+            review_hook_object(run_id),
         ],
         "source_dates": {"facts": trade_date, "signal": trade_date},
         "evidence_refs": list(evidence_refs),

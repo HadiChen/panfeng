@@ -27,7 +27,7 @@ from panfeng.reports.artifacts import make_report_id
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 RUN_ID_RE = re.compile(
-    r"^(\d{4}-\d{2}-\d{2})-(preopen|intraday|close)-(\d{8}T\d{12}Z)$"
+    r"^(\d{4}-\d{2}-\d{2})-(preopen|intraday|close|offline|review)-(\d{8}T\d{12}Z)$"
 )
 
 
@@ -40,7 +40,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = _Parser(description=__doc__)
     parser.add_argument("--date", default=None)
     parser.add_argument(
-        "--session", choices=("preopen", "intraday", "close"), default=None
+        "--session",
+        choices=("preopen", "intraday", "close", "offline", "review"),
+        default=None,
     )
     parser.add_argument(
         "--refresh", choices=("none", "primary", "all"), default="primary"

@@ -16,14 +16,21 @@ from typing import Any, Literal, NamedTuple
 import uuid
 
 
-REPORT_SESSIONS = {"preopen", "intraday", "close"}
-REPORT_SESSION_ORDER = {"preopen": 0, "intraday": 1, "close": 2}
+REPORT_SESSIONS = {"preopen", "intraday", "close", "offline", "review"}
+REPORT_SESSION_ORDER = {
+    "offline": 0,
+    "preopen": 1,
+    "intraday": 2,
+    "close": 3,
+    "review": 4,
+}
 _REPORT_ID_RE = re.compile(
-    r"^\d{4}-\d{2}-\d{2}-(?:preopen|intraday|close)-\d{8}T\d{6}\d{6}Z$"
+    r"^\d{4}-\d{2}-\d{2}-(?:preopen|intraday|close|offline|review)-\d{8}T\d{6}\d{6}Z$"
 )
 _TIMESTAMP_RE = re.compile(r"^\d{8}T\d{6}\d{6}Z$")
 _REVIEW_ID_RE = re.compile(
-    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-(?:preopen|intraday|close)-[0-9]{8}T[0-9]{12}Z"
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-(?:preopen|intraday|close|offline|review)"
+    r"-[0-9]{8}T[0-9]{12}Z"
     r"-review-[0-9]{4}-[0-9]{2}-[0-9]{2}-h[1-9][0-9]*-[0-9]{8}T[0-9]{12}Z$"
 )
 LOCK_TIMEOUT_SECONDS = 1.0

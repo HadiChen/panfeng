@@ -990,8 +990,78 @@ def action_plan_json_schema() -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class ReviewRecord:
+    """Canonical lifecycle record tying a decision run to its post-hoc review.
+
+    The decision chain emits this in a ``pending`` (or ``blocked``) state as the
+    output of its review/lifecycle layer; the separate ``tools/review_signals.py``
+    fills in ``outcome`` once realized bars exist.  ``review_record`` is already a
+    registered canonical object type, so this is the contract that object must
+    satisfy (P0-1 gap: the review/lifecycle layer had no DTO, only an anonymous
+    inline dict in the bundle builder).
+    """
+
+    review_id: str
+    decision_run_id: str
+    status: str  # "pending" | "blocked" | "completed"
+    reason_codes: tuple[str, ...] = ()
+    created_at: str | None = None
+    forward_window: Mapping[str, Any] | None = None
+    outcome: Mapping[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.review_id, str) or not self.review_id.strip():
+            raise ValueError("review_id must be a non-empty string")
+        if (
+            not isinstance(self.decision_run_id, str)
+            or not self.decision_run_id.strip()
+        ):
+            raise ValueError("decision_run_id must be a non-empty string")
+        if self.status not in {"pending", "blocked", "completed"}:
+            raise ValueError("review status must be pending, blocked or completed")
+        if not isinstance(self.reason_codes, (tuple, list)):
+            raise ValueError("reason_codes must be a sequence")
+        object.__setattr__(
+            self, "reason_codes", tuple(str(code) for code in self.reason_codes)
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "review_id": self.review_id,
+            "decision_run_id": self.decision_run_id,
+            "status": self.status,
+            "reason_codes": list(self.reason_codes),
+        }
+        if self.created_at is not None:
+            result["created_at"] = self.created_at
+        if self.forward_window is not None:
+            result["forward_window"] = dict(self.forward_window)
+        if self.outcome is not None:
+            result["outcome"] = dict(self.outcome)
+        return result
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "ReviewRecord":
+        if not isinstance(value, Mapping):
+            raise ValueError("review_record must be a mapping")
+        for required in ("review_id", "decision_run_id", "status"):
+            if required not in value:
+                raise ValueError(f"review_record missing required field: {required}")
+        return cls(
+            review_id=str(value["review_id"]),
+            decision_run_id=str(value["decision_run_id"]),
+            status=str(value["status"]),
+            reason_codes=tuple(str(code) for code in value.get("reason_codes", ())),
+            created_at=value.get("created_at"),
+            forward_window=value.get("forward_window"),
+            outcome=value.get("outcome"),
+        )
+
+
 __all__ = [
     "ActionDirective",
+    "ReviewRecord",
     "ActionPlan",
     "ActionType",
     "CANONICAL_OBJECT_TYPES",

@@ -67,7 +67,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 建立唯一 v2 应用编排服务，顺序固定为：事实与来源 -> 指标与状态 -> 策略运行时 -> 风险覆盖 -> 多策略冲突裁决 -> 组合与持仓 -> T+1 与执行计划 -> `DecisionBundle` 与日报 -> 复盘与生命周期。
+- [x] 建立唯一 v2 应用编排服务，顺序固定为：事实与来源 -> 指标与状态 -> 策略运行时 -> 风险覆盖 -> 多策略冲突裁决 -> 组合与持仓 -> T+1 与执行计划 -> `DecisionBundle` 与日报 -> 复盘与生命周期。（指标与状态层 2026-10-08 接入 bundle；复盘与生命周期层 2026-10-08 接入主链 `review_lifecycle` 模块）
 - [ ] 心跳任务、CLI、FastAPI 复用同一个 v2 应用服务，不得分别维护决策逻辑。
 - [ ] 每层只处理自己的职责，禁止下游动作反向修改上游事实、市场状态、板块状态或结构阶段。
 - [x] 策略运行时只生成候选和交易设定，不直接修改账户或发布最终动作。
@@ -75,7 +75,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 报告层只能序列化最终裁决，禁止重新排序、升级、降级或补造事实。
 - [x] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
 - [ ] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。
-- [ ] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。
+- [x] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。（2026-10-08：`offline`/`review` 入口与 id 契约全部可达，候选时效维度降级为 `tomorrow_confirm`）
 - [x] 盘前没有当日分时证据时不得输出“今天可试”；盘中只有来源达到约定状态才可升级为 today_actionable；收盘后必须冻结当日快照。（盘前门禁 2026-10-08 收口：主链引入 `CandidateClassification` 时效维度 + `build_action_plan` 时效门禁，盘前/offline/review 候选一律不可执行 `today_actionable`；盘中升级与收盘冻结仍待显式接入。）
 
 验收标准：
@@ -85,7 +85,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 注入任意阶段异常后，状态停留在正确阶段，后续阶段不得被伪造为成功。
 - [ ] 离线模式完成断网验证；报告阶段不得临时联网。
 
-收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：主链「指标与状态」层与候选时效分类维度已于 2026-10-08 收口（`market_state` / `sector_state` 进入 bundle；`CandidateClassification` + 盘前门禁在主链内成立）；仍缺「复盘与生命周期」层（主链零调用）、`tools/decision_report.py` 绕开主链铸造 bundle、组合/预算层写回候选字典、`mode` 在主链内语义不完整（offline/review 入口不可达）。
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：主链「指标与状态」层与候选时效分类维度已于 2026-10-08 收口（`market_state` / `sector_state` 进入 bundle；`CandidateClassification` + 盘前门禁在主链内成立）；「复盘与生命周期」层（主链接入 `review_lifecycle` 模块 + 规范 `ReviewRecord` 契约）与 `offline`/`review` 入口及 id 契约可达已于 2026-10-08 收口（见 README §6.3、§6.5）；仍缺 `tools/decision_report.py` 绕开主链铸造 bundle、组合/预算层写回候选字典。
 
 ### P0-2 建立唯一规范领域契约
 
