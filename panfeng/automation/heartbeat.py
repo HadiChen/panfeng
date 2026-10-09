@@ -975,6 +975,43 @@ def run_heartbeat(
         decision_status = "blocked"
         data_integrity = v2.data_integrity
         v2_decision_available = False
+    # TODO.md:83 — record the v2 decision layer as an explicit heartbeat step so
+    # the artifact proves the decision layer ran and links the run/candidate/
+    # action/report IDs for layer-by-layer traceability.  Observability only; the
+    # decision product is unchanged.
+    _decision_step: dict[str, Any] = {
+        "layer": "v2_decision",
+        "status": "succeeded" if v2.available else "failed",
+        "started_at": decision_generated_at.isoformat(),
+        "finished_at": decision_generated_at.isoformat(),
+        "artifact_paths": (
+            [project_relative_path(v2.v2_decision_path, project_root=root)]
+            if v2.v2_decision_path
+            else []
+        ),
+    }
+    if v2.v2_decision_path:
+        try:
+            _bundle_doc = json.loads(
+                (Path(root) / v2.v2_decision_path).read_text(encoding="utf-8")
+            )
+            _pl = _bundle_doc.get("payload", _bundle_doc)
+            _decision_step["report_id"] = _bundle_doc.get("report_id") or _pl.get(
+                "run_id"
+            )
+            _decision_step["candidate_ids"] = [
+                c.get("candidate_id")
+                for c in _pl.get("strategy_candidates", [])
+                if isinstance(c, Mapping)
+            ]
+            _decision_step["action_plan_ids"] = [
+                a.get("action_plan_id")
+                for a in _pl.get("position_actions", [])
+                if isinstance(a, Mapping)
+            ]
+        except (OSError, ValueError):
+            pass
+    steps.append(_decision_step)
     # Holdings are described from the persisted account, not from the signal
     # scan: the point of the section is what is actually owned.  Written as its
     # own artifact so the rendering layer reads a frozen document rather than

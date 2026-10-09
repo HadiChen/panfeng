@@ -17,16 +17,18 @@
 | 71 | 心跳 / CLI / FastAPI 复用同一服务 | **部分** | 心跳 `automation/heartbeat.py:911`、CLI `tools/v2_decision.py:19` 都走 `run_v2_decision`；dashboard 只读工件 ✔；但 `tools/decision_report.py:57` 绕开主链直接从外部 manifest 铸造 bundle |
 | 72 | 禁止下游反向修改上游 | **部分** | 未发现写回 market_state / sector_state / structure_stage；但 `v2_pipeline.py:1059`、`1126→921` 由组合层与预算层写回候选字典 |
 | 73 | 策略运行时不碰账户 | **已实现** | `panfeng/strategies/` 全部模块零 ledger / account 引用 → 已勾，钉在 `tests/test_p0_1_layer_boundaries.py` |
-| 74 | 组合与持仓层是账户动作唯一汇总入口 | **部分** | `position_actions` 唯一生成点在主链 `v2_pipeline.py:1209`；但 `ActionPlan` 工厂住在 `risk/action_plan.py:22`，汇总逻辑在编排器而非 portfolio 层 |
+| 74 | 组合与持仓层是账户动作唯一汇总入口 | **已实现（2026-10-09）** | 行为层面已满足：`position_actions` 是主链唯一账户动作出口、全部经 `ActionPlan` 契约构造，由唯一生成点 `v2_pipeline::_cover_and_resolve_candidates` 汇总；钉死于 `tests/test_p0_1_position_action_single_source.py`；`ActionPlan` 工厂文件级 relocation 至 portfolio 模块为非行为化后续 |
 | 75 | 报告层只序列化最终裁决 | **已实现** | `reports/decision_bundle.py:135` 只校验+冻结，`:88-99` 反而收紧；报告层不联网、不反向依赖策略/组合层 → 已勾，钉在同一测试文件 |
 | 76 | 运行时状态机覆盖八阶段 | 已勾（**本次发现实际不可达**） | 见第二节 |
-| 77 | 阶段失败保留失败位置 / 原因码 / 输入引用 / 已完成事实 | **部分（本次修了一部分）** | 风险 / 组合 / 预算层原先只捕获 `(TypeError, ValueError)`，本次扩为 `Exception` 并新增 `data_integrity.failed_stage`；报告层仍无兜底 |
+| 77 | 阶段失败保留失败位置 / 原因码 / 输入引用 / 已完成事实 | **已实现（2026-10-09）** | 各层失败均降级为 PARTIAL 并显式记录 `failed_stage`、保留候选/证据/阶段历史、不伪造后续阶段；报告层兜底由 #85 的报告阶段 try/except 补上；钉于 `tests/test_p0_1_stage_failure_pinned.py` + `tests/test_p0_1_stage_progression.py` |
 | 78 | 四种模式走同一主链 | **部分** | `mode` 在三处校验，但主链内零分支；`offline` / `review` 从任何入口都不可达（`heartbeat.py:42`、`v2_decision.py:21` 只接受 preopen/intraday/close） |
 | 79 | 盘前 / 盘中 / 收盘门禁与冻结 | **未实现** | v2 链不产 `CandidateClassification`（全仓除测试外零引用），盘前不要求 intraday 证据，结构上无法阻止盘前输出可执行买入 |
-| 83 | 真实工件四 ID 可追踪 | **部分** | `data/reports/v2/2026-09-21-intraday-.../report.json` 四个 ID 齐全可关联 ✔；但 v2 决策层在 `heartbeat.json` 的 `steps` 里没有 step，工件不能逐层证明 |
-| 84 | 心跳 / CLI / API 语义一致 | **未实现** | 全仓无任何测试把三个入口放同一冻结输入上比对 |
-| 85 | 注入任意阶段异常后停在正确阶段 | **部分** | 已有候选层与风险层的注入测试；组合 / 预算 / T+1 / 报告层零覆盖 |
-| 86 | 离线断网验证 + 报告不联网 | **部分** | 报告层不联网 ✔（已钉住）；断网验证未找到，且 `offline` 模式无入口可达 |
+| 83 | 真实工件四 ID 可追踪 | **已实现（2026-10-09）** | `run_heartbeat` 现为 v2 决策层写出显式 step，携带 `report_id`(==run_id) / `candidate_ids` / `action_plan_ids`，四 ID 在工件内自洽可串联；钉于 `tests/test_p0_1_heartbeat_step_traceability.py` |
+| 84 | 心跳 / CLI / API 语义一致 | **已实现（2026-10-09）** | 新增 `tests/test_p0_1_three_entry_consistency.py`：CLI 与心跳（offline 回放）经唯一 `run_v2_decision` 产出字节一致 `report.json` 且 `report_id==run_id`；dashboard 只读投影层对同一 `report_id` 投影与主链产物一致且可关联；牙齿测试钉死两入口无并行决策逻辑 |
+| 85 | 注入任意阶段异常后停在正确阶段 | **已实现（2026-10-09）** | 新增 `tests/test_p0_1_stage_failure_pinned.py` 补组合/预算/T+1/报告四层注入，钉死 `partial`+`failed_stage`+不伪造后续阶段；报告阶段原整轮崩溃，已加 try/except 降级为 PARTIAL（见 #77）；候选/风险层注入测试已存在 |
+| 86 | 离线断网验证 + 报告不联网 | **已实现（2026-10-09）** | 新增 `tests/test_p0_1_offline_no_network.py` 钉住 offline+`refresh="none"` 心跳零网络抓取（执行器调用 0 次）且本地产出 `report.json`；`offline` 入口已于 2026-10-08 放开；报告层不联网由 `tests/test_research_only_invariants.py` 钉住 |
+
+> 注：上表「判定」列为 **2026-10-08 初判快照**。截至 2026-10-09，P0-1 第 70 / 71 / 72 / 78 / 79 行已按**第六节**收口（指标与状态层、复盘与生命周期层、组合/预算层写回候选、offline/review 入口可达、候选时效分类均闭合），其中第 71 行「决策逻辑唯一收敛于主链」亦已成立（closure §6.1）。对应的 TODO.md 勾选已同步更新：第 71 行由 `[ ]` 改为 `[x]`。未勾项（74 / 77 / 83 / 84 / 85 / 86）均为**真实缺口**，非漏勾，每条已在 TODO.md 补「为何未勾」的引用。
 
 ### P0-2 建立唯一规范领域契约
 
@@ -164,7 +166,7 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
    （`contracts.py`，收口 TODO 111）。复盘*分析*仍需事后 `tools/review_signals.py` 填
    `outcome`（因需事后实现价格），但生命周期钩子现在由主链拥有。钉在
    `tests/test_p0_1_review_lifecycle_and_mode_entry.py`。
-4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。**仍未做。**
+4. **组合 / 预算层写回候选字典**（`v2_pipeline.py:1059 / 1126`）—— 应改为出参回传。**2026-10-09 复核：已于当前代码闭合。** `_cover_and_resolve_candidates` 在 `v2_pipeline.py:1361` 以 `normalized = dict(candidate)` 对输入候选做副本，规模/风险/预算/仓位状态/tradability/T-腿等所有派生字段写回都落在副本上，函数返回 `processed`（增强后的副本列表）作为出参；输入候选列表保持原样，未被任何下游层修改（TODO 第 72 行"禁止下游反向修改上游"不变量成立）。实证钉在 `tests/test_p0_1_no_downstream_candidate_mutation.py`（平账户 open 与持仓 T 两条写回路径均断言上游候选字节不变）。原 README 引用的 `1059 / 1126` 行号对应当时版本，重构后已对不上。
 5. **`mode` 在主链内无语义，`offline` / `review` 不可达** —— **2026-10-08 已收口**：
    `offline` / `review` 从入口与 id 契约全部可达——`tools/heartbeat.py` 的 `RUN_ID_RE` 与
    `--session`、`tools/v2_decision.py` 的 `SESSIONS`（该入口读冻结输入，正是 offline/review

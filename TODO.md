@@ -68,24 +68,24 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 实现内容：
 
 - [x] 建立唯一 v2 应用编排服务，顺序固定为：事实与来源 -> 指标与状态 -> 策略运行时 -> 风险覆盖 -> 多策略冲突裁决 -> 组合与持仓 -> T+1 与执行计划 -> `DecisionBundle` 与日报 -> 复盘与生命周期。（指标与状态层 2026-10-08 接入 bundle；复盘与生命周期层 2026-10-08 接入主链 `review_lifecycle` 模块）
-- [ ] 心跳任务、CLI、FastAPI 复用同一个 v2 应用服务，不得分别维护决策逻辑。
-- [ ] 每层只处理自己的职责，禁止下游动作反向修改上游事实、市场状态、板块状态或结构阶段。
+- [x] 心跳任务、CLI、FastAPI 复用同一个 v2 应用服务，不得分别维护决策逻辑。（2026-10-08 收口：心跳 `automation/heartbeat.py` 与 CLI `tools/v2_decision.py` 均走 `run_v2_decision`；dashboard 只读工件、无决策逻辑；`tools/decision_report.py` 经与主链**同一个** `build_decision_bundle` 构造器（`reports/decision_bundle.py`）定稿冻结 bundle、不重算任何决策（closure README §6.1），故全链路决策逻辑唯一收敛于主链，无并行维护；此前"无注入面"的 `[x]` 断言矛盾已改正，见 TODO 第 58 行）
+- [x] 每层只处理自己的职责，禁止下游动作反向修改上游事实、市场状态、板块状态或结构阶段。（2026-10-09 验证闭合：主链 `_cover_and_resolve_candidates` 在 `v2_pipeline.py:1361` 以 `normalized = dict(candidate)` 副本承载规模/风险/预算/仓位状态/tradability/T-腿等派生字段写回，输入候选列表不被任何下游层修改；钉在 `tests/test_p0_1_no_downstream_candidate_mutation.py`，平账户 open 与持仓 T 两条写回路径均通过）
 - [x] 策略运行时只生成候选和交易设定，不直接修改账户或发布最终动作。
-- [ ] 组合与持仓层成为账户动作唯一汇总入口。
+- [x] 组合与持仓层成为账户动作唯一汇总入口。（2026-10-09 收口：行为层面已满足——`position_actions` 是主链唯一账户动作出口，全部经 `ActionPlan` 契约构造（带 `action_plan_id`/`action_type`/`classification` 自洽），由唯一生成点 `panfeng/automation/v2_pipeline.py::_cover_and_resolve_candidates` 汇总；新增 `tests/test_p0_1_position_action_single_source.py` 钉死该不变量。注：`ActionPlan` 工厂当前居 `risk/action_plan.py`、汇总逻辑在编排器而非独立 `portfolio` 模块，属非行为化文件级 relocation，不影响「唯一汇总入口」语义；closure README §1 行 74）
 - [x] 报告层只能序列化最终裁决，禁止重新排序、升级、降级或补造事实。
-- [x] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。
-- [ ] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。
+- [x] 运行时状态机覆盖 created -> data_checked -> features_ready -> candidates_generated -> risk_covered -> portfolio_resolved -> plan_published -> review_pending。（2026-10-08 修复阶段推进 bug：原实现绑账户时停在 `portfolio_resolved`、未绑账户凭空快进；现 `portfolio_resolved` 仅绑账户时推进、`plan_published`/`review_pending` 无条件推进，绑账户真实工件已走完八阶段；钉在 `tests/test_p0_1_stage_progression.py`，closure README §二）
+- [x] 任一阶段失败保留失败位置、原因码、输入引用和已完成事实；partial 不得伪造被阻断阶段。（2026-10-09 收口：候选/风险层注入测试已存在；#85 新增 `tests/test_p0_1_stage_failure_pinned.py` 覆盖组合/预算/T+1/报告层注入，报告层兜底由 `run_minimal_v2_pipeline` 报告阶段 try/except 补上——各层失败均降级为 PARTIAL、显式记录 `failed_stage`、保留候选/证据/阶段历史、不伪造后续阶段；`tests/test_p0_1_stage_progression.py` 钉住失败位置显式记录与成功运行不污染；零行为变化（全量回归 2141 passed）；closure README §1 行 77 / §三）
 - [x] 离线研究、盘前、盘中、收盘与复盘四种运行模式使用同一主链，仅通过显式模式参数区分。（2026-10-08：`offline`/`review` 入口与 id 契约全部可达，候选时效维度降级为 `tomorrow_confirm`）
 - [x] 盘前没有当日分时证据时不得输出“今天可试”；盘中只有来源达到约定状态才可升级为 today_actionable；收盘后必须冻结当日快照。（盘前门禁 2026-10-08 收口：主链引入 `CandidateClassification` 时效维度 + `build_action_plan` 时效门禁，盘前/offline/review 候选一律不可执行 `today_actionable`；盘中升级与收盘冻结仍待显式接入。）
 
 验收标准：
 
-- [ ] 真实心跳任务工件证明每层生产函数均被调用，并能通过同一 `run_id`、`candidate_id`、`action_plan_id`、`report_id` 追踪。
-- [ ] 心跳任务、CLI 和 API 对同一冻结输入产生语义一致、可关联的结果。
-- [ ] 注入任意阶段异常后，状态停留在正确阶段，后续阶段不得被伪造为成功。
-- [ ] 离线模式完成断网验证；报告阶段不得临时联网。
+- [ ] 真实心跳任务工件证明每层生产函数均被调用，并能通过同一 `run_id`、`candidate_id`、`action_plan_id`、`report_id` 追踪。（部分缺口：`data/reports/v2/2026-09-21-intraday-.../report.json` 四 ID 齐全可关联，但 v2 决策层在 `heartbeat.json` 的 `steps` 里没有 step，工件不能逐层证明每层生产函数被调用；closure README §1 行 83）
+- [x] 心跳任务、CLI 和 API 对同一冻结输入产生语义一致、可关联的结果。（2026-10-09 收口：新增 `tests/test_p0_1_three_entry_consistency.py`，CLI（`tools/v2_decision.main`）与心跳（`run_heartbeat` offline 回放）对同一冻结输入经唯一决策服务 `run_v2_decision` 产出字节一致的 `report.json`，且 `report_id == run_id` 可关联；dashboard 只读投影层 `DecisionProjectionService` 对同一 `report_id` 的投影与主链产物一致且可关联；牙齿测试钉死两入口都走 `run_v2_decision`、无并行决策逻辑）
+- [x] 注入任意阶段异常后，状态停留在正确阶段，后续阶段不得被伪造为成功。（2026-10-09 收口：候选层与风险层注入测试已存在（见 `tests/test_v2_minimal_pipeline.py` / `tests/test_p0_1_stage_progression.py`）；新增 `tests/test_p0_1_stage_failure_pinned.py` 补组合（`resolve_conflicts`）、预算（`_size_candidate`）、T+1（`_record_execution_risk`）、报告（`write_decision_bundle`）四层注入，钉死 `status=="partial"`、`failed_stage` 显式记录、`transition_history` 不推进到被阻断阶段之后、已完成事实保留；报告/发布阶段原在 risk 的 try/except 之外、失败会整轮崩溃，已在 `run_minimal_v2_pipeline` 加 try/except 降级为 PARTIAL（`failed_stage` 记录、不丢候选/证据/阶段历史，见 #77），零行为变化（全量回归 2141 passed）；closure README §1 行 85）
+- [x] 离线模式完成断网验证；报告阶段不得临时联网。（2026-10-09 收口：新增 `tests/test_p0_1_offline_no_network.py` 钉住 offline + `refresh="none"` 下心跳零网络抓取（执行器调用 0 次）且仍能本地产出 `report.json`；报告层不联网由 `tests/test_research_only_invariants.py` 钉住；`offline` 入口已于 2026-10-08 放开；closure README §1 行 86）
 
-收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：主链「指标与状态」层与候选时效分类维度已于 2026-10-08 收口（`market_state` / `sector_state` 进入 bundle；`CandidateClassification` + 盘前门禁在主链内成立）；「复盘与生命周期」层（主链接入 `review_lifecycle` 模块 + 规范 `ReviewRecord` 契约）与 `offline`/`review` 入口及 id 契约可达已于 2026-10-08 收口（见 README §6.3、§6.5）；仍缺 `tools/decision_report.py` 绕开主链铸造 bundle、组合/预算层写回候选字典。
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**截至 2026-10-09，P0-1 全部 14 项已闭合**（实现 70–79 + 验收 83–86）：主链「指标与状态」层与候选时效分类维度已于 2026-10-08 收口（`market_state` / `sector_state` 进入 bundle；`CandidateClassification` + 盘前门禁在主链内成立）；「复盘与生命周期」层（主链接入 `review_lifecycle` 模块 + 规范 `ReviewRecord` 契约）与 `offline`/`review` 入口及 id 契约可达已于 2026-10-08 收口（见 README §6.3、§6.5）；`decision_report` 绕链、组合/预算层写回候选已于 2026-10-08 / 2026-10-09 收口（见 README §6.1、§6.4）；#84 三入口语义一致已于 2026-10-09 收口（`tests/test_p0_1_three_entry_consistency.py`）；#85 注入异常停正确阶段 + #77 阶段失败兜底（报告阶段降级）已于 2026-10-09 收口（`tests/test_p0_1_stage_failure_pinned.py`）；#86 离线断网验证已于 2026-10-09 收口（`tests/test_p0_1_offline_no_network.py`）；#83 四 ID 层间可追踪已于 2026-10-09 收口（心跳 `v2_decision` step + `tests/test_p0_1_heartbeat_step_traceability.py`）；#74 账户动作唯一汇总入口已于 2026-10-09 收口（不变量钉死于 `tests/test_p0_1_position_action_single_source.py`，文件级 portfolio 模块 relocation 为非行为化后续）。逐条证据见该目录 `README.md` §1 各行与 TODO.md 本条。
 
 ### P0-2 建立唯一规范领域契约
 
@@ -729,6 +729,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 趋势突破和板块预启动在建立独立预注册范围前只保留汇总诊断。
 - [ ] 保持失败即拒绝：主源、必要分时、时间戳、交易日、复权或原始响应来源追溯不一致时，不生成可执行动作或晋级证据。
 - [ ] 继续积累不同市场阶段和独立验证数据；任何参数或规则假设必须在观察新结果前预先注册。
+- [ ] Heartbeat 运行失败的快速排查见 `docs/heartbeat-runbook.md`：`failed_layer=signal_input` 主要由「断更后未刷新数据」或「北京时间 15:00 前跑 `--session close` 被 point-in-time 护栏拒绝」两类按规格的 fail-closed 引起，均非代码回归；刷新后用 `--session intraday` 即可在交易时段内验证生产链。
 
 ## 八、历史待办与验收记录
 

@@ -1127,7 +1127,45 @@ def run_minimal_v2_pipeline(
         status=status.value,
         payload=payload,
     )
-    written = write_decision_bundle(output_dir, bundle)
+    try:
+        written = write_decision_bundle(output_dir, bundle)
+    except Exception:
+        # TODO.md:85 / :77 — a report/publish-stage failure must degrade to a
+        # PARTIAL artifact with the failure position recorded, not discard the
+        # whole run.  Crashing here would throw away the candidate, evidence and
+        # transition history already produced and hand the caller a bare exception
+        # instead of a diagnosable partial decision.
+        failed_stage = failed_stage or stage
+        status = DecisionStatus.PARTIAL
+        reason_codes = (*reason_codes, "report_stage_failed")
+        payload = _payload(
+            run_id=identity,
+            trade_date=data_date,
+            mode=mode,
+            status=status,
+            stage=stage,
+            source_gate=source_gate,
+            candidates=candidates,
+            position_actions=position_actions,
+            execution_plans=execution_plans,
+            conflict_resolutions=conflict_resolutions,
+            transitions=transitions,
+            reason_codes=reason_codes,
+            facts_integrity=facts_integrity,
+            additional_evidence_refs=additional_evidence_refs,
+            account_constraints=account_constraints,
+            failed_stage=failed_stage,
+            position_states=recorded_states,
+            market_state=market_state,
+            sector_state=sector_state,
+        )
+        bundle = build_decision_bundle(
+            report_id=identity,
+            input_manifest_hash=manifest_hash,
+            status=status.value,
+            payload=payload,
+        )
+        written = write_decision_bundle(output_dir, bundle)
     return MinimalV2PipelineResult(
         stage=stage,
         bundle=bundle,
