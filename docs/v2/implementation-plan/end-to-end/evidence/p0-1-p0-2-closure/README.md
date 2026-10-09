@@ -45,7 +45,7 @@
 | 109 | `SourceGate` 完整字段 | **已实现** | `contracts.py:416` 十字段齐全 → 已勾。口径说明：TODO 提到的原始 `ok` 在 v2 契约里规范为 `available`，不是缺失 |
 | 110 | `holding_account` / `position_lot` | **部分（position_lot 已落地；holding_account 未落地）** | 规范 `PositionLot` 已落地（`contracts.py`，统一字段 + transaction_id / source_action_id / reconciliation_source / reconciliation_status 交易与对账追溯，`cost_basis` 仅盈亏管理；schema + 反例测试钉在 `tests/test_p0_2_dto_schemas_and_roundtrip.py`）。`holding_account` 无规范 DTO：portfolio 运营层已有同名 `HoldingAccount`（`portfolio/account.py`，Decimal/DB 持久化），契约层直接同名会破坏单一入口断言（`tests/test_p0_2_contract_single_entry.py`），须先把 portfolio 迁移到规范 DTO，为独立收口 |
 | 111 | `review_record` | **部分（DTO 已落地，未接入主链）** | 规范 `ReviewRecord` 已落地（`contracts.py`，含 candidate_id / action_plan_id / review_date / expected_path / actual_path / miss_reason / data_issue / strategy_issue / execution_issue / lessons / bundle_summary / market_source_refs / period / version，schema + 反例测试齐全），`review_lifecycle.make_pending_review_record` 已可携带绑定字段；主链 bundle 仍走 `review_hooks` dict 投影，接入为独立收口 |
-| 112 | 规范 `action_plan` 完整字段 | **部分** | `contracts.py:612` 字段基本齐全，但缺 TODO 明列的「T+1 计划」（t1_plan 只在 DecisionBundle 分区，不在 action_plan 内） |
+| 112 | 规范 `action_plan` 完整字段 | **部分** | TODO 明列字段已齐（2026-10-09：`ActionPlan` 补 `source_gate`（`SourceGate | None`，与 RiskAssessment/StrategyCandidate 同口径）与 `t1_plan`（`{kind: {trigger, wait, cancel, invalidation, becomes_sellable}}`，与 DecisionBundle 分区形状一致）——二者为可选键，不进 schema required、`to_dict` 未设置时不输出，历史产物反序列化字节兼容；钉在 `tests/test_p0_2_dto_schemas_and_roundtrip.py`。主链仍不填这两个字段，接入为独立收口 |
 | 114 | `BudgetRequest` 消费规范 action_plan | **已实现** | `budget.py:28` + `propose_budget` 首行 isinstance 硬校验，每条腿显式给 cash_delta / exposure_delta → 已勾 |
 | 115 | DecisionBundle 强类型不可变 v2 | **已实现** | `decision_bundle.py:38` frozen dataclass + `schema_version must be 2` → 已勾 |
 | 116 | DecisionBundle 扩展字段 | **已实现** | 五个 payload 分区在 `_REQUIRED_PAYLOAD_KEYS`；三个注册字段要么全给要么全无 → 已勾 |
@@ -188,7 +188,7 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
    （`candidate_not_today_actionable`），使"盘前没有当日分时证据不得输出今天可试"在主链内成立。
    钉在 `tests/test_p0_1_indicator_state_and_preopen_gate.py`（含 `build_action_plan` 门禁）。
 7. ~~**契约单一入口（121）**~~ —— **2026-09-24 已收口**（见第七节）。
-8. **规范 DTO 剩余缺口** —— **2026-10-09 更新**：`StrategyCandidate`（TODO 107）、`ReviewRecord`（TODO 111）、`PositionLot`（TODO 110 前半）的规范 DTO + JSON Schema + 往返/反例测试均已落地；剩余：① `HoldingAccount` 规范 DTO（契约层同名会与 portfolio 运营类撞名破坏单一入口断言，须先迁移 portfolio → contracts，触 DB 持久化路径，独立收口）；② 上述 DTO **接入主链**（候选/复盘/持仓分区从 dict 换为规范 DTO，改变 bundle 产物序列化，须字节级产物对比后进行）；③ `ActionPlan` 补 `t1_plan` 字段（TODO 112）。
+8. **规范 DTO 剩余缺口** —— **2026-10-09 更新**：`StrategyCandidate`（TODO 107）、`ReviewRecord`（TODO 111）、`PositionLot`（TODO 110 前半）的规范 DTO + JSON Schema + 往返/反例测试均已落地；`ActionPlan` 已补齐 TODO 明列的 `source_gate` / `t1_plan`（可选键，历史产物字节兼容）。剩余：① `HoldingAccount` 规范 DTO（契约层同名会与 portfolio 运营类撞名破坏单一入口断言，须先迁移 portfolio → contracts，触 DB 持久化路径，独立收口）；② 已落地 DTO **接入主链**（候选/复盘/持仓分区从 dict 换为规范 DTO、ActionPlan 填 `t1_plan`/`source_gate`，改变 bundle 产物序列化，须字节级产物对比后进行）。
 
 ## 七、契约单一入口收口（2026-09-24 补记）
 

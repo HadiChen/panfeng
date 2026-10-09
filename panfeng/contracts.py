@@ -204,6 +204,11 @@ _ACTION_PLAN_KEYS = frozenset(
     }
 )
 
+# TODO.md:114 keys that are part of the canonical field list but optional:
+# omitted entirely from ``to_dict`` when unset, never required by ``from_dict``
+# (historical artifacts predate them) and not listed in the schema ``required``.
+_ACTION_PLAN_OPTIONAL_KEYS = frozenset({"source_gate", "t1_plan"})
+
 
 def _text(value: object, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
@@ -778,6 +783,8 @@ class ActionPlan:
     position_precondition: str | None = None
     sellable_quantity: int = 0
     locked_quantity: int = 0
+    source_gate: SourceGate | None = None
+    t1_plan: Mapping[str, Mapping[str, Any]] | None = None
     reason_codes: tuple[str, ...] = ()
     research_only: bool = True
     object_type: str = field(default=CANONICAL_OBJECT_TYPES["action_plan"], init=False)
@@ -839,6 +846,23 @@ class ActionPlan:
         locked_quantity = _coerce_non_negative_int(
             self.locked_quantity, "locked_quantity"
         )
+        if self.source_gate is not None and not isinstance(
+            self.source_gate, SourceGate
+        ):
+            raise ValueError("source_gate must be a SourceGate or None")
+        if self.t1_plan is not None:
+            if not isinstance(self.t1_plan, Mapping):
+                raise ValueError("t1_plan must be a mapping or None")
+            normalized_t1: dict[str, dict[str, Any]] = {}
+            for scenario_kind, scenario in self.t1_plan.items():
+                if not isinstance(scenario_kind, str) or not scenario_kind.strip():
+                    raise ValueError("t1_plan keys must be non-empty strings")
+                if not isinstance(scenario, Mapping):
+                    raise ValueError("t1_plan scenarios must be mappings")
+                normalized_t1[scenario_kind] = dict(scenario)
+            t1_plan: Mapping[str, Mapping[str, Any]] | None = normalized_t1
+        else:
+            t1_plan = None
         reason_codes = _string_tuple(
             self.reason_codes,
             field_name="reason_codes",
@@ -932,6 +956,8 @@ class ActionPlan:
         object.__setattr__(self, "position_precondition", position_precondition)
         object.__setattr__(self, "sellable_quantity", sellable_quantity)
         object.__setattr__(self, "locked_quantity", locked_quantity)
+        object.__setattr__(self, "source_gate", self.source_gate)
+        object.__setattr__(self, "t1_plan", t1_plan)
         object.__setattr__(self, "reason_codes", reason_codes)
 
     @property
@@ -947,7 +973,7 @@ class ActionPlan:
         # report is where the claim has to hold.
         if self.research_only is not True:
             raise ValueError("research_only must remain true")
-        return {
+        result: dict[str, object] = {
             "object_type": self.object_type,
             "action_type": self.action_type.value,
             "classification": self.classification.value,
@@ -979,13 +1005,22 @@ class ActionPlan:
             "reason_codes": list(self.reason_codes),
             "research_only": True,
         }
+        # TODO.md:114 optional keys: omitted entirely when unset so plans built
+        # before these fields existed serialize byte-identically.
+        if self.source_gate is not None:
+            result["source_gate"] = self.source_gate.to_dict()
+        if self.t1_plan is not None:
+            result["t1_plan"] = {
+                kind: dict(scenario) for kind, scenario in self.t1_plan.items()
+            }
+        return result
 
     @classmethod
     def from_dict(cls, value: Mapping[str, object]) -> "ActionPlan":
         if not isinstance(value, Mapping):
             raise ValueError("action plan must be an object")
         keys = set(value)
-        unknown = sorted(keys - _ACTION_PLAN_KEYS)
+        unknown = sorted(keys - _ACTION_PLAN_KEYS - _ACTION_PLAN_OPTIONAL_KEYS)
         if unknown:
             raise ValueError(
                 f"action plan contains unknown fields: {', '.join(unknown)}"
@@ -1042,6 +1077,12 @@ class ActionPlan:
             position_precondition=value.get("position_precondition"),  # type: ignore[arg-type]
             sellable_quantity=value.get("sellable_quantity", 0),  # type: ignore[arg-type]
             locked_quantity=value.get("locked_quantity", 0),  # type: ignore[arg-type]
+            source_gate=(
+                None
+                if value.get("source_gate") is None
+                else SourceGate.from_dict(value["source_gate"])  # type: ignore[arg-type]
+            ),
+            t1_plan=value.get("t1_plan"),  # type: ignore[arg-type]
             reason_codes=tuple(value.get("reason_codes", ())),  # type: ignore[arg-type]
             research_only=value.get("research_only", True),  # type: ignore[arg-type]
         )
@@ -1100,6 +1141,11 @@ def action_plan_json_schema() -> dict[str, Any]:
             "position_precondition": {"type": ["string", "null"]},
             "sellable_quantity": {"type": "integer", "minimum": 0},
             "locked_quantity": {"type": "integer", "minimum": 0},
+            "source_gate": {"type": "object"},
+            "t1_plan": {
+                "type": "object",
+                "additionalProperties": {"type": "object"},
+            },
             "reason_codes": {"type": "array", "items": {"type": "string"}},
             "research_only": {"const": True},
         },

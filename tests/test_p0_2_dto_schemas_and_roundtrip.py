@@ -18,6 +18,10 @@ from typing import Any
 import pytest
 
 from panfeng.contracts import (
+    ActionPlan,
+    ActionType,
+    Classification,
+    DecisionStatus,
     EvidenceKind,
     EvidenceStatus,
     PositionLot,
@@ -25,8 +29,10 @@ from panfeng.contracts import (
     RiskDecisionStatus,
     RiskOverlay,
     ReviewRecord,
+    SetupType,
     SignalEvidence,
     SourceGate,
+    StructureStage,
     action_plan_json_schema,
     position_lot_json_schema,
     review_record_json_schema,
@@ -385,6 +391,126 @@ def test_position_lot_counterexamples() -> None:
         PositionLot(**{**base, "version": "2"})
     with pytest.raises(ValueError):  # 缺必填
         PositionLot.from_dict({"object_type": "position_lot", "lot_id": "l"})
+
+
+# ---- ActionPlan 可选键（TODO:114：source_gate / t1_plan）----------------------
+
+
+def _plan() -> ActionPlan:
+    return ActionPlan(
+        action_type=ActionType.OPEN,
+        classification=Classification.CONFIRMED_ENTRY,
+        decision_status=DecisionStatus.READY,
+        structure_stage=StructureStage.TREND_RECLAIM,
+        setup_type=SetupType.TREND_RECLAIM_VWAP,
+        risk_overlay=RiskOverlay.NONE,
+        evidence_status=EvidenceStatus.AVAILABLE,
+        generated_at=GEN_AT,
+        as_of=AS_OF,
+        source="hithink",
+        data_date="2026-09-22",
+        confidence=0.6,
+        is_hard_constraint=False,
+        evidence_refs=("fact:1",),
+        action_plan_id="plan-1",
+        candidate_id="cand-1",
+        account_id="acct:1",
+        entry_band=(10.0, 10.5),
+        pressure=12.0,
+        invalidation=9.0,
+        executable=True,
+    )
+
+
+def test_action_plan_without_optional_keys_is_byte_compatible() -> None:
+    plan = _plan()
+    payload = plan.to_dict()
+    # 不带新字段时序列化产物与历史版本逐字节一致（不改变产物约束）
+    assert "source_gate" not in payload
+    assert "t1_plan" not in payload
+    restored = ActionPlan.from_dict(payload)
+    assert restored == plan
+    # 旧产物 dict（无新键）仍可反序列化
+    legacy = dict(payload)
+    assert ActionPlan.from_dict(legacy) == plan
+
+
+def test_action_plan_with_optional_keys_round_trips() -> None:
+    base = _plan()
+    gate = _gate()
+    t1 = {
+        "buy_confirm": {
+            "trigger": "open above 10.2",
+            "wait": "no volume",
+            "cancel": "gap down",
+            "invalidation": "break 9.8",
+            "becomes_sellable": "2026-09-23",
+        }
+    }
+    plan = ActionPlan(
+        action_type=base.action_type,
+        classification=base.classification,
+        decision_status=base.decision_status,
+        structure_stage=base.structure_stage,
+        setup_type=base.setup_type,
+        risk_overlay=base.risk_overlay,
+        evidence_status=base.evidence_status,
+        generated_at=base.generated_at,
+        as_of=base.as_of,
+        source=base.source,
+        data_date=base.data_date,
+        confidence=base.confidence,
+        is_hard_constraint=base.is_hard_constraint,
+        evidence_refs=base.evidence_refs,
+        executable=base.executable,
+        action_plan_id=base.action_plan_id,
+        candidate_id=base.candidate_id,
+        account_id=base.account_id,
+        entry_band=base.entry_band,
+        pressure=base.pressure,
+        invalidation=base.invalidation,
+        source_gate=gate,
+        t1_plan=t1,
+    )
+    payload = plan.to_dict()
+    assert payload["source_gate"] == gate.to_dict()
+    assert payload["t1_plan"] == t1
+    restored = ActionPlan.from_dict(payload)
+    assert restored == plan
+    assert restored.digest() == plan.digest()
+    assert restored.source_gate is not None and restored.source_gate.gate_id == "g:1"
+
+
+def test_action_plan_optional_key_counterexamples() -> None:
+    base = _plan()
+    init_fields = {
+        f: getattr(base, f) for f in base.__dataclass_fields__ if f != "object_type"
+    }
+
+    def variant(**overrides: Any) -> ActionPlan:
+        return ActionPlan(**{**init_fields, **overrides})
+
+    with pytest.raises(ValueError):  # source_gate 必须是 SourceGate 或 None
+        variant(source_gate={"gate_id": "g"})
+    with pytest.raises(ValueError):  # t1_plan 须为 mapping
+        variant(t1_plan="tomorrow")
+    with pytest.raises(ValueError):  # t1_plan 键须非空字符串
+        variant(t1_plan={"": {"trigger": "x"}})
+    with pytest.raises(ValueError):  # t1_plan 场景须为 mapping
+        variant(t1_plan={"buy_confirm": "no"})
+    # 未知键仍拒绝
+    payload = base.to_dict() | {"forged": True}
+    with pytest.raises(ValueError):
+        ActionPlan.from_dict(payload)
+
+
+def test_action_plan_schema_optional_keys() -> None:
+    schema = action_plan_json_schema()
+    assert "source_gate" in schema["properties"]
+    assert "t1_plan" in schema["properties"]
+    # 可选键不得进入 required（历史产物兼容）
+    assert "source_gate" not in schema["required"]
+    assert "t1_plan" not in schema["required"]
 
 
 def test_all_schemas_present_and_closed() -> None:
