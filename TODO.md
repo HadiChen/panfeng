@@ -125,7 +125,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 非法枚举、分类混用、互斥动作共存、阻断状态可执行等反例全部失败即拒绝。
 - [ ] `DecisionBundle` 每个分区都反序列化为强类型 DTO，不能只检查分区键存在。
 
-收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：只有 `ActionPlan` 有 JSON Schema；`strategy_candidate` / `holding_account` / `position_lot` / `review_record` 没有规范 DTO（主链用 dict，后两者全仓无定义）；证据 DTO 尚未接入生产链（生产证据走候选字段与 `RiskAssessment.evidence_families`，后者是 `sector` / `risk` / `momentum` 另一套更粗的词表）；`DecisionBundle` 只有 `position_actions` 分区反序列化为强类型 DTO。（契约入口已于 2026-09-24 收口，见第 123 行。）
+收口依据：`docs/v2/implementation-plan/end-to-end/evidence/p0-1-p0-2-closure/`。**未勾项均为真实缺口，不是漏勾**，逐条写明在该目录的 `README.md`：JSON Schema 已覆盖 `ActionPlan` / `SignalEvidence` / `SourceGate` / `RiskAssessment` / `ReviewRecord` / `StrategyCandidate` / `PositionLot`（2026-10-09）；规范 DTO 已落地 `strategy_candidate` / `review_record` / `position_lot`（2026-10-09，含 schema 与往返/反例测试），**但均未接入主链**（候选/复盘/持仓分区仍用 dict，接入须字节级产物对比后进行）；`holding_account` 仍无规范 DTO——portfolio 运营层已有同名类（`portfolio/account.py`），契约层直接同名会破坏单一入口断言，须先迁移 portfolio → contracts，为独立收口；证据 DTO 尚未接入生产链（生产证据走候选字段与 `RiskAssessment.evidence_families`，后者是 `sector` / `risk` / `momentum` 另一套更粗的词表）；`DecisionBundle` 只有 `position_actions` 分区反序列化为强类型 DTO。（契约入口已于 2026-09-24 收口，见第 123 行。）
 
 ### P0-3 完整实现事实、来源、资产类型和来源追溯
 

@@ -1106,6 +1106,208 @@ def action_plan_json_schema() -> dict[str, Any]:
     }
 
 
+_POSITION_LOT_ROLES = frozenset({"core", "trading"})
+_POSITION_LOT_HORIZONS = frozenset(
+    {"cycle_position", "swing_position", "tactical_position"}
+)
+_POSITION_LOT_STATUSES = frozenset({"open", "closed"})
+_POSITION_LOT_RECONCILIATION = frozenset(
+    {"pending", "reconciled", "mismatch", "unknown"}
+)
+
+
+@dataclass(frozen=True)
+class PositionLot:
+    """Canonical per-lot holding record (TODO.md:112).
+
+    P0-2 gap: ``holding_account`` / ``position_lot`` had no canonical DTO at the
+    contract entry -- the portfolio layer keeps its own operational
+    ``Lot``/``HoldingAccount`` (Decimal-based, DB-persisted), and the main chain
+    carried lots as anonymous dicts.  This is the contract that object must
+    satisfy: unified fields plus transaction and reconciliation source
+    traceability (``transaction_id`` / ``source_action_id`` /
+    ``reconciliation_source`` / ``reconciliation_status``).
+
+    ``cost_basis`` is recorded for P&L and portfolio management only -- it never
+    participates in identity, sellability or reconciliation decisions; those run
+    off ``price`` / ``available_on`` / the ledger's own consumptions.
+
+    Naming note: the canonical class is ``PositionLot`` (not the portfolio's
+    ``Lot``) so the contract-entry name does not collide with the operational
+    type; migrating the portfolio layer onto this DTO is the single-entry
+    follow-up (TODO.md:112 wiring), deliberately not bundled into the same
+    change that defines the contract.
+    """
+
+    lot_id: str
+    account_id: str
+    symbol: str
+    quantity: int
+    price: float
+    executed_at: datetime
+    strategy_id: str
+    role: str  # "core" | "trading"
+    reconciliation_source: str
+    reconciliation_status: str  # pending | reconciled | mismatch | unknown
+    asset_type: str = "stock"
+    available_on: str | None = None  # ISO date; None = not sellable yet
+    opened_quantity: int | None = None
+    holding_horizon: str = "swing_position"
+    status: str = "open"  # "open" | "closed"
+    transaction_id: str | None = None
+    source_action_id: str | None = None
+    cost_basis: float | None = None  # P&L / management only
+    evidence_refs: tuple[str, ...] = ()
+    version: int = 2
+    object_type: str = field(default=CANONICAL_OBJECT_TYPES["position_lot"], init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "lot_id", _text(self.lot_id, "lot_id"))
+        object.__setattr__(self, "account_id", _text(self.account_id, "account_id"))
+        object.__setattr__(self, "symbol", _text(self.symbol, "symbol"))
+        object.__setattr__(self, "strategy_id", _text(self.strategy_id, "strategy_id"))
+        object.__setattr__(
+            self,
+            "reconciliation_source",
+            _text(self.reconciliation_source, "reconciliation_source"),
+        )
+        if isinstance(self.quantity, bool) or not isinstance(self.quantity, int):
+            raise ValueError("quantity must be an integer")
+        if self.quantity <= 0:
+            raise ValueError("quantity must be positive")
+        object.__setattr__(
+            self,
+            "price",
+            _coerce_float(self.price, field_name="price", minimum=0.0, maximum=None),
+        )
+        object.__setattr__(
+            self, "executed_at", _timestamp_value(self.executed_at, "executed_at")
+        )
+        if self.role not in _POSITION_LOT_ROLES:
+            raise ValueError("role must be core or trading")
+        if self.holding_horizon not in _POSITION_LOT_HORIZONS:
+            raise ValueError("unsupported holding_horizon")
+        if self.status not in _POSITION_LOT_STATUSES:
+            raise ValueError("lot status must be open or closed")
+        if self.reconciliation_status not in _POSITION_LOT_RECONCILIATION:
+            raise ValueError("unsupported reconciliation_status")
+        if self.available_on is not None:
+            object.__setattr__(
+                self, "available_on", _coerce_date(self.available_on, "available_on")
+            )
+        if self.opened_quantity is not None:
+            object.__setattr__(
+                self,
+                "opened_quantity",
+                _coerce_non_negative_int(self.opened_quantity, "opened_quantity"),
+            )
+        if self.transaction_id is not None:
+            object.__setattr__(
+                self, "transaction_id", _text(self.transaction_id, "transaction_id")
+            )
+        if self.source_action_id is not None:
+            object.__setattr__(
+                self,
+                "source_action_id",
+                _text(self.source_action_id, "source_action_id"),
+            )
+        if self.cost_basis is not None:
+            object.__setattr__(
+                self,
+                "cost_basis",
+                _coerce_float(
+                    self.cost_basis, field_name="cost_basis", minimum=0.0, maximum=None
+                ),
+            )
+        object.__setattr__(
+            self,
+            "evidence_refs",
+            _string_tuple(
+                self.evidence_refs, field_name="evidence_refs", allow_empty=True
+            ),
+        )
+        if not isinstance(self.version, int) or isinstance(self.version, bool):
+            raise ValueError("version must be an integer")
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "object_type": self.object_type,
+            "lot_id": self.lot_id,
+            "account_id": self.account_id,
+            "symbol": self.symbol,
+            "asset_type": self.asset_type,
+            "quantity": self.quantity,
+            "price": self.price,
+            "executed_at": _timestamp_text(self.executed_at),
+            "strategy_id": self.strategy_id,
+            "role": self.role,
+            "reconciliation_source": self.reconciliation_source,
+            "reconciliation_status": self.reconciliation_status,
+            "holding_horizon": self.holding_horizon,
+            "status": self.status,
+            "version": self.version,
+        }
+        if self.available_on is not None:
+            result["available_on"] = self.available_on
+        if self.opened_quantity is not None:
+            result["opened_quantity"] = self.opened_quantity
+        if self.transaction_id is not None:
+            result["transaction_id"] = self.transaction_id
+        if self.source_action_id is not None:
+            result["source_action_id"] = self.source_action_id
+        if self.cost_basis is not None:
+            result["cost_basis"] = self.cost_basis
+        if self.evidence_refs:
+            result["evidence_refs"] = list(self.evidence_refs)
+        return result
+
+    def digest(self) -> str:
+        return _canonical_digest(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "PositionLot":
+        if not isinstance(value, Mapping):
+            raise ValueError("position_lot must be a mapping")
+        if value.get("object_type") != CANONICAL_OBJECT_TYPES["position_lot"]:
+            raise ValueError("object_type must be position_lot")
+        for required in (
+            "lot_id",
+            "account_id",
+            "symbol",
+            "quantity",
+            "price",
+            "executed_at",
+            "strategy_id",
+            "role",
+            "reconciliation_source",
+            "reconciliation_status",
+        ):
+            if required not in value:
+                raise ValueError(f"position_lot missing required field: {required}")
+        return cls(
+            lot_id=str(value["lot_id"]),
+            account_id=str(value["account_id"]),
+            symbol=str(value["symbol"]),
+            quantity=value["quantity"],
+            price=value["price"],
+            executed_at=value["executed_at"],
+            strategy_id=str(value["strategy_id"]),
+            role=str(value["role"]),
+            reconciliation_source=str(value["reconciliation_source"]),
+            reconciliation_status=str(value["reconciliation_status"]),
+            asset_type=value.get("asset_type", "stock"),
+            available_on=value.get("available_on"),
+            opened_quantity=value.get("opened_quantity"),
+            holding_horizon=value.get("holding_horizon", "swing_position"),
+            status=value.get("status", "open"),
+            transaction_id=value.get("transaction_id"),
+            source_action_id=value.get("source_action_id"),
+            cost_basis=value.get("cost_basis"),
+            evidence_refs=tuple(value.get("evidence_refs", ())),
+            version=value.get("version", 2),
+        )
+
+
 @dataclass(frozen=True)
 class ReviewRecord:
     """Canonical lifecycle record tying a decision run to its post-hoc review.
@@ -1627,6 +1829,65 @@ def risk_assessment_json_schema() -> dict[str, Any]:
     }
 
 
+def position_lot_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 PositionLot",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "lot_id",
+            "account_id",
+            "symbol",
+            "asset_type",
+            "quantity",
+            "price",
+            "executed_at",
+            "strategy_id",
+            "role",
+            "reconciliation_source",
+            "reconciliation_status",
+            "holding_horizon",
+            "status",
+            "version",
+        ],
+        "properties": {
+            "object_type": {"const": "position_lot"},
+            "lot_id": {"type": "string", "minLength": 1},
+            "account_id": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "asset_type": {"type": "string"},
+            "quantity": {"type": "integer", "exclusiveMinimum": 0},
+            "price": {"type": "number", "minimum": 0.0},
+            "executed_at": {"type": "string", "format": "date-time"},
+            "strategy_id": {"type": "string", "minLength": 1},
+            "role": {"type": "string", "enum": ["core", "trading"]},
+            "reconciliation_source": {"type": "string", "minLength": 1},
+            "reconciliation_status": {
+                "type": "string",
+                "enum": ["pending", "reconciled", "mismatch", "unknown"],
+            },
+            "available_on": {"type": "string", "format": "date"},
+            "opened_quantity": {"type": "integer", "minimum": 0},
+            "holding_horizon": {
+                "type": "string",
+                "enum": [
+                    "cycle_position",
+                    "swing_position",
+                    "tactical_position",
+                ],
+            },
+            "status": {"type": "string", "enum": ["open", "closed"]},
+            "transaction_id": {"type": "string", "minLength": 1},
+            "source_action_id": {"type": "string", "minLength": 1},
+            "cost_basis": {"type": "number", "minimum": 0.0},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "version": {"type": "integer"},
+        },
+    }
+
+
 def review_record_json_schema() -> dict[str, Any]:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1686,11 +1947,13 @@ __all__ = [
     "SetupType",
     "SignalEvidence",
     "SourceGate",
+    "PositionLot",
     "StrategyCandidate",
     "StructureStage",
     "UTC",
     "validate_action_combination",
     "action_plan_json_schema",
+    "position_lot_json_schema",
     "review_record_json_schema",
     "risk_assessment_json_schema",
     "signal_evidence_json_schema",

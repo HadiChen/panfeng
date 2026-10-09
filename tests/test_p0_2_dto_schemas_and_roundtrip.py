@@ -1,22 +1,26 @@
 """P0-2 验收 #124/#125：规范 DTO 的构造/不可变/JSON 往返/JSON Schema/反例。
 
 覆盖 `signal_evidence` / `source_gate` / `risk_overlay`(`RiskAssessment`) /
-`review_record` 四个已在 `panfeng.contracts` 落地的规范 DTO（与现有
-`tests/test_p0_2_strategy_candidate.py` 互补）。`strategy_candidate` 另见其专属测试。
+`review_record` / `position_lot` 五个已在 `panfeng.contracts` 落地的规范 DTO
+（与现有 `tests/test_p0_2_strategy_candidate.py` 互补）。`strategy_candidate`
+另见其专属测试。
 
 反例覆盖（#125）：非法枚举、跨字段规则（generated_at<as_of、置信度越界、
-research_only 必须为真、风险否决须配 risk_veto 覆盖、review status 闭集、version 须整数）。
+research_only 必须为真、风险否决须配 risk_veto 覆盖、review status 闭集、
+version 须整数、lot 数量须正、时间戳须带时区）。
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any
 
 import pytest
 
 from panfeng.contracts import (
     EvidenceKind,
     EvidenceStatus,
+    PositionLot,
     RiskAssessment,
     RiskDecisionStatus,
     RiskOverlay,
@@ -24,6 +28,7 @@ from panfeng.contracts import (
     SignalEvidence,
     SourceGate,
     action_plan_json_schema,
+    position_lot_json_schema,
     review_record_json_schema,
     risk_assessment_json_schema,
     signal_evidence_json_schema,
@@ -270,6 +275,118 @@ def test_review_record_schema_and_counterexamples() -> None:
         )
 
 
+# ---- PositionLot -------------------------------------------------------------
+
+
+def _lot() -> PositionLot:
+    return PositionLot(
+        lot_id="lot:1",
+        account_id="acct:1",
+        symbol="600000",
+        quantity=100,
+        price=10.5,
+        executed_at=datetime(2026, 9, 21, 7, 0, tzinfo=TZ),
+        strategy_id="trend_reclaim_vwap",
+        role="trading",
+        reconciliation_source="broker_statement",
+        reconciliation_status="reconciled",
+        available_on="2026-09-22",
+        opened_quantity=100,
+        transaction_id="tx:1",
+        source_action_id="ap:1",
+        cost_basis=10.55,
+        evidence_refs=("fact:fill:1",),
+    )
+
+
+def test_position_lot_round_trip_full_fields() -> None:
+    lot = _lot()
+    assert lot.object_type == "position_lot"
+    restored = PositionLot.from_dict(lot.to_dict())
+    assert restored == lot
+    assert restored.digest() == lot.digest()
+    assert restored.executed_at == lot.executed_at
+    assert restored.cost_basis == 10.55
+    assert restored.evidence_refs == ("fact:fill:1",)
+    with pytest.raises(Exception):
+        lot.quantity = 0  # type: ignore[misc]
+
+
+def test_position_lot_minimal_omits_optional() -> None:
+    lot = PositionLot(
+        lot_id="lot:2",
+        account_id="acct:1",
+        symbol="000001",
+        quantity=200,
+        price=12.0,
+        executed_at=AS_OF,
+        strategy_id="ma_pullback_confirm",
+        role="core",
+        reconciliation_source="manual_import",
+        reconciliation_status="pending",
+    )
+    payload = lot.to_dict()
+    assert payload["version"] == 2
+    assert "available_on" not in payload
+    assert "cost_basis" not in payload
+    assert "transaction_id" not in payload
+    assert "evidence_refs" not in payload
+    restored = PositionLot.from_dict(payload)
+    assert restored == lot
+
+
+def test_position_lot_schema_well_formed() -> None:
+    schema = position_lot_json_schema()
+    assert schema["properties"]["object_type"] == {"const": "position_lot"}
+    assert "lot_id" in schema["required"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["reconciliation_status"]["enum"] == [
+        "pending",
+        "reconciled",
+        "mismatch",
+        "unknown",
+    ]
+
+
+def test_position_lot_counterexamples() -> None:
+    base: dict[str, Any] = dict(
+        lot_id="lot:x",
+        account_id="acct:1",
+        symbol="600000",
+        quantity=100,
+        price=10.5,
+        executed_at=AS_OF,
+        strategy_id="s",
+        role="trading",
+        reconciliation_source="broker",
+        reconciliation_status="reconciled",
+    )
+    with pytest.raises(ValueError):  # quantity 必须为正
+        PositionLot(**{**base, "quantity": 0})
+    with pytest.raises(ValueError):  # quantity 必须整数
+        PositionLot(**{**base, "quantity": 100.5})
+    with pytest.raises(ValueError):  # 非法 role
+        PositionLot(**{**base, "role": "core_position"})
+    with pytest.raises(ValueError):  # 非法对账状态
+        PositionLot(**{**base, "reconciliation_status": "mismatched"})
+    with pytest.raises(ValueError):  # 非法 status
+        PositionLot(**{**base, "status": "frozen"})
+    with pytest.raises(ValueError):  # 非法 horizon
+        PositionLot(**{**base, "holding_horizon": "day_trade"})
+    with pytest.raises(ValueError):  # naive 时间戳
+        PositionLot(**{**base, "executed_at": datetime(2026, 9, 21, 7, 0)})
+    with pytest.raises(ValueError):  # available_on 非 ISO date
+        PositionLot(**{**base, "available_on": "09/22/2026"})
+    with pytest.raises(ValueError):  # price 非有限
+        PositionLot(**{**base, "price": float("nan")})
+    with pytest.raises(ValueError):  # opened_quantity 负数
+        PositionLot(**{**base, "opened_quantity": -1})
+    with pytest.raises(ValueError):  # version 须整数
+        PositionLot(**{**base, "version": "2"})
+    with pytest.raises(ValueError):  # 缺必填
+        PositionLot.from_dict({"object_type": "position_lot", "lot_id": "l"})
+
+
 def test_all_schemas_present_and_closed() -> None:
     # 每个已落地 DTO 都应有 draft-2020-12 schema 且禁止额外属性
     for schema in (
@@ -278,6 +395,7 @@ def test_all_schemas_present_and_closed() -> None:
         source_gate_json_schema(),
         risk_assessment_json_schema(),
         review_record_json_schema(),
+        position_lot_json_schema(),
     ):
         assert schema["$schema"].endswith("draft/2020-12/schema")
         assert schema["additionalProperties"] is False
