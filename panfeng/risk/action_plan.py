@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime, timezone
+from typing import Any
 
 from panfeng.contracts import (
     ActionPlan,
@@ -13,6 +15,7 @@ from panfeng.contracts import (
     EvidenceStatus,
     RiskOverlay,
     SetupType,
+    SourceGate,
     StructureStage,
 )
 
@@ -50,6 +53,8 @@ def build_action_plan(
     sellable_quantity: int = 0,
     locked_quantity: int = 0,
     candidate_classification: str | None = None,
+    source_gate: SourceGate | None = None,
+    t1_plan: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> ActionPlan:
     action_type = ActionType(action)
     classification_value = Classification(classification)
@@ -107,6 +112,8 @@ def build_action_plan(
         position_precondition=position_precondition,
         sellable_quantity=sellable_quantity,
         locked_quantity=locked_quantity,
+        source_gate=source_gate,
+        t1_plan=t1_plan,
         reason_codes=reasons,
     )
 

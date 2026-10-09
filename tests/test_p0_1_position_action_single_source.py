@@ -90,7 +90,9 @@ def _budget(snapshot):
     )
 
 
-def test_position_actions_are_the_unique_action_output_via_action_plan():
+def test_position_actions_are_the_unique_action_output_via_action_plan(
+    tmp_path: Path,
+):
     """钉住 #74：position_actions 是唯一动作出口，且每条都经 ActionPlan 契约。"""
     snapshot = _snapshot_without_position()
     context, policy = _budget(snapshot)
@@ -100,7 +102,8 @@ def test_position_actions_are_the_unique_action_output_via_action_plan():
         generated_at=GENERATED_AT,
         input_manifest_hash=MANIFEST,
         source_gate=_gate(),
-        output_dir=Path("/tmp/p0-1-single-source"),
+        # 产物不可变：必须用独立临时目录，共享固定目录会与历史运行冲突
+        output_dir=tmp_path,
         candidate_provider=lambda: (_candidate(),),
         portfolio_snapshot=snapshot,
         budget_context=context,

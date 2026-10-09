@@ -24,6 +24,7 @@ from panfeng.automation.review_lifecycle import (
 )
 from panfeng.automation.v2_pipeline import run_minimal_v2_pipeline
 from panfeng.contracts import (
+    ActionPlan,
     DecisionStatus,
     EvidenceStatus,
     ReviewRecord,
@@ -146,14 +147,17 @@ def test_build_review_lifecycle_pending_and_blocked():
     assert ready == [
         {
             "review_id": "2026-09-22-x:review",
+            "decision_run_id": "2026-09-22-x",
             "status": "pending",
             "reason_codes": ["a", "b"],
+            "version": 2,
         }
     ]
     blocked = build_review_lifecycle(
         "2026-09-22-x", DecisionStatus.BLOCKED, ("source_gate_unavailable",)
     )
     assert blocked[0]["status"] == "blocked"
+    assert blocked[0]["decision_run_id"] == "2026-09-22-x"
 
 
 def test_review_hook_object_is_canonical_entry():
@@ -202,9 +206,49 @@ def test_payload_delegates_review_hooks_to_lifecycle_layer(tmp_path: Path):
     payload = result.bundle.to_dict()
     expected = build_review_lifecycle(result.bundle.report_id, DecisionStatus.READY, ())
     assert payload["review_hooks"] == expected
+    # P0-2 (TODO.md:113)：review_hooks 元素是规范 ReviewRecord 的序列化，
+    # 携带 decision_run_id 身份与契约 version，且可经 from_dict 往返。
+    hook = payload["review_hooks"][0]
+    assert hook["review_id"] == f"{result.bundle.report_id}:review"
+    assert hook["decision_run_id"] == result.bundle.report_id
+    assert hook["status"] == "pending"
+    assert hook["version"] == 2
+    record = ReviewRecord.from_dict(hook)
+    assert record.to_dict() == hook
     assert payload["canonical_objects"][-1] == review_hook_object(
         result.bundle.report_id
     )
+
+
+def test_position_actions_carry_source_gate_and_t1_plan(tmp_path: Path):
+    """P0-2 (TODO:114)：主链产出的动作计划携带来源闸门与 T+1 计划。
+
+    t1_plan 形状与 bundle 的 t1_plan 分区一致（{kind: {trigger, wait, cancel,
+    invalidation, becomes_sellable}}），source_gate 是规范 SourceGate 序列化。
+    """
+    result = _run(
+        tmp_path,
+        mode="close",
+        snapshot=_snapshot_with_position(),
+        candidates=(_candidate(),),
+    )
+    payload = result.bundle.to_dict()
+    action = payload["position_actions"][0]
+    assert action["source_gate"] is not None
+    assert "gate_id" in action["source_gate"]
+    # t1_plan 在该层产出了次日场景时携带；存在时形状与 bundle 分区一致
+    if "t1_plan" in action:
+        assert action["t1_plan"]
+        for scenario in action["t1_plan"].values():
+            assert set(scenario) == {
+                "trigger",
+                "wait",
+                "cancel",
+                "invalidation",
+                "becomes_sellable",
+            }
+    plan = ActionPlan.from_dict(action)
+    assert plan.source_gate is not None
 
 
 # --- offline / review 入口可达 ---

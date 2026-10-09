@@ -33,16 +33,13 @@ def build_review_lifecycle(
     ``{run_id}:review``.  This is what the orchestrator emits at the
     ``review_pending`` stage; ``tools/review_signals.py`` consumes it later to
     write the completed ``review_record``.
+
+    P0-2 (TODO.md:113): the section is now the canonical ``ReviewRecord``
+    serialization (via :func:`make_pending_review_record`) instead of an
+    anonymous 3-key literal, so the bundle carries the record's identity
+    (``decision_run_id``) and contract ``version`` with it.
     """
-    review_id = f"{run_id}:review"
-    lifecycle_status = "pending" if status is DecisionStatus.READY else "blocked"
-    return [
-        {
-            "review_id": review_id,
-            "status": lifecycle_status,
-            "reason_codes": list(reason_codes),
-        }
-    ]
+    return [make_pending_review_record(run_id, status, reason_codes).to_dict()]
 
 
 def review_hook_object(run_id: str) -> dict[str, Any]:

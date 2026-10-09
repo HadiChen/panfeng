@@ -1098,6 +1098,7 @@ def run_minimal_v2_pipeline(
             locked_quantity=0,
             evidence_refs=source_gate.evidence_refs,
             blocking_reasons=reason_codes,
+            source_gate=source_gate,
         )
         position_actions = [fallback_action.to_dict()]
     payload = _payload(
@@ -1662,6 +1663,23 @@ def _cover_and_resolve_candidates(
             "sellable_quantity": sellable_quantity,
             "locked_quantity": locked_quantity,
             "evidence_refs": decision.winner_evidence_refs,
+            # TODO.md:114：动作计划携带其来源闸门与 T+1 计划（与 bundle 的
+            # t1_plan 分区同形状），数据源即本层的闸门对象与三段式次日场景。
+            "source_gate": source_gate,
+            "t1_plan": (
+                None
+                if scenarios is None or not scenarios.as_tuple()
+                else {
+                    scenario.kind: {
+                        "trigger": scenario.trigger,
+                        "wait": scenario.wait,
+                        "cancel": scenario.cancel,
+                        "invalidation": scenario.invalidation,
+                        "becomes_sellable": scenario.becomes_sellable,
+                    }
+                    for scenario in scenarios.as_tuple()
+                }
+            ),
         }
         resolved_items.append(
             {
