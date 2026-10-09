@@ -774,7 +774,6 @@ def run_heartbeat(
             raise ValueError(
                 f"{session} run requires a frozen {final_input_path.name} in {run_dir}"
             )
-        can_finalize = True
     else:
         decision_plan = build_command_plan(
             trade_date=trade_date,

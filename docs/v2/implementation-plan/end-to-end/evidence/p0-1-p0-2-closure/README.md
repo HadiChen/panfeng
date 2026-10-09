@@ -172,8 +172,12 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
    `storage/duckdb_store` 三处拷贝）、`_REPORT_ID_RE`、`REPORT_SESSION_ORDER` 同步放开，使
    offline/review 工件可被 dashboard 追踪、不被排序/枚举拒绝。离线/复盘模式下主链跑通且产物为
    研究态、不可执行、带复盘钩子（候选时效维度降级为 `tomorrow_confirm`）。钉在同一测试文件。
-   注：`run_heartbeat` 的 live 抓取路径对 offline/review 仍待显式跳过抓取（offline 语义本应不联网），
-   但冻结输入入口已完整可达。
+   注：`run_heartbeat` 对 offline/review 现已显式跳过抓取并要求 run 目录里已有冻结的
+   `signal-input-final.json`（2026-10-08 跟进）。但回放路径本身还曾因 `run_v2_decision` /
+   `frozen_v2_fact_input_from_payload` 强制 `run_id == run_dir.name` 与 `payload_mode ==
+   runtime_mode` 而失败——offline/review 回放的是**别的会话**的冻结输入，二者本就不同，强校验会令
+   整个离线回放 DEGRADE。该强校验已于 2026-10-08 放宽（仅保留 `trade_date` 校验、按**原始** mode
+   回放），offline/review 回放才真正可用。钉在 `tests/test_frozen_replay_mode.py`。
 6. **候选时效分类维度缺失** —— **2026-10-08 已收口**：主链引入 `CandidateClassification`
    （`today_actionable` / `tomorrow_confirm` / `watch_only` / `reject`）作为与账户动作
    `classification` 分离的时效维度；`build_v2_candidates_from_signal_input` 按 `mode` 计算

@@ -666,7 +666,13 @@ def frozen_v2_fact_input_from_payload(
     ):
         raise ValueError("frozen fact input identity mismatch")
     payload_mode = candidate.get("mode")
-    if payload_mode != mode:
+    if not isinstance(payload_mode, str) or not payload_mode:
+        raise ValueError("frozen fact input mode is missing or invalid")
+    # Offline/review are replay modes: the frozen input legitimately originates
+    # from a different (original) session, so its declared mode need not equal the
+    # runtime replay mode.  Replay it under its original mode so the decision is
+    # faithfully reproduced and the manifest integrity check below still holds.
+    if payload_mode != mode and mode not in {"offline", "review"}:
         raise ValueError("frozen fact input mode does not match runtime mode")
     raw_time_context = candidate.get("time_context")
     raw_universe = candidate.get("universe_manifest")
@@ -706,7 +712,7 @@ def frozen_v2_fact_input_from_payload(
             for item in raw_source_observations
         ),
         project_root=project_root,
-        mode=mode,
+        mode=payload_mode,
     )
     if rebuilt.input_manifest.to_dict() != declared_manifest.to_dict():
         raise ValueError("frozen fact input manifest mismatch")

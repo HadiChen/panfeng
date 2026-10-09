@@ -174,7 +174,12 @@ def run_v2_decision(
         frozen_input = frozen_v2_fact_input_from_payload(
             signal_input_payload, project_root=root, mode=session
         )
-        if frozen_input.run_id != run_dir.name or frozen_input.trade_date != trade_date:
+        if frozen_input.trade_date != trade_date:
+            raise ValueError("frozen fact input trade_date mismatch")
+        # Offline/review replay a frozen input from a *different* original run,
+        # so its run_id legitimately differs from this run's run_dir.  Online
+        # runs build the frozen input in the same run, so the run_id must match.
+        if session not in {"offline", "review"} and frozen_input.run_id != run_dir.name:
             raise ValueError("frozen fact input identity mismatch")
         rows = signal_input_payload.get("rows")
         market_state = _aggregate_market_state(rows, trade_date)
