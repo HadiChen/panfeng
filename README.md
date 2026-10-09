@@ -218,6 +218,8 @@ scripts/panfeng-heartbeat.sh --date 2026-09-21 --session close --refresh none --
 
 `fetch_hithink.py` 的 `--date` 必须先通过交易日历校验（`panfeng/data/trading_calendar.py`，数据源 `akshare.tool_trade_date_hist_sina()`）：非交易日直接退出、不写库、不发起请求。原因是休市日跑抓取时 CLI 会退到快照兜底，把上一交易日的 OHLCV 复制成"当天"的行，制造零波动的假交易日 —— 2026-09-12（周六）和 2026-09-25（中秋）都实际发生过，共污染 31 行。日历本身拿不到时同样拒绝（fail-closed）。调试需要可在休市日跑时显式加 `--allow-non-trading-day`，但落在非交易日的行仍会在落库前被丢弃。
 
+heartbeat 自己也守同一道闸门：`--date` 落在非交易日时，`preopen` / `intraday` / `close` 三个市场会话在**任何配置加载、子进程、落盘之前**就返回 `status=failed`、`decision_status=unavailable`、`failed_layer=trading_calendar`（RC=1）。`--refresh none` 压根不走抓取，没有这道闸门就会拿一个没有当天行情的日期往下跑，最终在 `signal_input` 层报出"point-in-time fact provenance is missing"这类看不出根因的错误，还白留一个假的 run_dir。`offline` / `review` 回放的是冻结输入、不读实时行情，不存在"把今天当交易日"的问题，故豁免（P0-1 三入口一致性验收走的正是 offline 回放）。需要强跑可加 `--allow-non-trading-day`；但日历本身拿不到时无论加不加都拒绝。
+
 之后的 `pre_scan` 仍调用 v1 的 `signal_scan.py` 筛选盘中探针候选（受 `max_probe_candidates` 限制），但它**不参与最终决策**；最终决策由 v2 生产链产出，写为不可变的 `data/reports/v2/<run-id>/report.json`（`schema_version=2`）。随 v1 日报停产（2026-09-18），`final_scan` 与离线日报步骤已一并移除。
 
 运行状态分为 `completed`、`degraded` 和 `failed`，并带 `failed_layer` 指出失败落在哪一层（如 `portfolio`、`probe`、`v2_decision`）；降级时在 `errors` 里留原因码，而不是把不完整的结论伪装成 `ready`。网络只存在于已有的 Hithink、AKShare、双源盘中 probe 与停牌抓取 CLI。该链路不连接券商、不创建订单、不执行自动交易，也不会把周末或节假日自动回滚为前一个交易日。

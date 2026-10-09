@@ -80,3 +80,35 @@
 `fetch_hithink.py --date 2026-09-25` → RC=1，
 `--date 2026-09-25 is not a trading day (previous=2026-09-24, next=2026-09-28)`；
 2026-10-09 / 2026-10-12 正常放行，2026-09-12 / 2026-10-10 被拒。
+
+4. **`tools/heartbeat.py` 同款闸门**（老大拍板"Heartbeat 也加"）
+
+   抓数侧的闸门挡不住 heartbeat 的两条旁路：
+   - `--refresh none` 根本不抓数，直接跑决策 —— 休市日库里没有当天 bar，会在
+     `signal_input` 层以"point-in-time fact provenance is missing"的形式失败，
+     根因被埋在下游，还留下一个假的 run_dir；
+   - `run_heartbeat()` 被别的入口直接调用时，抓数闸门不参与。
+
+   所以 heartbeat 在算出身份（trade_date / session / run_id）之后、**加载任何配置与
+   起任何子进程之前**再问一次日历：
+
+   - `preopen` / `intraday` / `close` 落在非交易日 → 返回一份**合法的失败信封**
+     （`status=failed`、`decision_status=unavailable`、`failed_layer=trading_calendar`），
+     RC=1，**不写盘、不建 run_dir**。`--format json` / `text` 两种输出都走同一套信封校验。
+   - `offline` / `review` **豁免**：它们回放冻结输入，不读实时行情，不存在"把今天当交易日"
+     的风险；P0-1 三入口一致性验收走的正是 offline 回放，拦掉等于废掉研究通路。
+   - `--allow-non-trading-day` 可显式放行；但**日历拿不到时无论加不加都拒绝** ——
+     放行开关只豁免"确认是休市日"这一种知情情况，不豁免"无从判断"。
+
+   **测试** `tests/test_heartbeat_trading_day_guard.py`（16 例）钉住：
+   三个市场会话 × 两个休市日全拒、报错带前后交易日、交易日正常放行、offline/review 豁免、
+   放行开关生效、日历不可用即使带开关也拒、text 格式同样渲染失败层、
+   拒绝时主链/落盘/配置加载器一次都没被调用（守卫早于一切）。
+
+   **变异测试 3/3 被抓**：`MARKET_SESSIONS` 置空 → 11 red；把 offline/review 也纳入 → 3 red；
+   日历不可用时改为静默放行 → 1 red。
+
+   **实测**（真实日历）：`heartbeat.py --date 2026-09-25 --session close` → RC=1，
+   `failed_layer=trading_calendar`，`errors=[2026-09-25 is not a trading day
+   (previous=2026-09-24, next=2026-09-28); refusing to run the close heartbeat on it]`；
+   2026-10-10（周六）同样被拒；2026-10-09 / 2026-10-12 放行。
