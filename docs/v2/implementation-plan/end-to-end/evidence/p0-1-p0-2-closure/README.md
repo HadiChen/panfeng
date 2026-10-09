@@ -188,7 +188,7 @@ chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛
    （`candidate_not_today_actionable`），使"盘前没有当日分时证据不得输出今天可试"在主链内成立。
    钉在 `tests/test_p0_1_indicator_state_and_preopen_gate.py`（含 `build_action_plan` 门禁）。
 7. ~~**契约单一入口（121）**~~ —— **2026-09-24 已收口**（见第七节）。
-8. **规范 DTO 剩余缺口** —— **2026-10-09 更新**：`StrategyCandidate`（TODO 107）、`ReviewRecord`（TODO 111）、`PositionLot`（TODO 110 前半）的规范 DTO + JSON Schema + 往返/反例测试均已落地；`ActionPlan` 已补齐 TODO 明列的 `source_gate` / `t1_plan`（可选键，历史产物字节兼容）。剩余：① `HoldingAccount` 规范 DTO（契约层同名会与 portfolio 运营类撞名破坏单一入口断言，须先迁移 portfolio → contracts，触 DB 持久化路径，独立收口）；② 已落地 DTO **接入主链**（候选/复盘/持仓分区从 dict 换为规范 DTO、ActionPlan 填 `t1_plan`/`source_gate`，改变 bundle 产物序列化，须字节级产物对比后进行）。
+8. **规范 DTO 剩余缺口** —— **2026-10-09 更新（第二批）**：规范 DTO + JSON Schema + 往返/反例测试已全部落地：`StrategyCandidate`、`ReviewRecord`、`PositionLot`、`HoldingAccount`（自 portfolio 层原样迁移，`to_dict` 字节兼容保证持久化 content_hash 不失效）、`ActionPlan`（补 `source_gate`/`t1_plan` 可选键）。**主链接入进展**：① `review_hooks` 分区已改产规范 `ReviewRecord` 序列化（含 decision_run_id/version，可往返）；② `ActionPlan` 工厂与主链构造点已填 `source_gate`（规范 SourceGate）与 `t1_plan`（与 bundle t1_plan 分区同形状）。**剩余**：① `strategy_candidates` 分区 DTO 化——主链候选 dict 缺 7 个 `StrategyCandidate.from_dict` 必需键（object_type/symbol/strategy_version/signal_stage/setup/trade_date/generated_at）且约 40 个键需归入 structure_snapshot/risk_snapshot，全仓 28 个测试文件 68 处消费该分区，须独立成批；② `DecisionBundle` 全分区强类型反序列化（TODO:126）依赖前项；③ dashboard/前端透传层随 ① 一并验证。
 
 ## 七、契约单一入口收口（2026-09-24 补记）
 
