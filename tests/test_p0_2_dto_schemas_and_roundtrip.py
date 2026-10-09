@@ -13,6 +13,7 @@ version 须整数、lot 数量须正、时间戳须带时区）。
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -24,6 +25,7 @@ from panfeng.contracts import (
     DecisionStatus,
     EvidenceKind,
     EvidenceStatus,
+    HoldingAccount,
     PositionLot,
     RiskAssessment,
     RiskDecisionStatus,
@@ -34,6 +36,7 @@ from panfeng.contracts import (
     SourceGate,
     StructureStage,
     action_plan_json_schema,
+    holding_account_json_schema,
     position_lot_json_schema,
     review_record_json_schema,
     risk_assessment_json_schema,
@@ -513,6 +516,82 @@ def test_action_plan_schema_optional_keys() -> None:
     assert "t1_plan" not in schema["required"]
 
 
+# ---- HoldingAccount（自 portfolio 层迁移的规范 DTO）--------------------------
+
+
+def _account() -> HoldingAccount:
+    return HoldingAccount(
+        account_id="acct:1",
+        starting_cash=Decimal("100000"),
+        cash_available=Decimal("98500.5"),
+        cash_reserved=Decimal("1500"),
+        total_equity=Decimal("100250.25"),
+        risk_budget=Decimal("10000"),
+        used_risk_budget=Decimal("3000"),
+        snapshot_at=datetime(2026, 9, 22, 7, 0, tzinfo=TZ),
+        version=3,
+        reconciliation_status="reconciled",
+    )
+
+
+def test_holding_account_round_trip_and_byte_compatible_to_dict() -> None:
+    account = _account()
+    payload = account.to_dict()
+    # 与迁移前 portfolio 版逐字节一致（content_hash 是持久化比对键）
+    assert payload == {
+        "account_id": "acct:1",
+        "starting_cash": "100000",
+        "cash_available": "98500.5",
+        "cash_reserved": "1500",
+        "total_equity": "100250.25",
+        "risk_budget": "10000",
+        "used_risk_budget": "3000",
+        "snapshot_at": "2026-09-22T07:00:00+00:00",
+        "version": 3,
+        "reconciliation_status": "reconciled",
+    }
+    restored = HoldingAccount.from_dict(payload)
+    assert restored == account
+    assert restored.digest() == account.digest()
+    with pytest.raises(Exception):
+        account.cash_available = Decimal("0")  # type: ignore[misc]
+
+
+def test_holding_account_schema_and_counterexamples() -> None:
+    schema = holding_account_json_schema()
+    assert schema["properties"]["reconciliation_status"]["enum"] == [
+        "pending",
+        "reconciled",
+        "mismatch",
+        "unknown",
+    ]
+    assert schema["additionalProperties"] is False
+    base = _account()
+    fields = {f: getattr(base, f) for f in base.__dataclass_fields__}
+
+    def variant(**overrides: Any) -> HoldingAccount:
+        return HoldingAccount(**{**fields, **overrides})  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError):  # 金额非负
+        variant(cash_available=Decimal("-1"))
+    with pytest.raises(ValueError):  # reserved 不得超过 available
+        variant(cash_reserved=Decimal("99999"))
+    with pytest.raises(ValueError):  # used_risk_budget 不得超过 risk_budget
+        variant(used_risk_budget=Decimal("10001"))
+    with pytest.raises(ValueError):  # 金额拒绝 float（精确数量域）
+        variant(starting_cash=100000.5)
+    with pytest.raises(ValueError):  # 金额须有限
+        variant(total_equity=Decimal("NaN"))
+    with pytest.raises(ValueError):  # snapshot_at 须带时区
+        variant(snapshot_at=datetime(2026, 9, 22, 7, 0))
+    with pytest.raises(ValueError):  # version 须正整数
+        variant(version=0)
+    with pytest.raises(ValueError):  # 对账状态闭集
+        variant(reconciliation_status="reconciled_maybe")
+    with pytest.raises(ValueError):  # 缺必填
+        HoldingAccount.from_dict({"account_id": "a"})
+
+
 def test_all_schemas_present_and_closed() -> None:
     # 每个已落地 DTO 都应有 draft-2020-12 schema 且禁止额外属性
     for schema in (
@@ -521,6 +600,7 @@ def test_all_schemas_present_and_closed() -> None:
         source_gate_json_schema(),
         risk_assessment_json_schema(),
         review_record_json_schema(),
+        holding_account_json_schema(),
         position_lot_json_schema(),
     ):
         assert schema["$schema"].endswith("draft/2020-12/schema")

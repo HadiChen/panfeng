@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 import hashlib
 import json
@@ -1152,6 +1153,148 @@ def action_plan_json_schema() -> dict[str, Any]:
     }
 
 
+_HOLDING_ACCOUNT_RECONCILIATION = frozenset(
+    {"pending", "reconciled", "mismatch", "unknown"}
+)
+
+
+def _coerce_decimal(value: object, field_name: str) -> Decimal:
+    """Exact-quantity decimal for account amounts; float is rejected on purpose."""
+    if isinstance(value, Decimal):
+        result = value
+    elif isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValueError(f"{field_name} must be a decimal")
+    else:
+        try:
+            result = Decimal(value)
+        except InvalidOperation as exc:
+            raise ValueError(f"{field_name} must be a decimal") from exc
+    if not result.is_finite():
+        raise ValueError(f"{field_name} must be finite")
+    return result
+
+
+def _decimal_text(value: Decimal) -> str:
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+@dataclass(frozen=True)
+class HoldingAccount:
+    """Canonical reconciled account snapshot (TODO.md:112).
+
+    Migrated verbatim from the portfolio layer (``portfolio/account.py``) on
+    2026-10-09 so the contract entry holds exactly one definition and the
+    portfolio repository imports it from here.  Amounts stay ``Decimal`` on
+    purpose -- cash and risk budget are exact quantities, not measurements.
+
+    Persistence note: ``portfolio/account.py`` stores ``sha256(to_dict())`` as
+    the row ``content_hash``, so ``to_dict`` (text decimals, UTC ISO snapshot
+    timestamp, this exact key set) must stay byte-identical -- changing it
+    would invalidate every persisted digest.  Reconciliation traceability rides
+    on ``reconciliation_status`` + the versioned transaction ledger rows; the
+    per-lot view is the separate ``PositionLot`` contract.
+    """
+
+    account_id: str
+    starting_cash: Decimal
+    cash_available: Decimal
+    cash_reserved: Decimal
+    total_equity: Decimal
+    risk_budget: Decimal
+    used_risk_budget: Decimal
+    snapshot_at: datetime
+    version: int
+    reconciliation_status: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.account_id, str) or not self.account_id.strip():
+            raise ValueError("account_id must not be empty")
+        for field_name in (
+            "starting_cash",
+            "cash_available",
+            "cash_reserved",
+            "total_equity",
+            "risk_budget",
+            "used_risk_budget",
+        ):
+            coerced = _coerce_decimal(getattr(self, field_name), field_name)
+            if coerced < 0:
+                raise ValueError(f"{field_name} must be non-negative")
+            object.__setattr__(self, field_name, coerced)
+        if self.cash_reserved > self.cash_available:
+            raise ValueError("cash_reserved cannot exceed cash_available")
+        if self.used_risk_budget > self.risk_budget:
+            raise ValueError("used_risk_budget cannot exceed risk_budget")
+        if (
+            not isinstance(self.snapshot_at, datetime)
+            or self.snapshot_at.tzinfo is None
+            or self.snapshot_at.utcoffset() is None
+        ):
+            raise ValueError("snapshot_at must be timezone-aware")
+        if isinstance(self.version, bool) or not isinstance(self.version, int):
+            raise ValueError("version must be a positive integer")
+        if self.version < 1:
+            raise ValueError("version must be a positive integer")
+        if self.reconciliation_status not in _HOLDING_ACCOUNT_RECONCILIATION:
+            raise ValueError("unsupported reconciliation_status")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "account_id": self.account_id,
+            "starting_cash": _decimal_text(self.starting_cash),
+            "cash_available": _decimal_text(self.cash_available),
+            "cash_reserved": _decimal_text(self.cash_reserved),
+            "total_equity": _decimal_text(self.total_equity),
+            "risk_budget": _decimal_text(self.risk_budget),
+            "used_risk_budget": _decimal_text(self.used_risk_budget),
+            "snapshot_at": self.snapshot_at.astimezone(timezone.utc).isoformat(),
+            "version": self.version,
+            "reconciliation_status": self.reconciliation_status,
+        }
+
+    def digest(self) -> str:
+        return _canonical_digest(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "HoldingAccount":
+        if not isinstance(value, Mapping):
+            raise ValueError("holding_account must be a mapping")
+        for required in (
+            "account_id",
+            "starting_cash",
+            "cash_available",
+            "total_equity",
+            "risk_budget",
+            "snapshot_at",
+            "version",
+            "reconciliation_status",
+        ):
+            if required not in value:
+                raise ValueError(f"holding_account missing required field: {required}")
+        version = value["version"]
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise ValueError("version must be a positive integer")
+        return cls(
+            account_id=str(value["account_id"]),
+            starting_cash=_coerce_decimal(value["starting_cash"], "starting_cash"),
+            cash_available=_coerce_decimal(value["cash_available"], "cash_available"),
+            cash_reserved=_coerce_decimal(
+                value.get("cash_reserved", "0"), "cash_reserved"
+            ),
+            total_equity=_coerce_decimal(value["total_equity"], "total_equity"),
+            risk_budget=_coerce_decimal(value["risk_budget"], "risk_budget"),
+            used_risk_budget=_coerce_decimal(
+                value.get("used_risk_budget", "0"), "used_risk_budget"
+            ),
+            snapshot_at=_timestamp_value(value["snapshot_at"], "snapshot_at"),
+            version=version,
+            reconciliation_status=str(value["reconciliation_status"]),
+        )
+
+
 _POSITION_LOT_ROLES = frozenset({"core", "trading"})
 _POSITION_LOT_HORIZONS = frozenset(
     {"cycle_position", "swing_position", "tactical_position"}
@@ -1167,11 +1310,12 @@ class PositionLot:
     """Canonical per-lot holding record (TODO.md:112).
 
     P0-2 gap: ``holding_account`` / ``position_lot`` had no canonical DTO at the
-    contract entry -- the portfolio layer keeps its own operational
-    ``Lot``/``HoldingAccount`` (Decimal-based, DB-persisted), and the main chain
-    carried lots as anonymous dicts.  This is the contract that object must
-    satisfy: unified fields plus transaction and reconciliation source
-    traceability (``transaction_id`` / ``source_action_id`` /
+    contract entry.  ``HoldingAccount`` has since been migrated verbatim from
+    the portfolio layer onto the contract entry; the operational ``Lot`` (and
+    its DB persistence) still lives in ``portfolio/ledger.py`` and the main
+    chain still carries lots as anonymous dicts -- this is the contract that
+    object must satisfy: unified fields plus transaction and reconciliation
+    source traceability (``transaction_id`` / ``source_action_id`` /
     ``reconciliation_source`` / ``reconciliation_status``).
 
     ``cost_basis`` is recorded for P&L and portfolio management only -- it never
@@ -1875,6 +2019,42 @@ def risk_assessment_json_schema() -> dict[str, Any]:
     }
 
 
+def holding_account_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 HoldingAccount",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "account_id",
+            "starting_cash",
+            "cash_available",
+            "cash_reserved",
+            "total_equity",
+            "risk_budget",
+            "used_risk_budget",
+            "snapshot_at",
+            "version",
+            "reconciliation_status",
+        ],
+        "properties": {
+            "account_id": {"type": "string", "minLength": 1},
+            "starting_cash": {"type": "string"},
+            "cash_available": {"type": "string"},
+            "cash_reserved": {"type": "string"},
+            "total_equity": {"type": "string"},
+            "risk_budget": {"type": "string"},
+            "used_risk_budget": {"type": "string"},
+            "snapshot_at": {"type": "string", "format": "date-time"},
+            "version": {"type": "integer", "minimum": 1},
+            "reconciliation_status": {
+                "type": "string",
+                "enum": ["pending", "reconciled", "mismatch", "unknown"],
+            },
+        },
+    }
+
+
 def position_lot_json_schema() -> dict[str, Any]:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1993,12 +2173,14 @@ __all__ = [
     "SetupType",
     "SignalEvidence",
     "SourceGate",
+    "HoldingAccount",
     "PositionLot",
     "StrategyCandidate",
     "StructureStage",
     "UTC",
     "validate_action_combination",
     "action_plan_json_schema",
+    "holding_account_json_schema",
     "position_lot_json_schema",
     "review_record_json_schema",
     "risk_assessment_json_schema",

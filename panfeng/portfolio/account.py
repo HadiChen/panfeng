@@ -10,6 +10,7 @@ import hashlib
 import json
 from typing import Any
 
+from panfeng.contracts import HoldingAccount
 from panfeng.data.time_context import TradingCalendar
 from panfeng.storage.duckdb_store import DuckDBStore
 
@@ -24,64 +25,11 @@ from .suspension import SuspensionCalendar
 
 _POSITION_ROLES = frozenset({"core", "trading", "core_position", "trading_position"})
 _HOLDING_HORIZONS = frozenset({"cycle_position", "swing_position", "tactical_position"})
-_RECONCILIATION_STATUSES = frozenset({"pending", "reconciled", "mismatch", "unknown"})
 
 # Distinguishes "leave this annotation alone" from "clear it to None".  Without
 # a sentinel the two are the same call, and clearing a value would be
 # impossible to express.
 _UNSET = object()
-
-
-@dataclass(frozen=True)
-class HoldingAccount:
-    account_id: str
-    starting_cash: Decimal
-    cash_available: Decimal
-    cash_reserved: Decimal
-    total_equity: Decimal
-    risk_budget: Decimal
-    used_risk_budget: Decimal
-    snapshot_at: datetime
-    version: int
-    reconciliation_status: str
-
-    def __post_init__(self) -> None:
-        if not self.account_id.strip():
-            raise ValueError("account_id must not be empty")
-        for field_name in (
-            "starting_cash",
-            "cash_available",
-            "cash_reserved",
-            "total_equity",
-            "risk_budget",
-            "used_risk_budget",
-        ):
-            if getattr(self, field_name) < 0:
-                raise ValueError(f"{field_name} must be non-negative")
-        if self.cash_reserved > self.cash_available:
-            raise ValueError("cash_reserved cannot exceed cash_available")
-        if self.used_risk_budget > self.risk_budget:
-            raise ValueError("used_risk_budget cannot exceed risk_budget")
-        if self.snapshot_at.tzinfo is None or self.snapshot_at.utcoffset() is None:
-            raise ValueError("snapshot_at must be timezone-aware")
-        if isinstance(self.version, bool) or self.version < 1:
-            raise ValueError("version must be a positive integer")
-        if self.reconciliation_status not in _RECONCILIATION_STATUSES:
-            raise ValueError("unsupported reconciliation_status")
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "account_id": self.account_id,
-            "starting_cash": _decimal_text(self.starting_cash),
-            "cash_available": _decimal_text(self.cash_available),
-            "cash_reserved": _decimal_text(self.cash_reserved),
-            "total_equity": _decimal_text(self.total_equity),
-            "risk_budget": _decimal_text(self.risk_budget),
-            "used_risk_budget": _decimal_text(self.used_risk_budget),
-            "snapshot_at": self.snapshot_at.astimezone(timezone.utc).isoformat(),
-            "version": self.version,
-            "reconciliation_status": self.reconciliation_status,
-        }
 
 
 @dataclass(frozen=True)
