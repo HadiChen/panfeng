@@ -216,6 +216,8 @@ scripts/panfeng-heartbeat.sh --date 2026-09-21 --session close --refresh none --
 
 刷新阶段（`--refresh primary|all`）依次跑三条命令：`fetch_hithink.py` 抓主数据、`fetch_akshare.py` 补数据（`primary` 只用它补 ETF，保证 Hithink 明确不支持 ETF 时仍有受控 fallback；`all` 才刷股票和 ETF）、`fetch_suspension.py` 抓停牌日历（缺席时停牌批次会被误判为可卖）。`--refresh none` 是不联网的离线 smoke 模式。
 
+`fetch_hithink.py` 的 `--date` 必须先通过交易日历校验（`panfeng/data/trading_calendar.py`，数据源 `akshare.tool_trade_date_hist_sina()`）：非交易日直接退出、不写库、不发起请求。原因是休市日跑抓取时 CLI 会退到快照兜底，把上一交易日的 OHLCV 复制成"当天"的行，制造零波动的假交易日 —— 2026-09-12（周六）和 2026-09-25（中秋）都实际发生过，共污染 31 行。日历本身拿不到时同样拒绝（fail-closed）。调试需要可在休市日跑时显式加 `--allow-non-trading-day`，但落在非交易日的行仍会在落库前被丢弃。
+
 之后的 `pre_scan` 仍调用 v1 的 `signal_scan.py` 筛选盘中探针候选（受 `max_probe_candidates` 限制），但它**不参与最终决策**；最终决策由 v2 生产链产出，写为不可变的 `data/reports/v2/<run-id>/report.json`（`schema_version=2`）。随 v1 日报停产（2026-09-18），`final_scan` 与离线日报步骤已一并移除。
 
 运行状态分为 `completed`、`degraded` 和 `failed`，并带 `failed_layer` 指出失败落在哪一层（如 `portfolio`、`probe`、`v2_decision`）；降级时在 `errors` 里留原因码，而不是把不完整的结论伪装成 `ready`。网络只存在于已有的 Hithink、AKShare、双源盘中 probe 与停牌抓取 CLI。该链路不连接券商、不创建订单、不执行自动交易，也不会把周末或节假日自动回滚为前一个交易日。

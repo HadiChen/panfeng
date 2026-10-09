@@ -20,6 +20,15 @@ from tools.fetch_hithink import (
 
 UTC = timezone.utc
 
+# 抓取入口现在先问交易日历：休市日跑抓取会把上一交易日的行复制成占位行
+# （2026-09-12 周六、2026-09-25 中秋都实际污染过库）。测试注入固定日历，既避免联网，
+# 也保证夹具里的日期是真实交易日 —— 拿周日当历史行会被闸门拦下，那是夹具错了不是闸门错了。
+TEST_CALENDAR = frozenset({date(2026, 8, 28), date(2026, 8, 31)})
+
+
+def _inject_calendar(monkeypatch):
+    monkeypatch.setattr(fetch_hithink, "trading_days", lambda **_kwargs: TEST_CALENDAR)
+
 
 def test_hithink_history_end_boundary_is_target_trading_day_midnight():
     # The hithink history endpoint includes its end-ms boundary.
@@ -215,6 +224,7 @@ def test_fetch_hithink_main_only_suppresses_known_etf_unsupported_failures(
 
     store = Store()
     monkeypatch.setattr(fetch_hithink, "load_config", lambda _root: config)
+    _inject_calendar(monkeypatch)
     monkeypatch.setattr(
         fetch_hithink,
         "load_watchlist",
@@ -276,7 +286,7 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
             {
                 "source": "hithink",
                 "command": "market.history",
-                "request_key": "history:002185.SZ:2026-08-30:2026-08-31",
+                "request_key": "history:002185.SZ:2026-08-28:2026-08-31",
                 "requested_at": "2026-08-31T06:50:00+00:00",
                 "ok": True,
                 "payload": {},
@@ -305,7 +315,7 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
             "adjust": "qfq",
             "item": [
                 {
-                    "date_ms": date_ms(date(2026, 8, 30)),
+                    "date_ms": date_ms(date(2026, 8, 28)),
                     "open_price": 10.0,
                     "high_price": 11.0,
                     "low_price": 9.5,
@@ -379,6 +389,7 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
 
     store = Store()
     monkeypatch.setattr(fetch_hithink, "load_config", lambda _root: config)
+    _inject_calendar(monkeypatch)
     monkeypatch.setattr(
         fetch_hithink,
         "load_watchlist",
@@ -395,7 +406,7 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
             "--date",
             "2026-08-31",
             "--start-date",
-            "2026-08-30",
+            "2026-08-28",
             "--root",
             str(tmp_path),
             "--no-limit-up-pool",
@@ -419,15 +430,15 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
     manifest = store.fact_batches[0][0]
     assert manifest.payload["source"] == "hithink"
     assert manifest.payload["trade_date"] == "2026-08-31"
-    assert manifest.payload["start_date"] == "2026-08-30"
+    assert manifest.payload["start_date"] == "2026-08-28"
     assert manifest.payload["symbols"][0]["thscode"] == "002185.SZ"
     assert manifest.payload["symbols"][0]["asset_type"] == "stock"
 
     history_fact = store.fact_batches[0][1][0]
     snapshot_fact = store.fact_batches[1][1][0]
-    assert history_fact.fact_key == "002185.SZ:hithink:daily_history:2026-08-30:qfq"
+    assert history_fact.fact_key == "002185.SZ:hithink:daily_history:2026-08-28:qfq"
     assert history_fact.requested_at == datetime(2026, 8, 31, 6, 50, tzinfo=UTC)
-    assert history_fact.data_date == "2026-08-30"
+    assert history_fact.data_date == "2026-08-28"
     assert history_fact.raw_path == str(history_raw)
     assert (
         history_fact.raw_content_hash
@@ -525,6 +536,7 @@ def test_fetch_hithink_postprocess_failure_does_not_write_unavailable_source_sta
 
     store = Store()
     monkeypatch.setattr(fetch_hithink, "load_config", lambda _root: config)
+    _inject_calendar(monkeypatch)
     monkeypatch.setattr(
         fetch_hithink,
         "load_watchlist",

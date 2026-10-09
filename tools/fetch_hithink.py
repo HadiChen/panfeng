@@ -21,6 +21,7 @@ from panfeng.data.hithink import DataSourceError, HithinkClient
 from panfeng.data.normalize import normalize_history, normalize_snapshot
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
+from panfeng.data.trading_calendar import TradingCalendarUnavailable, trading_days
 from panfeng.storage.duckdb_store import DuckDBStore, _sha256_file
 from panfeng.storage.write_coordinator import writer_lease
 from panfeng.symbols import Symbol, flatten_watchlist, normalize_thscode
@@ -122,6 +123,86 @@ def _snapshot_fills_missing_history_date(history_frame, snapshot_date: date) -> 
     return snapshot_date not in set(history_frame["trade_date"])
 
 
+def _row_date(value: object) -> date | None:
+    """把任意形状的 ``trade_date`` 归一成 ``date``（pandas Timestamp 也算）。"""
+
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _drop_non_trading_days(frame, table: str, target: date, errors: list[str]):
+    """剔掉落在非交易日的行 —— 占位行唯一的入口就在这里。
+
+    hithink 在休市日拿不到当日行情，会退到快照兜底，把上一交易日的 OHLCV 原样复制成
+    "当天"的行。它们会被指标层当真 bar 消费，制造出零波动的假交易日：2026-09-12（周六）
+    和 2026-09-25（中秋）各污染了一批，直到 2026-10-09 才清理完。宁可报错也不能落库。
+    """
+
+    if frame is None or frame.empty or "trade_date" not in frame:
+        return frame, 0
+    days = trading_days()
+    parsed = frame["trade_date"].map(_row_date)
+    keep = parsed.map(lambda value: value is not None and value in days)
+    dropped = int((~keep).sum())
+    if dropped:
+        bad = sorted({str(value) for value in parsed[~keep]})
+        errors.append(
+            f"{table}: dropped {dropped} row(s) on non-trading day(s) "
+            f"{', '.join(bad)} (target={target.isoformat()})"
+        )
+    return frame.loc[keep].reset_index(drop=True), dropped
+
+
+def _is_writable_trade_date(value: date, table: str, errors: list[str]) -> bool:
+    if value in trading_days():
+        return True
+    errors.append(
+        f"{table}: refusing to write {value.isoformat()} "
+        "because it is not a trading day"
+    )
+    return False
+
+
+def _guard_target_date(
+    target: date, *, allow_non_trading_day: bool
+) -> tuple[str | None, bool]:
+    """休市日抓取会写占位行，所以默认直接拒。
+
+    返回 ``(错误信息, 是否因非交易日被拒)``。日历拿不到也算失败 —— 那时我们并不知道
+    这天能不能抓，而"先抓再说"的代价是把脏数据写进不可变的时点证据链。
+    """
+
+    try:
+        days = trading_days()
+    except TradingCalendarUnavailable as exc:
+        return f"trading calendar unavailable: {exc}", False
+    if target in days:
+        return None, False
+    before = max((day for day in days if day < target), default=None)
+    after = min((day for day in days if day > target), default=None)
+    detail = (
+        f"--date {target.isoformat()} is not a trading day "
+        f"(previous={before.isoformat() if before else 'none'}, "
+        f"next={after.isoformat() if after else 'none'})"
+    )
+    if allow_non_trading_day:
+        return None, False
+    return (
+        detail + "; refusing to fetch because a holiday run copies the previous "
+        "session's bars into this date (see "
+        "evidence/holiday-placeholder-cleanup-2026-10-09)"
+    ), True
+
+
 def _is_expected_etf_failure(symbol: Symbol, error: Exception) -> bool:
     return symbol.asset_type == "etf" and "FUYAO_3004" in str(error)
 
@@ -201,7 +282,29 @@ def main() -> int:
     parser.add_argument("--root", default=None)
     parser.add_argument("--no-snapshots", action="store_true")
     parser.add_argument("--no-limit-up-pool", action="store_true")
+    parser.add_argument(
+        "--allow-non-trading-day",
+        action="store_true",
+        help="explicitly fetch a non-trading day (debug only; rows that fall on a "
+        "non-trading day are still dropped before they reach the database)",
+    )
     args = parser.parse_args()
+
+    # 休市日跑抓取会把上一交易日的行复制成"当天"的占位行（2026-09-12、2026-09-25 都
+    # 发生过），所以必须先问日历，且在任何写库动作之前就停下来。
+    guard_error, non_trading_day = _guard_target_date(
+        args.date, allow_non_trading_day=args.allow_non_trading_day
+    )
+    if guard_error is not None:
+        refusal = {
+            "coverage": {"history": 0, "snapshot": 0, "limit_up_pool": 0},
+            "symbols": 0,
+            "errors": [guard_error],
+        }
+        if non_trading_day:
+            refusal["non_trading_day"] = True
+        print(json.dumps(refusal, ensure_ascii=False, indent=2))
+        return 1
 
     config = load_config(args.root)
     config.storage.ensure()
@@ -300,6 +403,15 @@ def main() -> int:
                             else "daily_bars"
                         )
                     )
+                    history_frame, _dropped = _drop_non_trading_days(
+                        history_frame, table, args.date, errors
+                    )
+                    if history_frame.empty:
+                        errors.append(
+                            f"{symbol.thscode} history: every row fell on a "
+                            "non-trading day"
+                        )
+                        continue
                     store.write_dataframe(
                         table,
                         history_frame,
@@ -389,12 +501,15 @@ def main() -> int:
                             raise ValueError(
                                 f"{symbol.thscode} snapshot returned no rows"
                             )
-                        store.write_dataframe(
-                            "sector_snapshots",
-                            pd.DataFrame(rows),
-                            ["thscode", "trade_date", "source"],
-                        )
-                        coverage["snapshot"] += len(rows)
+                        if _is_writable_trade_date(
+                            snapshot_date, "sector_snapshots", errors
+                        ):
+                            store.write_dataframe(
+                                "sector_snapshots",
+                                pd.DataFrame(rows),
+                                ["thscode", "trade_date", "source"],
+                            )
+                            coverage["snapshot"] += len(rows)
                     else:
                         snapshot_frame = normalize_snapshot(
                             snapshot.payload, symbol.thscode, snapshot_date
@@ -415,21 +530,25 @@ def main() -> int:
                                     else "daily_bars"
                                 )
                             )
-                            store.write_dataframe(
-                                table,
-                                snapshot_frame,
-                                ["thscode", "trade_date", "source", "adjust"],
+                            snapshot_frame, _dropped = _drop_non_trading_days(
+                                snapshot_frame, table, args.date, errors
                             )
-                            store.write_fact_provenance(
-                                manifest,
-                                daily_bar_facts_from_frame(
+                            if not snapshot_frame.empty:
+                                store.write_dataframe(
+                                    table,
                                     snapshot_frame,
-                                    symbol=symbol,
-                                    data_kind="daily_snapshot",
-                                    raw_path=snapshot.raw_path,
-                                ),
-                            )
-                            coverage["snapshot"] += len(snapshot_frame)
+                                    ["thscode", "trade_date", "source", "adjust"],
+                                )
+                                store.write_fact_provenance(
+                                    manifest,
+                                    daily_bar_facts_from_frame(
+                                        snapshot_frame,
+                                        symbol=symbol,
+                                        data_kind="daily_snapshot",
+                                        raw_path=snapshot.raw_path,
+                                    ),
+                                )
+                                coverage["snapshot"] += len(snapshot_frame)
                     _record_raw_ingestion(
                         store, snapshot.raw_path, snapshot.command, True
                     )
@@ -494,7 +613,7 @@ def main() -> int:
                             "ingested_at": datetime.now(),
                         }
                     )
-                if rows:
+                if rows and _is_writable_trade_date(args.date, "limit_up_pool", errors):
                     import pandas as pd
 
                     store.write_dataframe(
@@ -502,7 +621,7 @@ def main() -> int:
                         pd.DataFrame(rows),
                         ["trade_date", "thscode", "source"],
                     )
-                coverage["limit_up_pool"] = len(rows)
+                    coverage["limit_up_pool"] = len(rows)
                 _record_raw_ingestion(store, response.raw_path, response.command, True)
                 store.write_source_status(
                     "__market__",
