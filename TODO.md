@@ -110,7 +110,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] `signal_evidence` 公共字段包含 `evidence_id`、`kind`、`status`、`as_of`、`source`、`data_date`、`confidence`、`is_hard_constraint`、`evidence_refs`、`generated_at`、`research_only`；数据缺失必须是 `unknown`，不得写成 0、偏强或偏弱。
 - [x] `SourceGate` 完整包含 `gate_id`、`status`、`reason_codes`、`evidence_refs`、`source_identity`、`last_success_at`、`data_date`、`adjustment_mode`、`error_refs`，并保留盘中原始 `ok`、`single_source`、`diverged`、`unavailable` 状态。
 - [ ] `holding_account` 和 `position_lot` 使用统一字段并保存交易与对账来源追溯；`cost_basis` 仅用于盈亏和管理。
-- [ ] `review_record` 完整包含 `review_id`、`candidate_id`、`action_plan_id`、`review_date`、`expected_path`、`actual_path`、`outcome`、`miss_reason`、`data_issue`、`strategy_issue`、`execution_issue`、`lessons`，并绑定原 `DecisionBundle` 摘要、实际行情来源追溯、复盘周期和版本。
+- [x] `review_record` 完整包含 `review_id`、`candidate_id`、`action_plan_id`、`review_date`、`expected_path`、`actual_path`、`outcome`、`miss_reason`、`data_issue`、`strategy_issue`、`execution_issue`、`lessons`，并绑定原 `DecisionBundle` 摘要、实际行情来源追溯、复盘周期和版本。
 - [ ] 规范 `action_plan` 包含动作标识、候选/账户关联、动作类型、动作分类、决策状态、结构阶段、交易设定、风险覆盖、来源闸门、入场区间、禁追位、压力位、失效位、仓位前提、可卖数量、锁定数量、T+1 计划、原因码、证据引用、日期、时间、置信度、可执行标志和安全标志。
 - [x] 规范 `RiskOverlay` 包含状态、风险类型、原因码、证据族、证据引用、时间、来源闸门、是否硬否决、覆盖前动作和覆盖后动作。
 - [x] `BudgetRequest` 直接消费规范 `action_plan`，并显式表达每条执行腿的现金影响和暴露影响。

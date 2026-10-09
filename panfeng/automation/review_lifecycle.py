@@ -17,7 +17,7 @@ to ``build_review_lifecycle`` / ``review_hook_object`` below.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping
 
 from panfeng.contracts import DecisionStatus, ReviewRecord
 
@@ -60,8 +60,24 @@ def make_pending_review_record(
     reason_codes: tuple[str, ...],
     *,
     created_at: str | None = None,
+    candidate_id: str | None = None,
+    action_plan_id: str | None = None,
+    review_date: str | None = None,
+    expected_path: Mapping[str, Any] | None = None,
+    actual_path: Mapping[str, Any] | None = None,
+    bundle_summary: Mapping[str, Any] | None = None,
+    market_source_refs: tuple[str, ...] = (),
+    period: str | None = None,
 ) -> ReviewRecord:
-    """Typed pending (or blocked) ``ReviewRecord`` produced by this layer."""
+    """Typed pending (or blocked) ``ReviewRecord`` produced by this layer.
+
+    P0-2 (TODO.md:113): the pending record now carries the identity and audit
+    scaffolding the post-hoc review needs (bound candidate / action-plan, the
+    expected path, the original ``DecisionBundle`` summary, the realized
+    market-source traceability and the review period).  The after-the-fact fields
+    (``outcome`` / ``miss_reason`` / issue attribution / ``lessons``) stay unset
+    until ``tools/review_signals.py`` completes the record.
+    """
     lifecycle_status = "pending" if status is DecisionStatus.READY else "blocked"
     return ReviewRecord(
         review_id=f"{run_id}:review",
@@ -69,4 +85,12 @@ def make_pending_review_record(
         status=lifecycle_status,
         reason_codes=tuple(reason_codes),
         created_at=created_at,
+        candidate_id=candidate_id,
+        action_plan_id=action_plan_id,
+        review_date=review_date,
+        expected_path=expected_path,
+        actual_path=actual_path,
+        bundle_summary=bundle_summary,
+        market_source_refs=tuple(market_source_refs),
+        period=period,
     )

@@ -366,6 +366,14 @@ def validate_action_combination(actions: Sequence[ActionType | str]) -> ActionTy
     return normalized[0]
 
 
+def _canonical_digest(payload: Mapping[str, Any]) -> str:
+    """Stable SHA-256 digest of a canonical DTO's normalized ``to_dict`` form."""
+    raw = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
 @dataclass(frozen=True)
 class SignalEvidence:
     evidence_id: str
@@ -436,6 +444,43 @@ class SignalEvidence:
             "research_only": True,
         }
 
+    def digest(self) -> str:
+        return _canonical_digest(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "SignalEvidence":
+        if not isinstance(value, Mapping):
+            raise ValueError("signal_evidence must be a mapping")
+        if value.get("object_type") != CANONICAL_OBJECT_TYPES["signal_evidence"]:
+            raise ValueError("object_type must be signal_evidence")
+        for required in (
+            "evidence_id",
+            "kind",
+            "status",
+            "as_of",
+            "generated_at",
+            "source",
+            "data_date",
+            "confidence",
+            "is_hard_constraint",
+            "evidence_refs",
+        ):
+            if required not in value:
+                raise ValueError(f"signal_evidence missing required field: {required}")
+        return cls(
+            evidence_id=str(value["evidence_id"]),
+            kind=_coerce_enum(value["kind"], EvidenceKind, "kind"),
+            status=_coerce_enum(value["status"], EvidenceStatus, "status"),
+            as_of=_timestamp_value(value["as_of"], "as_of"),
+            generated_at=_timestamp_value(value["generated_at"], "generated_at"),
+            source=value.get("source"),  # type: ignore[arg-type]
+            data_date=str(value["data_date"]),
+            confidence=value.get("confidence"),  # type: ignore[arg-type]
+            is_hard_constraint=value.get("is_hard_constraint"),  # type: ignore[arg-type]
+            evidence_refs=tuple(value["evidence_refs"]),
+            research_only=value.get("research_only", True),
+        )
+
 
 @dataclass(frozen=True)
 class SourceGate:
@@ -449,6 +494,7 @@ class SourceGate:
     data_date: str | None = None
     adjustment_mode: str | None = None
     error_refs: tuple[str, ...] = ()
+    object_type: str = field(default="source_gate", init=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "gate_id", _text(self.gate_id, "gate_id"))
@@ -525,6 +571,33 @@ class SourceGate:
             "adjustment_mode": self.adjustment_mode,
             "error_refs": list(self.error_refs),
         }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, object]) -> "SourceGate":
+        if not isinstance(value, Mapping):
+            raise ValueError("source_gate must be a mapping")
+        for required in ("gate_id", "status", "reason", "evidence_refs"):
+            if required not in value:
+                raise ValueError(f"source_gate missing required field: {required}")
+        return cls(
+            gate_id=str(value["gate_id"]),
+            status=_coerce_enum(value["status"], EvidenceStatus, "status"),
+            reason=str(value["reason"]),
+            evidence_refs=tuple(value["evidence_refs"]),  # type: ignore[arg-type]
+            reason_codes=tuple(value.get("reason_codes", ())),  # type: ignore[arg-type]
+            source_identity=tuple(value.get("source_identity", ())),  # type: ignore[arg-type]
+            last_success_at=(
+                None
+                if value.get("last_success_at") is None
+                else _timestamp_value(value["last_success_at"], "last_success_at")
+            ),
+            data_date=value.get("data_date"),  # type: ignore[arg-type]
+            adjustment_mode=value.get("adjustment_mode"),  # type: ignore[arg-type]
+            error_refs=tuple(value.get("error_refs", ())),  # type: ignore[arg-type]
+        )
+
+    def digest(self) -> str:
+        return _canonical_digest(self.to_dict())
 
 
 @dataclass(frozen=True)
@@ -631,6 +704,49 @@ class RiskAssessment:
             ),
             "research_only": True,
         }
+
+    def digest(self) -> str:
+        return _canonical_digest(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "RiskAssessment":
+        if not isinstance(value, Mapping):
+            raise ValueError("risk assessment must be a mapping")
+        if value.get("object_type") != CANONICAL_OBJECT_TYPES["risk_overlay"]:
+            raise ValueError("object_type must be risk_overlay")
+        for required in ("status", "overlay", "reason_codes", "evidence_families"):
+            if required not in value:
+                raise ValueError(f"risk assessment missing required field: {required}")
+        source_gate = value.get("source_gate")
+        action_before = value.get("action_before")
+        action_after = value.get("action_after")
+        return cls(
+            status=_coerce_enum(value["status"], RiskDecisionStatus, "status"),
+            overlay=_coerce_enum(value["overlay"], RiskOverlay, "overlay"),
+            reason_codes=tuple(value["reason_codes"]),
+            evidence_families=tuple(value["evidence_families"]),
+            evidence_refs=tuple(value.get("evidence_refs", ())),
+            hard_veto=value.get("hard_veto", False),
+            generated_at=(
+                None
+                if value.get("generated_at") is None
+                else _timestamp_value(value["generated_at"], "generated_at")
+            ),
+            source_gate=(
+                None if source_gate is None else SourceGate.from_dict(source_gate)
+            ),
+            action_before=(
+                None
+                if action_before is None
+                else _coerce_enum(action_before, ActionType, "action_before")
+            ),
+            action_after=(
+                None
+                if action_after is None
+                else _coerce_enum(action_after, ActionType, "action_after")
+            ),
+            research_only=value.get("research_only", True),
+        )
 
 
 @dataclass(frozen=True)
@@ -1000,6 +1116,13 @@ class ReviewRecord:
     registered canonical object type, so this is the contract that object must
     satisfy (P0-1 gap: the review/lifecycle layer had no DTO, only an anonymous
     inline dict in the bundle builder).
+
+    P0-2 (TODO.md:113): the canonical record now carries the full audit surface -
+    the bound candidate / action-plan identity, the expected vs actual path, the
+    miss attribution (data / strategy / execution), the lessons, the original
+    ``DecisionBundle`` summary it reviews, the realized market-source traceability,
+    the review period and a schema ``version``.  Fields that only exist after the
+    fact stay optional so a ``pending`` record serializes without them.
     """
 
     review_id: str
@@ -1009,6 +1132,23 @@ class ReviewRecord:
     created_at: str | None = None
     forward_window: Mapping[str, Any] | None = None
     outcome: Mapping[str, Any] | None = None
+    candidate_id: str | None = None
+    action_plan_id: str | None = None
+    review_date: str | None = None
+    expected_path: Mapping[str, Any] | None = None
+    actual_path: Mapping[str, Any] | None = None
+    miss_reason: str | None = None
+    data_issue: str | None = None
+    strategy_issue: str | None = None
+    execution_issue: str | None = None
+    lessons: tuple[str, ...] = ()
+    bundle_summary: Mapping[str, Any] | None = None
+    market_source_refs: tuple[str, ...] = ()
+    period: str | None = None
+    version: int = 2
+    object_type: str = field(
+        default=CANONICAL_OBJECT_TYPES["review_record"], init=False
+    )
 
     def __post_init__(self) -> None:
         if not isinstance(self.review_id, str) or not self.review_id.strip():
@@ -1025,6 +1165,50 @@ class ReviewRecord:
         object.__setattr__(
             self, "reason_codes", tuple(str(code) for code in self.reason_codes)
         )
+        if self.candidate_id is not None:
+            object.__setattr__(
+                self, "candidate_id", _text(self.candidate_id, "candidate_id")
+            )
+        if self.action_plan_id is not None:
+            object.__setattr__(
+                self, "action_plan_id", _text(self.action_plan_id, "action_plan_id")
+            )
+        if self.review_date is not None:
+            object.__setattr__(
+                self, "review_date", _coerce_date(self.review_date, "review_date")
+            )
+        if self.miss_reason is not None:
+            object.__setattr__(
+                self, "miss_reason", _text(self.miss_reason, "miss_reason")
+            )
+        if self.data_issue is not None:
+            object.__setattr__(self, "data_issue", _text(self.data_issue, "data_issue"))
+        if self.strategy_issue is not None:
+            object.__setattr__(
+                self, "strategy_issue", _text(self.strategy_issue, "strategy_issue")
+            )
+        if self.execution_issue is not None:
+            object.__setattr__(
+                self, "execution_issue", _text(self.execution_issue, "execution_issue")
+            )
+        if self.period is not None:
+            object.__setattr__(self, "period", _text(self.period, "period"))
+        object.__setattr__(
+            self,
+            "lessons",
+            _string_tuple(self.lessons, field_name="lessons", allow_empty=True),
+        )
+        object.__setattr__(
+            self,
+            "market_source_refs",
+            _string_tuple(
+                self.market_source_refs,
+                field_name="market_source_refs",
+                allow_empty=True,
+            ),
+        )
+        if not isinstance(self.version, int) or isinstance(self.version, bool):
+            raise ValueError("version must be an integer")
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
@@ -1032,6 +1216,7 @@ class ReviewRecord:
             "decision_run_id": self.decision_run_id,
             "status": self.status,
             "reason_codes": list(self.reason_codes),
+            "version": self.version,
         }
         if self.created_at is not None:
             result["created_at"] = self.created_at
@@ -1039,7 +1224,36 @@ class ReviewRecord:
             result["forward_window"] = dict(self.forward_window)
         if self.outcome is not None:
             result["outcome"] = dict(self.outcome)
+        if self.candidate_id is not None:
+            result["candidate_id"] = self.candidate_id
+        if self.action_plan_id is not None:
+            result["action_plan_id"] = self.action_plan_id
+        if self.review_date is not None:
+            result["review_date"] = self.review_date
+        if self.expected_path is not None:
+            result["expected_path"] = dict(self.expected_path)
+        if self.actual_path is not None:
+            result["actual_path"] = dict(self.actual_path)
+        if self.miss_reason is not None:
+            result["miss_reason"] = self.miss_reason
+        if self.data_issue is not None:
+            result["data_issue"] = self.data_issue
+        if self.strategy_issue is not None:
+            result["strategy_issue"] = self.strategy_issue
+        if self.execution_issue is not None:
+            result["execution_issue"] = self.execution_issue
+        if self.lessons:
+            result["lessons"] = list(self.lessons)
+        if self.bundle_summary is not None:
+            result["bundle_summary"] = dict(self.bundle_summary)
+        if self.market_source_refs:
+            result["market_source_refs"] = list(self.market_source_refs)
+        if self.period is not None:
+            result["period"] = self.period
         return result
+
+    def digest(self) -> str:
+        return _canonical_digest(self.to_dict())
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ReviewRecord":
@@ -1056,7 +1270,402 @@ class ReviewRecord:
             created_at=value.get("created_at"),
             forward_window=value.get("forward_window"),
             outcome=value.get("outcome"),
+            candidate_id=value.get("candidate_id"),
+            action_plan_id=value.get("action_plan_id"),
+            review_date=value.get("review_date"),
+            expected_path=value.get("expected_path"),
+            actual_path=value.get("actual_path"),
+            miss_reason=value.get("miss_reason"),
+            data_issue=value.get("data_issue"),
+            strategy_issue=value.get("strategy_issue"),
+            execution_issue=value.get("execution_issue"),
+            lessons=tuple(value.get("lessons", ())),
+            bundle_summary=value.get("bundle_summary"),
+            market_source_refs=tuple(value.get("market_source_refs", ())),
+            period=value.get("period"),
+            version=value.get("version", 2),
         )
+
+
+@dataclass(frozen=True)
+class StrategyCandidate:
+    """Canonical structure/setup candidate produced by the decision chain.
+
+    P0-2 (TODO.md:109): the main chain previously projected candidates as an
+    anonymous dict.  This is the contract that object must satisfy, with the
+    full field set the audit called missing (``asset_type`` / ``strategy_version``
+    / ``action_strength`` / ``risk_snapshot`` / ``source_gate`` / ``trade_date`` /
+    ``generated_at`` / transition history) and a clean separation between the
+    time-validity ``candidate_classification`` and the account-action
+    ``classification`` that belongs on ``ActionPlan`` (TODO.md:95 forbids mixing
+    the two on one object).
+    """
+
+    candidate_id: str
+    symbol: str
+    strategy_id: str
+    strategy_version: str
+    signal_stage: StructureStage
+    candidate_classification: CandidateClassification
+    setup: Mapping[str, Any]
+    evidence_refs: tuple[str, ...]
+    trade_date: str
+    generated_at: datetime
+    name: str | None = None
+    asset_type: str = "stock"
+    action_strength: float | None = None
+    structure_snapshot: Mapping[str, Any] | None = None
+    risk_snapshot: Mapping[str, Any] | None = None
+    source_gate: SourceGate | None = None
+    transition_history: tuple[Mapping[str, Any], ...] = ()
+    object_type: str = field(
+        default=CANONICAL_OBJECT_TYPES["strategy_candidate"], init=False
+    )
+
+    def __post_init__(self) -> None:
+        candidate_id = _text(self.candidate_id, "candidate_id")
+        symbol = _text(self.symbol, "symbol")
+        strategy_id = _text(self.strategy_id, "strategy_id")
+        strategy_version = _text(self.strategy_version, "strategy_version")
+        signal_stage = _coerce_enum(self.signal_stage, StructureStage, "signal_stage")
+        candidate_classification = _coerce_enum(
+            self.candidate_classification,
+            CandidateClassification,
+            "candidate_classification",
+        )
+        if not isinstance(self.setup, Mapping):
+            raise ValueError("setup must be a mapping")
+        trade_date = _coerce_date(self.trade_date, "trade_date")
+        generated_at = _coerce_timestamp(self.generated_at, "generated_at")
+        if generated_at.date().isoformat() > trade_date:
+            raise ValueError("generated_at cannot be after trade_date")
+        action_strength = _coerce_optional_float(
+            self.action_strength, "action_strength"
+        )
+        evidence_refs = _string_tuple(
+            self.evidence_refs, field_name="evidence_refs", allow_empty=False
+        )
+        if not evidence_refs:
+            raise ValueError("strategy candidate requires evidence_refs")
+        if self.source_gate is None:
+            source_gate = None
+        elif isinstance(self.source_gate, SourceGate):
+            source_gate = self.source_gate
+        elif isinstance(self.source_gate, Mapping):
+            source_gate = SourceGate.from_dict(self.source_gate)
+        else:
+            raise ValueError("source_gate must be SourceGate or mapping")
+        if not isinstance(self.transition_history, Sequence) or isinstance(
+            self.transition_history, (str, bytes)
+        ):
+            raise ValueError("transition_history must be a sequence of mappings")
+        transition_history = tuple(
+            dict(item) if isinstance(item, Mapping) else _raise_mapping(item)
+            for item in self.transition_history
+        )
+        object.__setattr__(self, "candidate_id", candidate_id)
+        object.__setattr__(self, "symbol", symbol)
+        object.__setattr__(self, "strategy_id", strategy_id)
+        object.__setattr__(self, "strategy_version", strategy_version)
+        object.__setattr__(self, "signal_stage", signal_stage)
+        object.__setattr__(self, "candidate_classification", candidate_classification)
+        object.__setattr__(self, "trade_date", trade_date)
+        object.__setattr__(self, "generated_at", generated_at)
+        object.__setattr__(self, "action_strength", action_strength)
+        object.__setattr__(self, "evidence_refs", evidence_refs)
+        object.__setattr__(self, "source_gate", source_gate)
+        object.__setattr__(self, "transition_history", transition_history)
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "object_type": self.object_type,
+            "candidate_id": self.candidate_id,
+            "symbol": self.symbol,
+            "strategy_id": self.strategy_id,
+            "strategy_version": self.strategy_version,
+            "signal_stage": self.signal_stage.value,
+            "candidate_classification": self.candidate_classification.value,
+            "setup": dict(self.setup),
+            "evidence_refs": list(self.evidence_refs),
+            "trade_date": self.trade_date,
+            "generated_at": _timestamp_text(self.generated_at),
+            "asset_type": self.asset_type,
+        }
+        if self.name is not None:
+            result["name"] = self.name
+        if self.action_strength is not None:
+            result["action_strength"] = self.action_strength
+        if self.structure_snapshot is not None:
+            result["structure_snapshot"] = dict(self.structure_snapshot)
+        if self.risk_snapshot is not None:
+            result["risk_snapshot"] = dict(self.risk_snapshot)
+        if self.source_gate is not None:
+            result["source_gate"] = self.source_gate.to_dict()
+        if self.transition_history:
+            result["transition_history"] = [dict(t) for t in self.transition_history]
+        return result
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> "StrategyCandidate":
+        if not isinstance(value, Mapping):
+            raise ValueError("strategy_candidate must be a mapping")
+        if value.get("object_type") != CANONICAL_OBJECT_TYPES["strategy_candidate"]:
+            raise ValueError("object_type must be strategy_candidate")
+        for required in (
+            "candidate_id",
+            "symbol",
+            "strategy_id",
+            "strategy_version",
+            "signal_stage",
+            "candidate_classification",
+            "setup",
+            "evidence_refs",
+            "trade_date",
+            "generated_at",
+        ):
+            if required not in value:
+                raise ValueError(
+                    f"strategy_candidate missing required field: {required}"
+                )
+        transition_history = value.get("transition_history", ())
+        if not isinstance(transition_history, Sequence) or isinstance(
+            transition_history, (str, bytes)
+        ):
+            raise ValueError("transition_history must be a sequence of mappings")
+        return cls(
+            candidate_id=str(value["candidate_id"]),
+            symbol=str(value["symbol"]),
+            strategy_id=str(value["strategy_id"]),
+            strategy_version=str(value["strategy_version"]),
+            signal_stage=_coerce_enum(
+                value["signal_stage"], StructureStage, "signal_stage"
+            ),
+            candidate_classification=_coerce_enum(
+                value["candidate_classification"],
+                CandidateClassification,
+                "candidate_classification",
+            ),
+            setup=value["setup"],  # type: ignore[arg-type]
+            evidence_refs=tuple(value["evidence_refs"]),  # type: ignore[arg-type]
+            trade_date=str(value["trade_date"]),
+            generated_at=_timestamp_value(value["generated_at"], "generated_at"),
+            name=value.get("name"),  # type: ignore[arg-type]
+            asset_type=value.get("asset_type", "stock"),  # type: ignore[arg-type]
+            action_strength=value.get("action_strength"),  # type: ignore[arg-type]
+            structure_snapshot=value.get("structure_snapshot"),  # type: ignore[arg-type]
+            risk_snapshot=value.get("risk_snapshot"),  # type: ignore[arg-type]
+            source_gate=(
+                None
+                if value.get("source_gate") is None
+                else SourceGate.from_dict(value["source_gate"])  # type: ignore[arg-type]
+            ),
+            transition_history=tuple(transition_history),
+        )
+
+    def digest(self) -> str:
+        raw = json.dumps(
+            self.to_dict(),
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
+
+def _raise_mapping(item: object) -> Mapping[str, Any]:
+    raise ValueError("transition_history items must be mappings")
+
+
+def strategy_candidate_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 StrategyCandidate",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "candidate_id",
+            "symbol",
+            "strategy_id",
+            "strategy_version",
+            "signal_stage",
+            "candidate_classification",
+            "setup",
+            "evidence_refs",
+            "trade_date",
+            "generated_at",
+            "asset_type",
+        ],
+        "properties": {
+            "object_type": {"const": "strategy_candidate"},
+            "candidate_id": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "name": {"type": ["string", "null"]},
+            "strategy_id": {"type": "string", "minLength": 1},
+            "strategy_version": {"type": "string", "minLength": 1},
+            "signal_stage": {
+                "type": "string",
+                "enum": [s.value for s in StructureStage],
+            },
+            "candidate_classification": {
+                "type": "string",
+                "enum": [c.value for c in CandidateClassification],
+            },
+            "setup": {"type": "object"},
+            "evidence_refs": {
+                "type": "array",
+                "items": {"type": "string", "minLength": 1},
+                "minItems": 1,
+            },
+            "trade_date": {"type": "string", "format": "date"},
+            "generated_at": {"type": "string"},
+            "asset_type": {"type": "string"},
+            "action_strength": {"type": ["number", "null"]},
+            "structure_snapshot": {"type": ["object", "null"]},
+            "risk_snapshot": {"type": ["object", "null"]},
+            "source_gate": {"type": ["object", "null"]},
+            "transition_history": {"type": "array", "items": {"type": "object"}},
+        },
+    }
+
+
+def signal_evidence_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 SignalEvidence",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "evidence_id",
+            "kind",
+            "status",
+            "as_of",
+            "generated_at",
+            "source",
+            "data_date",
+            "confidence",
+            "is_hard_constraint",
+            "evidence_refs",
+            "research_only",
+        ],
+        "properties": {
+            "object_type": {"const": "signal_evidence"},
+            "evidence_id": {"type": "string", "minLength": 1},
+            "kind": {"type": "string", "enum": [k.value for k in EvidenceKind]},
+            "status": {"type": "string", "enum": [s.value for s in EvidenceStatus]},
+            "as_of": {"type": "string"},
+            "generated_at": {"type": "string"},
+            "source": {"type": "string"},
+            "data_date": {"type": "string", "format": "date"},
+            "confidence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+            "is_hard_constraint": {"type": "boolean"},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "research_only": {"const": True},
+        },
+    }
+
+
+def source_gate_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 SourceGate",
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["gate_id", "status", "reason", "evidence_refs"],
+        "properties": {
+            "gate_id": {"type": "string", "minLength": 1},
+            "status": {"type": "string", "enum": [s.value for s in EvidenceStatus]},
+            "reason": {"type": "string"},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "reason_codes": {"type": "array", "items": {"type": "string"}},
+            "source_identity": {"type": "array", "items": {"type": "string"}},
+            "last_success_at": {"type": ["string", "null"]},
+            "data_date": {"type": ["string", "null"]},
+            "adjustment_mode": {"type": ["string", "null"]},
+            "error_refs": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+
+
+def risk_assessment_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 RiskAssessment",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "status",
+            "overlay",
+            "reason_codes",
+            "evidence_families",
+        ],
+        "properties": {
+            "object_type": {"const": "risk_overlay"},
+            "status": {
+                "type": "string",
+                "enum": [s.value for s in RiskDecisionStatus],
+            },
+            "overlay": {"type": "string", "enum": [o.value for o in RiskOverlay]},
+            "reason_codes": {"type": "array", "items": {"type": "string"}},
+            "evidence_families": {"type": "array", "items": {"type": "string"}},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "hard_veto": {"type": "boolean"},
+            "generated_at": {"type": ["string", "null"]},
+            "source_gate": {"type": ["object", "null"]},
+            "action_before": {
+                "type": ["string", "null"],
+                "enum": [a.value for a in ActionType] + [None],
+            },
+            "action_after": {
+                "type": ["string", "null"],
+                "enum": [a.value for a in ActionType] + [None],
+            },
+            "research_only": {"const": True},
+        },
+    }
+
+
+def review_record_json_schema() -> dict[str, Any]:
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 ReviewRecord",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "review_id",
+            "decision_run_id",
+            "status",
+            "reason_codes",
+            "version",
+        ],
+        "properties": {
+            "object_type": {"const": "review_record"},
+            "review_id": {"type": "string", "minLength": 1},
+            "decision_run_id": {"type": "string", "minLength": 1},
+            "status": {"type": "string", "enum": ["pending", "blocked", "completed"]},
+            "reason_codes": {"type": "array", "items": {"type": "string"}},
+            "created_at": {"type": ["string", "null"]},
+            "forward_window": {"type": ["object", "null"]},
+            "outcome": {"type": ["object", "null"]},
+            "candidate_id": {"type": ["string", "null"]},
+            "action_plan_id": {"type": ["string", "null"]},
+            "review_date": {"type": ["string", "null"]},
+            "expected_path": {"type": ["object", "null"]},
+            "actual_path": {"type": ["object", "null"]},
+            "miss_reason": {"type": ["string", "null"]},
+            "data_issue": {"type": ["string", "null"]},
+            "strategy_issue": {"type": ["string", "null"]},
+            "execution_issue": {"type": ["string", "null"]},
+            "lessons": {"type": "array", "items": {"type": "string"}},
+            "bundle_summary": {"type": ["object", "null"]},
+            "market_source_refs": {"type": "array", "items": {"type": "string"}},
+            "period": {"type": ["string", "null"]},
+            "version": {"type": "integer"},
+        },
+    }
 
 
 __all__ = [
@@ -1077,8 +1686,14 @@ __all__ = [
     "SetupType",
     "SignalEvidence",
     "SourceGate",
+    "StrategyCandidate",
     "StructureStage",
     "UTC",
     "validate_action_combination",
     "action_plan_json_schema",
+    "review_record_json_schema",
+    "risk_assessment_json_schema",
+    "signal_evidence_json_schema",
+    "source_gate_json_schema",
+    "strategy_candidate_json_schema",
 ]
