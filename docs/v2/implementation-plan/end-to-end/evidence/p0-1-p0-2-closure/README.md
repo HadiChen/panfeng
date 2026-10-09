@@ -49,7 +49,7 @@
 | 114 | `BudgetRequest` 消费规范 action_plan | **已实现** | `budget.py:28` + `propose_budget` 首行 isinstance 硬校验，每条腿显式给 cash_delta / exposure_delta → 已勾 |
 | 115 | DecisionBundle 强类型不可变 v2 | **已实现** | `decision_bundle.py:38` frozen dataclass + `schema_version must be 2` → 已勾 |
 | 116 | DecisionBundle 扩展字段 | **已实现** | 五个 payload 分区在 `_REQUIRED_PAYLOAD_KEYS`；三个注册字段要么全给要么全无 → 已勾 |
-| 117 | 全局不变量 | 部分 | 单动作、阻断/否决下不可执行 ✔；「当日买入不计入当日可卖」等同标的多策略冲突记录在其它层 |
+| 117 | 全局不变量 | **已实现（2026-10-09 集中钉死）** | 六条不变量实现散落各层（contracts/portfolio/reports/risk），现集中于 `tests/test_p0_2_global_invariants.py`（20 条正例+反例）逐条固定：日期追溯（ISO data_date + registered bundle 缺 signal fail-closed）、单动作（含正/反 T 互斥拒绝静默裁决）、当日买不可卖（locked_today_buy/T+1 解锁）、阻断与硬否决拒绝 executable（全枚举参数化 + reason_codes fail-closed）、同报告 ID 同内容幂等/异内容 immutable conflict、冲突显式记录（winner/rejected/resolution_rule/被抑制证据不丢失） |
 | 121 | 契约单一入口 | **未实现** | DTO 分散在四个模块 |
 | 122 | 每个 DTO 的往返 / 时区 / 版本等测试 | **部分** | `SignalEvidence` / `SourceGate` / `RiskAssessment` / `ReviewRecord` / `PositionLot` / `StrategyCandidate` 均有构造/不可变/JSON 往返/schema/反例测试（`tests/test_p0_2_dto_schemas_and_roundtrip.py` + `tests/test_p0_2_strategy_candidate.py`）；`ActionPlan` 及未落地 DTO 的测试仍缺 |
 | 123 | 反例失败即拒绝 | 部分 | 已覆盖主要反例 |

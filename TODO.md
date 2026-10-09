@@ -116,7 +116,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] `BudgetRequest` 直接消费规范 `action_plan`，并显式表达每条执行腿的现金影响和暴露影响。
 - [x] DecisionBundle 为强类型、不可变、schema_version=2 的顶层契约，至少包含 data_integrity、market_state、sector_state、strategy_candidates、position_actions、execution_plan、t1_plan、review_hooks。
 - [x] DecisionBundle 同时包含 report_id、input_manifest_hash、status、research_only、offline、canonical_objects、source_dates、evidence_refs、transition_history、account_constraints、strategy_identity、lifecycle_scope 和 preregistration_artifact 的明确类型与必填条件。
-- [ ] 全局不变量固定为：报告日期、行情日期和来源日期可追溯；一个计划不能同时买入和退出；当日买入不得计入当日可卖；阻断来源或硬否决下不得 executable=true；同一报告 ID 不可覆盖；同标的多策略冲突必须显式记录。
+- [x] 全局不变量固定为：报告日期、行情日期和来源日期可追溯；一个计划不能同时买入和退出；当日买入不得计入当日可卖；阻断来源或硬否决下不得 executable=true；同一报告 ID 不可覆盖；同标的多策略冲突必须显式记录。（2026-10-09 收口：六条不变量的实现此前散落各层且零散覆盖，现集中于 `tests/test_p0_2_global_invariants.py`（20 条）逐条钉死正例+反例：①`data_date` ISO 校验 + registered bundle 缺 `source_dates.signal` fail-closed + 分区必存；②`validate_action_combination` 单动作 + 正/反 T 互斥拒绝静默裁决；③当日开仓 lot `locked_today_buy`、T+1 解锁；④参数化枚举全部非 AVAILABLE 来源状态/BLOCKED/PARTIAL/RISK_VETO 拒绝 executable、任意 reason_codes 强制 fail-closed；⑤同报告 ID 同内容幂等重放、异内容 immutable conflict；⑥裁决显式携带 winner/rejected/resolution_rule，被抑制证据引用不丢失。）
 
 验收标准：
 
