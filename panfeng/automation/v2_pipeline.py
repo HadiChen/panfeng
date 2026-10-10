@@ -425,6 +425,27 @@ def build_v2_candidates_from_signal_input(
         candidate["strategy_version"] = candidate_strategy_version
         candidate["signal_stage"] = stage
         candidate["trade_date"] = row_trade_date
+        # P2-1c batch 2: canonical ``setup`` mapping (the registered-scope
+        # comparison in the bundle reads ``setup_type`` out of it).  The flat
+        # ``setup_type`` / ``setup_status`` / ``setup_evaluation`` keys stay for
+        # consumers that have not migrated yet.
+        candidate["setup"] = {
+            "setup_type": setup.value,
+            "setup_status": evaluation.status,
+            "setup_evaluation": evaluation.to_dict(),
+        }
+        candidate["structure_snapshot"] = {
+            "structure_transition": decision.transition,
+            "structure_rule": decision.winning_rule,
+            "trigger_price": row.get("structure_trigger_price"),
+        }
+        # The risk-input fields the risk layer actually assessed, carried as a
+        # canonical snapshot; the flat keys stay for the same reason.
+        candidate["risk_snapshot"] = {
+            field: candidate[field]
+            for field in _RISK_INPUT_FIELDS
+            if field in candidate
+        }
         # ISO text, not a datetime object: the candidate dict is a JSON payload
         # (_candidate_payload json.dumps it) and StrategyCandidate coerces the
         # ISO string back to an aware timestamp.

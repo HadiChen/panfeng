@@ -14,6 +14,7 @@ from typing import Any
 from panfeng.contracts import (
     ActionPlan,
     ReviewRecord,
+    StrategyCandidate,
     _freeze_value,
     _jsonable,
 )
@@ -333,17 +334,43 @@ def deserialize_decision_bundle_payload(
     Partitions that already have a canonical DTO are parsed into those DTOs;
     the rest stay as plain dicts.  This is the single entry point consumers
     (web/e2e, dashboard, review tooling) should use instead of hand-rolling
-    ``ActionPlan.from_dict`` / ``ReviewRecord.from_dict`` per call site.
+    ``ActionPlan.from_dict`` / ``ReviewRecord.from_dict`` /
+    ``StrategyCandidate.from_dict`` per call site.
 
-    Remainder (TODO:126): ``strategy_candidates`` is still an anonymous dict on
-    the main chain until the candidate DTO wiring (P2-1c); it is returned as-is.
+    ``strategy_candidates`` requires the canonical candidate shape (P2-1c
+    batch 2: ``object_type`` / ``setup`` mapping / ``trade_date`` /
+    ``generated_at`` present); artifacts produced before that wiring fail the
+    strict parse by design - consumers of legacy artifacts should keep reading
+    the raw dicts.
     """
     result: dict[str, Any] = dict(payload)
     result["position_actions"] = _deserialize_position_actions(
         payload.get("position_actions")
     )
     result["review_hooks"] = _deserialize_review_hooks(payload.get("review_hooks"))
+    result["strategy_candidates"] = _deserialize_strategy_candidates(
+        payload.get("strategy_candidates")
+    )
     return result
+
+
+def _deserialize_strategy_candidates(value: object) -> list[StrategyCandidate]:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError("strategy_candidates must be an array")
+    parsed: list[StrategyCandidate] = []
+    for item in value:
+        try:
+            candidate = (
+                item
+                if isinstance(item, StrategyCandidate)
+                else StrategyCandidate.from_dict(item)  # type: ignore[arg-type]
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "strategy candidate is not a canonical StrategyCandidate"
+            ) from exc
+        parsed.append(candidate)
+    return parsed
 
 
 def _deserialize_position_actions(value: object) -> list[ActionPlan]:
@@ -504,7 +531,12 @@ def _validate_registered_candidate(
         "position": lifecycle_scope["position"],
     }
     for field, expected in fields.items():
-        if _text(candidate.get(field), f"strategy_candidate.{field}") != expected:
+        observed = candidate.get(field)
+        if field == "setup" and isinstance(observed, Mapping):
+            # Canonical StrategyCandidate.setup is a mapping; the registered
+            # scope names the setup via its ``setup_type``.
+            observed = observed.get("setup_type")
+        if _text(observed, f"strategy_candidate.{field}") != expected:
             raise ValueError("registered candidate does not match preregistration")
 
 

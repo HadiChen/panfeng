@@ -86,30 +86,24 @@ def test_main_chain_candidate_falls_back_to_payload_trade_date() -> None:
     assert cand["generated_at"] == "2026-09-10T00:00:00+00:00"
 
 
-def test_main_chain_candidate_satisfies_strategy_candidate_required_fields() -> None:
-    # 除 ``setup``（payload 键保持账户动作字符串供 preregistration 绑定比较，
-    # mapping 归位是剩余接线步骤）外，补齐后的候选 dict 必须满足
-    # StrategyCandidate 的全部必填字段。
+def test_main_chain_candidate_is_canonical_strategy_candidate() -> None:
+    # 批次 2 后主链候选 dict 直接满足 StrategyCandidate.from_dict（规范
+    # setup mapping / snapshot 归位），无需手工包装。
     (cand,) = build_v2_candidates_from_signal_input({"rows": [_signal_row()]})
-    cand_any = cast(dict[str, Any], cand)
-    payload = {
-        **cand,
-        "signal_stage": StructureStage(str(cand_any["signal_stage"])),
-        "candidate_classification": CandidateClassification(
-            str(cand_any["candidate_classification"])
-        ),
-        "setup": {
-            "setup_type": cand_any["setup_type"],
-            "setup_status": cand_any["setup_status"],
-            "setup_evaluation": cand_any["setup_evaluation"],
-        },
-        "evidence_refs": tuple(str(ref) for ref in cand_any["evidence_refs"]),
-    }
-    dto = StrategyCandidate.from_dict(payload)
+    dto = StrategyCandidate.from_dict(cast(dict[str, Any], cand))
     assert dto.symbol == "000603.SZ"
     assert dto.strategy_version == "1.0.0"
     assert dto.trade_date == "2026-09-10"
     assert dto.evidence_refs == ("fact:signal_input:2026-09-10:000603.SZ",)
+    assert dto.setup["setup_type"] == cand["setup_type"]
+    assert dto.setup["setup_status"] == cand["setup_status"]
+    # snapshot 归位：risk_snapshot 携带 risk 层实际评估的输入字段
+    # （本行无风险输入字段时为空 dict，规范校验仍通过）
+    assert dto.risk_snapshot is not None and isinstance(dto.risk_snapshot, dict)
+    assert dto.structure_snapshot is not None
+    assert (
+        dto.structure_snapshot["structure_transition"] == cand["structure_transition"]
+    )
 
 
 def _gate() -> SourceGate:

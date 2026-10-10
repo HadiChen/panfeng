@@ -78,12 +78,29 @@ def _review_dict() -> dict[str, object]:
     ).to_dict()
 
 
+def _candidate_dict() -> dict[str, object]:
+    return {
+        "object_type": "strategy_candidate",
+        "candidate_id": "600000.SH:2026-09-22:reversal_starter",
+        "symbol": "600000.SH",
+        "strategy_id": "reversal_starter",
+        "strategy_version": "1.0.0",
+        "signal_stage": "prelaunch_turn",
+        "candidate_classification": "tomorrow_confirm",
+        "setup": {"setup_type": "reversal_starter", "setup_status": "signal"},
+        "evidence_refs": ["fact:signal_input:2026-09-22:600000.SH"],
+        "trade_date": "2026-09-22",
+        "generated_at": "2026-09-22T07:00:00+00:00",
+        "asset_type": "stock",
+    }
+
+
 def _payload(**overrides: object) -> dict[str, object]:
     base: dict[str, object] = {
         "data_integrity": {"status": "ready", "reason_codes": []},
         "market_state": {"status": "unknown", "trade_date": "2026-09-22"},
         "sector_state": {"status": "unknown", "trade_date": "2026-09-22"},
-        "strategy_candidates": [{"candidate_id": "c1", "symbol": "600000.SH"}],
+        "strategy_candidates": [_candidate_dict()],
         "position_actions": [_action_dict()],
         "execution_plan": {"executable": False, "blocks": []},
         "t1_plan": {"status": "not_applicable", "scenarios": []},
@@ -128,11 +145,31 @@ def test_deserialize_review_hooks_to_review_record() -> None:
 
 def test_deserialize_preserves_other_sections_as_dict() -> None:
     parsed = deserialize_decision_bundle_payload(_payload())
-    # 尚未有规范 DTO 的分区保持 dict（TODO:126 尾部）
+    # 尚未有规范 DTO 的分区保持 dict
     assert isinstance(parsed["data_integrity"], dict)
-    assert isinstance(parsed["strategy_candidates"], list)
-    assert isinstance(parsed["strategy_candidates"][0], dict)
     assert isinstance(parsed["source_dates"], dict)
+
+
+def test_deserialize_strategy_candidates_to_strategy_candidate() -> None:
+    from panfeng.contracts import StrategyCandidate
+
+    parsed = deserialize_decision_bundle_payload(_payload())
+    candidates = parsed["strategy_candidates"]
+    assert len(candidates) == 1
+    assert isinstance(candidates[0], StrategyCandidate)
+    assert candidates[0].symbol == "600000.SH"
+    assert candidates[0].strategy_version == "1.0.0"
+    assert candidates[0].setup["setup_type"] == "reversal_starter"
+
+
+def test_deserialize_rejects_pre_batch2_legacy_candidates() -> None:
+    # 批次 2 之前的旧产物（无 object_type/setup mapping）按设计拒绝严格解析；
+    # 消费旧产物的应继续读裸 dict。
+    legacy = _payload(
+        strategy_candidates=[{"candidate_id": "c1", "symbol": "600000.SH"}]
+    )
+    with pytest.raises(ValueError, match="canonical StrategyCandidate"):
+        deserialize_decision_bundle_payload(legacy)
 
 
 def test_deserialize_strict_rejects_bad_review_hook() -> None:
