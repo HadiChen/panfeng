@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from panfeng.contracts import StructureStage
 from panfeng.indicators.structure_features import UNKNOWN, slope_state
+from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ def classify_structure(
     previous_stage: StructureStage | str | None = None,
     previous_transition: str | None = None,
     previous_trade_date: str | None = None,
+    thresholds: Mapping[str, float] | None = None,
 ) -> StructureDecision:
     required = (
         "trade_date",
@@ -86,6 +88,11 @@ def classify_structure(
         resolved,
     )
 
+    resolved_thresholds: Mapping[str, float] = {
+        **STRUCTURE_THRESHOLDS,
+        **(thresholds or {}),
+    }
+
     checks = [
         ("hard_breakdown", _is_breakdown(row, close)),
         (
@@ -104,12 +111,28 @@ def classify_structure(
         (
             "compression_turn",
             _is_compression(
-                close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope, convergence
+                close,
+                ma5,
+                ma20,
+                ma60,
+                ma5_slope,
+                ma20_slope,
+                ma60_slope,
+                convergence,
+                resolved_thresholds,
             ),
         ),
         (
             "base_building",
-            _is_base_building(close, ma20, ma60, ma5_slope, ma20_slope, ma60_slope),
+            _is_base_building(
+                close,
+                ma20,
+                ma60,
+                ma5_slope,
+                ma20_slope,
+                ma60_slope,
+                resolved_thresholds,
+            ),
         ),
         (
             "downtrend",
@@ -264,12 +287,15 @@ def _is_compression(
     ma20_slope: float,
     ma60_slope: float,
     convergence: float,
+    thresholds: Mapping[str, float],
 ) -> bool:
     return (
-        convergence <= 3.0
+        convergence <= thresholds["compression_convergence_max"]
         and close >= min(ma5, ma20)
-        and abs(ma5 - ma20) <= max(close * 0.01, 1e-9)
-        and abs(ma20 - ma60) <= max(close * 0.03, 1e-9)
+        and abs(ma5 - ma20)
+        <= max(close * thresholds["compression_ma5_ma20_gap_pct"], 1e-9)
+        and abs(ma20 - ma60)
+        <= max(close * thresholds["compression_ma20_ma60_gap_pct"], 1e-9)
         and slope_state(ma5_slope, window="ma5") == "up"
         and slope_state(ma20_slope, window="ma20") in {"up", "flat"}
         and slope_state(ma60_slope, window="ma60") in {"flat", "down"}
@@ -283,9 +309,11 @@ def _is_base_building(
     ma5_slope: float,
     ma20_slope: float,
     ma60_slope: float,
+    thresholds: Mapping[str, float],
 ) -> bool:
+    band = thresholds["base_building_ma20_band_pct"]
     return (
-        close >= ma20 * 0.99
+        close >= ma20 * (1.0 - band)
         and close < ma60
         and slope_state(ma20_slope, window="ma20") == "flat"
         and slope_state(ma60_slope, window="ma60") == "down"
