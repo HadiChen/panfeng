@@ -53,7 +53,7 @@
 | 121 | 契约单一入口 | **未实现** | DTO 分散在四个模块 |
 | 122 | 每个 DTO 的往返 / 时区 / 版本等测试 | **部分** | `SignalEvidence` / `SourceGate` / `RiskAssessment` / `ReviewRecord` / `PositionLot` / `StrategyCandidate` 均有构造/不可变/JSON 往返/schema/反例测试（`tests/test_p0_2_dto_schemas_and_roundtrip.py` + `tests/test_p0_2_strategy_candidate.py`）；`ActionPlan` 及未落地 DTO 的测试仍缺 |
 | 123 | 反例失败即拒绝 | 部分 | 已覆盖主要反例 |
-| 124 | 每个分区反序列化为强类型 DTO | **未实现** | 只有 `position_actions` 有 `_normalize_position_actions` |
+| 124 | 每个分区反序列化为强类型 DTO | **部分（2026-10-10）** | `position_actions` 已在 `__post_init__` 经 `_normalize_position_actions` 强类型化为 `ActionPlan`；新增 `deserialize_decision_bundle_payload` 统一入口——`review_hooks`→`ReviewRecord`（严格 `from_dict`）。`__post_init__` 不强校验 `review_hooks` 形状（主链历史旧形状 `hook_id`+`forward_window.status` 与 P2-1 后规范形状并存，强制会破坏既有产物）；`strategy_candidates` 仍匿名 dict，待 P2-1c 主链接入后强类型化，为 TODO:126 已知尾部 |
 
 ---
 

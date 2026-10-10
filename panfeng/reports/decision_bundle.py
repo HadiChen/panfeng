@@ -11,7 +11,12 @@ from pathlib import PurePosixPath
 from pathlib import Path
 from typing import Any
 
-from panfeng.contracts import ActionPlan, _freeze_value, _jsonable
+from panfeng.contracts import (
+    ActionPlan,
+    ReviewRecord,
+    _freeze_value,
+    _jsonable,
+)
 from panfeng.reports.artifacts import _write_bundle_locked
 
 
@@ -320,6 +325,61 @@ def _normalize_position_actions(value: object) -> list[dict[str, object]]:
     return normalized
 
 
+def deserialize_decision_bundle_payload(
+    payload: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Strongly-typed deserialize of a v2 bundle payload (TODO.md:126).
+
+    Partitions that already have a canonical DTO are parsed into those DTOs;
+    the rest stay as plain dicts.  This is the single entry point consumers
+    (web/e2e, dashboard, review tooling) should use instead of hand-rolling
+    ``ActionPlan.from_dict`` / ``ReviewRecord.from_dict`` per call site.
+
+    Remainder (TODO:126): ``strategy_candidates`` is still an anonymous dict on
+    the main chain until the candidate DTO wiring (P2-1c); it is returned as-is.
+    """
+    result: dict[str, Any] = dict(payload)
+    result["position_actions"] = _deserialize_position_actions(
+        payload.get("position_actions")
+    )
+    result["review_hooks"] = _deserialize_review_hooks(payload.get("review_hooks"))
+    return result
+
+
+def _deserialize_position_actions(value: object) -> list[ActionPlan]:
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError("position_actions must be an array of canonical ActionPlan")
+    parsed: list[ActionPlan] = []
+    for item in value:
+        try:
+            action = (
+                item if isinstance(item, ActionPlan) else ActionPlan.from_dict(item)
+            )  # type: ignore[arg-type]
+        except (TypeError, ValueError) as exc:
+            raise ValueError("position action is not a canonical ActionPlan") from exc
+        if not isinstance(action.action_plan_id, str) or not action.action_plan_id:
+            raise ValueError("position action id is required")
+        parsed.append(action)
+    return parsed
+
+
+def _deserialize_review_hooks(value: object) -> list[ReviewRecord]:
+    if value is None:
+        return []
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError("review_hooks must be an array")
+    parsed: list[ReviewRecord] = []
+    for item in value:
+        try:
+            record = (
+                item if isinstance(item, ReviewRecord) else ReviewRecord.from_dict(item)
+            )  # type: ignore[arg-type]
+        except (TypeError, ValueError) as exc:
+            raise ValueError("review hook is not a canonical ReviewRecord") from exc
+        parsed.append(record)
+    return parsed
+
+
 def _validate_position_action_refs(payload: Mapping[str, Any]) -> None:
     objects = payload.get("canonical_objects")
     if not isinstance(objects, Sequence) or isinstance(objects, (str, bytes)):
@@ -587,6 +647,7 @@ def _timestamp(value: object, field_name: str) -> datetime:
 __all__ = [
     "DecisionBundle",
     "build_decision_bundle",
+    "deserialize_decision_bundle_payload",
     "render_decision_markdown",
     "write_decision_bundle",
 ]
