@@ -449,8 +449,10 @@ def _frozen_bar_candidate_row() -> dict[str, object]:
     """A signal-input row whose frozen daily bars clear a v2 setup.
 
     The MA geometry yields ``prelaunch_turn`` -> ``REVERSAL_STARTER`` with every
-    required setup condition satisfied, so the v2 candidate builder turns this
-    frozen-bar row into a ``starter_only`` candidate carrying an ``open`` action.
+    required setup condition satisfied (including the TODO 185 momentum/volume
+    confirmation, via a positive MACD histogram), so the v2 candidate builder
+    turns this frozen-bar row into a ``starter_only`` candidate carrying an
+    ``open`` action.
     Used to prove v2 candidates come from the frozen signal-input, not the v1 scan.
     """
     return {
@@ -466,6 +468,7 @@ def _frozen_bar_candidate_row() -> dict[str, object]:
         "ma60_slope_pct_5d": -0.2,
         "ma_convergence_score": 0.5,
         "invalidation_price": 9.0,
+        "macd_histogram": 0.2,
         "action_type": "open",
         "has_position": False,
         "sector_stage": "pre_launch",

@@ -74,8 +74,10 @@ def _with_action_row() -> dict:
     """A signal-input row that the v2 candidate builder turns into a real action.
 
     The MA geometry yields ``prelaunch_turn`` -> ``REVERSAL_STARTER`` with every
-    required setup condition satisfied, so ``evaluate_setup`` returns ``signal``
-    and the candidate is classified ``starter_only`` carrying an ``open`` action.
+    required setup condition satisfied (including the TODO 185 momentum/volume
+    confirmation, via a positive MACD histogram), so ``evaluate_setup`` returns
+    ``signal`` and the candidate is classified ``starter_only`` carrying an
+    ``open`` action.
     This is the only way to reach a non-``no_action`` ``final_actions`` without a
     real account: the action is still research-only because no portfolio binding
     exists.
@@ -93,6 +95,7 @@ def _with_action_row() -> dict:
         "ma60_slope_pct_5d": -0.2,
         "ma_convergence_score": 0.5,
         "invalidation_price": 9.0,
+        "macd_histogram": 0.2,
         "action_type": "open",
         "has_position": False,
         "sector_stage": "pre_launch",

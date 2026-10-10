@@ -31,6 +31,9 @@ def _row(**overrides):
         "structure_trigger_price": 99.0,
         "sector_stage": "right_side_confirmed",
         "market_regime": "trend",
+        # TODO 185：prelaunch 确认证据（MACD 柱为正），使该行通过
+        # prelaunch_momentum_or_volume_improving 门，得到 starter_only。
+        "macd_histogram": 0.5,
     }
     row.update(overrides)
     return row
@@ -166,6 +169,8 @@ def _starter_features(**overrides):
         "sector_stage": "right_side_confirmed",
         "invalidation_price": 96.0,
         "trigger_price": 99.0,
+        # TODO 185 确认证据：本组测试关注 ma60 斜率口径，与量价确认无关。
+        "macd_histogram": 0.5,
     }
     features.update(overrides)
     return features

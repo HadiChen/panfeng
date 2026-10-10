@@ -65,7 +65,15 @@ SETUP_SPECS = {
             "ma60_slope_pct_5d",
             "invalidation_price",
         ),
-        ("relative_strength", "new_low_15m", "new_low_30m", "intraday_vwap"),
+        (
+            "relative_strength",
+            "new_low_15m",
+            "new_low_30m",
+            "intraday_vwap",
+            "macd_histogram",
+            "macd_histogram_prev",
+            "volume_ratio_5",
+        ),
         ("risk_veto", "sector_retreat", "price_below_invalidation"),
     ),
     SetupType.MA_PULLBACK_CONFIRM: SetupSpec(
@@ -535,6 +543,32 @@ def _evaluate_semantics(
             else not (new_low_15m is True or new_low_30m is True),
             required=False,
         )
+        if stage == "prelaunch_turn":
+            # TODO 185: prelaunch 的"可试错"语义需要 MACD 或成交改善之一确认。
+            # MACD 改善 = 柱状为正或较前日放大（前日柱由 signal_input 摊平）；
+            # 成交改善 = 量比 >= 1。判据是"或"：任一改善即确认；两者都缺证据
+            # 或无法证伪时 unknown → watch（结构完美的行仍留 candidate，不
+            # reject）；两者都可测且都不改善才 failed → reject。
+            hist = _number(features.get("macd_histogram"))
+            hist_prev = _number(features.get("macd_histogram_prev"))
+            volume_ratio = _number(features.get("volume_ratio_5"))
+            macd_improving = (
+                None
+                if hist is None
+                else hist > 0.0 or (hist_prev is not None and hist > hist_prev)
+            )
+            volume_improving = None if volume_ratio is None else volume_ratio >= 1.0
+            if macd_improving is True or volume_improving is True:
+                improvement = True
+            elif macd_improving is False and volume_improving is False:
+                improvement = False
+            else:
+                improvement = None
+            check(
+                "prelaunch_momentum_or_volume_improving",
+                improvement,
+                required=True,
+            )
     elif setup is SetupType.MA_PULLBACK_CONFIRM:
         ma10 = _number(features.get("ma10"))
         volume_ratio = _number(features.get("volume_ratio_5"))

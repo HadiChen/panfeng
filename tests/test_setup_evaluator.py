@@ -22,6 +22,9 @@ def _features():
         "last_above_intraday_vwap": True,
         "volume_price_state": "pullback_volume_ok",
         "pressure": 110.0,
+        # TODO 185：prelaunch 确认证据。fixture 代表"已确认可试错"的 prelaunch 行，
+        # 不带改善证据的行按新口径应停在 watch（见 test_p0_5_prelaunch_confirmation）。
+        "macd_histogram": 0.5,
     }
 
 
