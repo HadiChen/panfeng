@@ -120,12 +120,13 @@ class EvidenceKind(StrEnum):
     producer silently created a new, never-consumed evidence type.  The family
     is closed and validated on construction.
 
-    Known gap, stated rather than papered over: the production chain does not
-    build :class:`SignalEvidence` objects yet -- evidence currently travels as
-    candidate fields and as ``RiskAssessment.evidence_families``, which uses a
-    different, coarser vocabulary (``sector`` / ``risk`` / ``momentum``).
-    Reconciling those two vocabularies is a separate piece of work; this enum
-    does not pretend to have done it.
+    Known gap, being closed (P0-3): the production chain now projects each
+    signal-input row's real observations into :class:`SignalEvidence` objects
+    (``panfeng.automation.evidence.build_signal_evidence``, carried on the
+    candidate's ``evidence`` key).  ``RiskAssessment.evidence_families`` keeps
+    its coarse rule-family vocabulary deliberately -- it marks which rule
+    families contributed a downgrade/veto, which is a different concept from
+    the evidence type of an observation, not a vocabulary conflict.
     """
 
     MARKET = "market"

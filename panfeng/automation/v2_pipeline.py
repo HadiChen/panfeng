@@ -44,6 +44,7 @@ from panfeng.data.facts import (
 from panfeng.data.fact_provenance import validate_daily_bar_fact_raw
 from panfeng.data.source_status import SourceObservation, source_observation_from_dict
 from panfeng.data.time_context import TimeContext, TradingCalendar
+from panfeng.automation.evidence import build_signal_evidence
 from panfeng.automation.review_lifecycle import (
     build_review_lifecycle,
     review_hook_object,
@@ -459,6 +460,19 @@ def build_v2_candidates_from_signal_input(
         candidate["action_strength"] = None
         if source_gate is not None:
             candidate["source_gate"] = source_gate.to_dict()
+        # P0-3: canonical SignalEvidence projected from the row's real
+        # observations (EvidenceKind vocabulary); as_of = projection time (the
+        # frozen row carries no per-row clock), keeping replays deterministic.
+        candidate["evidence"] = [
+            item.to_dict()
+            for item in build_signal_evidence(
+                row,
+                evaluation=evaluation,
+                as_of=candidate_generated_at,
+                generated_at=candidate_generated_at,
+                trade_date=row_trade_date,
+            )
+        ]
         # ISO text, not a datetime object: the candidate dict is a JSON payload
         # (_candidate_payload json.dumps it) and StrategyCandidate coerces the
         # ISO string back to an aware timestamp.

@@ -109,6 +109,32 @@ def test_main_chain_candidate_is_canonical_strategy_candidate() -> None:
     assert dto.action_strength is None
 
 
+def test_main_chain_candidate_carries_canonical_evidence() -> None:
+    # P0-3：候选携带行观测投影出的规范 SignalEvidence（EvidenceKind 词表），
+    # 可直接 from_dict 往返；evidence_id 确定性。
+    from panfeng.contracts import SignalEvidence as SignalEvidenceDto
+
+    (cand,) = build_v2_candidates_from_signal_input({"rows": [_signal_row()]})
+    cand_any = cast(dict[str, Any], cand)
+    evidence = cand_any["evidence"]
+    assert isinstance(evidence, list) and evidence
+    kinds = set()
+    for item in evidence:
+        dto = SignalEvidenceDto.from_dict(cast(dict[str, Any], item))
+        kinds.add(dto.kind.value)
+        assert dto.source == "signal_input"
+        assert dto.data_date == "2026-09-10"
+    # 最小行观测：structure（evaluation 跑过）+ market/sector（若有）
+    assert "structure" in kinds
+    structure = next(
+        SignalEvidenceDto.from_dict(cast(dict[str, Any], item))
+        for item in evidence
+        if SignalEvidenceDto.from_dict(cast(dict[str, Any], item)).kind.value
+        == "structure"
+    )
+    assert 0.0 <= structure.confidence <= 1.0
+
+
 def test_main_chain_candidate_accepts_source_gate_param() -> None:
     gate = SourceGate(
         gate_id="gate:2026-09-10",

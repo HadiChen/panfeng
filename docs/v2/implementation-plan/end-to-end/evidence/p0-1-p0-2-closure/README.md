@@ -103,12 +103,15 @@ elif 全部动作都是 no_action:
 `contracts.py::EvidenceKind` 为闭合枚举（market / sector / structure / momentum / divergence /
 chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛为枚举，未知值构造即拒绝。
 
-**必须说明的剩余缺口**（2026-10-10 复核）：生产链目前**仍不构造** `SignalEvidence`。生产证据走两条
-路——候选 dict 的字段，以及 `RiskAssessment.evidence_families`，后者用的是 `sector` / `risk` /
-`momentum` 另一套**更粗的词表**，与本枚举并不一致。此项**不对应 P0-2 勾选清单的任何一行**（TODO:110
-勾的是 signal_evidence 字段齐备、TODO:115 勾的是 RiskOverlay 字段齐备，均已收口）；证据 DTO 接入
-生产链与两套词表统一归属 **P0-3（完整实现事实、来源、资产类型和来源追溯）** 的范畴，已在
-TODO:128 摘要中标注归属。
+**剩余缺口状态（2026-10-10 更新，接入已启动）**：生产链现在**构造** `SignalEvidence`——
+`panfeng/automation/evidence.py::build_signal_evidence` 把信号输入行的真实观测投影为规范对象
+（`EvidenceKind` 词表：market/sector/structure/momentum/divergence/volatility/intraday），随候选的
+`evidence` 键进入 bundle；投影规则 fail-closed——只产行内真实观测的 kind、structure 置信度取
+evaluation 条件通过率、evidence_id 确定性、引用可追溯，绝不伪造。钉在
+`tests/test_p0_3_signal_evidence_projection.py` + `test_p0_2_strategy_candidate.py`。
+`RiskAssessment.evidence_families` **保留**粗词表——它标记哪些规则族贡献了降级/否决，是规则族
+概念而非观测证据类型，与 `EvidenceKind` 是不同维度而非词表冲突（`contracts.py` 注释已改写）。
+后续 P0-3 工作：bundle 消费侧消费 `candidate["evidence"]`、证据引用与 `evidence_families` 关联。
 
 ## 五、测试与辨别力
 
