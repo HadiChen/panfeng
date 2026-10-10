@@ -30,6 +30,9 @@ _SOFT_RULES = (
     ("structure_damage", "structure"),
     ("momentum_failure", "momentum"),
     ("bearish_divergence", "momentum"),
+    # 顶部结构 = 动能衰竭证据（高位 + 冲高被卖回 + 放量），与背离同族：
+    # 阶段不被单一证据宣判终结，这里只降级不否决。
+    ("top_structure", "momentum"),
     ("volume_price_failure", "volume_price"),
     ("high_volume_stalling", "volume_price"),
     ("vwap_lost", "intraday"),
@@ -255,6 +258,8 @@ def _primary_overlay(reasons: tuple[str, ...]) -> RiskOverlay:
             "confirmed_swing_escape",
             "volume_price_failure",
             "high_volume_stalling",
+            # 顶部结构是派发征兆（高位放量滞涨），与放量滞涨同归分布警示。
+            "top_structure",
             "capital_escape_suspected",
             "capital_escape_confirmed_intraday",
         }

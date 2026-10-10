@@ -498,6 +498,9 @@ _RISK_INPUT_FIELDS = (
     "momentum_failure",
     "bearish_divergence",
     "divergence_grade",
+    # 顶部结构（P0-3 证据词表统一）：producer 早已产出（高位 + 弱收盘 + 放量
+    # 三条件），此前是"有生产无消费"的空证据。只降级不否决，同 momentum 族。
+    "top_structure",
     "volume_price_failure",
     "high_volume_stalling",
     "vwap_lost",

@@ -262,3 +262,38 @@ def test_single_high_volume_stalling_is_only_a_soft_warning():
     assert result.status is RiskDecisionStatus.DOWNGRADE
     assert result.hard_veto is False
     assert result.evidence_families == ("volume_price",)
+
+
+def test_top_structure_is_momentum_family_downgrade_never_veto():
+    """P0-3 证据词表统一：top_structure 从"有生产无消费"接入风险覆盖层。"""
+
+    result = apply_risk_overlay({"top_structure": True})
+
+    assert result.status is RiskDecisionStatus.DOWNGRADE
+    assert result.hard_veto is False
+    assert result.evidence_families == ("momentum",)
+    assert result.reason_codes == ("top_structure",)
+    # 顶部结构是派发征兆：主 overlay 标签归分布警示。
+    assert result.overlay is RiskOverlay.DISTRIBUTION_WARNING
+
+
+def test_top_structure_plus_high_volume_stalling_are_two_families():
+    """顶部结构（动能族）+ 放量滞涨（量价族）= 两族证据 → 砍掉无持仓新增。"""
+
+    result = apply_risk_overlay(
+        {"top_structure": True, "high_volume_stalling": True, "action_type": "open"}
+    )
+
+    assert result.status is RiskDecisionStatus.DOWNGRADE
+    assert result.evidence_families == ("momentum", "volume_price")
+    assert result.action_before is ActionType.OPEN
+    assert result.action_after is ActionType.NO_ACTION
+
+
+def test_top_structure_absent_or_false_is_not_evidence():
+    """False 是"已比较、确认没有"；缺键是"没比较"。两者都不触发。"""
+
+    assert apply_risk_overlay({"top_structure": False}).status is (
+        RiskDecisionStatus.NONE
+    )
+    assert apply_risk_overlay({}).status is RiskDecisionStatus.NONE
