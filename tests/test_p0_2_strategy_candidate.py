@@ -104,6 +104,26 @@ def test_main_chain_candidate_is_canonical_strategy_candidate() -> None:
     assert (
         dto.structure_snapshot["structure_transition"] == cand["structure_transition"]
     )
+    # TODO:109 剩余字段：迁移历史显式记录；强度无信号源保持 None 不伪造
+    assert dto.transition_history[0]["transition"] == cand["structure_transition"]
+    assert dto.action_strength is None
+
+
+def test_main_chain_candidate_accepts_source_gate_param() -> None:
+    gate = SourceGate(
+        gate_id="gate:2026-09-10",
+        status=EvidenceStatus.AVAILABLE,
+        reason="ok",
+        evidence_refs=("fact:1",),
+    )
+    (cand,) = build_v2_candidates_from_signal_input(
+        {"rows": [_signal_row()]}, source_gate=gate
+    )
+    cand_any = cast(dict[str, Any], cand)
+    assert cand_any["source_gate"]["gate_id"] == "gate:2026-09-10"
+    dto = StrategyCandidate.from_dict(cast(dict[str, Any], cand))
+    assert dto.source_gate is not None
+    assert dto.source_gate.gate_id == "gate:2026-09-10"
 
 
 def _gate() -> SourceGate:

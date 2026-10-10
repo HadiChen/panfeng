@@ -129,6 +129,7 @@ def build_v2_candidates_from_signal_input(
     sector_by_symbol: Mapping[str, str] | None = None,
     registry: StrategyRegistry | None = None,
     generated_at: datetime | None = None,
+    source_gate: SourceGate | None = None,
 ) -> tuple[dict[str, object], ...]:
     """Project frozen signal-input rows into structure/setup candidates.
 
@@ -446,6 +447,18 @@ def build_v2_candidates_from_signal_input(
             for field in _RISK_INPUT_FIELDS
             if field in candidate
         }
+        candidate["transition_history"] = [
+            {
+                "stage": stage,
+                "transition": decision.transition,
+                "rule": decision.winning_rule,
+            }
+        ]
+        # No production signal strength exists yet; carried explicitly as None
+        # (never faked) until a source is wired (TODO.md:109).
+        candidate["action_strength"] = None
+        if source_gate is not None:
+            candidate["source_gate"] = source_gate.to_dict()
         # ISO text, not a datetime object: the candidate dict is a JSON payload
         # (_candidate_payload json.dumps it) and StrategyCandidate coerces the
         # ISO string back to an aware timestamp.
