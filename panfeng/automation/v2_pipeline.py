@@ -165,6 +165,10 @@ def build_v2_candidates_from_signal_input(
             # batch-4 structure/setup capability.
             continue
         previous_stage = row.get("previous_structure_stage")
+        # P2-1 参数管道：结构口径随行留痕（signal_input 解析配置后冻结进行），
+        # 重投影从行读回同一套阈值——持久化快照与报告的阶段永不漂移；
+        # 无留痕的旧行走注册表默认口径。
+        row_thresholds = row.get("structure_thresholds")
         decision = classify_structure(
             row,
             previous_stage=(
@@ -174,6 +178,9 @@ def build_v2_candidates_from_signal_input(
             ),
             previous_transition=row.get("previous_structure_transition"),
             previous_trade_date=row.get("previous_structure_trade_date"),
+            thresholds=(
+                dict(row_thresholds) if isinstance(row_thresholds, Mapping) else None
+            ),
         )
         stage = decision.stage.value
         candidate_evidence = _candidate_evidence_refs(row)

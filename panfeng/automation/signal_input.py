@@ -43,8 +43,10 @@ from panfeng.indicators.top_structure import (
 )
 from panfeng.indicators.volatility import atr, bollinger
 from panfeng.indicators.volume import vwap
+from panfeng.portfolio.execution_constraints import board_of
 from panfeng.portfolio.resolution import PortfolioBinding, parse_portfolio_binding
 from panfeng.regime import market_regime, sector_stage
+from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 from panfeng.regime.sector_sync import evaluate_sector_sync
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -110,6 +112,36 @@ _AutomationLoader.add_constructor(
 )
 
 
+#: 结构阈值可按交易板块覆写（board_of 的交易所层级，不是行业板块）。
+_STRUCTURE_BOARD_KEYS = frozenset({"main", "gem", "star", "bse"})
+
+
+@dataclass(frozen=True)
+class StructureParameters:
+    """结构判据的配置口径（P2-1 参数管道第一批）。
+
+    默认值是 `STRUCTURE_THRESHOLDS` 注册表里的生产口径；覆盖是**稀疏**的，
+    且加载时逐键校验——拼错的阈值键在加载即报错，而不是在生产里静默走默认。
+    解析按标的的交易板块（`board_of`）：不同板块波动特征不同（创业板 20% 涨跌停
+    vs 主板 10%），同一套带宽/黏合阈值本来就是失真源。strategy registry 级
+    参数绑定（StrategyDefinition 参数字段）属 P2-1 生命周期批次另行设计。
+    """
+
+    atr_window: int = 14
+    threshold_overrides: Mapping[str, float] = dataclass_field(default_factory=dict)
+    threshold_overrides_by_board: Mapping[str, Mapping[str, float]] = dataclass_field(
+        default_factory=dict
+    )
+
+    def thresholds_for(self, symbol: str) -> dict[str, float]:
+        """按标的解析最终阈值：注册表默认 ← 全局覆盖 ← 板块覆盖。"""
+
+        board, _ = board_of(symbol)
+        overrides = dict(self.threshold_overrides)
+        overrides.update(self.threshold_overrides_by_board.get(board, {}))
+        return {**STRUCTURE_THRESHOLDS, **overrides}
+
+
 @dataclass(frozen=True)
 class AutomationConfig:
     history_lookback_calendar_days: int
@@ -121,6 +153,9 @@ class AutomationConfig:
         default_factory=dict
     )
     portfolio: PortfolioBinding | None = None
+    structure_parameters: StructureParameters = dataclass_field(
+        default_factory=StructureParameters
+    )
 
 
 def _local_override_path(config_path: Path) -> Path:
@@ -180,6 +215,7 @@ def load_automation_config(
         "sector_proxy_by_index",
         "core_symbols_by_sector",
         "portfolio",
+        "structure_parameters",
     }
     missing = sorted(required_keys - data.keys())
     if missing:
@@ -231,6 +267,84 @@ def load_automation_config(
         core_symbols_by_sector=MappingProxyType(dict(core_symbols_by_sector)),
         portfolio=parse_portfolio_binding(
             data.get("portfolio"), sector_by_symbol=sector_by_symbol
+        ),
+        structure_parameters=_validate_structure_parameters(
+            data.get("structure_parameters", {})
+        ),
+    )
+
+
+def _validate_threshold_overrides(
+    value: Any,
+    *,
+    field: str,
+) -> dict[str, float]:
+    """阈值覆盖逐键校验：未知键、非有限数值都是加载期错误。"""
+
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{field} must be a mapping of threshold overrides")
+    unknown = sorted(set(value) - set(STRUCTURE_THRESHOLDS))
+    if unknown:
+        raise ValueError(
+            f"{field} has unsupported threshold keys: {', '.join(unknown)}"
+        )
+    resolved: dict[str, float] = {}
+    for key, raw in value.items():
+        number = (
+            raw if isinstance(raw, (int, float)) and not isinstance(raw, bool) else None
+        )
+        if number is None or not math.isfinite(float(number)):
+            raise ValueError(f"{field}.{key} must be a finite number")
+        resolved[str(key)] = float(number)
+    return resolved
+
+
+def _validate_structure_parameters(value: Any) -> StructureParameters:
+    """structure_parameters 段校验：默认口径 + 稀疏覆盖，加载即 fail-fast。"""
+
+    if value is None:
+        return StructureParameters()
+    if not isinstance(value, Mapping):
+        raise ValueError("structure_parameters must be a mapping")
+    unknown = sorted(
+        set(value)
+        - {"atr_window", "threshold_overrides", "threshold_overrides_by_board"}
+    )
+    if unknown:
+        raise ValueError(
+            f"structure_parameters has unsupported keys: {', '.join(unknown)}"
+        )
+    atr_window = _positive_int(
+        value.get("atr_window", 14),
+        field="structure_parameters.atr_window",
+    )
+    overrides = _validate_threshold_overrides(
+        value.get("threshold_overrides", {}),
+        field="structure_parameters.threshold_overrides",
+    )
+    by_board_raw = value.get("threshold_overrides_by_board", {})
+    if not isinstance(by_board_raw, Mapping):
+        raise ValueError(
+            "structure_parameters.threshold_overrides_by_board must be a mapping"
+        )
+    unknown_boards = sorted(set(by_board_raw) - _STRUCTURE_BOARD_KEYS)
+    if unknown_boards:
+        raise ValueError(
+            "structure_parameters.threshold_overrides_by_board has unsupported "
+            f"board keys: {', '.join(unknown_boards)}"
+        )
+    by_board = {
+        str(board): _validate_threshold_overrides(
+            table,
+            field=f"structure_parameters.threshold_overrides_by_board.{board}",
+        )
+        for board, table in by_board_raw.items()
+    }
+    return StructureParameters(
+        atr_window=atr_window,
+        threshold_overrides=MappingProxyType(dict(overrides)),
+        threshold_overrides_by_board=MappingProxyType(
+            {board: MappingProxyType(dict(table)) for board, table in by_board.items()}
         ),
     )
 
@@ -568,6 +682,7 @@ def build_signal_input(
                 data_date=requested_date.isoformat(),
                 adjust=adjust,
                 source=history_source,
+                atr_window=config.structure_parameters.atr_window,
             )
             close_value = _json_number(feature_row.get("close"))
             ma20_value = _json_number(feature_row.get("ma20"))
@@ -579,6 +694,9 @@ def build_signal_input(
                 else close_value
             )
             structure_invalidation = low20_value
+            # P2-1 参数管道：本行结构判据的实际口径（注册表默认 ← 配置全局覆盖
+            # ← 板块覆盖），随行留痕并传给分类器。
+            row_thresholds = config.structure_parameters.thresholds_for(code)
             previous_snapshot = store.read_previous_indicator_snapshot(
                 thscode=code, before_date=requested_date.isoformat()
             )
@@ -759,6 +877,9 @@ def build_signal_input(
                     "structure_provenance": list(structure_snapshot["ma5"].provenance),
                     "structure_trigger_price": structure_trigger,
                     "invalidation_price": structure_invalidation,
+                    # 口径随行留痕：冻结工件自描述，v2 重投影从行读回同一套
+                    # 阈值，持久化快照与报告的阶段永不漂移。
+                    "structure_thresholds": row_thresholds,
                     "market_regime": market_state,
                     "sector_stage": sector_state,
                     "previous_structure_stage": (
@@ -804,6 +925,7 @@ def build_signal_input(
                 else previous_stage,
                 previous_transition=latest_row["previous_structure_transition"],
                 previous_trade_date=latest_row["previous_structure_trade_date"],
+                thresholds=row_thresholds,
             )
             latest_row["acceleration_risk"] = assess_acceleration_risk(
                 distance_ma5_pct=feature_row.get("distance_ma5_pct"),
@@ -1981,6 +2103,7 @@ def _extended_indicator_fields(
     data_date: str,
     adjust: str,
     source: str,
+    atr_window: int = 14,
 ) -> dict[str, object]:
     """从真实 OHLCV 序列生产批次 9 的扩展指标，并摊平成 row 字段。
 
@@ -2106,6 +2229,7 @@ def _extended_indicator_fields(
         high=highs,
         low=lows,
         close=closes,
+        window=atr_window,
         data_date=data_date,
         adjustment_mode=adjust,
     )

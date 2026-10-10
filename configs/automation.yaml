@@ -75,3 +75,16 @@ core_symbols_by_sector:
 #     correlation_cap: "20000"
 #     hard_risk_cash_reserve: "10000"
 #   max_staleness_sessions: 60
+
+# 结构判据口径（P2-1 参数管道）。缺省走 panfeng/regime/structure_thresholds.py
+# 注册表的生产默认；覆盖必须逐键校验（未知键加载即报错）。thresholds 可按
+# 交易板块覆写（main/gem/star/bse，见 board_of）——不同板块波动特征不同，
+# 同一套带宽/黏合阈值是失真源。以下为注释示例，未启用时全部走默认：
+#
+# structure_parameters:
+#   atr_window: 14
+#   threshold_overrides:
+#     base_building_ma20_band_pct: 0.015
+#   threshold_overrides_by_board:
+#     gem:
+#       base_building_ma20_band_pct: 0.025
