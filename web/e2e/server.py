@@ -94,13 +94,28 @@ def build_decision_artifacts(root: Path) -> None:
         # what the v2 overview reads.
         "market_state": {"regime": "risk_on", "status": "risk_on"},
         "sector_state": {"stage": "rotation", "status": "rotation"},
+        # Canonical StrategyCandidate shape (P2-1c batch 3): the flat ``code``
+        # key stays only because DecisionPage's identity fallback reads it.
+        # ``classification`` carries the account-action value;
+        # ``candidate_classification`` carries the time-validity value - the
+        # fixture used to store the time-validity value under
+        # ``classification``, which is exactly the mixing TODO.md:95 forbids.
         "strategy_candidates": [
             {
+                "object_type": "strategy_candidate",
                 "candidate_id": "candidate-600460",
                 "code": "600460.SH",
+                "symbol": "600460.SH",
                 "strategy_id": "trend_breakout_pullback",
-                "classification": "tomorrow_confirm",
+                "strategy_version": "1.0.0",
+                "signal_stage": "prelaunch_turn",
+                "candidate_classification": "tomorrow_confirm",
+                "classification": "watch_only",
+                "setup": {"setup_type": "trend_breakout_pullback"},
                 "evidence_refs": ["#/canonical_objects/0"],
+                "trade_date": "2026-09-04",
+                "generated_at": "2026-09-04T07:30:00+00:00",
+                "asset_type": "stock",
                 "risk_overlay": {
                     "status": "downgrade",
                     "reason_codes": ["divergence_warning"],

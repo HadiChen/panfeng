@@ -10,6 +10,7 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from panfeng.contracts import StrategyCandidate
 from panfeng.reports.decision_bundle import (
     DecisionBundle,
     build_decision_bundle,
@@ -1388,6 +1389,14 @@ def _decision_strategy_identity(payload: Mapping[str, object]) -> dict[str, str]
     candidate = _decision_candidate(payload)
     if candidate is None:
         return None
+    # P2-1c batch 3: canonical candidates first, legacy flat keys as fallback
+    # for artifacts produced before the candidate DTO wiring.
+    dto = _canonical_candidate(candidate)
+    if dto is not None:
+        return {
+            "strategy_id": dto.strategy_id,
+            "strategy_version": dto.strategy_version,
+        }
     strategy_id = _optional_text(candidate.get("strategy_id"))
     strategy_version = _optional_text(candidate.get("strategy_version"))
     if strategy_id is None or strategy_version is None:
@@ -1396,6 +1405,18 @@ def _decision_strategy_identity(payload: Mapping[str, object]) -> dict[str, str]
         "strategy_id": strategy_id,
         "strategy_version": strategy_version,
     }
+
+
+def _canonical_candidate(candidate: Mapping[str, object]) -> Any:
+    """Parse a candidate dict into a canonical StrategyCandidate, or None.
+
+    Artifacts produced before the P2-1c wiring (no ``object_type`` / ``setup``
+    mapping) are read through the legacy flat-key path instead.
+    """
+    try:
+        return StrategyCandidate.from_dict(candidate)
+    except (TypeError, ValueError):
+        return None
 
 
 def _decision_lifecycle_scope(payload: Mapping[str, object]) -> dict[str, str] | None:
@@ -1454,7 +1475,14 @@ def _strategy_identity_from_mapping(value: object) -> dict[str, str] | None:
 def _strategy_scope_from_mapping(value: object) -> dict[str, str] | None:
     scope = _mapping(value)
     fields = ("market_regime", "sector_stage", "setup", "position")
-    values = tuple(_optional_text(scope.get(field)) for field in fields)
+    values: list[str | None] = []
+    for field in fields:
+        item = scope.get(field)
+        if field == "setup" and isinstance(item, Mapping):
+            # Canonical StrategyCandidate.setup is a mapping; the scope names
+            # the setup via its ``setup_type``.
+            item = item.get("setup_type")
+        values.append(_optional_text(item))
     if any(item is None for item in values):
         return None
     return dict(zip(fields, (str(item) for item in values), strict=True))
