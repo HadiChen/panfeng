@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any, cast
 
 from panfeng.automation.v2_pipeline import (
     _size_candidate,
@@ -37,6 +38,45 @@ def _row(**overrides):
 
 def _payload(row):
     return {"rows": [row]}
+
+
+def test_minimal_kernel_seven_elements_all_carry_on_candidate():
+    """TODO.md:176 最小内核七要素在候选上全携带（集中断言）。
+
+    携带层次：斜率与关系的**原始值**在信号输入行与 indicator_snapshots
+    持久化层（`tests/test_indicator_snapshots.py` 钉住），候选携带 MA 水平值
+    与结构判定结果（斜率的消费产物）；持仓/资金由 caller 的
+    portfolio_snapshot 经 _cover_and_resolve_candidates / account_constraints
+    进 bundle（`tests/test_p0_1_stage_progression.py` 钉住）。
+    """
+    row = _row()
+    (candidate,) = build_v2_candidates_from_signal_input(_payload(row))
+    # 1. 市场状态
+    assert candidate["market_regime"] == "trend"
+    # 2. 板块状态
+    assert candidate["sector_stage"] == "right_side_confirmed"
+    # 3. MA 斜率与关系：行携带原始值（5 交易日百分比斜率 + 黏合度），
+    #    候选携带 MA 水平值，结构阶段是斜率/关系的消费产物
+    assert row["ma5_slope_pct_5d"] == 0.30
+    assert row["ma20_slope_pct_5d"] == 0.02
+    assert row["ma60_slope_pct_5d"] == 0.0
+    assert row["ma_convergence_score"] == 2.2
+    assert candidate["ma5"] == 99.0
+    # MA20/MA60 水平值经 setup 条件评估消费（required 特征），不整体复制进
+    # 候选——结构阶段/斜率状态是它们的消费产物
+    assert candidate["structure_stage"]
+    # 4. 交易设定（setup mapping + 扁平键）
+    cand_any = cast(dict[str, Any], candidate)
+    assert cand_any["setup"]["setup_type"] == cand_any["setup_type"]
+    assert cand_any["setup"]["setup_status"] == cand_any["setup_status"]
+    # 5. 价格失效位
+    assert candidate["invalidation_price"] == 96.0
+    assert candidate["invalidation"] == 96.0
+    # 6/7. 持仓与资金状态：候选级 has_position 仅当行携带才注入（缺失即未
+    # 持有，消费侧 .get() is True 判定），bundle 级 position_states /
+    # account_constraints 已由 stage_progression 测试钉住。
+    assert candidate.get("has_position") is not True
+    assert "evidence" in candidate  # 规范 SignalEvidence（P0-3）随行观测携带
 
 
 def test_stage_confirmed_reaches_production_projection():
