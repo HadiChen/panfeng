@@ -19,7 +19,10 @@ from typing import Any
 
 import pytest
 
-from panfeng.reports.decision_bundle import deserialize_decision_bundle_payload
+from panfeng.reports.decision_bundle import (
+    deserialize_decision_bundle_payload,
+    extract_signal_evidence,
+)
 from panfeng.validation.paper_evidence import (
     _decision_strategy_identity,
     _strategy_scope_from_mapping,
@@ -121,3 +124,7 @@ def test_e2e_fixture_candidates_are_canonical() -> None:
     # TODO.md:95：账户动作分类与时效分类不得混装
     assert candidates[0]["classification"] == "watch_only"
     assert candidates[0]["candidate_classification"] == "tomorrow_confirm"
+    # P0-3：fixture 证据可经聚合入口严格解析
+    evidence = extract_signal_evidence({"strategy_candidates": candidates})
+    assert len(evidence) == 1
+    assert evidence[0].evidence_id == "ev:600460.SH:2026-09-04:structure"

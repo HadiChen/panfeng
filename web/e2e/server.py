@@ -116,6 +116,23 @@ def build_decision_artifacts(root: Path) -> None:
                 "trade_date": "2026-09-04",
                 "generated_at": "2026-09-04T07:30:00+00:00",
                 "asset_type": "stock",
+                # P0-3: canonical SignalEvidence riding the candidate.
+                "evidence": [
+                    {
+                        "object_type": "signal_evidence",
+                        "evidence_id": "ev:600460.SH:2026-09-04:structure",
+                        "kind": "structure",
+                        "status": "available",
+                        "as_of": "2026-09-04T07:30:00+00:00",
+                        "generated_at": "2026-09-04T07:30:00+00:00",
+                        "source": "signal_input",
+                        "data_date": "2026-09-04",
+                        "confidence": 0.8,
+                        "is_hard_constraint": False,
+                        "evidence_refs": ["fact:signal_input:2026-09-04:600460.SH"],
+                        "research_only": True,
+                    }
+                ],
                 "risk_overlay": {
                     "status": "downgrade",
                     "reason_codes": ["divergence_warning"],

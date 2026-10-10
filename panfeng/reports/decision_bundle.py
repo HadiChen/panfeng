@@ -14,6 +14,7 @@ from typing import Any
 from panfeng.contracts import (
     ActionPlan,
     ReviewRecord,
+    SignalEvidence,
     StrategyCandidate,
     _freeze_value,
     _jsonable,
@@ -373,6 +374,45 @@ def _deserialize_strategy_candidates(value: object) -> list[StrategyCandidate]:
     return parsed
 
 
+def extract_signal_evidence(payload: Mapping[str, Any]) -> tuple[SignalEvidence, ...]:
+    """Aggregate canonical ``SignalEvidence`` across candidates (P0-3).
+
+    The canonical evidence objects ride each candidate's ``evidence`` key (an
+    operational-superset key, outside ``StrategyCandidate``'s field set, so the
+    DTO round-trip does not carry them).  This is the consumers' single entry:
+    strict parse, de-duplicated by deterministic ``evidence_id`` (the same
+    observation backs every setup routed on that row), legacy artifacts
+    without evidence simply yield an empty tuple.
+    """
+    candidates = payload.get("strategy_candidates")
+    if not isinstance(candidates, Sequence) or isinstance(candidates, (str, bytes)):
+        return ()
+    parsed: list[SignalEvidence] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        if not isinstance(candidate, Mapping):
+            continue
+        evidence = candidate.get("evidence")
+        if not isinstance(evidence, Sequence) or isinstance(evidence, (str, bytes)):
+            continue
+        for item in evidence:
+            try:
+                record = (
+                    item
+                    if isinstance(item, SignalEvidence)
+                    else SignalEvidence.from_dict(item)  # type: ignore[arg-type]
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "candidate evidence is not a canonical SignalEvidence"
+                ) from exc
+            if record.evidence_id in seen:
+                continue
+            seen.add(record.evidence_id)
+            parsed.append(record)
+    return tuple(parsed)
+
+
 def _deserialize_position_actions(value: object) -> list[ActionPlan]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise ValueError("position_actions must be an array of canonical ActionPlan")
@@ -680,6 +720,7 @@ __all__ = [
     "DecisionBundle",
     "build_decision_bundle",
     "deserialize_decision_bundle_payload",
+    "extract_signal_evidence",
     "render_decision_markdown",
     "write_decision_bundle",
 ]

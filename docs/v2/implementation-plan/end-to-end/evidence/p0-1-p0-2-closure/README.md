@@ -111,7 +111,13 @@ evaluation 条件通过率、evidence_id 确定性、引用可追溯，绝不伪
 `tests/test_p0_3_signal_evidence_projection.py` + `test_p0_2_strategy_candidate.py`。
 `RiskAssessment.evidence_families` **保留**粗词表——它标记哪些规则族贡献了降级/否决，是规则族
 概念而非观测证据类型，与 `EvidenceKind` 是不同维度而非词表冲突（`contracts.py` 注释已改写）。
-后续 P0-3 工作：bundle 消费侧消费 `candidate["evidence"]`、证据引用与 `evidence_families` 关联。
+后续 P0-3 工作：~~bundle 消费侧消费 `candidate["evidence"]`~~（**已完成（同日第二批）**：
+`decision_bundle.extract_signal_evidence` 聚合入口——严格 `from_dict`、按确定性 `evidence_id` 去重
+（同一观测支撑该行路由出的每个 setup）、无证据旧产物返回空；e2e fixture 证据形状规范化。钉在
+`tests/test_p0_3_evidence_consumers.py`）；证据引用与 `evidence_families` 的关联**维持现状即为正解**：
+两者共享同一 provenance 引用空间（`RiskAssessment.evidence_refs` 即行 provenance，与
+`SignalEvidence.evidence_refs` 同源），evidence_families 是规则族标记、evidence 是观测记录，
+不强行发明新引用关系。
 
 ## 五、测试与辨别力
 
