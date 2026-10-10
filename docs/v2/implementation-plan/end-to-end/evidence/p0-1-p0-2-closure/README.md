@@ -103,9 +103,12 @@ elif 全部动作都是 no_action:
 `contracts.py::EvidenceKind` 为闭合枚举（market / sector / structure / momentum / divergence /
 chip / volatility / intraday），`SignalEvidence.kind` 由自由字符串收敛为枚举，未知值构造即拒绝。
 
-**必须说明的剩余缺口**：生产链目前**不构造** `SignalEvidence`。生产证据走两条路——候选 dict 的
-字段，以及 `RiskAssessment.evidence_families`，后者用的是 `sector` / `risk` / `momentum` 另一套
-**更粗的词表**，与本枚举并不一致。把两套词表统一是独立的工作，本次没有假装做过。
+**必须说明的剩余缺口**（2026-10-10 复核）：生产链目前**仍不构造** `SignalEvidence`。生产证据走两条
+路——候选 dict 的字段，以及 `RiskAssessment.evidence_families`，后者用的是 `sector` / `risk` /
+`momentum` 另一套**更粗的词表**，与本枚举并不一致。此项**不对应 P0-2 勾选清单的任何一行**（TODO:110
+勾的是 signal_evidence 字段齐备、TODO:115 勾的是 RiskOverlay 字段齐备，均已收口）；证据 DTO 接入
+生产链与两套词表统一归属 **P0-3（完整实现事实、来源、资产类型和来源追溯）** 的范畴，已在
+TODO:128 摘要中标注归属。
 
 ## 五、测试与辨别力
 
