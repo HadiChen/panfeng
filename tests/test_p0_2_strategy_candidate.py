@@ -10,9 +10,11 @@ generated_at 晚于 trade_date、object_type 错误）。
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Any, cast
 
 import pytest
 
+from panfeng.automation.v2_pipeline import build_v2_candidates_from_signal_input
 from panfeng.contracts import (
     CandidateClassification,
     Classification,
@@ -26,6 +28,88 @@ from panfeng.contracts import (
 TZ = timezone.utc
 GENERATED_AT = datetime(2026, 9, 22, 7, 30, tzinfo=TZ)
 TRADE_DATE = "2026-09-22"
+
+
+# ---- 主链投影补齐规范必需键（P2-1c 批次 1，TODO:107）--------------------------
+
+
+def _signal_row(**overrides: object) -> dict[str, object]:
+    row: dict[str, object] = {
+        "code": "000603.SZ",
+        "name": "sample",
+        "trade_date": "2026-09-10",
+        "close": 100.0,
+        "ma5": 99.0,
+        "ma20": 98.0,
+        "ma60": 105.0,
+        "ma5_slope_pct_5d": 0.2,
+        "ma20_slope_pct_5d": 0.0,
+        "ma60_slope_pct_5d": -0.1,
+        "ma_convergence_score": 2.0,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_main_chain_candidate_carries_canonical_identity_keys() -> None:
+    (cand,) = build_v2_candidates_from_signal_input({"rows": [_signal_row()]})
+    assert cand["object_type"] == "strategy_candidate"
+    assert cand["symbol"] == "000603.SZ"
+    assert cand["strategy_version"] == "1.0.0"
+    assert cand["signal_stage"] == cand["structure_stage"]
+    assert cand["trade_date"] == "2026-09-10"
+    # 缺省 generated_at 确定性回退：trade_date 的 UTC 午夜（回放字节稳定）
+    assert cand["generated_at"] == "2026-09-10T00:00:00+00:00"
+    # 空 provenance 行合成可追溯的 signal_input 事实引用
+    assert cand["evidence_refs"] == ["fact:signal_input:2026-09-10:000603.SZ"]
+
+
+def test_main_chain_candidate_generated_at_param_is_pinned() -> None:
+    at = datetime(2026, 9, 10, 10, 30, tzinfo=timezone.utc)
+    (cand,) = build_v2_candidates_from_signal_input(
+        {"rows": [_signal_row()]}, generated_at=at
+    )
+    assert cand["generated_at"] == "2026-09-10T10:30:00+00:00"
+
+
+def test_main_chain_candidate_missing_trade_date_is_refused() -> None:
+    with pytest.raises(ValueError, match="trade_date is required"):
+        build_v2_candidates_from_signal_input({"rows": [_signal_row(trade_date=None)]})
+
+
+def test_main_chain_candidate_falls_back_to_payload_trade_date() -> None:
+    # 真实 signal_input 的行不带行级 trade_date；回退到 payload 顶层日期。
+    (cand,) = build_v2_candidates_from_signal_input(
+        {"trade_date": "2026-09-10", "rows": [_signal_row(trade_date=None)]}
+    )
+    assert cand["trade_date"] == "2026-09-10"
+    assert cand["generated_at"] == "2026-09-10T00:00:00+00:00"
+
+
+def test_main_chain_candidate_satisfies_strategy_candidate_required_fields() -> None:
+    # 除 ``setup``（payload 键保持账户动作字符串供 preregistration 绑定比较，
+    # mapping 归位是剩余接线步骤）外，补齐后的候选 dict 必须满足
+    # StrategyCandidate 的全部必填字段。
+    (cand,) = build_v2_candidates_from_signal_input({"rows": [_signal_row()]})
+    cand_any = cast(dict[str, Any], cand)
+    payload = {
+        **cand,
+        "signal_stage": StructureStage(str(cand_any["signal_stage"])),
+        "candidate_classification": CandidateClassification(
+            str(cand_any["candidate_classification"])
+        ),
+        "setup": {
+            "setup_type": cand_any["setup_type"],
+            "setup_status": cand_any["setup_status"],
+            "setup_evaluation": cand_any["setup_evaluation"],
+        },
+        "evidence_refs": tuple(str(ref) for ref in cand_any["evidence_refs"]),
+    }
+    dto = StrategyCandidate.from_dict(payload)
+    assert dto.symbol == "000603.SZ"
+    assert dto.strategy_version == "1.0.0"
+    assert dto.trade_date == "2026-09-10"
+    assert dto.evidence_refs == ("fact:signal_input:2026-09-10:000603.SZ",)
 
 
 def _gate() -> SourceGate:

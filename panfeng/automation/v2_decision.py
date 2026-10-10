@@ -189,7 +189,9 @@ def run_v2_decision(
             generated_at=generated_at,
             output_dir=root / "data" / "reports" / "v2" / run_dir.name,
             candidate_provider=lambda: build_v2_candidates_from_signal_input(
-                signal_input_payload, sector_by_symbol=sector_by_symbol
+                signal_input_payload,
+                sector_by_symbol=sector_by_symbol,
+                generated_at=generated_at,
             ),
             portfolio_snapshot=portfolio_snapshot,
             budget_context=budget_context,

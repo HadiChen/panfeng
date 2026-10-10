@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 import re
@@ -17,6 +17,7 @@ import hashlib
 import json
 
 from panfeng.contracts import (
+    CANONICAL_OBJECT_TYPES,
     ActionPlan,
     ActionType,
     CandidateClassification,
@@ -127,6 +128,7 @@ def build_v2_candidates_from_signal_input(
     t1_context: Mapping[str, object] | None = None,
     sector_by_symbol: Mapping[str, str] | None = None,
     registry: StrategyRegistry | None = None,
+    generated_at: datetime | None = None,
 ) -> tuple[dict[str, object], ...]:
     """Project frozen signal-input rows into structure/setup candidates.
 
@@ -139,6 +141,12 @@ def build_v2_candidates_from_signal_input(
     Defaulting to the built-in registry keeps production deterministic, while
     letting a test (or a replay) pin another set of lifecycle states without
     mutating global registration.
+
+    ``generated_at`` pins the candidate projection time (P2-1c: canonical
+    ``StrategyCandidate`` requires it).  When omitted it falls back to the
+    row's own ``generated_at`` and finally to the trade date's UTC midnight -
+    deterministic, so replays stay byte-stable; callers with a real run clock
+    (``v2_decision``) pass theirs through.
     """
 
     active_registry = registry if registry is not None else _REGISTRY
@@ -167,9 +175,30 @@ def build_v2_candidates_from_signal_input(
         )
         stage = decision.stage.value
         candidate_evidence = _candidate_evidence_refs(row)
+        # P2-1c: canonical StrategyCandidate requires non-empty evidence_refs.
+        # A row without provenance refs still names its own signal-input fact,
+        # so the candidate never carries an empty evidence set.
+        if candidate_evidence:
+            candidate_evidence_refs: tuple[str, ...] = candidate_evidence
+        else:
+            row_code = row.get("code")
+            code_text = (
+                row_code.strip()
+                if isinstance(row_code, str) and row_code.strip()
+                else "unknown"
+            )
+            row_trade_date_text = row.get("trade_date")
+            trade_date_text = (
+                row_trade_date_text
+                if isinstance(row_trade_date_text, str) and row_trade_date_text.strip()
+                else "unknown"
+            )
+            candidate_evidence_refs = (
+                f"fact:signal_input:{trade_date_text}:{code_text}",
+            )
         features = dict(row)
         features["structure_stage"] = stage
-        features["evidence_refs"] = candidate_evidence
+        features["evidence_refs"] = candidate_evidence_refs
         features["trigger_price"] = row.get("structure_trigger_price")
         features["market_context_direction"] = (
             "tailwind" if row.get("market_regime") == "trend" else "headwind"
@@ -299,7 +328,7 @@ def build_v2_candidates_from_signal_input(
             # absent (not null-faked) when it never applied.
             "starter_confirmation": starter_confirmation,
             "reason_codes": reason_codes,
-            "evidence_refs": list(candidate_evidence),
+            "evidence_refs": list(candidate_evidence_refs),
             # What the budget request reads.  A new opportunity is always a
             # trading lot: core is a long-held account-side claim, not
             # something one signal can assert.
@@ -349,6 +378,57 @@ def build_v2_candidates_from_signal_input(
             mapped = sector_by_symbol.get(code)
             if mapped:
                 candidate["sector_id"] = mapped
+        # P2-1c (TODO.md:107): carry the canonical StrategyCandidate required
+        # keys on the projected dict.  Consumers keep reading the original
+        # keys; ``setup`` stays the account-action string here (the
+        # preregistration binding compares it against lifecycle_scope) - its
+        # mapping normalization is the remaining wiring step, as is moving the
+        # risk-input fields into ``risk_snapshot``.
+        code_value = row.get("code")
+        symbol = (
+            code_value.strip()
+            if isinstance(code_value, str) and code_value.strip()
+            else "unknown"
+        )
+        row_trade_date = row.get("trade_date")
+        if not isinstance(row_trade_date, str) or not row_trade_date.strip():
+            # Rows carry no per-row trade_date in real signal inputs; the
+            # frozen payload's top-level trade_date is the row's date.
+            payload_trade_date = payload.get("trade_date")
+            if isinstance(payload_trade_date, str) and payload_trade_date.strip():
+                row_trade_date = payload_trade_date
+            else:
+                raise ValueError(
+                    "candidate trade_date is required for canonical identity"
+                )
+        candidate_generated_at = (
+            generated_at
+            if generated_at is not None
+            else datetime.combine(
+                date.fromisoformat(row_trade_date),
+                datetime.min.time(),
+                tzinfo=timezone.utc,
+            )
+        )
+        try:
+            candidate_strategy_version = active_registry.latest(
+                setup.value
+            ).strategy_version
+        except ValueError:
+            # Degraded sentinel setups (e.g. watch_or_reject) are routing
+            # outcomes, not registered strategies - they carry no version.
+            # The canonical DTO only requires a non-empty string, and the
+            # suppressed original stays visible in ``suppressed_setup``.
+            candidate_strategy_version = "0.0.0"
+        candidate["object_type"] = CANONICAL_OBJECT_TYPES["strategy_candidate"]
+        candidate["symbol"] = symbol
+        candidate["strategy_version"] = candidate_strategy_version
+        candidate["signal_stage"] = stage
+        candidate["trade_date"] = row_trade_date
+        # ISO text, not a datetime object: the candidate dict is a JSON payload
+        # (_candidate_payload json.dumps it) and StrategyCandidate coerces the
+        # ISO string back to an aware timestamp.
+        candidate["generated_at"] = candidate_generated_at.isoformat()
         candidates.append(candidate)
     return tuple(candidates)
 
