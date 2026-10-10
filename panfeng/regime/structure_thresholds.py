@@ -15,8 +15,10 @@ from __future__ import annotations
 
 STRUCTURE_THRESHOLDS: dict[str, float] = {
     # base_building: how far below MA20 the "围绕 MA20 震荡" band reaches
-    # (close >= ma20 * (1 - band)).
-    "base_building_ma20_band_pct": 0.01,
+    # (close >= ma20 * (1 - band)).  A股日线噪声下 1% 过紧——围绕 MA20 的正常
+    # 震荡经常落在 1–2% 之间，过窄会让 base 频繁掉出为 unknown；放宽到 1.5%
+    # 并叠加"不再持续新低"（见 _is_base_building）防假底。
+    "base_building_ma20_band_pct": 0.015,
     # compression_turn strict tier: convergence cap (percent) and per-gap caps
     # (fractions of close).
     "compression_convergence_max": 3.0,

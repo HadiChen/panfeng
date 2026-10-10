@@ -2,13 +2,14 @@
 
 ``STRUCTURE_THRESHOLDS`` 复用 ``SLOPE_THRESHOLDS`` 的按 key 注册模式：
 分类器的数字口径集中注册，``classify_structure(thresholds=...)`` 可显式覆盖，
-注册表本身不被调用方修改。默认值必须与重构前的硬编码口径逐字节一致——
-钉死这一点，后续批次改默认值才是显式行为变化而不是漂移。
+注册表本身不被调用方修改。批次1钉"默认值与硬编码逐字节一致"，批次2起默认
+口径切换为推荐口径（base 带 1.5%）——本测试钉住新默认值的边界行为，
+保证后续再改默认值仍是显式行为变化而不是漂移。
 """
 
+from panfeng.contracts import StructureStage
 from panfeng.regime.structure import classify_structure
 from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
-from panfeng.contracts import StructureStage
 
 
 def _row(**overrides):
@@ -22,34 +23,35 @@ def _row(**overrides):
         "ma20_slope_pct_5d": 0.00,
         "ma60_slope_pct_5d": -0.18,
         "ma_convergence_score": 6.0,
+        "low_20": 93.0,
         "invalidation_price": 90.0,
     }
     row.update(overrides)
     return row
 
 
-def test_registry_defaults_reproduce_previous_hard_coded_calibers():
-    """默认阈值下，边界行为与注册表化之前一致。"""
-
-    assert STRUCTURE_THRESHOLDS["base_building_ma20_band_pct"] == 0.01
+def test_registry_defaults_match_the_current_recommended_calibers():
+    assert STRUCTURE_THRESHOLDS["base_building_ma20_band_pct"] == 0.015
     assert STRUCTURE_THRESHOLDS["compression_convergence_max"] == 3.0
     assert STRUCTURE_THRESHOLDS["compression_ma5_ma20_gap_pct"] == 0.01
     assert STRUCTURE_THRESHOLDS["compression_ma20_ma60_gap_pct"] == 0.03
+    assert STRUCTURE_THRESHOLDS["compression_convergence_widened"] == 4.5
+    assert STRUCTURE_THRESHOLDS["ma60_slope_fallback_floor"] == -0.25
 
-    # close 恰好落在 MA20 下方 1% 带内（95 * 0.99 = 94.05 <= 95.0）仍是 base。
-    inside_band = _row(close=95.0)
+    # close 距 MA20 -1.2%，落在 1.5% 带内且不创新低 → base。
+    inside_band = _row(close=93.86, low_20=92.0, ma5=94.5, ma5_slope_pct_5d=-0.05)
     assert classify_structure(inside_band).stage is StructureStage.BASE_BUILDING
 
-    # close 跌破 1% 带（95 * 0.99 = 94.05 > 94.0）不再是 base；MA20 flat 之下
-    # 也不满足 downtrend（要求 MA20 下行）→ fail-closed unknown。
-    outside_band = _row(close=94.0)
+    # -3% 超出 1.5% 带；MA20 flat 之下也不满足 downtrend（要求 MA20 下行）
+    # → fail-closed unknown。
+    outside_band = _row(close=92.0, low_20=90.0, ma5=94.5, ma5_slope_pct_5d=-0.05)
     assert classify_structure(outside_band).stage is StructureStage.UNKNOWN
 
 
 def test_threshold_overrides_change_classification_without_touching_registry():
     """显式覆盖只影响当次调用，注册表默认值不被修改。"""
 
-    below_default_band = _row(close=94.0)
+    below_default_band = _row(close=92.0, low_20=90.0, ma5=94.5, ma5_slope_pct_5d=-0.05)
     assert classify_structure(below_default_band).stage is StructureStage.UNKNOWN
     widened = classify_structure(
         below_default_band,
@@ -58,8 +60,13 @@ def test_threshold_overrides_change_classification_without_touching_registry():
     assert widened.stage is StructureStage.BASE_BUILDING
 
     # 注册表默认值保持原样，可重复调用。
-    assert STRUCTURE_THRESHOLDS["base_building_ma20_band_pct"] == 0.01
-    assert classify_structure(_row(close=94.0)).stage is StructureStage.UNKNOWN
+    assert STRUCTURE_THRESHOLDS["base_building_ma20_band_pct"] == 0.015
+    assert (
+        classify_structure(
+            _row(close=92.0, low_20=90.0, ma5=94.5, ma5_slope_pct_5d=-0.05)
+        ).stage
+        is StructureStage.UNKNOWN
+    )
 
 
 def test_partial_override_keeps_other_calibers_at_defaults():

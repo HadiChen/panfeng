@@ -65,7 +65,9 @@ DAILY_HISTORY_STATUS_KIND = "daily_history"
 #: Version of the derived-indicator snapshot computation.  Bump when a formula
 #: or threshold changes so stored snapshots stay interpretable alongside the
 #: code that produced them.
-INDICATOR_SNAPSHOT_ALGORITHM_VERSION = "1.0.0"
+# 1.1.0 (2026-10-10): 结构分类器新增量化判据（base_building 不再持续新低+1.5% 带、
+# compression_turn MA60 斜率放缓+双层黏合、breakdown 平台层级），历史快照按 1.0.0 口径保持可解释。
+INDICATOR_SNAPSHOT_ALGORITHM_VERSION = "1.1.0"
 
 
 def _snapshot_number(value: object) -> float | str | None:
@@ -771,6 +773,19 @@ def build_signal_input(
                     ),
                     "previous_structure_trade_date": (
                         str(previous_snapshot.get("trade_date"))
+                        if previous_snapshot
+                        else None
+                    ),
+                    # 分类器判据所需的序列级输入（TODO 183/184/188）：
+                    # breakdown 平台层级要前日收盘判"无法站回"，
+                    # compression_turn 的 MA60 放缓要前日斜率。
+                    "previous_close": (
+                        _snapshot_number(previous_snapshot.get("close"))
+                        if previous_snapshot
+                        else None
+                    ),
+                    "ma60_slope_pct_5d_prev": (
+                        _snapshot_number(previous_snapshot.get("ma60_slope_pct_5d"))
                         if previous_snapshot
                         else None
                     ),
@@ -2003,6 +2018,9 @@ def _extended_indicator_fields(
         fields["macd_dif"] = macd_result.values["dif"]
         fields["macd_dea"] = macd_result.values["dea"]
         fields["macd_histogram"] = macd_result.values["histogram"]
+        # 前日柱：prelaunch_turn 的"MACD 改善"确认判据要用（柱状转正或放大），
+        # producer 本就产出，此前只是没摊平进 row。
+        fields["macd_histogram_prev"] = macd_result.values["previous_histogram"]
         fields["macd_cross"] = macd_result.values["cross"]
 
     bollinger_result = bollinger(closes, data_date=data_date, adjustment_mode=adjust)

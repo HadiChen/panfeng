@@ -119,6 +119,7 @@ def classify_structure(
                 ma20_slope,
                 ma60_slope,
                 convergence,
+                row,
                 resolved_thresholds,
             ),
         ),
@@ -131,6 +132,7 @@ def classify_structure(
                 ma5_slope,
                 ma20_slope,
                 ma60_slope,
+                row,
                 resolved_thresholds,
             ),
         ),
@@ -192,10 +194,32 @@ def adapt_structure_stage_to_legacy_sector_stage(
 
 
 def _is_breakdown(row: Mapping[str, Any], close: float) -> bool:
+    """Breakdown: decision-invalidation breach, or a platform broken beyond reclaim.
+
+    Tier 1 (unchanged): close at/below the decision invalidation price
+    (= the 20-day closing low) is an immediate hard breakdown.
+
+    Tier 2 (TODO 188 多层级突破位): the dense-chip platform low counts as a
+    broken key level only when it cannot be reclaimed - yesterday's close
+    already sat below the zone.  A single-day knife through the zone stays
+    with the other stages; MA20/MA60 breaches are confirmation/risk evidence,
+    not breakdown triggers (persistent MA20 failure is what ``downtrend``
+    already claims, and swallowing it would erase that stage).
+
+    Intraday VWAP/path facts belong to setup and risk overlays. They must
+    not rewrite the daily price-structure stage.
+    """
     invalidation = _number(row.get("invalidation_price"))
-    # Intraday VWAP/path facts belong to setup and risk overlays. They must
-    # not rewrite the daily price-structure stage.
-    return invalidation is not None and close <= invalidation
+    if invalidation is not None and close <= invalidation:
+        return True
+    zone_low = _number(row.get("chip_dense_zone_low"))
+    previous_close = _number(row.get("previous_close"))
+    return (
+        zone_low is not None
+        and previous_close is not None
+        and close < zone_low
+        and previous_close < zone_low
+    )
 
 
 def _is_downtrend(
@@ -287,11 +311,18 @@ def _is_compression(
     ma20_slope: float,
     ma60_slope: float,
     convergence: float,
+    row: Mapping[str, Any],
     thresholds: Mapping[str, float],
 ) -> bool:
-    return (
-        convergence <= thresholds["compression_convergence_max"]
-        and close >= min(ma5, ma20)
+    """Compression turn (TODO 184): 黏合 + MA60 下行斜率放缓 + 价格站回密集区.
+
+    Two convergence tiers: the strict cap stands alone; convergence beyond it
+    is only admitted when volume is shrinking (近5日均量 < 前5日均量) - a wide
+    "convergence" on expanding volume reads as a consolidation inside a decline,
+    not a turn.
+    """
+    if not (
+        close >= min(ma5, ma20)
         and abs(ma5 - ma20)
         <= max(close * thresholds["compression_ma5_ma20_gap_pct"], 1e-9)
         and abs(ma20 - ma60)
@@ -299,7 +330,37 @@ def _is_compression(
         and slope_state(ma5_slope, window="ma5") == "up"
         and slope_state(ma20_slope, window="ma20") in {"up", "flat"}
         and slope_state(ma60_slope, window="ma60") in {"flat", "down"}
+    ):
+        return False
+    if not _ma60_slope_decelerating(ma60_slope, row, thresholds):
+        return False
+    if convergence <= thresholds["compression_convergence_max"]:
+        return True
+    shrink_ratio = _number(row.get("volume_5_vs_prev5_ratio"))
+    return (
+        convergence <= thresholds["compression_convergence_widened"]
+        and shrink_ratio is not None
+        and shrink_ratio < thresholds["compression_volume_shrink_max_ratio"]
     )
+
+
+def _ma60_slope_decelerating(
+    ma60_slope: float, row: Mapping[str, Any], thresholds: Mapping[str, float]
+) -> bool:
+    """MA60 下行斜率放缓 (TODO 184).
+
+    A flat MA60 has already stopped falling.  A falling MA60 must be
+    decelerating against yesterday's persisted slope; without history the
+    static floor (aligned with the setup evaluator's -0.25 bound) keeps a
+    free-falling MA60 out of compression_turn - otherwise a still-accelerating
+    decline with clustered averages reads as a bottom.
+    """
+    if slope_state(ma60_slope, window="ma60") != "down":
+        return True
+    previous = _number(row.get("ma60_slope_pct_5d_prev"))
+    if previous is not None:
+        return ma60_slope > previous
+    return ma60_slope > thresholds["ma60_slope_fallback_floor"]
 
 
 def _is_base_building(
@@ -309,12 +370,24 @@ def _is_base_building(
     ma5_slope: float,
     ma20_slope: float,
     ma60_slope: float,
+    row: Mapping[str, Any],
     thresholds: Mapping[str, float],
 ) -> bool:
+    """Base building (TODO 183): MA20 走平 + 不再持续新低.
+
+    The oscillation band around MA20 is registered as
+    ``base_building_ma20_band_pct``.  "不再持续新低" is enforced against the
+    20-day closing low: ``low_20`` is the rolling minimum *including today*,
+    so ``close <= low_20`` means today made a fresh low.  Missing ``low_20``
+    fails closed - base building is never claimed without the evidence.
+    """
     band = thresholds["base_building_ma20_band_pct"]
+    low_20 = _number(row.get("low_20"))
     return (
         close >= ma20 * (1.0 - band)
         and close < ma60
+        and low_20 is not None
+        and close > low_20
         and slope_state(ma20_slope, window="ma20") == "flat"
         and slope_state(ma60_slope, window="ma60") == "down"
         and slope_state(ma5_slope, window="ma5") != "up"

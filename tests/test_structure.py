@@ -19,6 +19,7 @@ def _row(**overrides):
         "distance_ma5_pct": 1.01,
         "distance_ma20_pct": 2.04,
         "distance_ma60_pct": -4.76,
+        "low_20": 94.0,
         "invalidation_price": 96.0,
         "intraday_vwap": 99.8,
         "last_above_intraday_vwap": True,
