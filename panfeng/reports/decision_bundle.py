@@ -356,6 +356,10 @@ def deserialize_decision_bundle_payload(
 
 
 def _deserialize_strategy_candidates(value: object) -> list[StrategyCandidate]:
+    if value is None:
+        # 缺失分区 = 没有可解析的内容（bundle 构造器负责必填分区校验）；
+        # 存在但畸形仍然严格拒绝。
+        return []
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise ValueError("strategy_candidates must be an array")
     parsed: list[StrategyCandidate] = []
@@ -414,6 +418,10 @@ def extract_signal_evidence(payload: Mapping[str, Any]) -> tuple[SignalEvidence,
 
 
 def _deserialize_position_actions(value: object) -> list[ActionPlan]:
+    if value is None:
+        # 同 review_hooks：缺失分区跳过（构造器已保证 bundle 必填分区），
+        # 存在但畸形仍然严格拒绝。
+        return []
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise ValueError("position_actions must be an array of canonical ActionPlan")
     parsed: list[ActionPlan] = []
