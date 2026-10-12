@@ -547,6 +547,8 @@ def build_command_plan(
                 "both",
                 "--raw-dir",
                 str(run_dir / "probes" / "raw" / code),
+                "--minute-bars-out",
+                str(run_dir / "probes" / "minute-bars" / f"{code}.json"),
             ]
         )
     final = run_dir / "signal-input-final.json"
@@ -841,6 +843,8 @@ def run_heartbeat(
                     "both",
                     "--raw-dir",
                     str(run_dir / "probes" / "raw" / code),
+                    "--minute-bars-out",
+                    str(run_dir / "probes" / "minute-bars" / f"{code}.json"),
                 ],
                 "probe",
             )
@@ -870,6 +874,14 @@ def run_heartbeat(
                 failed_layer = failed_layer or "probe"
                 continue
             persisted_probe_codes.append(code)
+
+        # 分钟线落库（TODO 189 数据基建）：probe 子进程只写 sidecar，这里在
+        # 子进程全部结束后、final builder 启动前统一入库（DuckDB 单写者约束
+        # 归心跳）。辅助证据：失败只降级记账，不阻断决策链。
+        try:
+            _ingest_minute_bars(run_dir=run_dir, db=db)
+        except Exception:  # noqa: BLE001 - auxiliary evidence must not kill the run
+            errors.append("minute_bars_ingest_failed")
 
         can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
         if can_finalize:
@@ -1056,6 +1068,39 @@ def run_heartbeat(
         final_actions=report_actions if status != "failed" else [],
         errors=errors,
     )
+
+
+def _ingest_minute_bars(*, run_dir: Path, db: Path) -> int:
+    """probe sidecar 的归一化分钟行写入 ``minute_bars``（同键覆盖，内容幂等）。
+
+    probe 子进程从不直接开 DuckDB（单写者约束归心跳）；本函数在全部 probe
+    子进程结束后被调用。辅助证据管道：空 sidecar/无行直接返回 0。
+    """
+
+    sidecar_dir = run_dir / "probes" / "minute-bars"
+    sidecars = sorted(sidecar_dir.glob("*.json")) if sidecar_dir.is_dir() else []
+    if not sidecars:
+        return 0
+    import pandas as pd
+
+    from panfeng.storage.duckdb_store import DuckDBStore
+
+    rows: list[Mapping[str, object]] = []
+    for path in sidecars:
+        content = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(content, Mapping) and isinstance(content.get("rows"), list):
+            rows.extend(row for row in content["rows"] if isinstance(row, Mapping))
+    if not rows:
+        return 0
+    frame = pd.DataFrame(rows)
+    # ingested_at 由写入方（心跳）盖章：sidecar 是纯证据，落库时刻不属于它。
+    frame["ingested_at"] = datetime.now()
+    with DuckDBStore(db) as store:
+        return store.write_dataframe(
+            "minute_bars",
+            frame,
+            ["thscode", "timestamp", "source"],
+        )
 
 
 def _load_tradability(

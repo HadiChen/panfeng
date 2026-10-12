@@ -520,3 +520,61 @@ def test_cross_validate_omits_field_status_outside_a_two_source_agreement():
     assert "field_status" not in cross_validate([], expected_date="20260915")
     assert "field_status" not in cross_validate(single, expected_date="20260915")
     assert "field_status" not in cross_validate(stale, expected_date="20260915")
+
+
+def test_window_summary_carries_volume_evidence_for_tail_chasing():
+    """TODO 189：窗口量能摘要（占比 + 距全天高点）进工件，供 acceleration 判定。"""
+
+    from tools.a_share_intraday_probe import MinutePoint, window_minutes
+
+    points = [
+        MinutePoint(time="093000", price=10.0, volume=100, amount=1000.0),
+        MinutePoint(time="140000", price=10.0, volume=100, amount=1000.0),
+        MinutePoint(time="145000", price=10.4, volume=200, amount=2080.0),
+        MinutePoint(time="150000", price=10.5, volume=300, amount=3150.0),
+    ]
+    summary = window_minutes(points, minutes=2, cumulative=False)
+    assert summary["available"] is True
+    # 尾窗（最后 2 分钟）量 500 / 全天 700。
+    assert summary["window_volume"] == 500
+    assert summary["day_volume"] == 700
+    assert summary["window_volume_share"] == pytest.approx(500 / 700, abs=1e-4)
+    # 现价 10.5 / 全天高点 10.5 → 0%。
+    assert summary["last_vs_day_high_pct"] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_minute_bar_rows_normalize_cumulative_and_drop_unusable_points():
+    """Q4 分钟线落库：腾讯累计量折逐分钟增量股数，坏点直接丢弃不伪造。"""
+
+    from tools.a_share_intraday_probe import minute_bar_rows
+
+    tencent = {
+        "source": "tencent",
+        "date": "20261012",
+        "points": [
+            MinutePoint(time="093000", price=10.0, volume=100, amount=100000.0),
+            MinutePoint(time="093100", price=10.1, volume=150, amount=151500.0),
+            MinutePoint(time="bad", price=10.1, volume=150, amount=151500.0),
+        ],
+    }
+    akshare = {
+        "source": "akshare",
+        "date": "2026-10-12",
+        "points": [
+            MinutePoint(time="093000", price=10.0, volume=10000, amount=100000.0),
+        ],
+    }
+    rows = minute_bar_rows(
+        thscode="000426.SZ",
+        trade_date_compact="20261012",
+        source_results=[(tencent, True), (akshare, False), {"source": "error"}],
+    )
+    assert len(rows) == 3
+    # 累计量 → 逐分钟增量股数：第二行 50 lots × 100 = 5000 股。
+    assert rows[1]["volume"] == 5000
+    assert rows[1]["timestamp"].isoformat().startswith("2026-10-12T09:31")
+    # 非累计源：量原样、ISO 日期同样可解析。
+    assert rows[2]["volume"] == 10000
+    assert rows[2]["source"] == "akshare"
+    # 坏时间戳的行被丢弃，且错误源（非 tuple）被跳过。
+    assert all(row["timestamp"] is not None for row in rows)

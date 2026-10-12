@@ -21,6 +21,7 @@ from panfeng.automation.heartbeat import (
     validate_heartbeat_result,
     write_heartbeat_artifacts,
 )
+from panfeng.automation.heartbeat import _ingest_minute_bars
 from panfeng.automation.heartbeat import _write_probe_immutable
 from tools import heartbeat as heartbeat_cli
 
@@ -1098,3 +1099,53 @@ def test_probe_artifact_concurrent_conflict_is_immutable(tmp_path: Path):
     assert sum(value is None for value in outcomes) == 1
     assert sum(isinstance(value, ValueError) for value in outcomes) == 1
     assert path.read_bytes() in {b'{"ok":true}\n', b'{"ok":false}\n'}
+
+
+def test_minute_bars_sidecars_are_ingested_idempotently(tmp_path: Path) -> None:
+    """Q4 分钟线落库：sidecar → minute_bars 首写即定，重复运行幂等。"""
+
+    from panfeng.storage.duckdb_store import DuckDBStore
+
+    sidecar_dir = tmp_path / "run" / "probes" / "minute-bars"
+    sidecar_dir.mkdir(parents=True)
+    (sidecar_dir / "000426.SZ.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "thscode": "000426.SZ",
+                "trade_date": "20261012",
+                "rows": [
+                    {
+                        "thscode": "000426.SZ",
+                        "timestamp": "2026-10-12T09:30:00",
+                        "open": 10.0,
+                        "high": 10.1,
+                        "low": 9.9,
+                        "close": 10.0,
+                        "volume": 5000,
+                        "turnover": 50000.0,
+                        "source": "tencent",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    db = tmp_path / "db.duckdb"
+    store = DuckDBStore(db)
+    store.initialize()
+    store.close()
+
+    # 同键覆盖：第二次写入返回行数 1，但内容不变（幂等）。
+    assert _ingest_minute_bars(run_dir=tmp_path / "run", db=db) == 1
+    assert _ingest_minute_bars(run_dir=tmp_path / "run", db=db) == 1
+
+    check = DuckDBStore(db)
+    check.initialize()
+    try:
+        rows = check.connection.execute(
+            "SELECT thscode, volume, source FROM minute_bars"
+        ).fetchall()
+    finally:
+        check.connection.close()
+    assert rows == [("000426.SZ", 5000, "tencent")]

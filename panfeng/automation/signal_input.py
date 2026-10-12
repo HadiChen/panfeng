@@ -929,8 +929,8 @@ def build_signal_input(
                 previous_trade_date=latest_row["previous_structure_trade_date"],
                 thresholds=row_thresholds,
             )
-            # TODO 189 序列级证据（2026-10-12）：连续加速与高位分歧进入评级，
-            # 证据缺失（None）时不参与——既有评级分布不变。
+            # TODO 189 序列级证据（2026-10-12）：连续加速、高位分歧与尾盘抢筹
+            # 进入评级，证据缺失（None）时不参与——既有评级分布不变。
             latest_row["acceleration_risk"] = assess_acceleration_risk(
                 distance_ma5_pct=feature_row.get("distance_ma5_pct"),
                 rsi14=feature_row.get("rsi14"),
@@ -940,6 +940,8 @@ def build_signal_input(
                 ),
                 bearish_divergence=extended_fields.get("bearish_divergence"),
                 divergence_grade=extended_fields.get("divergence_grade"),
+                tail_volume_share=intraday_features.get("tail_volume_share"),
+                last_vs_day_high_pct=intraday_features.get("last_vs_day_high_pct"),
             )
             # Persisted under the same classifier and the same previous state
             # the v2 pipeline will see, so the stored stage cannot drift from
@@ -1937,6 +1939,19 @@ def _intraday_features_from_artifacts(
             and _same_known_bool(low_30)
         ):
             continue
+        # 尾盘抢筹证据（TODO 189）：30m 窗口量能占比 + 现价距全天高点，
+        # 双源一致（占比差 ≤ 0.05、高点距离差 ≤ 0.5pct）才落键；旧工件无
+        # 量能摘要时为 None——缺证据不伪造，键不出现。
+        tail_shares = [
+            _probe_window_number(item, "30m", "window_volume_share")
+            for item in source_rows
+        ]
+        tail_highs = [
+            _probe_window_number(item, "30m", "last_vs_day_high_pct")
+            for item in source_rows
+        ]
+        tail_volume_share = _agreed_pair_mean(tail_shares, tolerance=0.05)
+        last_vs_day_high_pct = _agreed_pair_mean(tail_highs, tolerance=0.5)
         refs = [f"probe:sha256:{getattr(artifact, 'sha256', 'unknown')}"]
         raw_provenance = content.get("raw_provenance")
         if isinstance(raw_provenance, Mapping):
@@ -1944,12 +1959,19 @@ def _intraday_features_from_artifacts(
                 item = raw_provenance.get(source_name)
                 if isinstance(item, Mapping) and isinstance(item.get("sha256"), str):
                     refs.append(f"raw:{item['sha256']}")
-        return {
+        features = {
             "intraday_vwap": sum(numeric_vwaps) / len(numeric_vwaps),
             "last_above_intraday_vwap": above[0],
             "new_low_15m": low_15[0],
             "new_low_30m": low_30[0],
             "probe_validation": "available",
+        }
+        if tail_volume_share is not None:
+            features["tail_volume_share"] = tail_volume_share
+        if last_vs_day_high_pct is not None:
+            features["last_vs_day_high_pct"] = last_vs_day_high_pct
+        return {
+            **features,
             # How far into the session the probe evidence actually reaches.
             # The 30m window end is the coarsest horizon both sources agree
             # on; the pipeline uses it to detect an early session window.
@@ -1975,6 +1997,31 @@ def _probe_window_bool(
     if not isinstance(value, Mapping) or value.get("available") is not True:
         return None
     return _probe_bool(value.get(field))
+
+
+def _probe_window_number(
+    source: Mapping[str, object], window: str, field: str
+) -> float | None:
+    windows = source.get("windows")
+    if not isinstance(windows, Mapping):
+        return None
+    value = windows.get(window)
+    if not isinstance(value, Mapping) or value.get("available") is not True:
+        return None
+    return _json_number(value.get(field))
+
+
+def _agreed_pair_mean(values: list[float | None], *, tolerance: float) -> float | None:
+    """双源一致（差 ≤ tolerance）时取均值，否则 None——不一致即无证据。"""
+
+    if len(values) != 2:
+        return None
+    first, second = values[0], values[1]
+    if first is None or second is None:
+        return None
+    if abs(first - second) > tolerance:
+        return None
+    return (first + second) / 2
 
 
 def _same_known_bool(values: Sequence[bool | None]) -> bool:

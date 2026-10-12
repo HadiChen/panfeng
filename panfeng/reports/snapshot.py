@@ -106,6 +106,12 @@ PROBE_WINDOW_KEYS = frozenset(
         "day_high",
         "vwap",
         "last_above_window_vwap",
+        # 窗口量能摘要（2026-10-12，TODO 189 尾盘抢筹证据）：**可选键**——
+        # 旧工件不带它们仍然合法（闭合子集校验），新工件由 probe 生产。
+        "window_volume",
+        "day_volume",
+        "window_volume_share",
+        "last_vs_day_high_pct",
     }
 )
 PROBE_WINDOW_UNAVAILABLE_KEYS = frozenset({"available", "reason"})
@@ -2060,7 +2066,11 @@ def _validate_probe_window(value: Any, *, field: str) -> time | None:
         _require_exact_keys(window, PROBE_WINDOW_UNAVAILABLE_KEYS, label=field)
         _string(window.get("reason"), field=f"{field} reason")
         return None
-    _require_exact_keys(window, PROBE_WINDOW_KEYS, label=field)
+    # 闭合子集校验：未知键仍然拒绝；量能摘要是可选键（旧工件兼容，
+    # 基础键的缺失由下方逐键 coercer 把关）。
+    unknown_window_keys = set(window.keys()) - PROBE_WINDOW_KEYS
+    if unknown_window_keys:
+        raise ValueError(f"{field} has an invalid shape")
     _non_negative_int(window.get("points"), field=f"{field} points")
     start_time = _probe_time(window.get("start_time"), field=f"{field} start_time")
     end_time = _probe_time(window.get("end_time"), field=f"{field} end_time")
@@ -2080,6 +2090,15 @@ def _validate_probe_window(value: Any, *, field: str) -> time | None:
     _optional_number(window.get("vwap"), field=f"{field} vwap")
     _strict_bool(
         window.get("last_above_window_vwap"), field=f"{field} last_above_window_vwap"
+    )
+    # 可选量能摘要：出现即校验类型，缺失即"证据不存在"。
+    _optional_number(window.get("window_volume"), field=f"{field} window_volume")
+    _optional_number(window.get("day_volume"), field=f"{field} day_volume")
+    _optional_number(
+        window.get("window_volume_share"), field=f"{field} window_volume_share"
+    )
+    _optional_number(
+        window.get("last_vs_day_high_pct"), field=f"{field} last_vs_day_high_pct"
     )
     return end_time
 

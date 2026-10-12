@@ -126,3 +126,65 @@ def test_consecutive_streak_counter_from_feature_series():
     assert _consecutive_distance_expansion_days(with_gap) == 1
 
     assert _consecutive_distance_expansion_days(pd.DataFrame({"close": [1.0]})) is None
+
+
+# --------------------------------------------------------------------------- #
+# TODO 189：尾盘抢筹（probe 30m 窗口量能，双源一致后进入）
+# --------------------------------------------------------------------------- #
+
+
+def test_tail_end_chasing_alone_is_suspected():
+    """尾窗放量（≥25%）且现价贴全天高点（≤2%）：单族证据只到 suspected。"""
+
+    assert (
+        assess_acceleration_risk(
+            distance_ma5_pct=5.0,
+            tail_volume_share=0.30,
+            last_vs_day_high_pct=-0.5,
+        )
+        == "suspected"
+    )
+
+
+def test_tail_end_chasing_confirms_extension():
+    assert (
+        assess_acceleration_risk(
+            distance_ma5_pct=8.5,
+            tail_volume_share=0.30,
+            last_vs_day_high_pct=-0.5,
+        )
+        == "confirmed"
+    )
+
+
+def test_tail_volume_without_price_at_high_is_not_chasing():
+    """放量但远离高点（>2%）：两半证据缺一，不构成尾盘抢筹。"""
+
+    assert (
+        assess_acceleration_risk(
+            distance_ma5_pct=5.0,
+            tail_volume_share=0.30,
+            last_vs_day_high_pct=-6.0,
+        )
+        == "none"
+    )
+    # 贴近高点但尾窗缩量：同样不构成。
+    assert (
+        assess_acceleration_risk(
+            distance_ma5_pct=5.0,
+            tail_volume_share=0.10,
+            last_vs_day_high_pct=-0.5,
+        )
+        == "none"
+    )
+
+
+def test_missing_tail_evidence_keeps_existing_grades():
+    assert (
+        assess_acceleration_risk(
+            distance_ma5_pct=8.5,
+            tail_volume_share=None,
+            last_vs_day_high_pct=-0.5,
+        )
+        == "suspected"
+    )

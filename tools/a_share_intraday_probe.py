@@ -537,8 +537,23 @@ def window_minutes(
         amount = sum(p.amount for p in delta_window)
         volume = sum(p.volume for p in delta_window) * 100
         window_vwap = amount / volume if volume else None
+        window_volume = int(volume)
+        day_volume = points[-1].volume * 100
     else:
         window_vwap = vwap(window, cumulative=False)
+        window_volume = sum(p.volume for p in window)
+        day_volume = sum(p.volume for p in points)
+
+    # 尾盘抢筹证据（TODO 189）：窗口量能占全天比 + 现价距全天高点。
+    # 量能此前只内部用于 vwap，摘要不携带——工件消费方无法判定放量。
+    window_volume_share = (
+        window_volume / day_volume
+        if window_volume is not None and day_volume and day_volume > 0
+        else None
+    )
+    last_vs_day_high_pct = (
+        round((last_price / day_high - 1) * 100, 3) if day_high else None
+    )
 
     return {
         "available": True,
@@ -558,6 +573,12 @@ def window_minutes(
         "day_high": round(day_high, 4),
         "vwap": round(window_vwap, 4) if window_vwap else None,
         "last_above_window_vwap": bool(window_vwap and last_price >= window_vwap),
+        "window_volume": window_volume,
+        "day_volume": day_volume,
+        "window_volume_share": (
+            round(window_volume_share, 4) if window_volume_share is not None else None
+        ),
+        "last_vs_day_high_pct": last_vs_day_high_pct,
     }
 
 
@@ -941,6 +962,72 @@ def build_probe_artifact(
     return artifact
 
 
+def minute_bar_rows(
+    *,
+    thscode: str,
+    trade_date_compact: str,
+    source_results: list[tuple[dict[str, Any], bool] | dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """把抓到的分钟点归一化成 ``minute_bars`` 行（累计量 → 逐分钟增量）。
+
+    source 字符串直接用抓取方的规范名（tencent/akshare）——与 source_status
+    的来源身份同一口径；逐行不伪造：缺时间戳/缺价格的点直接丢弃。
+    """
+
+    rows: list[dict[str, Any]] = []
+    for item in source_results:
+        if not isinstance(item, tuple):
+            continue
+        source, cumulative = item
+        points = source.get("points")
+        if not isinstance(points, list) or not points:
+            continue
+        source_name = source.get("source")
+        if not isinstance(source_name, str) or not source_name:
+            continue
+        normalized = cumulative_to_delta(points) if cumulative else points
+        date_text = str(source.get("date") or trade_date_compact).replace("-", "")
+        try:
+            session_date = dt.datetime.strptime(date_text, "%Y%m%d").date()
+        except ValueError:
+            continue
+        for point in normalized:
+            # 坏时间戳的点直接丢弃（抓取层噪声），不伪造分钟行。
+            try:
+                clock = _minute_timestamp(session_date, point.time)
+            except ValueError:
+                continue
+            if clock is None:
+                continue
+            close = point.close if point.close is not None else point.price
+            rows.append(
+                {
+                    "thscode": thscode,
+                    "timestamp": clock,
+                    "open": point.open,
+                    "high": point.high,
+                    "low": point.low,
+                    "close": close,
+                    # 腾讯累计量已折成逐分钟增量股数；东财本就是逐分钟量。
+                    "volume": int(point.volume * 100) if cumulative else point.volume,
+                    "turnover": point.amount,
+                    "source": source_name,
+                }
+            )
+    return rows
+
+
+def _minute_timestamp(session_date: dt.date, raw_time: str) -> dt.datetime | None:
+    normalized = _normalize_minute_time(raw_time)
+    for pattern in ("%H%M%S", "%H%M"):
+        try:
+            clock = dt.datetime.strptime(normalized, pattern).time()
+        except ValueError:
+            continue
+        return dt.datetime.combine(session_date, clock)
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="A-share intraday minute probe")
     parser.add_argument(
@@ -966,6 +1053,14 @@ def main() -> int:
         "--raw-dir",
         default=None,
         help="directory for immutable provider response bytes",
+    )
+    parser.add_argument(
+        "--minute-bars-out",
+        default=None,
+        help=(
+            "optional JSON sidecar path: normalized per-minute rows for the "
+            "heartbeat to persist into minute_bars (probe never opens DuckDB)"
+        ),
     )
     parser.add_argument(
         "--pretty", action="store_true", help="print human-readable summary"
@@ -1068,6 +1163,31 @@ def main() -> int:
         generated_at=dt.datetime.now(dt.timezone.utc),
         raw_provenance=raw_provenance,
     )
+
+    if args.minute_bars_out:
+        # 分钟线落库暂存（TODO 189 数据基建）：归一化的逐分钟行交给心跳统一
+        # 写 minute_bars（probe 子进程不直接开 DuckDB——单写者约束归心跳）。
+        rows = minute_bar_rows(
+            thscode=thscode,
+            trade_date_compact=args.date,
+            source_results=source_results,
+        )
+        if rows:
+            sidecar = Path(args.minute_bars_out)
+            sidecar.parent.mkdir(parents=True, exist_ok=True)
+            sidecar.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "thscode": thscode,
+                        "trade_date": args.date,
+                        "rows": rows,
+                    },
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
+                encoding="utf-8",
+            )
 
     if args.pretty:
         print(human_report(result))
