@@ -1,0 +1,380 @@
+"""Ordered structure-stage classifier with explicit legacy adapter."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+import math
+from numbers import Real
+from typing import Any, cast
+
+from panfeng.contracts import StructureStage
+from panfeng.indicators.structure_features import UNKNOWN, slope_state
+
+
+@dataclass(frozen=True)
+class StructureDecision:
+    stage: StructureStage
+    transition: str
+    winning_rule: str
+    rejected_alternatives: tuple[str, ...]
+
+
+def classify_structure(
+    row: Mapping[str, Any],
+    *,
+    previous_stage: StructureStage | str | None = None,
+    previous_transition: str | None = None,
+    previous_trade_date: str | None = None,
+) -> StructureDecision:
+    required = (
+        "trade_date",
+        "close",
+        "ma5",
+        "ma20",
+        "ma60",
+        "ma5_slope_pct_5d",
+        "ma20_slope_pct_5d",
+        "ma60_slope_pct_5d",
+        "ma_convergence_score",
+    )
+    if any(_missing_required(row.get(field)) for field in required):
+        return StructureDecision(
+            stage=StructureStage.UNKNOWN,
+            transition="unknown",
+            winning_rule="unknown",
+            rejected_alternatives=(),
+        )
+    trade_date_text = str(row.get("trade_date"))
+    if not _is_iso_date(trade_date_text):
+        return StructureDecision(
+            stage=StructureStage.UNKNOWN,
+            transition="unknown",
+            winning_rule="unknown",
+            rejected_alternatives=(),
+        )
+
+    resolved = (
+        _number(row.get("close")),
+        _number(row.get("ma5")),
+        _number(row.get("ma20")),
+        _number(row.get("ma60")),
+        _number(row.get("ma5_slope_pct_5d")),
+        _number(row.get("ma20_slope_pct_5d")),
+        _number(row.get("ma60_slope_pct_5d")),
+        _number(row.get("ma_convergence_score")),
+    )
+    if any(value is None for value in resolved):
+        return StructureDecision(
+            stage=StructureStage.UNKNOWN,
+            transition="unknown",
+            winning_rule="unknown",
+            rejected_alternatives=(),
+        )
+    (
+        close,
+        ma5,
+        ma20,
+        ma60,
+        ma5_slope,
+        ma20_slope,
+        ma60_slope,
+        convergence,
+    ) = cast(
+        tuple[float, float, float, float, float, float, float, float],
+        resolved,
+    )
+
+    checks = [
+        ("hard_breakdown", _is_breakdown(row, close)),
+        (
+            "trend_extension",
+            _is_trend_extension(
+                close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope
+            ),
+        ),
+        (
+            "trend_reclaim",
+            _is_trend_reclaim(
+                row, close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope
+            ),
+        ),
+        ("prelaunch_turn", _is_prelaunch(close, ma20, ma60, ma5_slope, ma20_slope)),
+        (
+            "compression_turn",
+            _is_compression(
+                close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope, convergence
+            ),
+        ),
+        (
+            "base_building",
+            _is_base_building(close, ma20, ma60, ma5_slope, ma20_slope, ma60_slope),
+        ),
+        (
+            "downtrend",
+            _is_downtrend(close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope),
+        ),
+    ]
+    winning_rule = "unknown"
+    rejected: list[str] = []
+    for index, (rule_name, matched) in enumerate(checks):
+        if not matched:
+            continue
+        winning_rule = rule_name
+        rejected = [name for name, _later_matched in checks[index + 1 :]]
+        break
+
+    stage = _stage_from_rule(winning_rule)
+    transition = _transition(
+        stage,
+        trade_date=str(row["trade_date"]),
+        previous_stage=previous_stage,
+        previous_transition=previous_transition,
+        previous_trade_date=previous_trade_date,
+    )
+    return StructureDecision(
+        stage=stage,
+        transition=transition,
+        winning_rule=winning_rule,
+        rejected_alternatives=tuple(rejected),
+    )
+
+
+def adapt_structure_stage_to_legacy_sector_stage(
+    stage: StructureStage | str,
+    *,
+    close: object | None = None,
+    ma20: object | None = None,
+    rsi14: object | None = None,
+) -> str:
+    resolved = (
+        stage if isinstance(stage, StructureStage) else StructureStage(str(stage))
+    )
+    if resolved is StructureStage.UNKNOWN:
+        return "unavailable"
+    if resolved in {
+        StructureStage.BREAKDOWN,
+        StructureStage.DOWNTREND,
+        StructureStage.BASE_BUILDING,
+    }:
+        return "retreat"
+    if resolved in {StructureStage.COMPRESSION_TURN, StructureStage.PRELAUNCH_TURN}:
+        return "pre_launch"
+    if resolved is StructureStage.TREND_RECLAIM:
+        return "right_side_confirmed"
+    if _is_legacy_climax(close=close, ma20=ma20, rsi14=rsi14):
+        return "acceleration_climax"
+    return "right_side_confirmed"
+
+
+def _is_breakdown(row: Mapping[str, Any], close: float) -> bool:
+    invalidation = _number(row.get("invalidation_price"))
+    # Intraday VWAP/path facts belong to setup and risk overlays. They must
+    # not rewrite the daily price-structure stage.
+    return invalidation is not None and close <= invalidation
+
+
+def _is_downtrend(
+    close: float,
+    ma5: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+) -> bool:
+    """Explicit downtrend rule; downtrend is no longer a catch-all.
+
+    Requires the medium/long averages to be falling, the short average to be
+    falling (or a rebound too weak to hold MA5), and the price to sit below
+    both MA20 and MA60 - i.e. a rebound off the low that cannot reclaim the
+    key averages does not leave downtrend.  A row matching no stage at all
+    classifies as ``unknown`` instead of silently claiming downtrend.
+    """
+
+    ma5_state = slope_state(ma5_slope, window="ma5")
+    weak_rebound = ma5_state != "up" and close < ma5
+    return (
+        slope_state(ma20_slope, window="ma20") == "down"
+        and slope_state(ma60_slope, window="ma60") == "down"
+        and (ma5_state == "down" or weak_rebound)
+        and close < ma20
+        and close < ma60
+    )
+
+
+def _is_trend_extension(
+    close: float,
+    ma5: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+) -> bool:
+    return (
+        close > ma5 > ma20 > ma60
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") == "up"
+        and slope_state(ma60_slope, window="ma60") == "up"
+    )
+
+
+def _is_trend_reclaim(
+    row: Mapping[str, Any],
+    close: float,
+    ma5: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+) -> bool:
+    return (
+        close >= ma60
+        and ma5 > ma20
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") == "up"
+        and slope_state(ma60_slope, window="ma60") in {"flat", "down"}
+    )
+
+
+def _is_prelaunch(
+    close: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+) -> bool:
+    return (
+        close >= ma20
+        and close < ma60
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") in {"up", "flat"}
+    )
+
+
+def _is_compression(
+    close: float,
+    ma5: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+    convergence: float,
+) -> bool:
+    return (
+        convergence <= 3.0
+        and close >= min(ma5, ma20)
+        and abs(ma5 - ma20) <= max(close * 0.01, 1e-9)
+        and abs(ma20 - ma60) <= max(close * 0.03, 1e-9)
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") in {"up", "flat"}
+        and slope_state(ma60_slope, window="ma60") in {"flat", "down"}
+    )
+
+
+def _is_base_building(
+    close: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+) -> bool:
+    return (
+        close >= ma20 * 0.99
+        and close < ma60
+        and slope_state(ma20_slope, window="ma20") == "flat"
+        and slope_state(ma60_slope, window="ma60") == "down"
+        and slope_state(ma5_slope, window="ma5") != "up"
+    )
+
+
+def _stage_from_rule(rule_name: str) -> StructureStage:
+    mapping = {
+        "hard_breakdown": StructureStage.BREAKDOWN,
+        "trend_extension": StructureStage.TREND_EXTENSION,
+        "trend_reclaim": StructureStage.TREND_RECLAIM,
+        "prelaunch_turn": StructureStage.PRELAUNCH_TURN,
+        "compression_turn": StructureStage.COMPRESSION_TURN,
+        "base_building": StructureStage.BASE_BUILDING,
+        "downtrend": StructureStage.DOWNTREND,
+        "unknown": StructureStage.UNKNOWN,
+    }
+    return mapping[rule_name]
+
+
+def _transition(
+    stage: StructureStage,
+    *,
+    trade_date: str,
+    previous_stage: StructureStage | str | None,
+    previous_transition: str | None,
+    previous_trade_date: str | None,
+) -> str:
+    if stage is StructureStage.UNKNOWN:
+        return "unknown"
+    if previous_stage is None:
+        return "stage_candidate"
+    resolved_previous = (
+        previous_stage
+        if isinstance(previous_stage, StructureStage)
+        else StructureStage(str(previous_stage))
+    )
+    if resolved_previous is not stage:
+        return "stage_candidate"
+    if previous_transition == "stage_confirmed":
+        return "stage_confirmed"
+    if previous_transition == "stage_candidate" and previous_trade_date == trade_date:
+        return "stage_candidate"
+    if previous_trade_date is None:
+        return "stage_candidate"
+    try:
+        previous_day = date.fromisoformat(previous_trade_date)
+        current_day = date.fromisoformat(trade_date)
+    except ValueError:
+        return "stage_candidate"
+    if current_day > previous_day:
+        return "stage_confirmed"
+    return "stage_candidate"
+
+
+def _missing_required(value: object) -> bool:
+    return value is None or value == UNKNOWN
+
+
+def _number(value: object) -> float | None:
+    if (
+        value is None
+        or value == UNKNOWN
+        or isinstance(value, bool)
+        or not isinstance(value, Real)
+    ):
+        return None
+    number = float(value)
+    if not math.isfinite(number):
+        return None
+    return number
+
+
+def _is_legacy_climax(
+    *, close: object | None, ma20: object | None, rsi14: object | None
+) -> bool:
+    close_value = _number(close)
+    ma20_value = _number(ma20)
+    rsi14_value = _number(rsi14)
+    if close_value is not None and ma20_value is not None and ma20_value > 0:
+        if ((close_value / ma20_value) - 1.0) * 100.0 >= 10.0:
+            return True
+    return rsi14_value is not None and rsi14_value >= 80.0
+
+
+def _is_iso_date(value: str) -> bool:
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        return False
+    return parsed.isoformat() == value
