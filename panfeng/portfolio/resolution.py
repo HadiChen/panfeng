@@ -18,7 +18,7 @@ bridge that turns it into ``portfolio_snapshot`` + ``budget_context`` +
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
@@ -39,9 +39,15 @@ _UNKNOWN_SECTOR = "unknown"
 _SESSIONS = ("preopen", "intraday", "close")
 _ZERO = Decimal("0")
 _REQUIRED_POLICY_KEYS = ("symbol_cap", "strategy_cap", "sector_cap", "correlation_cap")
-_OPTIONAL_POLICY_KEYS = ("hard_risk_cash_reserve",)
+_OPTIONAL_POLICY_KEYS = (
+    "hard_risk_cash_reserve",
+    "buy_fee_rate",
+    "buy_fee_minimum",
+    "sell_fee_rate",
+    "liquidity_participation_rate",
+)
 _BINDING_KEYS = ("account_id", "budget_policy")
-_BINDING_OPTIONAL_KEYS = ("max_staleness_sessions",)
+_BINDING_OPTIONAL_KEYS = ("max_staleness_sessions", "correlation_groups")
 # A real account snapshot is a point-in-time reconciliation input, not a live
 # feed: the system never connects to a broker, so holdings drift away from the
 # snapshot the moment the user trades.  Beyond this many trading sessions the
@@ -59,10 +65,22 @@ class PortfolioBinding:
     account_id: str
     budget_policy: BudgetPolicy
     sector_by_symbol: Mapping[str, str]
+    # 相关性分组的解析结果（symbol → 组 id）。2026-10-12 口径决策：显式分组
+    # 优先、板块指数兜底、unknown 收尾——correlation_cap 不再退化为第二单票上限。
+    correlation_by_symbol: Mapping[str, str] = dataclass_field(default_factory=dict)
     # How many trading sessions may pass between the snapshot and the decision
     # time before the binding refuses to ground decisions.  See the module
     # constant above for why this exists and why the default is five.
     max_staleness_sessions: int = _DEFAULT_MAX_STALENESS_SESSIONS
+
+    def correlation_bucket(self, symbol: str) -> str:
+        """相关性桶的解析链，与敞口聚合侧（``_exposures``）严格同口径。"""
+
+        return (
+            self.correlation_by_symbol.get(symbol)
+            or self.sector_by_symbol.get(symbol)
+            or _UNKNOWN_SECTOR
+        )
 
     def __post_init__(self) -> None:
         _validate_account_id(self.account_id)
@@ -73,6 +91,11 @@ class PortfolioBinding:
         for symbol, sector in self.sector_by_symbol.items():
             if not isinstance(symbol, str) or not isinstance(sector, str):
                 raise ValueError("sector_by_symbol must map strings to strings")
+        if not isinstance(self.correlation_by_symbol, Mapping):
+            raise ValueError("correlation_by_symbol must be a mapping")
+        for symbol, group in self.correlation_by_symbol.items():
+            if not isinstance(symbol, str) or not isinstance(group, str):
+                raise ValueError("correlation_by_symbol must map strings to strings")
         if (
             isinstance(self.max_staleness_sessions, bool)
             or not isinstance(self.max_staleness_sessions, int)
@@ -81,6 +104,11 @@ class PortfolioBinding:
             raise ValueError("max_staleness_sessions must be a positive integer")
         object.__setattr__(
             self, "sector_by_symbol", MappingProxyType(dict(self.sector_by_symbol))
+        )
+        object.__setattr__(
+            self,
+            "correlation_by_symbol",
+            MappingProxyType(dict(self.correlation_by_symbol)),
         )
 
 
@@ -152,6 +180,15 @@ def _cap(value: object, field: str) -> Decimal:
     return amount
 
 
+def _rate(value: object, field: str) -> Decimal:
+    """比例型配置：有限、非负、严格小于 1（费率/参与率都是占比）。"""
+
+    amount = _cap(value, field)
+    if amount >= 1:
+        raise ValueError(f"portfolio budget_policy {field} must be below 1")
+    return amount
+
+
 def _parse_policy(raw: object) -> BudgetPolicy:
     if not isinstance(raw, Mapping):
         raise ValueError("portfolio budget_policy must be a mapping")
@@ -172,6 +209,13 @@ def _parse_policy(raw: object) -> BudgetPolicy:
         correlation_cap=_cap(raw["correlation_cap"], "correlation_cap"),
         hard_risk_cash_reserve=_cap(
             raw.get("hard_risk_cash_reserve", 0), "hard_risk_cash_reserve"
+        ),
+        buy_fee_rate=_rate(raw.get("buy_fee_rate", 0), "buy_fee_rate"),
+        buy_fee_minimum=_cap(raw.get("buy_fee_minimum", 0), "buy_fee_minimum"),
+        sell_fee_rate=_rate(raw.get("sell_fee_rate", 0), "sell_fee_rate"),
+        liquidity_participation_rate=_rate(
+            raw.get("liquidity_participation_rate", 0),
+            "liquidity_participation_rate",
         ),
     )
 
@@ -201,10 +245,46 @@ def parse_portfolio_binding(
         account_id=_validate_account_id(raw["account_id"]),
         budget_policy=_parse_policy(raw["budget_policy"]),
         sector_by_symbol=dict(sector_by_symbol),
+        correlation_by_symbol=_parse_correlation_groups(raw.get("correlation_groups")),
         max_staleness_sessions=_max_staleness_sessions(
             raw.get("max_staleness_sessions", _DEFAULT_MAX_STALENESS_SESSIONS)
         ),
     )
+
+
+def _parse_correlation_groups(raw: object) -> dict[str, str]:
+    """解析 correlation_groups（组 id → 成员列表）为 symbol → 组 id 平铺映射。"""
+
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise ValueError(
+            "portfolio correlation_groups must be a mapping of group id to symbol list"
+        )
+    mapping: dict[str, str] = {}
+    for group_id, members in raw.items():
+        if not isinstance(group_id, str) or not group_id.strip():
+            raise ValueError(
+                "portfolio correlation_groups group id must be a non-empty string"
+            )
+        if not isinstance(members, Sequence) or isinstance(members, (str, bytes)):
+            raise ValueError(
+                f"portfolio correlation_groups.{group_id} must be a list of symbols"
+            )
+        for symbol in members:
+            if not isinstance(symbol, str) or not symbol.strip():
+                raise ValueError(
+                    f"portfolio correlation_groups.{group_id} symbols must be "
+                    "non-empty strings"
+                )
+            existing = mapping.get(symbol)
+            if existing is not None and existing != group_id:
+                raise ValueError(
+                    f"portfolio correlation_groups: symbol {symbol} appears in "
+                    f"multiple groups ({existing!r} and {group_id!r})"
+                )
+            mapping[symbol] = group_id.strip()
+    return mapping
 
 
 def trading_calendar_from_bars(
@@ -301,18 +381,20 @@ def _exposures(
     snapshot: PortfolioSnapshot,
     *,
     sector_by_symbol: Mapping[str, str],
+    correlation_by_symbol: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, Decimal]]:
     """Gross-cost exposure buckets, keyed the way budget requests are keyed.
 
-    ``correlation_id`` mirrors the symbol bucket because
-    ``build_v2_candidates_from_signal_input`` never emits a real correlation
-    bucket; the request side therefore defaults it to the symbol.  Revisit this
-    when candidates start carrying real correlation groups.
+    ``correlation_exposure``（2026-10-12 口径决策）按显式分组优先、板块指数
+    兜底、unknown 收尾聚合——与候选请求侧（``build_v2_candidates_from_signal_input``
+    的 ``correlation_id`` 投影）严格同链，correlation_cap 不再是单票上限的镜像。
     """
 
     symbol_exposure: dict[str, Decimal] = {}
     strategy_exposure: dict[str, Decimal] = {}
     sector_exposure: dict[str, Decimal] = {}
+    correlation_exposure: dict[str, Decimal] = {}
+    groups = correlation_by_symbol or {}
     for position in snapshot.positions:
         for lot in position.lots:
             cost = lot.price * lot.quantity
@@ -324,11 +406,19 @@ def _exposures(
             )
             sector = sector_by_symbol.get(position.symbol, _UNKNOWN_SECTOR)
             sector_exposure[sector] = sector_exposure.get(sector, _ZERO) + cost
+            bucket = (
+                groups.get(position.symbol)
+                or sector_by_symbol.get(position.symbol)
+                or _UNKNOWN_SECTOR
+            )
+            correlation_exposure[bucket] = (
+                correlation_exposure.get(bucket, _ZERO) + cost
+            )
     return {
         "symbol_exposure": symbol_exposure,
         "strategy_exposure": strategy_exposure,
         "sector_exposure": sector_exposure,
-        "correlation_exposure": dict(symbol_exposure),
+        "correlation_exposure": correlation_exposure,
     }
 
 
@@ -401,7 +491,11 @@ def resolve_portfolio(
         ledger.record(transaction)
     snapshot = ledger.snapshot_at(local_as_of)
 
-    buckets = _exposures(snapshot, sector_by_symbol=binding.sector_by_symbol)
+    buckets = _exposures(
+        snapshot,
+        sector_by_symbol=binding.sector_by_symbol,
+        correlation_by_symbol=binding.correlation_by_symbol,
+    )
     budget_context = BudgetContext(
         as_of=local_as_of,
         available_cash=snapshot.cash_balance,

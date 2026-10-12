@@ -128,6 +128,7 @@ def build_v2_candidates_from_signal_input(
     *,
     t1_context: Mapping[str, object] | None = None,
     sector_by_symbol: Mapping[str, str] | None = None,
+    correlation_by_symbol: Mapping[str, str] | None = None,
     registry: StrategyRegistry | None = None,
     generated_at: datetime | None = None,
     source_gate: SourceGate | None = None,
@@ -387,6 +388,16 @@ def build_v2_candidates_from_signal_input(
             mapped = sector_by_symbol.get(code)
             if mapped:
                 candidate["sector_id"] = mapped
+        # 相关性桶（2026-10-12 口径决策）：显式分组优先，板块指数兜底。
+        # 与 resolution._exposures 的聚合链严格同口径——correlation_cap 据此
+        # 真实聚合，不再是单票上限的镜像；未解析出桶时不发键，请求侧回退
+        # unknown（与敞口侧未映射持仓同桶，保守共享）。
+        if isinstance(code, str):
+            bucket = (correlation_by_symbol or {}).get(code) or (
+                sector_by_symbol.get(code) if sector_by_symbol else None
+            )
+            if bucket:
+                candidate["correlation_id"] = bucket
         # P2-1c (TODO.md:107): carry the canonical StrategyCandidate required
         # keys on the projected dict.  Consumers keep reading the original
         # keys; ``setup`` stays the account-action string here (the
@@ -528,6 +539,9 @@ _RISK_INPUT_FIELDS = (
     # Independent acceleration grade (P0-5): never a veto, only a downgrade
     # that makes chasing expensive positions smaller.
     "acceleration_risk",
+    # 绝对 5 日均量（股数）：流动性参与率上限（T 交易 max_liquidity_shares）
+    # 的证据输入；此前行内只有量比，绝对量被丢弃。
+    "volume_ma5",
 )
 
 
@@ -1335,6 +1349,8 @@ def _size_candidate(
     *,
     risk_budget: Decimal | None,
     available_cash: Decimal,
+    buy_fee_rate: Decimal = Decimal("0"),
+    buy_fee_minimum: Decimal = Decimal("0"),
 ) -> None:
     """Size a desired quantity by per-share risk, then cap it by the cash on hand.
 
@@ -1371,7 +1387,11 @@ def _size_candidate(
         # confirm - the reclaim has one fewer piece of structure behind it.
         by_risk = by_risk / Decimal(2)
         candidate["position_scale"] = "trend_reclaim_half"
-    by_cash = available_cash / Decimal(str(price))
+    # 含费可负担（与预算层同一费率口径，见 BudgetPolicy/buy_cost）：
+    # 现金先扣最低门槛，再按费率价折算。默认零费率时与裸价公式逐字节一致。
+    effective_price = Decimal(str(price)) * (1 + buy_fee_rate)
+    cash_basis = available_cash - buy_fee_minimum
+    by_cash = cash_basis / effective_price if effective_price > 0 else Decimal("0")
     shares = int(min(by_risk, by_cash) // 100) * 100
     if shares >= 100:
         candidate["desired_quantity"] = shares
@@ -1383,6 +1403,26 @@ def _size_candidate(
     # records rather than resizes - shrinking every main-board position by a
     # full limit move would be a far bigger change than the problem reported.
     _record_execution_risk(candidate, risk_budget=risk_budget, quantity=shares)
+
+
+def _liquidity_cap(
+    candidate: Mapping[str, Any], budget_policy: BudgetPolicy | None
+) -> int | None:
+    """T 交易的流动性上限：近 5 日均量 × 参与率（BudgetPolicy 口径）。
+
+    参与率未配置（0）或候选未携带 ``volume_ma5`` 时不设上限——缺失证据
+    不得伪装成"流动性充足"，也不得伪造一个上限。
+    """
+
+    if budget_policy is None or budget_policy.liquidity_participation_rate <= 0:
+        return None
+    volume_ma5 = candidate.get("volume_ma5")
+    if isinstance(volume_ma5, bool) or not isinstance(volume_ma5, (int, float)):
+        return None
+    if volume_ma5 <= 0:
+        return None
+    cap = int(float(volume_ma5) * float(budget_policy.liquidity_participation_rate))
+    return cap if cap > 0 else None
 
 
 def _record_execution_risk(
@@ -1712,6 +1752,13 @@ def _cover_and_resolve_candidates(
                         symbol=symbol,
                         as_of=generated_at,
                         last_price=Decimal(str(price)),
+                        # 费率同源：T 腿可负担量与预算层用同一张费率表。
+                        fee_rate=(
+                            budget_policy.buy_fee_rate
+                            if budget_policy is not None
+                            else Decimal("0")
+                        ),
+                        max_liquidity_shares=_liquidity_cap(candidate, budget_policy),
                     ),
                     desired_quantity=desired,
                     # A T may trade against any sellable lot except a core one,
@@ -1851,6 +1898,8 @@ def _cover_and_resolve_candidates(
                 item["candidate"],
                 risk_budget=risk_budget,
                 available_cash=budget_context.available_cash,
+                buy_fee_rate=budget_policy.buy_fee_rate,
+                buy_fee_minimum=budget_policy.buy_fee_minimum,
             )
             provisional_plan = build_action_plan(
                 **item["plan_arguments"],
@@ -2240,7 +2289,7 @@ def _budget_request_or_decision(
         role=role,
         strategy_id=strategy_id,
         sector_id=_candidate_text(candidate, "sector_id", default="unknown"),
-        correlation_id=_candidate_text(candidate, "correlation_id", default=symbol),
+        correlation_id=_candidate_text(candidate, "correlation_id", default="unknown"),
         has_fresh_setup=candidate.get("has_fresh_setup") is True,
         core_maintenance=candidate.get("core_maintenance") is True,
         position=position,

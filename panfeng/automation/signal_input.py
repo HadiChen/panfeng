@@ -827,6 +827,8 @@ def build_signal_input(
                     "rsi6": _json_number(feature_row.get("rsi6")),
                     "rsi14": _json_number(feature_row.get("rsi14")),
                     "volume_ratio_5": _json_number(feature_row.get("volume_ratio_5")),
+                    # 绝对 5 日均量（股数）：流动性参与率上限的证据输入。
+                    "volume_ma5": _json_number(feature_row.get("volume_ma5")),
                     "volume_5_vs_prev5_ratio": _json_number(
                         feature_row.get("volume_5_vs_prev5_ratio")
                     ),

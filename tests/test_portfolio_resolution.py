@@ -285,16 +285,17 @@ def test_exposures_are_cost_basis_buckets_per_bucket_kind(tmp_path: Path):
     }
 
 
-def test_exposure_mirrors_symbol_bucket_when_no_correlation_mapping_exists(
+def test_exposure_correlation_bucket_falls_back_to_sector_when_no_groups_declared(
     tmp_path: Path,
 ):
-    # build_v2_candidates_from_signal_input never emits correlation_id, so the
-    # request side defaults it to the symbol; the exposure baseline must agree.
+    # 2026-10-12 口径决策：correlation_exposure 不再镜像 symbol_exposure——
+    # 未声明相关性分组时按板块指数兜底（与候选请求侧同一解析链），
+    # correlation_cap 从"第二单票上限"变为真实的板块级集中度约束。
     resolution = resolve(persisted_project(tmp_path))
 
     assert (
         resolution.budget_context.correlation_exposure
-        == resolution.budget_context.symbol_exposure
+        == resolution.budget_context.sector_exposure
     )
 
 

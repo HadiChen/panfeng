@@ -17,6 +17,41 @@ class BudgetPolicy:
     # than read as "unlimited": an absent ceiling must not silently become a
     # decision the operator never made.
     market_risk_cap: Decimal | None = None
+    # 费率表（2026-10-12 口径决策：费用估算进入预算/仓位层，账本 cost_basis
+    # 维持不含费的成交均价口径不变——两个口径各自声明，不混同）。默认 0 使
+    # 旧配置下所有可负担量与现金增量逐字节不变。
+    # 买入费率（佣金+过户费等，占成交额比例，如万 2.5 = 0.00025）。
+    buy_fee_rate: Decimal = Decimal("0")
+    # 佣金最低门槛（如 5 元）：单笔费用 = max(成交额×费率, 最低门槛)。
+    buy_fee_minimum: Decimal = Decimal("0")
+    # 卖出费率（印花税+卖出佣金等，占成交额比例，如 0.0005 印花税）。
+    sell_fee_rate: Decimal = Decimal("0")
+    # 流动性参与率上限（如 0.10 = 单笔不超过近 5 日均量的 10%），
+    # 由 T 交易计划经 max_liquidity_shares 消费；0 = 不设流动性上限。
+    liquidity_participation_rate: Decimal = Decimal("0")
+
+
+def buy_fee(notional: Decimal, policy: BudgetPolicy) -> Decimal:
+    """单笔买入费用：成交额×费率与最低门槛取大。"""
+
+    fee = notional * policy.buy_fee_rate
+    if policy.buy_fee_minimum > fee:
+        fee = policy.buy_fee_minimum
+    return fee
+
+
+def buy_cost(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
+    """买入总现金支出：成交额 + 费用。预算与 sizing 层的唯一可负担口径。"""
+
+    notional = price * quantity
+    return notional + buy_fee(notional, policy)
+
+
+def sell_proceeds(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
+    """卖出净现金回款：成交额 − 费用。敞口增量仍按成交额（成本代理口径不变）。"""
+
+    notional = price * quantity
+    return notional - notional * policy.sell_fee_rate
 
 
 @dataclass(frozen=True)
@@ -148,9 +183,11 @@ def propose_budget(
             return BudgetDecision(
                 "rejected", 0, reason_codes=("t_action_execution_legs_required",)
             )
-        leg_notional = request.price * legs
+        # 买入腿的真实现金支出含费用（卖腿回款净额在卖出分支处理）：
+        # 两腿同口径才不会高估日内可动用资金。
+        leg_cost = buy_cost(legs, request.price, policy)
         available = context.available_cash - policy.hard_risk_cash_reserve
-        if leg_notional > available:
+        if leg_cost > available:
             return BudgetDecision(
                 "rejected",
                 0,
@@ -160,7 +197,7 @@ def propose_budget(
             "proposed",
             legs,
             reason_codes=("t_legs_matched",),
-            cash_delta=-leg_notional,
+            cash_delta=-leg_cost,
             # Net zero: the legs are the same size and the same session.  Bumping
             # the symbol exposure here would double-count a position the account
             # ends the day holding exactly as much of as it started with.
@@ -204,7 +241,8 @@ def propose_budget(
             proposed,
             "sellable_quantity" if sell_reasons else None,
             sell_reasons,
-            cash_delta=notional,
+            # 净回款（扣卖出费用）；敞口增量保持成交额——敞口是成本代理口径。
+            cash_delta=sell_proceeds(proposed, request.price, policy),
             exposure_delta=-notional,
         )
     if (
@@ -215,7 +253,7 @@ def propose_budget(
     ):
         return BudgetDecision("rejected", 0, reason_codes=("loss_without_fresh_setup",))
     available = context.available_cash - policy.hard_risk_cash_reserve
-    cash_qty = max(0, int(available / request.price / 100) * 100)
+    cash_qty = _cash_capped_buy_quantity(available, request.price, policy)
     headrooms = _ladder_headrooms(request, context, policy)
     quantities = {
         name: max(0, int(value / request.price / 100) * 100)
@@ -248,7 +286,8 @@ def propose_budget(
         proposed,
         binding if cap_qty < request.desired_quantity else None,
         tuple(dict.fromkeys(buy_reasons)),
-        cash_delta=-notional,
+        # 现金增量按含费总支出滚动——allocation 的 remaining 才与真实账户一致。
+        cash_delta=-buy_cost(proposed, request.price, policy),
         exposure_delta=notional,
         level_headrooms=tuple(headrooms.items()),
     )
@@ -320,3 +359,25 @@ def _budget_priority(request: BudgetRequest) -> int:
     if request.action_plan.classification.value == "starter_only":
         return 3
     return 4
+
+
+def _cash_capped_buy_quantity(
+    available: Decimal, price: Decimal, policy: BudgetPolicy
+) -> int:
+    """现金可负担的最大整手买入量，费率表内含。
+
+    费用 = max(成交额×费率, 最低门槛)。先按费率价上界取整手，若最低门槛把该量
+    的实际费用顶高到不可负担，再逐手向下找最大可负担量。fee_rate 与
+    fee_minimum 均为 0 时与裸价公式 ``available/price/100`` 逐字节一致。
+    """
+
+    if price <= 0:
+        return 0
+
+    def affordable(quantity: int) -> bool:
+        return buy_cost(quantity, price, policy) <= available
+
+    quantity = max(0, int(available / (price * (1 + policy.buy_fee_rate)) / 100) * 100)
+    while quantity > 0 and not affordable(quantity):
+        quantity -= 100
+    return quantity

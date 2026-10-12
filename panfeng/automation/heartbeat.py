@@ -944,6 +944,11 @@ def run_heartbeat(
             if portfolio_binding is not None
             else None
         ),
+        correlation_by_symbol=(
+            portfolio_binding.correlation_by_symbol
+            if portfolio_binding is not None
+            else None
+        ),
         tradability=_load_tradability(db, trade_date=trade_date),
         previous_position_states=(
             _load_position_states(db, account_id=portfolio_binding.account_id)
