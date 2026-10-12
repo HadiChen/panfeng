@@ -8,15 +8,14 @@ from datetime import datetime
 from typing import Any
 
 from panfeng.data.source_status import source_gate_from_dict, source_gate_to_dict
+from panfeng.reports.signal_candidate import SIGNAL_ACTION_TYPES
 from panfeng.reports.snapshot import ReportSnapshot
 
 
 REPORT_TYPE = "daily_decision_report"
-ACTION_TYPES = {
-    "today_actionable": "actionable",
-    "tomorrow_confirm": "confirm",
-    "watch_only": "watch",
-}
+# 词表单点化（P0-3 批次②）：classification 词表与动作映射由
+# reports.signal_candidate 统一定义，此处保留原名向后兼容。
+ACTION_TYPES = SIGNAL_ACTION_TYPES
 MAX_FINAL_ACTIONS = 3
 MAX_EXECUTABLE_ACTIONS = 2
 

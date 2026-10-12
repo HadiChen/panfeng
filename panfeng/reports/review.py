@@ -7,6 +7,8 @@ from datetime import date, datetime, time
 import math
 from typing import Any
 
+from panfeng.reports.signal_candidate import NON_ACTIONABLE_SIGNAL_CLASSIFICATIONS
+
 REVIEW_RESULTS = frozenset(
     {
         "confirmed",
@@ -42,7 +44,8 @@ REVIEW_REASON_CODES = frozenset(
         "review_non_actionable_by_design",
     }
 )
-NON_ACTIONABLE_CLASSIFICATIONS = frozenset({"tomorrow_confirm", "watch_only", "reject"})
+# 词表单点化（P0-3 批次②）：非行动分类集合由 reports.signal_candidate 统一定义。
+NON_ACTIONABLE_CLASSIFICATIONS = NON_ACTIONABLE_SIGNAL_CLASSIFICATIONS
 SOURCE_BLOCKING_CODES = frozenset(
     {"daily_source_blocked", "intraday_confirmation_missing"}
 )

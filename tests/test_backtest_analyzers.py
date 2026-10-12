@@ -7,7 +7,12 @@ import backtrader as bt
 import pandas as pd
 import pytest
 
-from panfeng.backtesting.analyzers import BacktestAnalyzer, build_backtest_report, summarize_equity, summarize_trades
+from panfeng.backtesting.analyzers import (
+    BacktestAnalyzer,
+    build_backtest_report,
+    summarize_equity,
+    summarize_trades,
+)
 from panfeng.backtesting.brokers import AShareBroker
 from panfeng.backtesting.reports import render_backtest_markdown
 
@@ -89,8 +94,14 @@ def test_drawdown_recovery_is_recorded_when_recovery_makes_a_new_high():
 @pytest.mark.parametrize(
     "equity",
     [
-        [{"date": "2026-01-02", "equity": 100.0}, {"date": "2026-01-01", "equity": 100.0}],
-        [{"date": "2026-01-01", "equity": 100.0}, {"date": "2026-01-01", "equity": 101.0}],
+        [
+            {"date": "2026-01-02", "equity": 100.0},
+            {"date": "2026-01-01", "equity": 100.0},
+        ],
+        [
+            {"date": "2026-01-01", "equity": 100.0},
+            {"date": "2026-01-01", "equity": 101.0},
+        ],
         [{"date": "2026-01-01", "equity": float("nan")}],
         [{"date": "2026-01-01", "equity": 0.0}],
     ],
@@ -130,7 +141,10 @@ def test_complete_report_contract_and_rejected_reasons():
     assert report["summary"]["total_return_pct"] == pytest.approx(1.0)
     assert report["summary"]["open_position_count"] == 1
     assert report["orders"]["rejected_count"] == 3
-    assert report["orders"]["rejected_reasons"] == {"limit-up | blocked": 1, "volume<=0": 2}
+    assert report["orders"]["rejected_reasons"] == {
+        "limit-up | blocked": 1,
+        "volume<=0": 2,
+    }
     assert report["assumptions"]["t_plus_one"] is True
     assert report["assumptions"]["next_bar_open_execution"] is True
     limitations = " ".join(report["data_limitations"])
@@ -296,7 +310,9 @@ def test_backtrader_analyzer_collects_closed_trade_and_daily_equity():
     assert len(analysis["closed_trades"]) == 1
     assert analysis["closed_trades"][0]["entry_regime"] == "trend"
     assert analysis["closed_trades"][0]["group"] == "metals"
-    assert [row["date"] for row in analysis["equity_curve"]] == sorted({row["date"] for row in analysis["equity_curve"]})
+    assert [row["date"] for row in analysis["equity_curve"]] == sorted(
+        {row["date"] for row in analysis["equity_curve"]}
+    )
 
 
 def test_backtrader_analyzer_collects_end_cash_and_end_value_for_open_positions():

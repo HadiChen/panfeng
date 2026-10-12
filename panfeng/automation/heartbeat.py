@@ -15,6 +15,7 @@ import sys
 from typing import Any
 
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
+from panfeng.reports.signal_candidate import SignalScanCandidate
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.position_state import StateTransition, record_state
 from panfeng.portfolio.reduction import plan_reductions
@@ -588,21 +589,16 @@ def select_probe_candidates(scan: Mapping[str, Any], *, cap: int) -> list[str]:
     for candidate in candidates:
         if not isinstance(candidate, Mapping):
             continue
-        reasons = candidate.get("reason_codes", [])
-        code = _canonical_probe_code(candidate.get("code"))
+        view = SignalScanCandidate.from_mapping(candidate)
+        code = _canonical_probe_code(view.code)
         if code is None or code in seen:
             continue
-        source_status = candidate.get("source_status")
-        intraday_missing = False
-        if isinstance(source_status, Mapping):
-            intraday = source_status.get("intraday")
-            intraday_missing = (
-                isinstance(intraday, Mapping) and intraday.get("allowed") is not True
-            )
+        # intraday_allowed 仅在 source_status.intraday 可解析时有定义：
+        # 缺失（None）不延后，显式 False 才延后——语义与逐键手解一致。
+        intraday_missing = view.intraday_allowed is False
         primary = (
-            candidate.get("classification") == "tomorrow_confirm"
-            and isinstance(reasons, list)
-            and "intraday_confirmation_missing" in reasons
+            view.classification == "tomorrow_confirm"
+            and "intraday_confirmation_missing" in view.reason_codes
         )
         if primary:
             selected.append(code)

@@ -15,6 +15,7 @@ from types import MappingProxyType
 import pandas as pd
 
 from panfeng.config import load_watchlist
+from panfeng.reports.signal_candidate import SignalScanCandidate
 from panfeng.data.source_status import (
     source_gate_from_dict,
     source_gate_to_dict,
@@ -1158,7 +1159,8 @@ def _build_opportunity_pool(
         "candidates": candidates,
     }
     blocked = any(
-        candidate.get("classification") == "reject" for candidate in candidates
+        SignalScanCandidate.from_mapping(candidate).classification == "reject"
+        for candidate in candidates
     )
     return pool, {
         "status": "ready" if not blocked else "partial",
