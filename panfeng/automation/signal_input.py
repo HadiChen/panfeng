@@ -929,10 +929,17 @@ def build_signal_input(
                 previous_trade_date=latest_row["previous_structure_trade_date"],
                 thresholds=row_thresholds,
             )
+            # TODO 189 序列级证据（2026-10-12）：连续加速与高位分歧进入评级，
+            # 证据缺失（None）时不参与——既有评级分布不变。
             latest_row["acceleration_risk"] = assess_acceleration_risk(
                 distance_ma5_pct=feature_row.get("distance_ma5_pct"),
                 rsi14=feature_row.get("rsi14"),
                 bollinger_percent_b=extended_fields.get("bollinger_percent_b"),
+                consecutive_expansion_days=_consecutive_distance_expansion_days(
+                    features
+                ),
+                bearish_divergence=extended_fields.get("bearish_divergence"),
+                divergence_grade=extended_fields.get("divergence_grade"),
             )
             # Persisted under the same classifier and the same previous state
             # the v2 pipeline will see, so the stored stage cannot drift from
@@ -1587,6 +1594,28 @@ def _feature_value(snapshot: Mapping[str, object], key: str) -> object:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
     return value
+
+
+def _consecutive_distance_expansion_days(features: pd.DataFrame) -> int | None:
+    """连续加速的序列计数：截至当日，``distance_ma5_pct`` 连续逐日扩大的天数。
+
+    point-in-time：特征帧只含截至请求日的历史（含当日），不读未来行。
+    有效值不足两日返回 None——无法计数即不构成证据，不伪造连续性。
+    """
+
+    if "distance_ma5_pct" not in features.columns:
+        return None
+    series = pd.to_numeric(features["distance_ma5_pct"], errors="coerce")
+    values = [float(value) for value in series.tolist() if pd.notna(value)]
+    if len(values) < 2:
+        return None
+    days = 0
+    for index in range(len(values) - 1, 0, -1):
+        if values[index] > values[index - 1]:
+            days += 1
+        else:
+            break
+    return days
 
 
 def _volume_price_state(row: Mapping[str, object]) -> str:
