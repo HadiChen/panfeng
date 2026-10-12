@@ -74,6 +74,19 @@ core_symbols_by_sector:
 #     sector_cap: "40000"
 #     correlation_cap: "20000"
 #     hard_risk_cash_reserve: "10000"
+#     # 费率表（2026-10-12 口径决策）：费用估算进预算/仓位层，默认 0 = 不计费。
+#     # 示例为佣金万 2.5 最低 5 元 + 印花税卖出 0.05%。
+#     buy_fee_rate: "0.00025"
+#     buy_fee_minimum: "5"
+#     sell_fee_rate: "0.0005"
+#     # 流动性参与率：单笔 T 不超过近 5 日均量的 10%（0 = 不设限）。
+#     liquidity_participation_rate: "0.10"
+#   # 相关性分组：显式声明实际联动的标的组（correlation_cap 按组聚合）；
+#   # 未声明的标的回退到其板块指数。键为组 id，值为成员代码列表。
+#   correlation_groups:
+#     compute_power_pair:
+#       - "300499.SZ"
+#       - "002185.SZ"
 #   max_staleness_sessions: 60
 
 # 结构判据口径（P2-1 参数管道）。缺省走 panfeng/regime/structure_thresholds.py

@@ -91,11 +91,14 @@ starting_cash + Σ(卖出金额 − 卖出费) − Σ(买入金额 + 买入费) 
 买入时还会校验 `成交金额 + fee ≤ 当时现金`，超出会抛
 `insufficient cash for buy transaction`。
 
-> **已知边界**：`fee` 目前只影响**现金**，不计入持仓成本。
+> **已知边界（2026-10-12 口径决策后的明确分工）**：账本里 `fee` 只影响**现金**，
 > `Position.cost_basis` 仍是**不含费的成交均价**（测试 `test_lot_cost_basis_stays_gross_of_fees`
-> 钉住了这个口径）。券商客户端显示的「成本价」通常含费，两者会有差异。
-> 如果你要的是含费成本，需要单独改 `Lot.cost_basis` 并定义部分卖出时的费用摊销规则 —— 
-> 这是个待决策项，不是 bug。
+> 钉住了这个口径）——这是**显式决策**，不是遗漏：费用估算归**预算/仓位层**
+> （`BudgetPolicy` 费率表：`buy_fee_rate`/`buy_fee_minimum`/`sell_fee_rate`，
+> 见 `panfeng/portfolio/budget.py` 的 `buy_cost`/`sell_proceeds`；券商客户端显示的
+> 「成本价」含费，与账本成本价有差异，做收益核算时请用账本口径自行加回费用）。
+> 如果你要的是账本含费成本，需要单独改 `Lot.cost_basis` 并定义部分卖出时的
+> 费用摊销规则 —— 仍是一个独立决策项。
 
 ### 2) 必须有期初现金 + 从期初到快照的全部成交
 
@@ -319,10 +322,12 @@ portfolio:
 - **成本口径是「成交价 × 数量」，不含手续费**，与 `cost_basis` 一致。
   它是**敞口代理**，不是市值；`symbol_exposure` / `strategy_exposure` /
   `sector_exposure` 都由这个口径聚合而来。
-- **`correlation_exposure` 直接镜像 `symbol_exposure`**。原因是候选构造器
-  （`build_v2_candidates_from_signal_input`）目前不产出 `correlation_id`，
-  预算请求侧会把它默认成股票代码。两侧口径必须一致，否则相关性上限会低估既有持仓。
-  等候选侧真正产出相关性分组时要一起改。
+- **`correlation_exposure` 已按真实相关性桶聚合（2026-10-12 口径决策）**：
+  解析链是**显式 `correlation_groups` 配置分组 → 板块指数（`sector_by_symbol`）
+  兜底 → `unknown`**，与候选请求侧（`build_v2_candidates_from_signal_input`
+  的 `correlation_id` 投影）严格同链（`PortfolioBinding.correlation_bucket`
+  是唯一解析点）。未声明分组时它等于板块敞口——correlation_cap 那时是
+  板块级集中度的第二道闸；要按"实际联动"收紧，就在 binding 里声明分组。
 - **`sector_exposure` 用的是 `sector_by_symbol` 的板块指数代码**，而候选侧目前一律发
   `unknown`。也就是说板块上限**暂时对既有持仓没有约束力**（同样等批次 7 接线）。
 - **`role` / `strategy_id` 必须和候选侧一致，否则可卖数量读成 0。**
