@@ -241,6 +241,7 @@ def _run_fetch(
             "--root",
             str(tmp_path),
             "--no-limit-up-pool",
+            "--no-limit-down-pool",
             *extra_args,
         ],
     )
@@ -402,6 +403,7 @@ def test_non_trading_day_bars_are_dropped_before_they_reach_the_database(
             str(tmp_path),
             "--no-snapshots",
             "--no-limit-up-pool",
+            "--no-limit-down-pool",
         ],
     )
 

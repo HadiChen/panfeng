@@ -13,10 +13,11 @@ Three things are pinned here:
 - the refusal is directional (a sealed limit-up board blocks buys, not sells);
 - suspension is absolute, because neither side of an order can be filled.
 
-What is deliberately *not* claimed: ``limit_down``.  The ingestion stores a
-limit-up pool and nothing else, so limit-down stays unknown rather than being
-derived from the up pool — a name in the up pool is not a name at limit down,
-and pretending otherwise would refuse sells on no evidence.
+What is *not* claimed: deriving one pool from the other.  Since 2026-10-12 the
+ingestion stores a limit-down pool of its own (口径决策：与涨停池同源接入)，
+and ``limit_down`` reads only that pool — a name in the up pool is not a name
+at limit down, and a missing down-pool table yields an empty set, never a
+refusal invented from the up pool.
 """
 
 from __future__ import annotations
@@ -80,14 +81,23 @@ def test_unknown_evidence_refuses_nothing() -> None:
     assert refuse_untradable(ActionType.OPEN, None) == ()
 
 
-def test_limit_down_is_never_claimed_without_evidence() -> None:
-    """The up pool cannot be inverted into a down pool.
+def test_limit_down_comes_only_from_its_own_pool(store: Any) -> None:
+    """The up pool cannot be inverted into a down pool — the down pool is its
+    own evidence.
 
-    ``TradabilityEvidence`` has no path that sets ``limit_down`` from the
-    loader, so a sell cannot be refused on derived evidence that does not
-    exist.
+    600183.SH is in the up-pool fixture and in neither: ``limit_down`` reads
+    False (checked, not sealed), never True.  000426.SZ sits in the down-pool
+    fixture and refuses sells.
     """
-    assert TradabilityEvidence(limit_up=True).limit_down is None
+    evidence = load_tradability(store.connection, trade_date="2026-09-24")
+
+    assert evidence["600183.SH"].limit_up is True
+    assert evidence["600183.SH"].limit_down is False
+    assert evidence["000426.SZ"].limit_down is True
+    assert "limit_down_sell_refused" in refuse_untradable(
+        ActionType.REDUCE, evidence["000426.SZ"]
+    )
+    assert refuse_untradable(ActionType.OPEN, evidence["000426.SZ"]) == ()
 
 
 # --------------------------------------------------------------------------- #
@@ -105,6 +115,11 @@ def store(tmp_path: Path) -> Any:
         store.connection.execute(
             "INSERT INTO limit_up_pool (trade_date, thscode, name, last_price, source, "
             "ingested_at) VALUES ('2026-09-24', '600183.SH', 'test', 54.03, "
+            "'hithink', '2026-09-24T15:00:00+08:00')"
+        )
+        store.connection.execute(
+            "INSERT INTO limit_down_pool (trade_date, thscode, name, last_price, "
+            "source, ingested_at) VALUES ('2026-09-24', '000426.SZ', 'down', 8.11, "
             "'hithink', '2026-09-24T15:00:00+08:00')"
         )
         store.connection.execute(

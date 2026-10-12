@@ -282,6 +282,7 @@ def main() -> int:
     parser.add_argument("--root", default=None)
     parser.add_argument("--no-snapshots", action="store_true")
     parser.add_argument("--no-limit-up-pool", action="store_true")
+    parser.add_argument("--no-limit-down-pool", action="store_true")
     parser.add_argument(
         "--allow-non-trading-day",
         action="store_true",
@@ -327,6 +328,7 @@ def main() -> int:
             "symbols": symbol_manifest_entries(symbols),
             "include_snapshots": not args.no_snapshots,
             "include_limit_up_pool": not args.no_limit_up_pool,
+            "include_limit_down_pool": not args.no_limit_down_pool,
             "history_default_adjustments": {
                 symbol.thscode: _history_default_adjust(symbol) for symbol in symbols
             },
@@ -345,7 +347,12 @@ def main() -> int:
         index_history_cache_ttl_seconds=config.hithink_index_history_cache_ttl_seconds,
     )
     errors: list[str] = []
-    coverage: dict[str, int] = {"history": 0, "snapshot": 0, "limit_up_pool": 0}
+    coverage: dict[str, int] = {
+        "history": 0,
+        "snapshot": 0,
+        "limit_up_pool": 0,
+        "limit_down_pool": 0,
+    }
 
     with (
         writer_lease(config.storage.database, owner="fetch_hithink"),
@@ -626,6 +633,76 @@ def main() -> int:
                 store.write_source_status(
                     "__market__",
                     "limit_up_pool",
+                    observe(
+                        "hithink",
+                        ok=True,
+                        provider="hithink-finance",
+                        data_date=args.date.isoformat(),
+                    ),
+                )
+
+        if not args.no_limit_down_pool:
+            response = None
+            try:
+                response = client.run(
+                    [
+                        "special",
+                        "limit-down-pool",
+                        "--date-ms",
+                        str(date_ms(args.date)),
+                        "--page",
+                        "1",
+                        "--size",
+                        "200",
+                    ],
+                    f"limit-down-pool:{args.date.isoformat()}",
+                )
+            except DataSourceError as exc:
+                errors.append(f"limit_down_pool: {exc}")
+                _record_hithink_failure(store, response, "special.limit-down-pool", exc)
+                store.write_source_status(
+                    "__market__",
+                    "limit_down_pool",
+                    observe(
+                        "hithink",
+                        ok=False,
+                        provider="hithink-finance",
+                        error_message=str(exc),
+                    ),
+                )
+            else:
+                data = response.payload.get("data") or {}
+                rows = []
+                for item in data.get("item") or []:
+                    rows.append(
+                        {
+                            "trade_date": args.date,
+                            "thscode": item.get("thscode"),
+                            "name": item.get("name"),
+                            "last_price": item.get("last_price"),
+                            "continue_day_cnt": item.get("continue_day_cnt"),
+                            "seal_money": item.get("seal_money"),
+                            "limit_down_time": item.get("limit_down_time"),
+                            "source": "hithink",
+                            "timestamp": (data.get("timestamp")),
+                            "ingested_at": datetime.now(),
+                        }
+                    )
+                if rows and _is_writable_trade_date(
+                    args.date, "limit_down_pool", errors
+                ):
+                    import pandas as pd
+
+                    store.write_dataframe(
+                        "limit_down_pool",
+                        pd.DataFrame(rows),
+                        ["trade_date", "thscode", "source"],
+                    )
+                    coverage["limit_down_pool"] = len(rows)
+                _record_raw_ingestion(store, response.raw_path, response.command, True)
+                store.write_source_status(
+                    "__market__",
+                    "limit_down_pool",
                     observe(
                         "hithink",
                         ok=True,

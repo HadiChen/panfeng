@@ -243,6 +243,7 @@ def test_fetch_hithink_main_only_suppresses_known_etf_unsupported_failures(
             "--root",
             str(tmp_path),
             "--no-limit-up-pool",
+            "--no-limit-down-pool",
         ],
     )
 
@@ -410,6 +411,7 @@ def test_fetch_hithink_main_persists_history_and_snapshot_fact_provenance(
             "--root",
             str(tmp_path),
             "--no-limit-up-pool",
+            "--no-limit-down-pool",
         ],
     )
 
@@ -563,6 +565,7 @@ def test_fetch_hithink_postprocess_failure_does_not_write_unavailable_source_sta
             str(tmp_path),
             "--no-snapshots",
             "--no-limit-up-pool",
+            "--no-limit-down-pool",
         ],
     )
 

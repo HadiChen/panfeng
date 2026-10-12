@@ -91,10 +91,11 @@ def load_tradability(
     locked lot becomes sellable, so the two can never disagree about whether a
     name is halted.
 
-    Only limit-*up* is evidenced: the ingestion stores a limit-up pool and
-    nothing else.  ``limit_down`` therefore stays ``None`` rather than being
-    derived from the up pool — a name in the up pool is not a name at limit
-    down, and pretending otherwise would refuse sells on no evidence.
+    Limit-up and limit-down each come from their own ingested pool (2026-10-12
+    口径决策：跌停池与涨停池同源接入).  Neither is ever derived from the
+    other — a name in the up pool is not a name at limit down, and pretending
+    otherwise would refuse sells on no evidence.  A missing pool table is the
+    absence of evidence, so that side stays unknown rather than clear.
     """
 
     target = trade_date.isoformat() if isinstance(trade_date, date) else str(trade_date)
@@ -105,6 +106,11 @@ def load_tradability(
     limit_up = _text_set(
         connection,
         "SELECT DISTINCT thscode FROM limit_up_pool WHERE trade_date = ?",
+        [target],
+    )
+    limit_down = _text_set(
+        connection,
+        "SELECT DISTINCT thscode FROM limit_down_pool WHERE trade_date = ?",
         [target],
     )
     # Suspension has its own store; its symbols are the ones that can be
@@ -122,7 +128,11 @@ def load_tradability(
             if _is_suspended_on(calendar, symbol, target)
         }
 
-    known = list(symbols.keys()) if symbols else sorted((halted or set()) | limit_up)
+    known = (
+        list(symbols.keys())
+        if symbols
+        else sorted((halted or set()) | limit_up | limit_down)
+    )
 
     result: dict[str, TradabilityEvidence] = {}
     for symbol in known:
@@ -135,7 +145,7 @@ def load_tradability(
         result[symbol] = TradabilityEvidence(
             suspended=suspended,
             limit_up=symbol in limit_up,
-            limit_down=None,
+            limit_down=symbol in limit_down,
         )
     return result
 

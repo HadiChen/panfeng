@@ -85,6 +85,19 @@ CREATE TABLE IF NOT EXISTS limit_up_pool (
   ingested_at TIMESTAMP NOT NULL,
   PRIMARY KEY (trade_date, thscode, source)
 );
+CREATE TABLE IF NOT EXISTS limit_down_pool (
+  trade_date DATE NOT NULL,
+  thscode VARCHAR NOT NULL,
+  name VARCHAR,
+  last_price DOUBLE,
+  continue_day_cnt INTEGER,
+  seal_money DOUBLE,
+  limit_down_time VARCHAR,
+  source VARCHAR NOT NULL,
+  timestamp BIGINT,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (trade_date, thscode, source)
+);
 CREATE TABLE IF NOT EXISTS raw_ingestions (
   raw_path VARCHAR PRIMARY KEY,
   source VARCHAR NOT NULL,
@@ -172,6 +185,7 @@ DATA_TABLES = {
     "minute_bars",
     "sector_snapshots",
     "limit_up_pool",
+    "limit_down_pool",
 }
 ALL_TABLES = DATA_TABLES | {
     "symbols",
