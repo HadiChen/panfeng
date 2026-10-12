@@ -17,7 +17,10 @@ class MarketSession:
     symbol: str
     as_of: object
     last_price: Decimal
+    # 买入侧费率（佣金+过户费）。卖出侧费率单独给（印花税在卖侧），
+    # 未给时回退到 fee_rate——保持既有测试与调用方的字节兼容。
     fee_rate: Decimal = Decimal("0")
+    sell_fee_rate: Decimal | None = None
     slippage_rate: Decimal = Decimal("0")
     max_liquidity_shares: int | None = None
     suspended: bool = False
@@ -404,7 +407,11 @@ def _cash_and_exposure(
     if side == "buy":
         cost = notional * (Decimal("1") + market.fee_rate + market.slippage_rate)
         return -cost, notional
-    proceeds = notional * (Decimal("1") - market.fee_rate - market.slippage_rate)
+    # 卖出侧用卖出费率（印花税在卖侧）；未单独给时回退 fee_rate。
+    sell_rate = (
+        market.fee_rate if market.sell_fee_rate is None else market.sell_fee_rate
+    )
+    proceeds = notional * (Decimal("1") - sell_rate - market.slippage_rate)
     return proceeds, -notional
 
 

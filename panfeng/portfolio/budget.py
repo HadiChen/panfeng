@@ -26,8 +26,8 @@ class BudgetPolicy:
     buy_fee_minimum: Decimal = Decimal("0")
     # 卖出费率（印花税+卖出佣金等，占成交额比例，如 0.0005 印花税）。
     sell_fee_rate: Decimal = Decimal("0")
-    # 滑点率（成交价上浮占比，如 0.001）：与 t1 的 MarketSession.slippage_rate
-    # 同源同义（unit = price × (1 + fee_rate + slippage_rate)），0 = 不计滑点。
+    # 滑点率（成交价上浮占比，如 0.001）：买卖两侧对称——买入抬高成本、
+    # 卖出压低回款，与 t1 的 MarketSession.slippage_rate 同源同义。0 = 不计。
     slippage_rate: Decimal = Decimal("0")
     # 流动性参与率上限（如 0.10 = 单笔不超过近 5 日均量的 10%），
     # 由 T 交易计划经 max_liquidity_shares 消费；0 = 不设流动性上限。
@@ -55,10 +55,13 @@ def buy_cost(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
 
 
 def sell_proceeds(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
-    """卖出净现金回款：成交额 − 费用。敞口增量仍按成交额（成本代理口径不变）。"""
+    """卖出净现金回款：成交额 − 费用 − 滑点（与 t1 卖腿同口径）。
+
+    敞口增量仍按成交额（成本代理口径不变）。
+    """
 
     notional = price * quantity
-    return notional - notional * policy.sell_fee_rate
+    return notional * (1 - policy.sell_fee_rate - policy.slippage_rate)
 
 
 @dataclass(frozen=True)

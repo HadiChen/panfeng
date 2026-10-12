@@ -572,9 +572,33 @@ def test_minute_bar_rows_normalize_cumulative_and_drop_unusable_points():
     assert len(rows) == 3
     # 累计量 → 逐分钟增量股数：第二行 50 lots × 100 = 5000 股。
     assert rows[1]["volume"] == 5000
-    assert rows[1]["timestamp"].isoformat().startswith("2026-10-12T09:31")
+    assert rows[1]["timestamp"].startswith("2026-10-12T09:31")
     # 非累计源：量原样、ISO 日期同样可解析。
     assert rows[2]["volume"] == 10000
     assert rows[2]["source"] == "akshare"
     # 坏时间戳的行被丢弃，且错误源（非 tuple）被跳过。
     assert all(row["timestamp"] is not None for row in rows)
+
+
+def test_minute_bar_rows_sidecar_is_json_serializable():
+    """回归：sidecar 走 json.dumps，datetime 必须已序列化为 ISO 字符串。"""
+
+    import json
+
+    from tools.a_share_intraday_probe import minute_bar_rows
+
+    tencent = {
+        "source": "tencent",
+        "date": "20261012",
+        "points": [
+            MinutePoint(time="093000", price=10.0, volume=100, amount=100000.0),
+        ],
+    }
+    rows = minute_bar_rows(
+        thscode="000426.SZ",
+        trade_date_compact="20261012",
+        source_results=[(tencent, True)],
+    )
+    # 修复前这里 TypeError: datetime not JSON serializable。
+    payload = json.dumps({"schema_version": 1, "rows": rows})
+    assert "2026-10-12T09:30:00" in payload

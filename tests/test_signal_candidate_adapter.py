@@ -95,3 +95,19 @@ def test_heartbeat_probe_selection_reads_through_the_view():
     # 600000 优先（primary），000426 因显式禁止被延后但仍在 cap 内入选，
     # 600360 未入选（无 primary 且未知不延后——与逐键手解行为一致）。
     assert select_probe_candidates(scan, cap=2) == ["600000.SH", "000426.SZ"]
+
+
+def test_intraday_gate_presence_distinguishes_blocked_from_absent():
+    """heartbeat 语义：gate 存在但未放行 → 延后；gate 缺失 → 未知不延后。"""
+
+    blocked = SignalScanCandidate.from_mapping(
+        {"code": "600000.SH", "source_status": {"intraday": {}}}
+    )
+    assert blocked.intraday_gate_present is True
+    assert blocked.intraday_allowed is None
+
+    absent = SignalScanCandidate.from_mapping(
+        {"code": "600000.SH", "source_status": "not-a-mapping"}
+    )
+    assert absent.intraday_gate_present is False
+    assert absent.intraday_allowed is None

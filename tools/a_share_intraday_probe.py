@@ -1003,7 +1003,9 @@ def minute_bar_rows(
             rows.append(
                 {
                     "thscode": thscode,
-                    "timestamp": clock,
+                    # sidecar 是 JSON：datetime 序列化为 ISO 字符串，
+                    # 入库方（心跳）负责还原为 TIMESTAMP。
+                    "timestamp": clock.isoformat(),
                     "open": point.open,
                     "high": point.high,
                     "low": point.low,

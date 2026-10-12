@@ -398,3 +398,40 @@ def test_zero_slippage_is_byte_stable():
     )
     assert decision.proposed_quantity == 900
     assert decision.cash_delta == Decimal("-9009.000")
+
+
+def test_sell_proceeds_net_of_slippage_and_t1_sell_uses_sell_fee_rate():
+    # budget 卖腿：滑点对称压低回款（与 t1 卖腿同口径）。
+    plan = ActionPlan.from_dict(
+        _plan_dict(
+            action_type="reduce", classification="hold_manage", sellable_quantity=500
+        )
+    )
+    decision = propose_budget(
+        _request(action_plan=plan),
+        _context(),
+        _policy(sell_fee_rate=Decimal("0.0008"), slippage_rate=Decimal("0.001")),
+    )
+    assert decision.cash_delta == Decimal("4996.000") - Decimal("5.000")
+
+    # t1 卖腿：sell_fee_rate 未给时回退 fee_rate（既有行为），给了用卖出费率。
+    from panfeng.portfolio.t1 import MarketSession, _cash_and_exposure
+
+    legacy = MarketSession(
+        symbol="x", as_of=None, last_price=Decimal("10"), fee_rate=Decimal("0.001")
+    )
+    assert _cash_and_exposure(side="sell", quantity=100, market=legacy)[0] == Decimal(
+        "999.000"
+    )
+    split = MarketSession(
+        symbol="x",
+        as_of=None,
+        last_price=Decimal("10"),
+        fee_rate=Decimal("0.001"),
+        sell_fee_rate=Decimal("0.0008"),
+        slippage_rate=Decimal("0.001"),
+    )
+    # 1000 × (1 − 0.0008 − 0.001) = 998.2。
+    assert _cash_and_exposure(side="sell", quantity=100, market=split)[0] == Decimal(
+        "998.200"
+    )

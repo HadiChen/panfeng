@@ -595,9 +595,11 @@ def select_probe_candidates(scan: Mapping[str, Any], *, cap: int) -> list[str]:
         code = _canonical_probe_code(view.code)
         if code is None or code in seen:
             continue
-        # intraday_allowed 仅在 source_status.intraday 可解析时有定义：
-        # 缺失（None）不延后，显式 False 才延后——语义与逐键手解一致。
-        intraday_missing = view.intraday_allowed is False
+        # 原逐键语义：intraday gate 存在但 allowed is not True 才延后；
+        # gate 缺失（未知）不延后。
+        intraday_missing = (
+            view.intraday_gate_present and view.intraday_allowed is not True
+        )
         primary = (
             view.classification == "tomorrow_confirm"
             and "intraday_confirmation_missing" in view.reason_codes
@@ -1093,6 +1095,8 @@ def _ingest_minute_bars(*, run_dir: Path, db: Path) -> int:
     if not rows:
         return 0
     frame = pd.DataFrame(rows)
+    # sidecar 里 timestamp 是 ISO 字符串（JSON 无 datetime），还原为 TIMESTAMP。
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     # ingested_at 由写入方（心跳）盖章：sidecar 是纯证据，落库时刻不属于它。
     frame["ingested_at"] = datetime.now()
     with DuckDBStore(db) as store:

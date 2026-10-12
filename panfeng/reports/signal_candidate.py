@@ -47,6 +47,10 @@ class SignalScanCandidate:
     #: 仅在 ``source_status.intraday`` 可解析时有定义；``None`` = 缺失或形状
     #: 异常（未知，不伪装成允许，也不伪装成禁止）。
     intraday_allowed: bool | None
+    #: ``source_status.intraday`` 这个 gate 本身是否存在（消费方据此区分
+    #: "gate 存在但未放行"与"根本没有 gate"——两者的处置不同，见
+    #: heartbeat.select_probe_candidates 的延后语义）。
+    intraday_gate_present: bool = False
 
     @classmethod
     def from_mapping(cls, candidate: Mapping[str, Any]) -> "SignalScanCandidate":
@@ -64,12 +68,16 @@ class SignalScanCandidate:
             if isinstance(source_status, Mapping)
             else None
         )
-        allowed = intraday.get("allowed") if isinstance(intraday, Mapping) else None
+        gate_present = isinstance(intraday, Mapping)
+        allowed = (
+            intraday.get("allowed") if gate_present and intraday is not None else None
+        )
         return cls(
             code=code if isinstance(code, str) else "",
             classification=(classification if isinstance(classification, str) else ""),
             reason_codes=reasons,
             intraday_allowed=allowed if isinstance(allowed, bool) else None,
+            intraday_gate_present=gate_present,
         )
 
 

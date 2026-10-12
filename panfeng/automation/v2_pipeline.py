@@ -1753,11 +1753,17 @@ def _cover_and_resolve_candidates(
                         symbol=symbol,
                         as_of=generated_at,
                         last_price=Decimal(str(price)),
-                        # 费率同源：T 腿可负担量与预算层用同一张费率表。
+                        # 费率同源：T 腿可负担量与预算层用同一张费率表，
+                        # 卖出侧单独带卖出费率（印花税在卖侧）。
                         fee_rate=(
                             budget_policy.buy_fee_rate
                             if budget_policy is not None
                             else Decimal("0")
+                        ),
+                        sell_fee_rate=(
+                            budget_policy.sell_fee_rate
+                            if budget_policy is not None
+                            else None
                         ),
                         slippage_rate=(
                             budget_policy.slippage_rate
