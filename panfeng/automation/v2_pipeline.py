@@ -1351,6 +1351,7 @@ def _size_candidate(
     available_cash: Decimal,
     buy_fee_rate: Decimal = Decimal("0"),
     buy_fee_minimum: Decimal = Decimal("0"),
+    slippage_rate: Decimal = Decimal("0"),
 ) -> None:
     """Size a desired quantity by per-share risk, then cap it by the cash on hand.
 
@@ -1388,8 +1389,8 @@ def _size_candidate(
         by_risk = by_risk / Decimal(2)
         candidate["position_scale"] = "trend_reclaim_half"
     # 含费可负担（与预算层同一费率口径，见 BudgetPolicy/buy_cost）：
-    # 现金先扣最低门槛，再按费率价折算。默认零费率时与裸价公式逐字节一致。
-    effective_price = Decimal(str(price)) * (1 + buy_fee_rate)
+    # 现金先扣最低门槛，再按费率+滑点价折算。默认零时与裸价公式逐字节一致。
+    effective_price = Decimal(str(price)) * (1 + buy_fee_rate + slippage_rate)
     cash_basis = available_cash - buy_fee_minimum
     by_cash = cash_basis / effective_price if effective_price > 0 else Decimal("0")
     shares = int(min(by_risk, by_cash) // 100) * 100
@@ -1758,6 +1759,11 @@ def _cover_and_resolve_candidates(
                             if budget_policy is not None
                             else Decimal("0")
                         ),
+                        slippage_rate=(
+                            budget_policy.slippage_rate
+                            if budget_policy is not None
+                            else Decimal("0")
+                        ),
                         max_liquidity_shares=_liquidity_cap(candidate, budget_policy),
                     ),
                     desired_quantity=desired,
@@ -1900,6 +1906,7 @@ def _cover_and_resolve_candidates(
                 available_cash=budget_context.available_cash,
                 buy_fee_rate=budget_policy.buy_fee_rate,
                 buy_fee_minimum=budget_policy.buy_fee_minimum,
+                slippage_rate=budget_policy.slippage_rate,
             )
             provisional_plan = build_action_plan(
                 **item["plan_arguments"],

@@ -44,6 +44,7 @@ _OPTIONAL_POLICY_KEYS = (
     "buy_fee_rate",
     "buy_fee_minimum",
     "sell_fee_rate",
+    "slippage_rate",
     "liquidity_participation_rate",
 )
 _BINDING_KEYS = ("account_id", "budget_policy")
@@ -213,6 +214,7 @@ def _parse_policy(raw: object) -> BudgetPolicy:
         buy_fee_rate=_rate(raw.get("buy_fee_rate", 0), "buy_fee_rate"),
         buy_fee_minimum=_cap(raw.get("buy_fee_minimum", 0), "buy_fee_minimum"),
         sell_fee_rate=_rate(raw.get("sell_fee_rate", 0), "sell_fee_rate"),
+        slippage_rate=_rate(raw.get("slippage_rate", 0), "slippage_rate"),
         liquidity_participation_rate=_rate(
             raw.get("liquidity_participation_rate", 0),
             "liquidity_participation_rate",

@@ -377,3 +377,24 @@ def test_liquidity_cap_needs_both_rate_and_volume():
     assert _liquidity_cap({"volume_ma5": 0}, policy) is None
     # 无政策上下文（未绑账户）→ 不设上限。
     assert _liquidity_cap({"volume_ma5": 100000}, None) is None
+
+
+def test_slippage_rate_shrinks_affordability_and_wires_to_t1():
+    # 10000 / (10 × 1.002) = 998.0… → 900 整手（只有费率时也是 900，
+    # 但现金增量按滑点上浮后的成交额滚动）。
+    decision = propose_budget(
+        _request(),
+        _context("10000"),
+        _policy(buy_fee_rate=Decimal("0.001"), slippage_rate=Decimal("0.001")),
+    )
+    assert decision.proposed_quantity == 900
+    # 9000 × 1.001（滑点）+ 9（费用）= 9018。
+    assert decision.cash_delta == Decimal("-9018.000")
+
+
+def test_zero_slippage_is_byte_stable():
+    decision = propose_budget(
+        _request(), _context("10000"), _policy(buy_fee_rate=Decimal("0.001"))
+    )
+    assert decision.proposed_quantity == 900
+    assert decision.cash_delta == Decimal("-9009.000")

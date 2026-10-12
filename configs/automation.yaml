@@ -101,3 +101,5 @@ core_symbols_by_sector:
 #   threshold_overrides_by_board:
 #     gem:
 #       base_building_ma20_band_pct: 0.025
+#     # 滑点率（成交价上浮占比，如 0.001）：与 T 交易计划同源。
+#     slippage_rate: "0.001"
