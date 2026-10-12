@@ -1,0 +1,13 @@
+{
+  "window": {
+    "start": "2022-01-05",
+    "end": "2026-10-12",
+    "bars": 1152,
+    "symbols": 21
+  },
+  "threshold": 0.75,
+  "cross_sector_pairs": [],
+  "same_sector_pair_count": 1,
+  "suggested_groups": {},
+  "generated_for_date": "2026-10-12"
+}
