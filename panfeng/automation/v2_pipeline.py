@@ -1906,14 +1906,18 @@ def _cover_and_resolve_candidates(
         and budget_policy is not None
     ):
         for index, item in enumerate(resolved_items):
-            _size_candidate(
-                item["candidate"],
-                risk_budget=risk_budget,
-                available_cash=budget_context.available_cash,
-                buy_fee_rate=budget_policy.buy_fee_rate,
-                buy_fee_minimum=budget_policy.buy_fee_minimum,
-                slippage_rate=budget_policy.slippage_rate,
-            )
+            # watch_or_reject 只可能产出 no_action（预算层也拒绝无预算腿）：
+            # sizing 对它是死数字——挪到 setup 语义之后，只给真正可能下单的
+            # 候选定仓。
+            if _setup_type(item["candidate"]) is not SetupType.WATCH_OR_REJECT:
+                _size_candidate(
+                    item["candidate"],
+                    risk_budget=risk_budget,
+                    available_cash=budget_context.available_cash,
+                    buy_fee_rate=budget_policy.buy_fee_rate,
+                    buy_fee_minimum=budget_policy.buy_fee_minimum,
+                    slippage_rate=budget_policy.slippage_rate,
+                )
             provisional_plan = build_action_plan(
                 **item["plan_arguments"],
                 blocking_reasons=item["base_blocking_reasons"],

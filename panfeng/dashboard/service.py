@@ -78,6 +78,17 @@ class DashboardService:
         self.repository = repository
         self.daily_reports_root = Path(daily_reports_root)
 
+    def minute_bars(self, *, thscode: str, trade_date: date) -> dict[str, Any]:
+        """``minute_bars`` 证据的只读投影（TODO 189 数据基建出口）。"""
+
+        bars = self.repository.read_minute_bars(thscode=thscode, trade_date=trade_date)
+        return {
+            "thscode": thscode,
+            "trade_date": trade_date.isoformat(),
+            "count": len(bars),
+            "bars": bars,
+        }
+
     def list_reports(
         self,
         *,

@@ -305,6 +305,41 @@ class ReadOnlyReportRepository:
             raise RuntimeError("repository is closed")
         return self._connection
 
+    def read_minute_bars(
+        self, *, thscode: str, trade_date: date
+    ) -> list[dict[str, Any]]:
+        """``minute_bars`` 证据行（TODO 189 数据基建的只读出口）。
+
+        表缺失或无行返回空表——证据缺失是空，不是错误。
+        """
+
+        connection = self._ensure_open()
+        try:
+            rows = connection.execute(
+                """
+                SELECT timestamp, open, high, low, close, volume, turnover, source
+                FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = ?
+                ORDER BY timestamp, source
+                """,
+                [thscode, trade_date],
+            ).fetchall()
+        except duckdb.Error:
+            return []
+        return [
+            {
+                "timestamp": row[0].isoformat() if row[0] is not None else None,
+                "open": row[1],
+                "high": row[2],
+                "low": row[3],
+                "close": row[4],
+                "volume": row[5],
+                "turnover": row[6],
+                "source": row[7],
+            }
+            for row in rows
+        ]
+
     def list_reports(
         self,
         *,

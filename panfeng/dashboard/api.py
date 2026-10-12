@@ -42,6 +42,7 @@ from panfeng.dashboard.schemas import (
     ErrorResponse,
     HealthResponse,
     MetaResponse,
+    MinuteBarListResponse,
     ReportDetail,
     ReportListResponse,
     ReviewDetail,
@@ -288,6 +289,21 @@ def create_app(
         decision_service: DecisionProjectionService = Depends(get_decision_service),
     ) -> DecisionReviewHooks:
         return decision_service.review(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/market/minute-bars/{thscode}",
+        response_model=MinuteBarListResponse,
+    )
+    def market_minute_bars(
+        thscode: str,
+        trade_date: date = Query(..., description="交易日 YYYY-MM-DD"),
+        service: DashboardService = Depends(get_service),
+    ) -> MinuteBarListResponse:
+        return MinuteBarListResponse(
+            **service.minute_bars(
+                thscode=_bounded_id(thscode, "thscode"), trade_date=trade_date
+            )
+        )
 
     install_service_error_mapping(app)
     return app

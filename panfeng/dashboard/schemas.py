@@ -193,3 +193,21 @@ class ErrorBody(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorBody
+
+
+class MinuteBar(DashboardModel):
+    timestamp: str | None = None
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    close: float | None = None
+    volume: int | None = None
+    turnover: float | None = None
+    source: str | None = None
+
+
+class MinuteBarListResponse(DashboardModel):
+    thscode: str
+    trade_date: str
+    count: int
+    bars: list[MinuteBar] = Field(default_factory=list)
