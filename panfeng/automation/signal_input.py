@@ -42,6 +42,7 @@ from panfeng.indicators.structure_features import (
     slope_state,
 )
 from panfeng.regime.acceleration import assess_acceleration_risk
+from panfeng.regime.intraday_support import assess_intraday_support
 from panfeng.regime.structure import classify_structure
 from panfeng.indicators.top_structure import (
     VOLUME_EXPANSION_THRESHOLD,
@@ -955,6 +956,23 @@ def build_signal_input(
                 tail_volume_share=intraday_features.get("tail_volume_share"),
                 last_vs_day_high_pct=intraday_features.get("last_vs_day_high_pct"),
             )
+            # TODO 191 日内支撑分层（2026-10-14）：五层（VWAP/窗口 VWAP/
+            # MA5-MA20/平台前高/成交密集区）各自三态，confirmed 必须由
+            # "停止失速 + VWAP/成交量佐证"两族证据确认。随行冻结，v2 重投影
+            # 从行读回同一评估；缺参考位的层缺席，缺证据不升 confirmed。
+            latest_row["intraday_support"] = assess_intraday_support(
+                price=close_value,
+                vwap=intraday_features.get("intraday_vwap"),
+                window_vwap=intraday_features.get("window_vwap"),
+                ma5=ma5_value,
+                ma20=ma20_value,
+                platform_prior_high=_json_number(feature_row.get("prior_high_20")),
+                dense_zone_low=latest_row.get("chip_dense_zone_low"),
+                new_low_15m=intraday_features.get("new_low_15m"),
+                new_low_30m=intraday_features.get("new_low_30m"),
+                last_above_vwap=intraday_features.get("last_above_intraday_vwap"),
+                volume_ratio_5=_json_number(feature_row.get("volume_ratio_5")),
+            ).to_dict()
             # Persisted under the same classifier and the same previous state
             # the v2 pipeline will see, so the stored stage cannot drift from
             # the one reports publish.
@@ -2079,6 +2097,18 @@ def _intraday_features_from_artifacts(
         ]
         tail_volume_share = _agreed_pair_mean(tail_shares, tolerance=0.05)
         last_vs_day_high_pct = _agreed_pair_mean(tail_highs, tolerance=0.5)
+        # 窗口 VWAP 证据（TODO 191 日内支撑分层）：30m 窗口 VWAP 与现价相对
+        # 它的位置。双源一致用与当日 VWAP 相同的 0.15% 相对容差（价位不同
+        # 绝对差会漂移）；布尔位置双源相同才落键。旧工件无窗口 VWAP 摘要时
+        # 键不出现——日内支撑的窗口层届时缺席，不伪造。
+        window_vwaps = [
+            _probe_window_number(item, "30m", "vwap") for item in source_rows
+        ]
+        window_vwap = _agreed_pair_mean_relative(window_vwaps, tolerance_pct=0.15)
+        above_window = [
+            _probe_window_bool(item, "30m", "last_above_window_vwap")
+            for item in source_rows
+        ]
         refs = [f"probe:sha256:{getattr(artifact, 'sha256', 'unknown')}"]
         raw_provenance = content.get("raw_provenance")
         if isinstance(raw_provenance, Mapping):
@@ -2097,6 +2127,10 @@ def _intraday_features_from_artifacts(
             features["tail_volume_share"] = tail_volume_share
         if last_vs_day_high_pct is not None:
             features["last_vs_day_high_pct"] = last_vs_day_high_pct
+        if window_vwap is not None:
+            features["window_vwap"] = window_vwap
+        if _same_known_bool(above_window):
+            features["last_above_window_vwap"] = above_window[0]
         return {
             **features,
             # How far into the session the probe evidence actually reaches.
@@ -2147,6 +2181,26 @@ def _agreed_pair_mean(values: list[float | None], *, tolerance: float) -> float 
     if first is None or second is None:
         return None
     if abs(first - second) > tolerance:
+        return None
+    return (first + second) / 2
+
+
+def _agreed_pair_mean_relative(
+    values: list[float | None], *, tolerance_pct: float
+) -> float | None:
+    """双源一致（相对差 ≤ tolerance_pct%）时取均值，否则 None。
+
+    价位型证据（VWAP 等）用相对容差：不同价位下同样的供应商口径差对应
+    不同的绝对差，绝对 tolerance 会随价位漂移。口径与当日 VWAP 的
+    双源校验（`_intraday_features_from_artifacts` 内的 0.15% 判断）一致。
+    """
+
+    if len(values) != 2:
+        return None
+    first, second = values[0], values[1]
+    if first is None or second is None or first <= 0 or second <= 0:
+        return None
+    if (max(first, second) / min(first, second) - 1.0) * 100 > tolerance_pct:
         return None
     return (first + second) / 2
 

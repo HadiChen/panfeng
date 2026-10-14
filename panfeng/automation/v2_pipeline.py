@@ -587,6 +587,10 @@ _AUXILIARY_EVIDENCE_FIELDS = (
     "sector_sync_status",
     "sector_sync_reason_codes",
     "sector_sync_evidence_refs",
+    # 日内支撑分层（P0-5 TODO:191）：五层三态 + 证据族，随候选展示使
+    # "支撑到底成立没有"可追溯。只展示：决策语义由 setup 必需条件与风险
+    # 覆盖层承担（批次 4 边界：盘中走弱进风险覆盖/持仓动作层）。
+    "intraday_support",
 )
 
 
