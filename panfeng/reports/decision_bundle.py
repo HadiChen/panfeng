@@ -23,6 +23,89 @@ from panfeng.reports.artifacts import _write_bundle_locked
 
 
 _ALLOWED_STATUSES = frozenset({"ready", "partial", "blocked"})
+
+#: to_dict 把 payload 的必备分区**平铺**到顶层（``**payload``），schema 必须
+#: 同时声明这些键，否则 additionalProperties: False 会拒绝真实工件。
+_SPREAD_PAYLOAD_SECTIONS = (
+    "data_integrity",
+    "market_state",
+    "sector_state",
+    "strategy_candidates",
+    "position_actions",
+    "execution_plan",
+    "t1_plan",
+    "review_hooks",
+    "canonical_objects",
+    "source_dates",
+    "evidence_refs",
+    "transition_history",
+    "account_constraints",
+)
+
+
+def decision_bundle_json_schema() -> dict[str, Any]:
+    """JSON Schema（draft 2020-12）for the serialized v2 DecisionBundle.
+
+    描述的是 ``DecisionBundle.to_dict()`` 的真实形状：envelope 键 + payload
+    分区平铺顶层 + ``payload`` 嵌套副本。分区内部形状由各自契约的 schema /
+    强类型 from_dict 负责，这里只钉 envelope 与分区存在性（TODO.md:94
+    十类契约统一 JSON Schema 的最后一类）。键级 parity 由
+    ``tests/test_p0_2_contract_schemas_complete.py`` 钉住。
+    """
+
+    section_shapes: dict[str, Any] = {
+        "data_integrity": {"type": "object"},
+        "market_state": {"type": "object"},
+        "sector_state": {"type": "object"},
+        "strategy_candidates": {"type": "array"},
+        "position_actions": {"type": "array"},
+        "execution_plan": {"type": "object"},
+        "t1_plan": {"type": "object"},
+        "review_hooks": {"type": "array"},
+        "canonical_objects": {"type": "array"},
+        "source_dates": {"type": "object"},
+        "evidence_refs": {"type": "array", "items": {"type": "string"}},
+        "transition_history": {"type": "array"},
+        "account_constraints": {"type": "object"},
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 DecisionBundle",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "report_id",
+            "schema_version",
+            "input_manifest_hash",
+            "status",
+            "research_only",
+            "offline",
+            "payload",
+            *_REQUIRED_PAYLOAD_KEYS,
+        ],
+        "properties": {
+            "report_id": {"type": "string", "minLength": 1},
+            "schema_version": {"const": 2},
+            "input_manifest_hash": {"type": "string", "minLength": 1},
+            "status": {
+                "type": "string",
+                # 规范序（DecisionStatus：ready/partial/blocked），非字母序。
+                "enum": ["ready", "partial", "blocked"],
+            },
+            "research_only": {"const": True},
+            "offline": {"const": True},
+            "payload": {
+                "type": "object",
+                "required": sorted(_REQUIRED_PAYLOAD_KEYS),
+            },
+            **{name: shape for name, shape in section_shapes.items()},
+            "strategy_identity": {"type": "object"},
+            "lifecycle_scope": {"type": "object"},
+            "preregistration_artifact": {"type": "object"},
+        },
+    }
+
+
 _REQUIRED_PAYLOAD_KEYS = frozenset(
     {
         "data_integrity",

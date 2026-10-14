@@ -27,6 +27,112 @@ def _version(value: object) -> int:
     return value
 
 
+def research_thesis_json_schema() -> dict[str, Any]:
+    """JSON Schema（draft 2020-12）for :class:`ResearchThesis`.
+
+    TODO.md:94 点名十类契约的统一 JSON Schema；本函数与
+    ``sector_view_json_schema`` 补齐 research 层两类。键级 parity 由
+    ``tests/test_p0_2_contract_schemas_complete.py`` 钉住。
+    """
+
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 ResearchThesis",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "thesis_id",
+            "version",
+            "title",
+            "scope",
+            "horizon",
+            "assumptions",
+            "invalidation_conditions",
+            "status",
+            "created_at",
+            "evidence_refs",
+            "research_only",
+        ],
+        "properties": {
+            "object_type": {"const": "research_thesis"},
+            "thesis_id": {"type": "string", "minLength": 1},
+            "version": {"type": "integer", "minimum": 1},
+            "title": {"type": "string", "minLength": 1},
+            "scope": {"type": "string", "minLength": 1},
+            "horizon": {"type": "string", "minLength": 1},
+            "assumptions": {"type": "array", "items": {"type": "string"}},
+            "invalidation_conditions": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+            "status": {
+                "type": "string",
+                "enum": [s.value for s in DecisionStatus],
+            },
+            "created_at": {"type": "string", "format": "date-time"},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "research_only": {"const": True},
+        },
+    }
+
+
+def sector_view_json_schema() -> dict[str, Any]:
+    """JSON Schema（draft 2020-12）for :class:`SectorView`."""
+
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Panfeng v2 SectorView",
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "object_type",
+            "view_id",
+            "thesis_id",
+            "sector_id",
+            "version",
+            "trade_date",
+            "market_regime",
+            "sector_stage",
+            "breadth_evidence",
+            "core_symbols",
+            "source_gate",
+            "evidence_refs",
+            "status",
+            "as_of",
+            "generated_at",
+            "research_only",
+        ],
+        "properties": {
+            "object_type": {"const": "sector_view"},
+            "view_id": {"type": "string", "minLength": 1},
+            "thesis_id": {"type": "string", "minLength": 1},
+            "sector_id": {"type": "string", "minLength": 1},
+            "version": {"type": "integer", "minimum": 1},
+            "trade_date": {"type": "string", "format": "date"},
+            "market_regime": {"type": "string", "minLength": 1},
+            "sector_stage": {"type": "string", "minLength": 1},
+            # 缺相对强度时键不出现（to_dict 条件包含），不是 null。
+            "relative_strength": {"type": "number"},
+            "breadth_evidence": {"type": "array", "items": {"type": "string"}},
+            "core_symbols": {
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 1,
+            },
+            "source_gate": {"type": "object"},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}},
+            "status": {
+                "type": "string",
+                "enum": [s.value for s in DecisionStatus],
+            },
+            "as_of": {"type": "string", "format": "date-time"},
+            "generated_at": {"type": "string", "format": "date-time"},
+            "research_only": {"const": True},
+        },
+    }
+
+
 @dataclass(frozen=True)
 class ResearchThesis:
     thesis_id: str

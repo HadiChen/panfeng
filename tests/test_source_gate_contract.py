@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from panfeng.automation.v2_pipeline import run_minimal_v2_pipeline
+from panfeng.contracts import EvidenceStatus, SourceGate
 from panfeng.data.source_status import (
     SourceGateError,
     evaluate_executable_gate,
@@ -144,3 +146,56 @@ def test_diverged_intraday_gate_fails_closed():
     assert gate.status == "diverged"
     with pytest.raises(SourceGateError, match="diverged"):
         require_executable_gate(gate)
+
+
+# --- 生产链强制：非 available gate 不得生成买点（TODO P0-6 行 245）------------
+#
+# 两级强制，本文件钉住第二级（run 级）：
+#   1. ActionPlan 契约级——``test_p0_2_global_invariants.py`` 已对全部
+#      EvidenceStatus  parametrize 钉住「非 available + executable=True 必抛错」；
+#   2. run 级——``run_minimal_v2_pipeline`` 在候选生成前检查 gate，非 available
+#      整轮 BLOCKED、零候选、唯一动作是不可执行占位。
+# 「single_source 只能辅助、diverged 不能生成买点」在这两层都是 fail-closed。
+
+
+_NON_AVAILABLE_STATUSES = [
+    EvidenceStatus.STALE,
+    EvidenceStatus.SINGLE_SOURCE,
+    EvidenceStatus.DIVERGED,
+    EvidenceStatus.CONFLICT,
+    EvidenceStatus.UNAVAILABLE,
+    EvidenceStatus.UNKNOWN,
+]
+
+
+@pytest.mark.parametrize("status", _NON_AVAILABLE_STATUSES)
+def test_non_available_gate_blocks_run_and_emits_no_buy(tmp_path, status):
+    gate = SourceGate(
+        gate_id="source-gate:blocked",
+        status=status,
+        reason=f"gate status is {status.value}",
+        evidence_refs=("fact:blocked",),
+    )
+
+    result = run_minimal_v2_pipeline(
+        run_id="2026-09-03-close-gate-blocked",
+        trade_date="2026-09-03",
+        generated_at=_checked(),
+        input_manifest_hash="sha256:" + "d" * 64,
+        source_gate=gate,
+        output_dir=tmp_path,
+        candidate_provider=lambda: (),
+    )
+
+    payload = result.bundle.to_dict()["payload"]
+    integrity = payload["data_integrity"]
+    assert integrity["status"] == "blocked"
+    assert integrity["failed_stage"] == "data_checked"
+    assert f"source_gate_{status.value}" in integrity["reason_codes"]
+    # 候选阶段从未到达：零候选
+    assert payload["strategy_candidates"] == []
+    # 唯一 fallback 动作不可执行
+    assert payload["position_actions"], "blocked run must still publish one action"
+    for action in payload["position_actions"]:
+        assert action["executable"] is False
+        assert action["classification"] == "reject"
