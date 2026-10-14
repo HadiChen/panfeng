@@ -874,6 +874,11 @@ class DuckDBStore:
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "014_p2_5_research.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "015_sentiment_snapshots.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -1246,6 +1251,84 @@ class DuckDBStore:
             return None
         names = [item[0] for item in cursor.description]
         return dict(zip(names, rows[0]))
+
+    # ------------------------------------------------------------------
+    # Sentiment snapshots (P2-5): append-only, one row per observation run.
+    # ------------------------------------------------------------------
+
+    def record_sentiment_snapshot(
+        self, payload: Mapping[str, Any], *, computed_at: datetime | None = None
+    ) -> int:
+        stamp = _aware_timestamp(
+            computed_at or datetime.now(timezone.utc), field="computed_at"
+        )
+        try:
+            self.connection.execute(
+                """
+                INSERT INTO sentiment_snapshots (
+                    trade_date, status, limit_up_count, limit_down_count,
+                    limit_break_count, break_rate_pct, max_ladder_days,
+                    ladder_ge_2, ladder_ge_3, seal_money_total, errors_json,
+                    algorithm, algorithm_version, pools_json, computed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    payload["trade_date"],
+                    payload["status"],
+                    payload.get("limit_up_count"),
+                    payload.get("limit_down_count"),
+                    payload.get("limit_break_count"),
+                    payload.get("break_rate_pct"),
+                    payload.get("max_ladder_days"),
+                    payload.get("ladder_ge_2"),
+                    payload.get("ladder_ge_3"),
+                    payload.get("seal_money_total"),
+                    json.dumps(list(payload.get("errors", ()))),
+                    payload["algorithm"],
+                    payload["algorithm_version"],
+                    json.dumps(payload["pools"]),
+                    stamp,
+                ],
+            )
+        except duckdb.ConstraintException as exc:
+            raise ValueError(
+                "sentiment snapshot rewrite conflict: "
+                f"{payload.get('trade_date')} at {stamp.isoformat()} already exists"
+            ) from exc
+        return 1
+
+    def read_latest_sentiment_snapshot(
+        self, *, trade_date: str
+    ) -> Mapping[str, Any] | None:
+        cursor = self.connection.execute(
+            """
+            SELECT * FROM sentiment_snapshots
+            WHERE trade_date = ? ORDER BY computed_at DESC LIMIT 1
+            """,
+            [trade_date],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        names = [item[0] for item in cursor.description]
+        record = dict(zip(names, row))
+        return {
+            "trade_date": record["trade_date"],
+            "status": record["status"],
+            "limit_up_count": record["limit_up_count"],
+            "limit_down_count": record["limit_down_count"],
+            "limit_break_count": record["limit_break_count"],
+            "break_rate_pct": record["break_rate_pct"],
+            "max_ladder_days": record["max_ladder_days"],
+            "ladder_ge_2": record["ladder_ge_2"],
+            "ladder_ge_3": record["ladder_ge_3"],
+            "seal_money_total": record["seal_money_total"],
+            "errors": json.loads(record["errors_json"]),
+            "algorithm": record["algorithm"],
+            "algorithm_version": record["algorithm_version"],
+            "pools": json.loads(record["pools_json"]),
+            "computed_at": record["computed_at"].astimezone(timezone.utc).isoformat(),
+        }
 
     # ------------------------------------------------------------------
     # Research-layer persistence (P2-5): theses and sector views.  Append /

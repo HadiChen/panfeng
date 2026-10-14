@@ -381,6 +381,13 @@ _OUTPUT_ALLOWLISTS: dict[str, tuple[str, ...]] = {
         "signal_count",
         "bundle",
     ),
+    "research_observation": (
+        "artifact_type",
+        "trade_date",
+        "sentiment_status",
+        "sector_views",
+        "errors",
+    ),
 }
 
 
@@ -576,6 +583,31 @@ def build_command_plan(
     commands.append(final_cmd)
     # The v1 final scan is gone with the daily report: its output only fed that
     # report, and the v2 pipeline reads ``signal-input-final.json`` directly.
+    if session not in {"offline", "review"}:
+        # P2-5 定时研究观察：情绪快照 + 板块 SectorView 落库。只读事实、
+        # 不产结论；offline/review 重放冻结工件，绝不拉实时数据。
+        commands.append(
+            [
+                py,
+                "tools/build_research_observation.py",
+                "--input",
+                str(final),
+                "--date",
+                trade_date,
+                "--root",
+                str(root),
+                "--db",
+                str(db),
+                "--watchlist",
+                str(watchlist),
+                "--automation-config",
+                str(automation_config),
+                "--output-json",
+                str(run_dir / "research-observation.json"),
+                "--generated-at",
+                generated_at.isoformat(),
+            ]
+        )
     return commands
 
 
@@ -720,7 +752,7 @@ def run_heartbeat(
     probe_codes: list[str] = []
     persisted_probe_codes: list[str] = []
 
-    def execute(argv: list[str], layer: str) -> CommandResult:
+    def execute(argv: list[str], layer: str, *, fatal: bool = True) -> CommandResult:
         nonlocal failed_layer
         result = active_runner.run(argv, cwd=root)
         failed = result.returncode != 0
@@ -739,7 +771,10 @@ def run_heartbeat(
         if failed:
             step["stderr"] = _bounded_text(result.stderr)
             errors.append(f"{layer}_failed")
-            failed_layer = failed_layer or layer
+            # 辅助层（如研究观察）失败只记账降级：决策链不被观察层污染，
+            # 与 minute_bars_ingest 同一口径。
+            if fatal:
+                failed_layer = failed_layer or layer
         steps.append(step)
         return result
 
@@ -887,7 +922,7 @@ def run_heartbeat(
 
         can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
         if can_finalize:
-            final_builder = build_command_plan(
+            final_plan = build_command_plan(
                 trade_date=trade_date,
                 session=session,
                 refresh="none",
@@ -900,8 +935,26 @@ def run_heartbeat(
                 history_lookback_calendar_days=history_lookback_calendar_days,
                 adjust=adjust,
                 probe_codes=persisted_probe_codes,
-            )[-1]
+            )
+            # 按命令特征选择而不是位置索引：计划末尾的研究观察命令加入后，
+            # ``[-1]`` 会顶掉 final builder，任何新增命令都不该改变既有语义。
+            final_builder = next(
+                command
+                for command in final_plan
+                if "signal-input-final.json" in " ".join(command)
+            )
+            research_command = next(
+                (
+                    command
+                    for command in final_plan
+                    if "build_research_observation.py" in " ".join(command)
+                ),
+                None,
+            )
             execute(final_builder, "final_input")
+            if research_command is not None and final_input_path.exists():
+                # 辅助观察层：失败只记账降级，不阻断决策链。
+                execute(research_command, "research_observation", fatal=False)
         # The v1 final scan only fed the retired daily report; the v2 decision
         # reads ``signal-input-final.json`` directly, so running it would be a
         # no-op step.

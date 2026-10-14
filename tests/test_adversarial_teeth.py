@@ -38,7 +38,20 @@ _EXIT_TESTS_FAILED = 1
 
 
 def _run(file: str) -> int:
-    return int(pytest.main(["-q", "--no-header", "-p", "no:cacheprovider", file]))
+    # The inner run reuses already-imported modules (see module docstring), so it
+    # must NOT start a fresh process — but it still needs a sandbox-safe tmp root.
+    # Without an explicit --basetemp the default tmp_path is blocked in some
+    # sandboxes, which made every control run fail and the whole meta-test red
+    # for environmental reasons rather than for missing teeth.  A per-case temp
+    # dir keeps the inner run hermetic and reproducible both in CI and locally.
+    import tempfile
+
+    base = tempfile.mkdtemp(prefix="adversarial-")
+    return int(
+        pytest.main(
+            ["-q", "--no-header", "-p", "no:cacheprovider", "--basetemp", base, file]
+        )
+    )
 
 
 @pytest.mark.parametrize("case", SABOTAGES, ids=[item.name for item in SABOTAGES])
