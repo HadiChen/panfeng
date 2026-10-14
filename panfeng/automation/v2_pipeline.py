@@ -580,6 +580,13 @@ _AUXILIARY_EVIDENCE_FIELDS = (
     "bollinger_outside_band",
     # 量价状态（P2-4 形态）
     "volume_price_state",
+    # 板块/核心股同步明细（P0-6 TODO:235）：状态、原因码与 probe 证据引用
+    # 随候选进工件，使"setup 为什么没过"可追溯到同步证据本身。只展示：
+    # 决策语义由 setup required 条件 sector_sync 承担（读行内真值），
+    # 明细不进 _RISK_INPUT_FIELDS，展示多少都不改硬动作。
+    "sector_sync_status",
+    "sector_sync_reason_codes",
+    "sector_sync_evidence_refs",
 )
 
 
