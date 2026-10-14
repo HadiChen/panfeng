@@ -879,6 +879,9 @@ class DuckDBStore:
             / "migrations"
             / "015_sentiment_snapshots.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "016_position_profiles.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(

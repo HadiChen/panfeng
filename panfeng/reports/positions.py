@@ -93,6 +93,12 @@ class HoldingView:
     monitoring: tuple[str, ...] = ()
     unknowns: tuple[str, ...] = ()
     research_only: bool = True
+    # 持仓档案（P1-1 TODO:303）：论点/失效位/最后动作。None 即缺席——
+    # 没绑论点就不能假装有，缺字段与过期值必须可区分。
+    thesis_id: str | None = None
+    planned_invalidation: str | None = None
+    last_action: str | None = None
+    last_action_date: str | None = None
 
     @property
     def executable(self) -> bool:
@@ -129,6 +135,10 @@ class HoldingView:
             "unknowns": list(self.unknowns),
             "executable": self.executable,
             "research_only": self.research_only,
+            "thesis_id": self.thesis_id,
+            "planned_invalidation": self.planned_invalidation,
+            "last_action": self.last_action,
+            "last_action_date": self.last_action_date,
         }
 
 
@@ -148,13 +158,17 @@ def build_holding_view(
     symbol: str,
     action: Mapping[str, Any] | None = None,
     evidence: Mapping[str, Any] | None = None,
+    profile: Mapping[str, Any] | None = None,
 ) -> HoldingView:
     """Describe one held symbol for the report.
 
     ``action`` is the decision the pipeline already published for this symbol
     (it is not re-derived here - the report serialises a decision, it does not
     make one).  ``evidence`` carries market fields the caller sourced from the
-    frozen inputs: ``price``, ``ma5``, ``ma20``, ``ma60``.
+    frozen inputs: ``price``, ``ma5``, ``ma20``, ``ma60``.  ``profile`` carries
+    the persisted position file (P1-1 TODO:303): ``thesis_id``,
+    ``planned_invalidation``, ``last_action``, ``last_action_date`` - absent
+    keys stay ``None`` rather than being defaulted.
     """
     position = snapshot.position(symbol)
     if position is None:
@@ -255,7 +269,18 @@ def build_holding_view(
         ),
         monitoring=monitoring,
         unknowns=tuple(unknowns),
+        thesis_id=_profile_text(profile, "thesis_id"),
+        planned_invalidation=_profile_text(profile, "planned_invalidation"),
+        last_action=_profile_text(profile, "last_action"),
+        last_action_date=_profile_text(profile, "last_action_date"),
     )
+
+
+def _profile_text(profile: Mapping[str, Any] | None, field: str) -> str | None:
+    if not isinstance(profile, Mapping):
+        return None
+    value = profile.get(field)
+    return value if isinstance(value, str) and value else None
 
 
 def order_report(

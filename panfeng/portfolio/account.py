@@ -20,6 +20,7 @@ from .ledger import (
     PortfolioTransaction,
     canonical_position_role,
 )
+from .profile import sync_last_action
 from .suspension import SuspensionCalendar
 
 
@@ -219,6 +220,17 @@ class PortfolioRepository:
             )
             for transaction in transactions:
                 self._insert_transaction(transaction)
+            # TODO.md:303 最后动作和日期：账户导入带历史交易，逐笔按时间序
+            # 同步（日期单调保护使乱序/迟到交易不会把最后动作改回过去），
+            # 最终落账的是整个历史的最后一笔。论点/失效位不在此派生。
+            for transaction in transactions:
+                sync_last_action(
+                    connection,
+                    account_id=transaction.account_id,
+                    symbol=transaction.symbol,
+                    side=transaction.side,
+                    trade_date=transaction.executed_at.date().isoformat(),
+                )
             connection.execute(
                 "DELETE FROM position_lots WHERE account_id = ?",
                 [account.account_id],
@@ -285,6 +297,16 @@ class PortfolioRepository:
             raise ValueError("transaction must be a PortfolioTransaction")
         self._ensure_transaction_compatible(transaction)
         self._insert_transaction(transaction)
+        # TODO.md:303 最后动作和日期：账本每笔交易都是对该标的的一次动作，
+        # 档案的这一对字段由账本派生（论点/失效位是 judgement，只由显式
+        # record_profile 写入，此处绝不派生）。
+        sync_last_action(
+            self.store.connection,
+            account_id=transaction.account_id,
+            symbol=transaction.symbol,
+            side=transaction.side,
+            trade_date=transaction.executed_at.date().isoformat(),
+        )
 
     def load(
         self,

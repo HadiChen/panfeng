@@ -300,7 +300,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 实现内容：
 
 - [x] holding_account 持久化账户 ID、现金可用额、现金保留额、总资产、风险预算、已用风险预算、快照时间、版本和对账状态。
-- [ ] 每个标的记录总数量、平均成本、可卖数量、当日锁定数量、核心仓、机动仓、持仓周期、仓位角色、研究论点、计划失效位、最后动作和日期。
+- [x] 每个标的记录总数量、平均成本、可卖数量、当日锁定数量、核心仓、机动仓、持仓周期、仓位角色、研究论点、计划失效位、最后动作和日期。（**本批次闭合（2026-10-14）**：数量/平均成本/可卖/锁定/核心仓/机动仓/持仓周期/仓位角色由批次账本持久化（`position_lots` + annotations 修订通道，既有，L304-L315 已逐条验收）；本批补齐**档案三件套**——新迁移 `016_position_profiles.sql` + `panfeng/portfolio/profile.py`（`PositionProfile` / `record_profile` / `read_profile` / `sync_last_action`）：① **研究论点**（`thesis_id`）与**计划失效位**（`planned_invalidation`）是 judgement 字段，只由显式 `record_profile` 写入，缺即 `None`——没绑论点不默认出一个；② **最后动作和日期**（`last_action` / `last_action_date`）由账本派生——`PortfolioRepository.append_transaction` 与 `save`（账户导入，历史交易逐笔按时间序同步）在每笔交易后 `sync_last_action`，日期单调保护使乱序/迟到交易不能把最后动作改回过去，同日覆写；③ upsert 语义：未指定字段保留已持久化值（改正失效位不抹掉论点），账户幂等重建不覆写 judgement。**报告侧暴露**：`HoldingView` 新增四字段（`None` 即缺席，非字符串坏值丢弃），heartbeat `_load_position_profiles` 读档传入 `_build_holdings_report`（只读老库缺 016 表时返回空档案而非报错）。回归：`tests/test_position_profiles.py` 21 条（读写往返/无档案 None/字段全可选/upsert 保留/逐账户隔离/交易派生/乱序保护/同日覆写/judgement 不派生/日期与 tz 校验/报告暴露/心跳读档/老库缺表）；变异验证 4 探全杀（append 不同步/save 不同步/upsert 抹字段/日期单调失效）。）
 - [x] 批次账本将持仓语义拆成三条独立维度：仓位角色 `position_role` 只取 `core_position` 或 `trading_position`；持有周期 `holding_horizon` 只取 `cycle_position`、`swing_position` 或 `tactical_position`；可卖性 `sellability` 只取 `locked_today_buy` 或 `sellable_position`。
 - [x] `cash_position` 是账户级现金缓冲或资金角色，只进入账户、组合预算和现金保留额，不进入股票 `position_lot`，不作为同一标的批次角色。
 - [x] 统一处理业务文档中 `swing_position` 的语义：在批次账本中它是持有周期；组合层需要波段资金桶时只能从持有周期派生视图，不得再创建第二个同名仓位角色。

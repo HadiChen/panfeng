@@ -1088,6 +1088,11 @@ def run_heartbeat(
         portfolio_snapshot=portfolio_snapshot,
         report_actions=report_actions,
         signal_input_path=final_input_path,
+        profiles=(
+            _load_position_profiles(db, account_id=portfolio_binding.account_id)
+            if portfolio_binding is not None
+            else None
+        ),
     )
     if holdings_report is not None:
         holdings_path = run_dir / "holdings.json"
@@ -1248,6 +1253,7 @@ def _build_holdings_report(
     portfolio_snapshot: PortfolioSnapshot | None,
     report_actions: Sequence[Mapping[str, Any]],
     signal_input_path: Path,
+    profiles: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Describe every held position for the report, holdings first.
 
@@ -1258,6 +1264,9 @@ def _build_holdings_report(
     decision read.  They are passed through as-is: a field the input does not
     carry stays absent, and ``build_holding_view`` turns that into a named
     unknown rather than a reused old value.
+
+    ``profiles`` carries the persisted position files (P1-1 TODO:303) keyed by
+    symbol; a symbol with no profile simply contributes no file fields.
     """
     if portfolio_snapshot is None:
         return None
@@ -1297,6 +1306,7 @@ def _build_holdings_report(
                     "vwap": row.get("vwap_20"),
                     "structure_stage": row.get("structure_stage"),
                 },
+                profile=(profiles or {}).get(position.symbol),
             )
         )
     report = order_report(holdings=holdings, opportunities=[])
@@ -1307,6 +1317,46 @@ def _build_holdings_report(
     # how far over the book is.
     report["reduction_order"] = plan_reductions(portfolio_snapshot).to_dict()
     return report
+
+
+def _load_position_profiles(
+    database: str | Path, *, account_id: str
+) -> dict[str, dict[str, Any]]:
+    """The persisted position file (P1-1 TODO:303) of every position.
+
+    Empty when the schema is missing or nothing was ever recorded: a position
+    with no file reports no thesis and no invalidation, which is the honest
+    answer - the fields stay absent rather than defaulted.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return {}
+    with DuckDBStore(path, read_only=True) as store:
+        if not _has_portfolio_schema(store.connection):
+            return {}
+        # 016 是后加的迁移：只读打开的老库可能没有 position_profiles 表，
+        # 缺表即无档案，不是错误。
+        table = store.connection.execute(
+            """SELECT COUNT(*) FROM information_schema.tables
+               WHERE table_name = 'position_profiles'"""
+        ).fetchone()
+        if not (table and table[0] == 1):
+            return {}
+        rows = store.connection.execute(
+            """SELECT symbol, thesis_id, planned_invalidation,
+                      last_action, last_action_date
+               FROM position_profiles WHERE account_id = ?""",
+            [account_id],
+        ).fetchall()
+    profiles: dict[str, dict[str, Any]] = {}
+    for symbol, thesis_id, invalidation, last_action, last_action_date in rows:
+        profiles[str(symbol)] = {
+            "thesis_id": thesis_id,
+            "planned_invalidation": invalidation,
+            "last_action": last_action,
+            "last_action_date": last_action_date,
+        }
+    return profiles
 
 
 def _load_position_states(database: str | Path, *, account_id: str) -> dict[str, str]:
