@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import duckdb
 import pytest
 
+from panfeng.backtesting.engine import strategy_code_identity
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.validation.paper_evidence import build_empty_paper_report_from_manifest
 from panfeng.validation.preregistration import load_preregistration_binding
@@ -152,6 +153,7 @@ def _setup_project(tmp_path: Path) -> dict[str, Path]:
             "research_only": True,
             "strategy": "ma5_pullback_right_side",
             "strategy_version": "1.0.0",
+            "strategy_code": strategy_code_identity("ma5_pullback_right_side"),
             "strategy_params": {"allowed_market_regimes": ["trend", "range"]},
             "assumptions": {"allowed_market_regimes": ["trend", "range"]},
             "performance": {"trade_count": 0},
@@ -587,6 +589,7 @@ def _forward_sources(tmp_path: Path) -> dict[str, Path]:
         "research_only": True,
         "strategy": "ma5_pullback_right_side",
         "strategy_version": "1.0.0",
+        "strategy_code": strategy_code_identity("ma5_pullback_right_side"),
         "strategy_params": {"allowed_market_regimes": ["trend", "range"]},
         "assumptions": {
             "allowed_market_regimes": ["trend", "range"],
@@ -1117,3 +1120,25 @@ def test_validation_manifest_rejects_paper_artifact_digest_drift(
         == 1
     )
     assert not output.exists()
+
+
+def test_strategy_code_identity_verifies_and_rejects_drift(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    from tools.scoped_promotion import _verify_strategy_code
+
+    identity = strategy_code_identity("ma5_pullback_right_side")
+    assert identity["module"].startswith("panfeng/backtesting/strategies/")
+    _verify_strategy_code({"strategy_code": identity}, root=root)
+
+    drifted = {**identity, "sha256": "0" * 64}
+    with pytest.raises(ValueError, match="digest drift"):
+        _verify_strategy_code({"strategy_code": drifted}, root=root)
+
+    escaped = {**identity, "module": "../../etc/passwd"}
+    with pytest.raises(ValueError, match="in-repo"):
+        _verify_strategy_code({"strategy_code": escaped}, root=root)
+
+    with pytest.raises(ValueError, match="not found"):
+        _verify_strategy_code(
+            {"strategy_code": {**identity, "module": "panfeng/missing.py"}}, root=root
+        )

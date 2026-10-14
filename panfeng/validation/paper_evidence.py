@@ -848,7 +848,12 @@ def build_empty_paper_report_from_manifest(
             != config_freeze_date
         ):
             raise ValueError("empty paper preregistration binding mismatch")
-    inventory = _source_inventory(payload.get("source_inventory"))
+    # 边界从 config 的冻结日取值：有预注册绑定时它已被强校验为绑定的
+    # freeze_date，没有绑定时必须等于旧版兼容的 FORWARD_FREEZE_DATE ——
+    # 两种路径都不再依赖硬编码日期。
+    inventory = _source_inventory(
+        payload.get("source_inventory"), boundary=config_freeze_date
+    )
     normalized_hash = _sha256_text(input_manifest_hash)
     report: dict[str, object] = {
         "schema_version": 2,
@@ -1565,7 +1570,7 @@ def _review_artifact_path(value: object, *, review_id: str) -> str:
     return text
 
 
-def _source_inventory(value: object) -> list[dict[str, str]]:
+def _source_inventory(value: object, *, boundary: date) -> list[dict[str, str]]:
     if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
         raise ValueError("source_inventory must be a sequence")
     result: list[dict[str, str]] = []
@@ -1579,7 +1584,9 @@ def _source_inventory(value: object) -> list[dict[str, str]]:
         classification = _text(
             row.get("classification"), "source_inventory.classification"
         )
-        if trade_date <= FORWARD_FREEZE_DATE or classification not in allowed:
+        # 边界由调用方传入（绑定冻结日或旧版兼容日）：新证据从预注册绑定
+        # 动态取得冻结日，而不是锚死旧日期。
+        if trade_date <= boundary or classification not in allowed:
             raise ValueError(
                 "source_inventory must contain post-freeze non-trade evidence"
             )

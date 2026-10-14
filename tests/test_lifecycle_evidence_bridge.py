@@ -4109,3 +4109,29 @@ def test_lifecycle_exposes_non_promotable_paper_outcome_counts():
     assert result.metrics["paper_missed"] == 1
     assert result.metrics["paper_blocked"] == 1
     assert result.metrics["paper_invalid"] == 1
+
+
+def test_source_inventory_boundary_is_dynamic_not_hardcoded():
+    """新绑定的新冻结日必须生效：旧冻结日之后的日期也可以是 pre-boundary。"""
+    from datetime import date
+
+    from panfeng.validation.paper_evidence import (
+        FORWARD_FREEZE_DATE,
+        _source_inventory,
+    )
+
+    assert FORWARD_FREEZE_DATE == date(2026, 9, 2)
+    row = {
+        "report_id": "daily-1",
+        "trade_date": "2026-09-10",
+        "artifact_digest": "sha256:" + "a" * 64,
+        "classification": "monitored_no_signal",
+    }
+    # 2026-09-10 在旧冻结日之后、但在新绑定冻结日（2026-09-12）之前：
+    # 必须按新边界拒绝，而不是按硬编码旧日期放过。
+    with pytest.raises(ValueError, match="post-freeze"):
+        _source_inventory([row], boundary=date(2026, 9, 12))
+    accepted = _source_inventory(
+        [{**row, "trade_date": "2026-09-15"}], boundary=date(2026, 9, 12)
+    )
+    assert accepted[0]["trade_date"] == "2026-09-15"

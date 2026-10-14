@@ -7,6 +7,7 @@ import math
 from collections.abc import Callable, Mapping
 
 from panfeng.contracts import SetupType
+from panfeng.indicators.vcp import VCP_CONFIRM_MIN_CLUES
 
 
 @dataclass(frozen=True)
@@ -543,6 +544,17 @@ def _evaluate_semantics(
             else not (new_low_15m is True or new_low_30m is True),
             required=False,
         )
+        if stage == "compression_turn":
+            # P2-4 VCP：只作为 compression_turn 的辅助确认（required=False）。
+            # 线索数达到阈值才给 passed；字段缺失（预热不足→unknown）时是
+            # unknown 而不是 False —— 缺证据不能被记成"证据反对"。它永远不会
+            # 单独生成候选、买点、失效位或账户动作。
+            clues_met = _number(features.get("vcp_clues_met"))
+            check(
+                "vcp_compression_support",
+                (None if clues_met is None else clues_met >= VCP_CONFIRM_MIN_CLUES),
+                required=False,
+            )
         if stage == "prelaunch_turn":
             # TODO 185: prelaunch 的"可试错"语义需要 MACD 或成交改善之一确认。
             # MACD 改善 = 柱状为正或较前日放大（前日柱由 signal_input 摊平）；
@@ -610,8 +622,18 @@ def _evaluate_semantics(
         check(
             "volume_price_support",
             features.get("volume_price_state")
-            in {"pullback_volume_ok", "reclaim_volume_ok"}
-            if features.get("volume_price_state") is not None
+            in {
+                "pullback_volume_ok",
+                "reclaim_volume_ok",
+                # P2-4：缩量破 MA5 后 MA20 承接是建设性回踩形态；放量突破
+                # 同样量价配合。两者都不改变"量价支撑"的判定方向。
+                "ma20_reclaim_shrink",
+                "breakout_volume",
+            }
+            # 数据不足时 _volume_price_state 返回 "unknown" 字符串：那是
+            # "没证据"，必须记 unknown（watch）而不是 failed（reject）——
+            # 与本文件其他检查的纪律一致，缺证据不能被记成证据反对。
+            if features.get("volume_price_state") not in (None, "unknown")
             else None,
             required=True,
         )

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  panfeng trading scheduler (macOS launchd).
+
+  Install:
+    cp scripts/com.panfeng.trading.plist "$HOME/Library/LaunchAgents/"
+    launchctl load "$HOME/Library/LaunchAgents/com.panfeng.trading.plist"
+
+  Uninstall:
+    launchctl unload "$HOME/Library/LaunchAgents/com.panfeng.trading.plist"
+    rm "$HOME/Library/LaunchAgents/com.panfeng.trading.plist"
+
+  Logs: data/logs/panfeng-scheduler.log (+ com.panfeng.trading.out/err.log)
+
+  The runner infers its mode from the current clock, so every trigger below
+  simply re-invokes the same script.  fetch_hithink and the heartbeat refuse
+  non-trading days on their own, so weekends and holidays are natural no-ops
+  (they log a refusal rather than writing data).
+-->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>com.panfeng.trading</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/bash</string>
+      <string>/Users/huadi/Desktop/panfeng/scripts/panfeng-scheduler.sh</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <array>
+      <!-- pre-market data fetch -->
+      <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
+      <!-- open + intraday decisions -->
+      <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>35</integer></dict>
+      <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
+      <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>55</integer></dict>
+      <!-- post-close heartbeat + daily report -->
+      <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>10</integer></dict>
+    </array>
+    <key>StandardOutPath</key>
+    <string>/Users/huadi/Desktop/panfeng/data/logs/com.panfeng.trading.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/huadi/Desktop/panfeng/data/logs/com.panfeng.trading.err.log</string>
+    <key>WorkingDirectory</key>
+    <string>/Users/huadi/Desktop/panfeng</string>
+    <key>RunAtLoad</key>
+    <false/>
+    <key>AbandonProcessGroup</key>
+    <true/>
+  </dict>
+</plist>

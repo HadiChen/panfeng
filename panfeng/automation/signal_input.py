@@ -28,8 +28,15 @@ from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.time_context import MARKET_TZ, TimeContext, TradingCalendar
 from panfeng.indicators import build_features
 from panfeng.indicators.chip_context import build_chip_context
+from panfeng.indicators.divergence import (
+    relative_strength_divergence,
+    rsi_divergence,
+)
+from panfeng.indicators.features import relative_strength as _relative_strength_series
 from panfeng.indicators.momentum import macd, macd_divergence
 from panfeng.indicators.protocol import IndicatorResult, IndicatorStatus
+from panfeng.indicators.relative_strength_producer import relative_strength_indicator
+from panfeng.indicators.rsi import rsi as _rsi_series, rsi_indicator
 from panfeng.indicators.structure_features import (
     build_structure_feature_snapshot,
     slope_state,
@@ -41,6 +48,8 @@ from panfeng.indicators.top_structure import (
     WEAK_CLOSE_THRESHOLD,
     top_structure,
 )
+from panfeng.indicators.anchored_vwap import anchored_vwap
+from panfeng.indicators.vcp import vcp_context
 from panfeng.indicators.volatility import atr, bollinger
 from panfeng.indicators.volume import vwap
 from panfeng.portfolio.execution_constraints import board_of
@@ -683,6 +692,9 @@ def build_signal_input(
                 adjust=adjust,
                 source=history_source,
                 atr_window=config.structure_parameters.atr_window,
+                benchmark_close=aligned_history["benchmark_close"]
+                if "benchmark_close" in aligned_history.columns
+                else None,
             )
             close_value = _json_number(feature_row.get("close"))
             ma20_value = _json_number(feature_row.get("ma20"))
@@ -996,6 +1008,111 @@ def build_signal_input(
                     "structure_transition": structure_decision.transition,
                     "structure_rule": structure_decision.winning_rule,
                     "acceleration_risk": latest_row["acceleration_risk"],
+                    # --- P2-2 扩展指标（与 009 的 MA/结构同表同纪律持久化）---
+                    "macd_dif": _snapshot_number(latest_row.get("macd_dif")),
+                    "macd_dea": _snapshot_number(latest_row.get("macd_dea")),
+                    "macd_histogram": _snapshot_number(
+                        latest_row.get("macd_histogram")
+                    ),
+                    "macd_cross": latest_row.get("macd_cross"),
+                    "macd_above_zero_axis": latest_row.get("macd_above_zero_axis"),
+                    "macd_histogram_state": latest_row.get("macd_histogram_state"),
+                    "rsi6": _snapshot_number(latest_row.get("rsi6")),
+                    "rsi14": _snapshot_number(latest_row.get("rsi14")),
+                    "rsi_state": latest_row.get("rsi_state"),
+                    "relative_strength": _snapshot_number(
+                        latest_row.get("relative_strength")
+                    ),
+                    "macd_divergence_kind": latest_row.get("macd_divergence_kind"),
+                    "rsi_divergence_kind": latest_row.get("rsi_divergence_kind"),
+                    "relative_strength_divergence_kind": latest_row.get(
+                        "relative_strength_divergence_kind"
+                    ),
+                    "extended_indicators_json": (
+                        json.dumps(latest_row["extended_indicators"])
+                        if latest_row.get("extended_indicators") is not None
+                        else None
+                    ),
+                    # --- P2-3 筹码分布（与 009/010 同表同纪律持久化）---
+                    "chip_status": latest_row.get("chip_status"),
+                    "chip_source": latest_row.get("chip_source"),
+                    "chip_adjustment_mode": latest_row.get("chip_adjustment_mode"),
+                    "chip_algorithm_version": latest_row.get("chip_algorithm_version"),
+                    "chip_input_digest": latest_row.get("chip_input_digest"),
+                    "chip_price_low": _snapshot_number(
+                        latest_row.get("chip_price_low")
+                    ),
+                    "chip_price_high": _snapshot_number(
+                        latest_row.get("chip_price_high")
+                    ),
+                    "chip_dense_zone_low": _snapshot_number(
+                        latest_row.get("chip_dense_zone_low")
+                    ),
+                    "chip_dense_zone_high": _snapshot_number(
+                        latest_row.get("chip_dense_zone_high")
+                    ),
+                    "chip_dense_zone_share": _snapshot_number(
+                        latest_row.get("chip_dense_zone_share")
+                    ),
+                    "chip_dense_zone_shift": latest_row.get("chip_dense_zone_shift"),
+                    "chip_price_vs_dense_zone": latest_row.get(
+                        "chip_price_vs_dense_zone"
+                    ),
+                    "chip_context_json": (
+                        latest_row.get("chip_context_json")
+                        if latest_row.get("chip_context_json") is not None
+                        else None
+                    ),
+                    # --- P2-4 布林/VWAP/顶部结构/ATR/量价/VCP/锚定 VWAP ---
+                    "bollinger_upper": _snapshot_number(
+                        latest_row.get("bollinger_upper")
+                    ),
+                    "bollinger_lower": _snapshot_number(
+                        latest_row.get("bollinger_lower")
+                    ),
+                    "bollinger_percent_b": _snapshot_number(
+                        latest_row.get("bollinger_percent_b")
+                    ),
+                    "bollinger_middle": _snapshot_number(
+                        latest_row.get("bollinger_middle")
+                    ),
+                    "bollinger_bandwidth": _snapshot_number(
+                        latest_row.get("bollinger_bandwidth")
+                    ),
+                    "bollinger_bandwidth_state": latest_row.get(
+                        "bollinger_bandwidth_state"
+                    ),
+                    "bollinger_ride_upper_days": latest_row.get(
+                        "bollinger_ride_upper_days"
+                    ),
+                    "bollinger_outside_band": latest_row.get("bollinger_outside_band"),
+                    "vwap_20": _snapshot_number(latest_row.get("vwap_20")),
+                    "vwap_distance_pct": _snapshot_number(
+                        latest_row.get("vwap_distance_pct")
+                    ),
+                    "top_structure": latest_row.get("top_structure"),
+                    "top_structure_position": latest_row.get("top_structure_position"),
+                    "top_structure_volume_ratio": _snapshot_number(
+                        latest_row.get("top_structure_volume_ratio")
+                    ),
+                    "high_volume_stalling": latest_row.get("high_volume_stalling"),
+                    "atr": _snapshot_number(latest_row.get("atr")),
+                    "atr_pct": _snapshot_number(latest_row.get("atr_pct")),
+                    "volume_price_state": latest_row.get("volume_price_state"),
+                    "vcp_clues_met": latest_row.get("vcp_clues_met"),
+                    "vcp_ma_convergence": latest_row.get("vcp_ma_convergence"),
+                    "vcp_bollinger_squeeze": latest_row.get("vcp_bollinger_squeeze"),
+                    "vcp_range_contraction": latest_row.get("vcp_range_contraction"),
+                    "vcp_volume_contraction": latest_row.get("vcp_volume_contraction"),
+                    "vcp_breakout_moderate_volume": latest_row.get(
+                        "vcp_breakout_moderate_volume"
+                    ),
+                    "anchored_vwap": _snapshot_number(latest_row.get("anchored_vwap")),
+                    "anchored_vwap_kind": latest_row.get("anchored_vwap_kind"),
+                    "anchored_vwap_date": latest_row.get("anchored_vwap_date"),
+                    "anchored_vwap_distance_pct": _snapshot_number(
+                        latest_row.get("anchored_vwap_distance_pct")
+                    ),
                 }
             )
 
@@ -1623,6 +1740,8 @@ def _consecutive_distance_expansion_days(features: pd.DataFrame) -> int | None:
 def _volume_price_state(row: Mapping[str, object]) -> str:
     close = _json_number(row.get("close"))
     ma5 = _json_number(row.get("ma5"))
+    ma20 = _json_number(row.get("ma20"))
+    prior_high_20 = _json_number(row.get("prior_high_20"))
     recent_vs_previous = _json_number(row.get("volume_5_vs_prev5_ratio"))
     volume_ratio = _json_number(row.get("volume_ratio_5"))
     if (
@@ -1632,7 +1751,15 @@ def _volume_price_state(row: Mapping[str, object]) -> str:
         or volume_ratio is None
     ):
         return "unknown"
+    # P2-4 放量突破：收在前 20 日高点之上且显著放量，是突破而不是普通反抽 ——
+    # 单独成态，避免回踩类设定把突破行读成 reclaim_volume_ok。
+    if prior_high_20 is not None and close >= prior_high_20 and volume_ratio >= 1.5:
+        return "breakout_volume"
     if close < ma5 and recent_vs_previous <= 1.2:
+        # P2-4 缩量破 MA5 后 MA20 承接：缩量回落破 MA5 但 MA20 仍承接 ——
+        # 建设性回踩形态，单独成态便于区分"MA20 已失守"的普通缩量回踩。
+        if ma20 is not None and close >= ma20:
+            return "ma20_reclaim_shrink"
         return "pullback_volume_ok"
     if close < ma5 and recent_vs_previous >= 1.5:
         return "distribution"
@@ -2182,6 +2309,7 @@ def _extended_indicator_fields(
     adjust: str,
     source: str,
     atr_window: int = 14,
+    benchmark_close: pd.Series | None = None,
 ) -> dict[str, object]:
     """从真实 OHLCV 序列生产批次 9 的扩展指标，并摊平成 row 字段。
 
@@ -2223,6 +2351,8 @@ def _extended_indicator_fields(
         # producer 本就产出，此前只是没摊平进 row。
         fields["macd_histogram_prev"] = macd_result.values["previous_histogram"]
         fields["macd_cross"] = macd_result.values["cross"]
+        fields["macd_above_zero_axis"] = macd_result.values["above_zero_axis"]
+        fields["macd_histogram_state"] = macd_result.values["histogram_state"]
 
     bollinger_result = bollinger(closes, data_date=data_date, adjustment_mode=adjust)
     _record("bollinger", bollinger_result)
@@ -2230,6 +2360,14 @@ def _extended_indicator_fields(
         fields["bollinger_upper"] = bollinger_result.values["upper"]
         fields["bollinger_lower"] = bollinger_result.values["lower"]
         fields["bollinger_percent_b"] = bollinger_result.values["percent_b"]
+        # P2-4：带宽状态与沿上轨事实。这里只有事实，没有判空结论 —— 沿上轨
+        # 运行不得自动判空，上轨外加速要等 assess_acceleration_risk 叠加
+        # 放量滞涨等证据后才升级为风险。
+        fields["bollinger_middle"] = bollinger_result.values["middle"]
+        fields["bollinger_bandwidth"] = bollinger_result.values["bandwidth"]
+        fields["bollinger_bandwidth_state"] = bollinger_result.values["bandwidth_state"]
+        fields["bollinger_ride_upper_days"] = bollinger_result.values["ride_upper_days"]
+        fields["bollinger_outside_band"] = bollinger_result.values["outside_band"]
 
     vwap_result = vwap(
         high=highs,
@@ -2244,26 +2382,95 @@ def _extended_indicator_fields(
         fields["vwap_20"] = vwap_result.values["vwap"]
         fields["vwap_distance_pct"] = vwap_result.values["distance_pct"]
 
-    # --- 背离：风险层与 T+1 早就在读 bearish_divergence / divergence_grade，
-    #     此前没有任何生产者，字段一直是空的 ---
-    divergence_result = macd_divergence(
+    # --- 背离：三类独立证据（MACD / RSI / 相对板块强度），分别保存，互不冒充 ---
+    # 风险层与 T+1 早就在读 bearish_divergence / divergence_grade。这里把三类读数的
+    # 方向 OR 汇总进 bearish_divergence，但每一类的原始 kind 单独落库；任一类缺失
+    # 不会用另两类的值冒充（P2-2）。"比较过且确认无背离"才写 False，三类都没法比较
+    # 时保持键缺失（与既有语义一致：缺失 != 没有）。
+    macd_div_result = macd_divergence(
         closes, data_date=data_date, adjustment_mode=adjust
     )
-    _record("macd_divergence", divergence_result)
-    if divergence_result.status is IndicatorStatus.OK:
-        bearish = divergence_result.values["divergence"] == "bearish"
-        fields["bearish_divergence"] = bearish
-        # 底背离 has its own supporting role in ma20_support_reclaim; only a
-        # confirmed bullish reading is recorded, absence stays absent.
-        fields["bullish_divergence"] = (
-            divergence_result.values["divergence"] == "bullish"
+    _record("macd_divergence", macd_div_result)
+    macd_divergence_kind = "unknown"
+    if macd_div_result.status is IndicatorStatus.OK:
+        macd_divergence_kind = macd_div_result.values["divergence"]
+        fields["macd_divergence_kind"] = macd_divergence_kind
+        fields["divergence_price_pivot_new"] = macd_div_result.values["price_pivot_new"]
+        fields["divergence_dif_pivot_new"] = macd_div_result.values["dif_pivot_new"]
+
+    # RSI 序列（背离要逐日点数）+ RSI 背离
+    rsi_series = _rsi_series(closes, 14)
+    rsi_result = rsi_indicator(closes, data_date=data_date, adjustment_mode=adjust)
+    _record("rsi", rsi_result)
+    if rsi_result.status is IndicatorStatus.OK:
+        fields["rsi14"] = rsi_result.values["rsi"]
+        fields["rsi_state"] = rsi_result.values["state"]
+    rsi_div_result = rsi_divergence(
+        closes, rsi_series, data_date=data_date, adjustment_mode=adjust
+    )
+    _record("rsi_divergence", rsi_div_result)
+    rsi_divergence_kind = (
+        rsi_div_result.values["divergence"]
+        if rsi_div_result.status is IndicatorStatus.OK
+        else "unknown"
+    )
+    fields["rsi_divergence_kind"] = rsi_divergence_kind
+
+    # 相对板块强度 + 相对强度背离（板块基准缺失时 producer 自己输出 unknown，
+    # 但 provenance 仍记录，不能让"没有基准"悄悄消失）
+    bench_for_rs = (
+        benchmark_close
+        if benchmark_close is not None
+        else pd.Series([float("nan")] * len(closes))
+    )
+    rs_result = relative_strength_indicator(
+        closes, bench_for_rs, data_date=data_date, adjustment_mode=adjust
+    )
+    _record("relative_strength", rs_result)
+    if rs_result.status is IndicatorStatus.OK:
+        fields["relative_strength"] = rs_result.values["relative_strength"]
+
+    rs_series = (
+        _relative_strength_series(closes, benchmark_close, 20)
+        if benchmark_close is not None
+        else None
+    )
+    rs_div_result = (
+        relative_strength_divergence(
+            closes, rs_series, data_date=data_date, adjustment_mode=adjust
         )
-        if bearish:
-            fields["divergence_grade"] = _divergence_grade(divergence_result)
-        fields["divergence_price_pivot_new"] = divergence_result.values[
-            "price_pivot_new"
-        ]
-        fields["divergence_dif_pivot_new"] = divergence_result.values["dif_pivot_new"]
+        if rs_series is not None
+        else None
+    )
+    if rs_div_result is not None:
+        _record("relative_strength_divergence", rs_div_result)
+    rs_divergence_kind = (
+        rs_div_result.values["divergence"]
+        if rs_div_result is not None and rs_div_result.status is IndicatorStatus.OK
+        else "unknown"
+    )
+    fields["relative_strength_divergence_kind"] = rs_divergence_kind
+
+    divergence_kinds = {
+        "macd": macd_divergence_kind,
+        "rsi": rsi_divergence_kind,
+        "relative_strength": rs_divergence_kind,
+    }
+    comparable = [kind for kind in divergence_kinds.values() if kind != "unknown"]
+    if any(kind == "bearish" for kind in comparable):
+        fields["bearish_divergence"] = True
+        # macd 分级最细（early_warning / tactical_downgrade / risk_veto），
+        # rsi / 相对强度只给 early_warning；取最严重者。
+        grade = "early_warning"
+        if macd_divergence_kind == "bearish":
+            grade = _divergence_grade(macd_div_result)
+        fields["divergence_grade"] = grade
+    elif comparable:
+        fields["bearish_divergence"] = False
+    if any(kind == "bullish" for kind in comparable):
+        fields["bullish_divergence"] = True
+    elif comparable:
+        fields["bullish_divergence"] = False
 
     # --- 顶部结构 / 放量滞涨：high_volume_stalling 同样是既有的空字段 ---
     top_result = top_structure(
@@ -2315,6 +2522,38 @@ def _extended_indicator_fields(
     if atr_result.status is IndicatorStatus.OK:
         fields["atr"] = atr_result.values["atr"]
         fields["atr_pct"] = atr_result.values["atr_pct"]
+
+    # --- VCP 上下文：compression_turn 的辅助确认（P2-4）---
+    # 五类线索只作支撑证据，不进入必需条件/否决/硬动作；组合裁决在
+    # setup_evaluator（required=False，且只在 compression_turn 阶段读取）。
+    vcp_result = vcp_context(
+        frame,
+        data_date=data_date,
+        adjustment_mode=adjust,
+    )
+    _record("vcp_context", vcp_result)
+    if vcp_result.status is IndicatorStatus.OK:
+        vcp_values = vcp_result.values
+        fields["vcp_clues_met"] = vcp_values["clues_met"]
+        fields["vcp_ma_convergence"] = vcp_values["ma_convergence"]
+        fields["vcp_bollinger_squeeze"] = vcp_values["bollinger_squeeze"]
+        fields["vcp_range_contraction"] = vcp_values["range_contraction"]
+        fields["vcp_volume_contraction"] = vcp_values["volume_contraction"]
+        fields["vcp_breakout_moderate_volume"] = vcp_values["breakout_moderate_volume"]
+
+    # --- 锚定 VWAP（P2-4）：事件锚点日参考位，与筹码同样只作解释证据 ---
+    anchored_result = anchored_vwap(
+        frame,
+        data_date=data_date,
+        adjustment_mode=adjust,
+    )
+    _record("anchored_vwap", anchored_result)
+    if anchored_result.status is IndicatorStatus.OK:
+        anchored_values = anchored_result.values
+        fields["anchored_vwap"] = anchored_values["anchored_vwap"]
+        fields["anchored_vwap_kind"] = anchored_values["anchor_kind"]
+        fields["anchored_vwap_date"] = anchored_values.get("anchor_date")
+        fields["anchored_vwap_distance_pct"] = anchored_values["distance_pct"]
 
     fields["extended_indicators"] = provenance
     return fields
@@ -2378,6 +2617,14 @@ def _chip_fields(
         "dense_zone_count": len(current.dense_zones),
         "error": current.error,
     }
+    fields["chip_status"] = current.status.value
+    fields["chip_context_json"] = json.dumps(
+        {
+            "chip_distribution": provenance["chip_distribution"],
+            "chip_context": None,
+        },
+        default=str,
+    )
     if current.status is not IndicatorStatus.OK:
         return fields, provenance
 
@@ -2413,4 +2660,11 @@ def _chip_fields(
         **context.to_dict(),
         "status": IndicatorStatus.OK.value,
     }
+    fields["chip_context_json"] = json.dumps(
+        {
+            "chip_distribution": provenance["chip_distribution"],
+            "chip_context": provenance["chip_context"],
+        },
+        default=str,
+    )
     return fields, provenance

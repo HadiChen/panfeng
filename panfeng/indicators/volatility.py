@@ -131,6 +131,47 @@ def bollinger(
     span = upper - lower
     latest = window_values[-1]
 
+    # Per-day rolling bandwidth so the squeeze/expansion state compares the
+    # band against its own past, not against a hardcoded absolute width
+    # (a 3% bandwidth is tight for one symbol and normal for another).
+    series = pd.Series([float(value) for value in values], dtype=float)
+    roll_mean = series.rolling(window, min_periods=window).mean()
+    roll_std = series.rolling(window, min_periods=window).std(ddof=0)
+    bandwidth_series = (2.0 * float(num_std) * roll_std) / roll_mean
+
+    trend_window = max(1, window // 2)
+    bandwidth_now = bandwidth_series.iloc[-1]
+    bandwidth_before = (
+        bandwidth_series.iloc[-1 - trend_window]
+        if len(values) >= window + trend_window
+        else float("nan")
+    )
+    if bandwidth_now == bandwidth_now and bandwidth_before == bandwidth_before:
+        if bandwidth_now < bandwidth_before * 0.9:
+            bandwidth_state = "squeeze"
+        elif bandwidth_now > bandwidth_before * 1.1:
+            bandwidth_state = "expansion"
+        else:
+            bandwidth_state = "neutral"
+    else:
+        bandwidth_state = "unknown"
+
+    # 沿上轨运行 / 上轨外：只报告事实（连续天数、是否在轨外），不下判空结论 ——
+    # P2-4 明确"沿上轨运行不得自动判空；上轨外加速只有叠加放量滞涨等证据才形成
+    # 加速风险"。组合裁决发生在 assess_acceleration_risk，不在这里。
+    closes = series.to_numpy()
+    uppers = (roll_mean + float(num_std) * roll_std).to_numpy()
+    ride_upper_days = 0
+    for close_value, upper_value in zip(reversed(closes), reversed(uppers)):
+        if (
+            close_value == close_value
+            and upper_value == upper_value
+            and close_value >= upper_value
+        ):
+            ride_upper_days += 1
+        else:
+            break
+
     return IndicatorResult(
         name="bollinger",
         status=IndicatorStatus.OK,
@@ -150,6 +191,9 @@ def bollinger(
             "std": std,
             "bandwidth": span / middle if middle else 0.0,
             "percent_b": (latest - lower) / span if span else 0.5,
+            "bandwidth_state": bandwidth_state,
+            "ride_upper_days": ride_upper_days,
+            "outside_band": bool(latest > upper),
         },
     )
 

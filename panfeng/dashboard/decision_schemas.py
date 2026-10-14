@@ -45,6 +45,9 @@ class DecisionDetail(DecisionSummary):
     evidence_refs: list[str]
     transition_history: list[dict[str, Any]]
     account_constraints: dict[str, Any]
+    # P2-5/P3-3：行为风险提醒（只读展示件）。旧于该段的工件缺省为空 ——
+    # 展示层绝不补值或重算。
+    behavioral_reminders: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DecisionListResponse(DashboardModel):

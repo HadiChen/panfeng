@@ -855,6 +855,25 @@ class DuckDBStore:
             / "migrations"
             / "009_indicator_snapshots.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "010_extended_indicators.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "011_chip_indicators.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "012_p2_4_indicators.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "013_chip_source_observations.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "014_p2_5_research.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -1027,6 +1046,62 @@ class DuckDBStore:
         "structure_transition",
         "structure_rule",
         "acceleration_risk",
+        "macd_dif",
+        "macd_dea",
+        "macd_histogram",
+        "macd_cross",
+        "macd_above_zero_axis",
+        "macd_histogram_state",
+        "rsi6",
+        "rsi14",
+        "rsi_state",
+        "relative_strength",
+        "macd_divergence_kind",
+        "rsi_divergence_kind",
+        "relative_strength_divergence_kind",
+        "extended_indicators_json",
+        # --- P2-3 筹码分布（与 009/010 同表同纪律持久化）---
+        "chip_status",
+        "chip_source",
+        "chip_adjustment_mode",
+        "chip_algorithm_version",
+        "chip_input_digest",
+        "chip_price_low",
+        "chip_price_high",
+        "chip_dense_zone_low",
+        "chip_dense_zone_high",
+        "chip_dense_zone_share",
+        "chip_dense_zone_shift",
+        "chip_price_vs_dense_zone",
+        "chip_context_json",
+        # --- P2-4 布林/VWAP/顶部结构/ATR/量价/VCP/锚定 VWAP ---
+        "bollinger_upper",
+        "bollinger_lower",
+        "bollinger_percent_b",
+        "bollinger_middle",
+        "bollinger_bandwidth",
+        "bollinger_bandwidth_state",
+        "bollinger_ride_upper_days",
+        "bollinger_outside_band",
+        "vwap_20",
+        "vwap_distance_pct",
+        "top_structure",
+        "top_structure_position",
+        "top_structure_volume_ratio",
+        "high_volume_stalling",
+        "atr",
+        "atr_pct",
+        "volume_price_state",
+        "vcp_clues_met",
+        "vcp_ma_convergence",
+        "vcp_bollinger_squeeze",
+        "vcp_range_contraction",
+        "vcp_volume_contraction",
+        "vcp_breakout_moderate_volume",
+        "anchored_vwap",
+        "anchored_vwap_kind",
+        "anchored_vwap_date",
+        "anchored_vwap_distance_pct",
         "computed_at",
     )
 
@@ -1089,6 +1164,244 @@ class DuckDBStore:
             return None
         names = [item[0] for item in cursor.description]
         return dict(zip(names, rows[0]))
+
+    _CHIP_SOURCE_COLUMNS = (
+        "thscode",
+        "source",
+        "algorithm_or_endpoint",
+        "algorithm_version",
+        "adjustment_mode",
+        "data_date",
+        "status",
+        "profit_ratio",
+        "avg_cost",
+        "cost_90_low",
+        "cost_90_high",
+        "concentration_90",
+        "raw_path",
+        "content_hash",
+        "fetched_at",
+        "error",
+    )
+
+    def record_chip_source_observations(
+        self, rows: Iterable[Mapping[str, Any]], *, computed_at: datetime | None = None
+    ) -> int:
+        """Append one row per upstream chip observation; never overwrite.
+
+        Each row is a point-in-time observation of an external chip source with
+        its own caliber identity and raw reference.  Appending (instead of
+        upserting) is what keeps the observation history replayable: a later
+        fetch must not erase what the earlier fetch saw, including failures.
+        """
+
+        stamp = computed_at or datetime.now(timezone.utc)
+        columns = (*self._CHIP_SOURCE_COLUMNS, "computed_at")
+        fetched_index = self._CHIP_SOURCE_COLUMNS.index("fetched_at")
+        placeholders = ", ".join(["?"] * len(columns))
+        written = 0
+        for row in rows:
+            values = [row.get(column) for column in columns[:-1]]
+            # fetched_at 来自 record.to_dict() 的 ISO 字符串：先归一为 aware
+            # datetime，不让隐式 VARCHAR 转换悄悄丢掉偏移。
+            raw_fetched_at = values[fetched_index]
+            values[fetched_index] = (
+                None
+                if raw_fetched_at is None
+                else _aware_timestamp(raw_fetched_at, field="fetched_at")
+            )
+            values.append(stamp)
+            self.connection.execute(
+                f"INSERT INTO chip_source_observations ({', '.join(columns)}) "
+                f"VALUES ({placeholders})",
+                values,
+            )
+            written += 1
+        return written
+
+    def read_latest_chip_source_observation(
+        self,
+        *,
+        thscode: str,
+        source: str,
+        endpoint: str,
+        adjustment_mode: str,
+        before: datetime | None = None,
+    ) -> Mapping[str, Any] | None:
+        """The newest observation for an exact caliber identity, optional as-of."""
+
+        query = """
+            SELECT * FROM chip_source_observations
+            WHERE thscode = ? AND source = ?
+              AND algorithm_or_endpoint = ? AND adjustment_mode = ?
+        """
+        parameters: list[Any] = [thscode, source, endpoint, adjustment_mode]
+        if before is not None:
+            query += " AND fetched_at < ?"
+            parameters.append(before)
+        query += " ORDER BY fetched_at DESC, computed_at DESC LIMIT 1"
+        cursor = self.connection.execute(query, parameters)
+        rows = cursor.fetchall()
+        if not rows:
+            return None
+        names = [item[0] for item in cursor.description]
+        return dict(zip(names, rows[0]))
+
+    # ------------------------------------------------------------------
+    # Research-layer persistence (P2-5): theses and sector views.  Append /
+    # identity-checked: the same (thesis_id, version) with different content
+    # must fail rather than silently rewrite a frozen research artifact.
+    # ------------------------------------------------------------------
+
+    def record_research_thesis(
+        self, payload: Mapping[str, Any], *, computed_at: datetime | None = None
+    ) -> int:
+        stamp = computed_at or datetime.now(timezone.utc)
+        try:
+            self.connection.execute(
+                """
+                INSERT INTO research_theses (
+                    thesis_id, version, title, scope, horizon,
+                    assumptions_json, invalidation_conditions_json, status,
+                    created_at, evidence_refs_json, research_only, computed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    payload["thesis_id"],
+                    payload["version"],
+                    payload["title"],
+                    payload["scope"],
+                    payload["horizon"],
+                    json.dumps(list(payload["assumptions"])),
+                    json.dumps(list(payload["invalidation_conditions"])),
+                    payload["status"],
+                    _aware_timestamp(payload["created_at"], field="created_at"),
+                    json.dumps(list(payload["evidence_refs"])),
+                    bool(payload.get("research_only", True)),
+                    stamp,
+                ],
+            )
+        except duckdb.ConstraintException as exc:
+            # 冻结研究工件的同版本重写必须显式语义化：任何上游宽泛的
+            # except Exception 都不能把它当普通失败吞掉。
+            raise ValueError(
+                "research artifact rewrite conflict: "
+                f"{payload.get('thesis_id')} version {payload.get('version')} already exists"
+            ) from exc
+        return 1
+
+    def read_research_thesis(
+        self, *, thesis_id: str, version: int | None = None
+    ) -> Mapping[str, Any] | None:
+        if version is None:
+            cursor = self.connection.execute(
+                """
+                SELECT * FROM research_theses
+                WHERE thesis_id = ? ORDER BY version DESC LIMIT 1
+                """,
+                [thesis_id],
+            )
+        else:
+            cursor = self.connection.execute(
+                """
+                SELECT * FROM research_theses
+                WHERE thesis_id = ? AND version = ?
+                """,
+                [thesis_id, version],
+            )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        names = [item[0] for item in cursor.description]
+        record = dict(zip(names, row))
+        return {
+            "object_type": "research_thesis",
+            "thesis_id": record["thesis_id"],
+            "version": record["version"],
+            "title": record["title"],
+            "scope": record["scope"],
+            "horizon": record["horizon"],
+            "assumptions": json.loads(record["assumptions_json"]),
+            "invalidation_conditions": json.loads(
+                record["invalidation_conditions_json"]
+            ),
+            "status": record["status"],
+            "created_at": record["created_at"].isoformat(),
+            "evidence_refs": json.loads(record["evidence_refs_json"]),
+            "research_only": record["research_only"],
+        }
+
+    def record_sector_view(
+        self, payload: Mapping[str, Any], *, computed_at: datetime | None = None
+    ) -> int:
+        stamp = computed_at or datetime.now(timezone.utc)
+        try:
+            self.connection.execute(
+                """
+                INSERT INTO sector_views (
+                    view_id, thesis_id, sector_id, version, trade_date,
+                    market_regime, sector_stage, relative_strength,
+                    breadth_evidence_json, core_symbols_json, source_gate_json,
+                    evidence_refs_json, status, as_of, generated_at,
+                    research_only, computed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    payload["view_id"],
+                    payload["thesis_id"],
+                    payload["sector_id"],
+                    payload["version"],
+                    payload["trade_date"],
+                    payload["market_regime"],
+                    payload["sector_stage"],
+                    payload.get("relative_strength"),
+                    json.dumps(list(payload["breadth_evidence"])),
+                    json.dumps(list(payload["core_symbols"])),
+                    json.dumps(payload["source_gate"]),
+                    json.dumps(list(payload["evidence_refs"])),
+                    payload["status"],
+                    _aware_timestamp(payload["as_of"], field="as_of"),
+                    _aware_timestamp(payload["generated_at"], field="generated_at"),
+                    bool(payload.get("research_only", True)),
+                    stamp,
+                ],
+            )
+        except duckdb.ConstraintException as exc:
+            raise ValueError(
+                "research artifact rewrite conflict: "
+                f"sector view {payload.get('view_id')} already exists"
+            ) from exc
+        return 1
+
+    def read_sector_view(self, *, view_id: str) -> Mapping[str, Any] | None:
+        cursor = self.connection.execute(
+            "SELECT * FROM sector_views WHERE view_id = ?",
+            [view_id],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        names = [item[0] for item in cursor.description]
+        record = dict(zip(names, row))
+        return {
+            "object_type": "sector_view",
+            "view_id": record["view_id"],
+            "thesis_id": record["thesis_id"],
+            "sector_id": record["sector_id"],
+            "version": record["version"],
+            "trade_date": record["trade_date"],
+            "market_regime": record["market_regime"],
+            "sector_stage": record["sector_stage"],
+            "relative_strength": record["relative_strength"],
+            "breadth_evidence": json.loads(record["breadth_evidence_json"]),
+            "core_symbols": json.loads(record["core_symbols_json"]),
+            "source_gate": json.loads(record["source_gate_json"]),
+            "evidence_refs": json.loads(record["evidence_refs_json"]),
+            "status": record["status"],
+            "as_of": record["as_of"].isoformat(),
+            "generated_at": record["generated_at"].isoformat(),
+            "research_only": record["research_only"],
+        }
 
     def upsert_suspension_events(self, events: Iterable[Mapping[str, Any]]) -> int:
         """Record suspension windows, closing open ones as evidence arrives.

@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config, load_watchlist
+from panfeng.data.chip_source_akshare import (
+    fetch_chip_source,
+    to_observation_row,
+)
 from panfeng.data.fact_provenance import (
     daily_bar_facts_from_frame,
     freeze_fetch_manifest,
@@ -168,6 +172,8 @@ def main() -> int:
     raw_cache = RawCache(config.storage.raw_directory)
     errors: list[str] = []
     rows_written = 0
+    chip_records = 0
+    chip_errors: list[str] = []
     with (
         writer_lease(config.storage.database, owner="fetch_akshare"),
         DuckDBStore(config.storage.database) as store,
@@ -260,7 +266,31 @@ def main() -> int:
                     str(raw_path), "akshare", "daily_history", False, str(exc)
                 )
                 raise
-    result = {"symbols": len(symbols), "rows_written": rows_written, "errors": errors}
+            if symbol.asset_type != "stock":
+                continue
+            # P2-3：stock_cyq_em 筹码观测（辅助来源，原始响应先落盘）。
+            # 筹码接口失败不拖垮日线抓取：失败也作为一条 error 观测留痕。
+            try:
+                chip_record = fetch_chip_source(
+                    symbol.thscode,
+                    adjust=adjust,
+                    raw_cache=raw_cache,
+                    store=store,
+                )
+                store.record_chip_source_observations([to_observation_row(chip_record)])
+                if chip_record.status == "ok":
+                    chip_records += 1
+                else:
+                    chip_errors.append(f"{symbol.thscode}: {chip_record.error}")
+            except Exception as exc:
+                chip_errors.append(f"{symbol.thscode}: {exc}")
+    result = {
+        "symbols": len(symbols),
+        "rows_written": rows_written,
+        "chip_observations": chip_records,
+        "chip_errors": chip_errors,
+        "errors": errors,
+    }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 1 if errors else 0
 

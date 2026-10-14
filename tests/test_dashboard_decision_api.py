@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -25,7 +26,7 @@ REPORT_ID = make_report_id(
 )
 
 
-def _payload() -> dict[str, object]:
+def _payload() -> dict[str, Any]:
     action = build_action_plan(
         action_plan_id="action-600460",
         action="hold",
@@ -223,3 +224,49 @@ def test_v2_decision_projection_rejects_malformed_nested_section(tmp_path):
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "decision_artifact_invalid"
+
+
+def test_decision_detail_surfaces_behavioral_reminders_and_auxiliary_evidence(
+    tmp_path: Path,
+) -> None:
+    payload = _payload()
+    payload["strategy_candidates"][0]["auxiliary_evidence"] = {
+        "atr": 0.15,
+        "atr_pct": 1.5,
+        "vcp_clues_met": 4,
+        "anchored_vwap": 9.8,
+        "anchored_vwap_kind": "breakout",
+        "chip_status": "ok",
+        "chip_dense_zone_low": 9.5,
+    }
+    payload["behavioral_reminders"] = [
+        {
+            "kind": "fomo_risk",
+            "trigger": "price_extended_no_chase",
+            "evidence": "#/strategy_candidates/candidate-600460",
+            "counter_evidence": "chasing has asymmetric downside",
+            "invalidation_ref": "#/execution_plan",
+            "next_day_plan_ref": "#/t1_plan",
+        }
+    ]
+    app, _ = _app(tmp_path, payload=payload)
+    client = TestClient(app)
+
+    detail = client.get(f"/api/v1/decisions/{REPORT_ID}").json()
+    assert detail["behavioral_reminders"][0]["kind"] == "fomo_risk"
+    assert detail["strategy_candidates"][0]["auxiliary_evidence"]["vcp_clues_met"] == 4
+
+    candidate = client.get(
+        f"/api/v1/decisions/{REPORT_ID}/candidates/candidate-600460"
+    ).json()
+    assert candidate["candidate"]["auxiliary_evidence"]["chip_status"] == "ok"
+
+
+def test_legacy_bundle_without_behavioral_reminders_defaults_to_empty(
+    tmp_path: Path,
+) -> None:
+    # 旧于该段的工件：展示层缺省为空，不补值、不重算。
+    app, _ = _app(tmp_path)
+    client = TestClient(app)
+    detail = client.get(f"/api/v1/decisions/{REPORT_ID}").json()
+    assert detail["behavioral_reminders"] == []

@@ -537,6 +537,10 @@ def _detail(bundle: DecisionBundle) -> DecisionDetail:
             dict(item) for item in _mapping_sequence(payload["transition_history"])
         ],
         account_constraints=dict(_mapping(payload["account_constraints"])),
+        behavioral_reminders=[
+            dict(item)
+            for item in _mapping_sequence(payload.get("behavioral_reminders"))
+        ],
     )
 
 

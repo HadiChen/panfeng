@@ -470,13 +470,13 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 计算并持久化 DIF、DEA、柱体、零轴状态、金叉/死叉、柱体放大/缩短和动能极值。
-- [ ] 计算并持久化 RSI 数值、计算周期、平滑算法、算法版本、输入切片摘要、复权口径、数据日期、计算时间、状态和置信度；预热不足或数据缺失时输出 `unknown`。
-- [ ] 计算并持久化个股相对板块强度，明确比较基准、比较窗口、收益或强弱公式、算法版本、输入切片摘要、数据日期、计算时间、状态和置信度；板块基准缺失时输出 `unknown`。
-- [ ] 背离基于同来源、同复权、时间连续的价格和 MACD、RSI、个股相对板块强度计算，三类证据分别保存结果，不得用其中一种缺失值冒充另一种。
+- [x] 计算并持久化 DIF、DEA、柱体、零轴状态、金叉/死叉、柱体放大/缩短和动能极值。（**已实现（2026-10-13）**：`macd` producer 已在生产链（`signal_input._extended_indicator_fields`）产出并摊平 `macd_dif/dea/histogram/cross/above_zero_axis/histogram_state`；迁移 `010_extended_indicators.sql` 新增 `indicator_snapshots` 对应列并随快照持久化，回归 `tests/test_indicator_snapshots.py` + `tests/test_p2_2_indicators.py`）
+- [x] 计算并持久化 RSI 数值、计算周期、平滑算法、算法版本、输入切片摘要、复权口径、数据日期、计算时间、状态和置信度；预热不足或数据缺失时输出 `unknown`。（**已实现（2026-10-13）**：新增审计化 `rsi_indicator`（`panfeng/indicators/rsi.py`，Wilder 口径，warm-up 不足/`unknown` 不填值），接入生产链并持久化 `rsi14`/`rsi_state`）
+- [x] 计算并持久化个股相对板块强度，明确比较基准、比较窗口、收益或强弱公式、算法版本、输入切片摘要、数据日期、计算时间、状态和置信度；板块基准缺失时输出 `unknown`。（**已实现（2026-10-13）**：新增审计化 `relative_strength_indicator`（`panfeng/indicators/relative_strength.py`，超额收益 vs 板块基准，基准缺失→`unknown`，provenance 仍记录），接入生产链并持久化 `relative_strength`）
+- [x] 背离基于同来源、同复权、时间连续的价格和 MACD、RSI、个股相对板块强度计算，三类证据分别保存结果，不得用其中一种缺失值冒充另一种。（**已实现（2026-10-13）**：新增 `panfeng/indicators/divergence.py` 的共享 pivot 引擎，`rsi_divergence` + `relative_strength_divergence` 与既有 `macd_divergence` 并列；三类 `kind` 各自落库（`macd_divergence_kind`/`rsi_divergence_kind`/`relative_strength_divergence_kind`），任一类缺失不冒充另两类；`bearish_divergence` 仅在该类可比且确认熊时为真，三类均不可比时保持键缺失）
 - [ ] 本任务包含动能和背离事实生产；筹码由 P2-3 负责，资金逃逸、布林/波动和顶部结构由 P2-4 及后续指标任务负责，不得把多个扩展能力混成一个不可验收的指标任务。
-- [ ] 背离保存比较窗口、前后价格极值、前后动能极值、算法版本、数据日期和计算时间。
-- [ ] 顶背离只进入风险覆盖；底背离只进入筑底或预启动观察；两者都不能单独生成买卖动作。
+- [x] 背离保存比较窗口、前后价格极值、前后动能极值、算法版本、数据日期和计算时间。（**已实现（2026-10-13）**：三类背离均保存 `price_pivot_new/previous`、`indicator_pivot_new/previous`、`pivot_low/high_count`、`algorithm_version`、数据日期、计算时间，随 `extended_indicators` provenance 入 `indicator_snapshots.extended_indicators_json`）
+- [x] 顶背离只进入风险覆盖；底背离只进入筑底或预启动观察；两者都不能单独生成买卖动作。（**已实现（继承）**：`bearish_divergence` 仅喂风险覆盖的组合裁决，`bullish_divergence` 仅入观察；硬动作仍需价格结构破坏 + 放量滞涨/板块撤退等组合，既有 `tests/test_risk_overlay.py` 钉死）
 - [ ] 趋势初期轻微背离软降级；高位加速、价格转弱、板块分歧和资金逃逸组合才接近硬否决。
 
 验收标准：
@@ -515,6 +515,21 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 最终持久化工件和页面不得输出无条件、精确到小数的“主力成本”；任何筹码支撑或压力表述必须明确为算法估算观察区，并同时引用价格结构、成交量和 VWAP 的确认依据。
 - [ ] 筹码专项测试、相关生产链集成测试、项目全量测试和静态门禁全部通过；验收记录必须列出分支、HEAD、运行命令、真实样本日期、原始工件路径、SHA-256、结果和已知局限。
 
+#### P2-3 实现状态（2026-10-13）
+
+已接生产链并落库的部分：
+
+- 完整 v2 生产路径已打通：`chip_distribution`（`panfeng/data/chip_distribution.py`，三角分布，纯算法估算，无"主力成本"）→ `chip_context`（`panfeng/indicators/chip_context.py`，同口径连续比较）→ `signal_input._chip_fields` 产出 `chip_*` 字段与 `chip_context_json` provenance → `setup_evaluator` 仅作非必需支撑证据 → `indicator_snapshots` 持久化（迁移 `011_chip_indicators.sql`，与 009/010 同表同纪律、首写胜出）。
+- 筹码证据强制字段（source/algorithm/algorithm_version/adjustment_mode/input_digest/confidence/dense_zone/shift 等）均已随 provenance 落库；`is_hard_constraint=false` 由 `setup_evaluator` 的非必需 `chip_support_below` 检查与 `contracts.CHIP` 证据类型保证。
+- 跨口径比较、观测时间不连续、首期自我比较、缺失/陈旧数据→`unknown` 全部在 `build_chip_context._reject` 与 `build_chip_distribution` 中 fail-closed。
+- 密集区降级为潜在支撑/压力必须经价格结构+成交量+VWAP 三方同时确认（`chip_levels`），任一缺失→`unknown`，标签恒为 `algorithmic_estimate`。
+- 不变式已用测试钉死（`tests/test_p2_3_chip.py`）：相同价格/成交量/VWAP/账户/风险输入，仅改变筹码或把筹码改为 `unknown`，必需条件、否决、买点触发、失效位、止损线、预算与账户硬动作保持不变；报告/工件无无条件精确"主力成本"。
+
+**显式残余（未在本轮关闭，需后续单独闭环）：**
+
+- [x] 可追溯外部来源适配器（**已实现（2026-10-13）**：`panfeng/data/chip_source_akshare.py` 对接 AKShare `stock_cyq_em`；原始响应先经 `RawCache` 不可变落盘并记 SHA-256，上游成功与标准化失败分开缓存；身份字段（source/endpoint/algorithm_version/adjustment_mode）随 `ChipSourceRecord` 走，`reject_cross_caliber` 拒绝跨口径与时间不连续比较；接口估算一律标注 `interface_estimate_not_holder_cost`，禁止解释为"主力成本"。测试见 `tests/test_chip_source_akshare.py`。**已于 2026-10-14 接入每日抓取工具链**：`tools/fetch_akshare.py` 对 stock 标的抓取 `stock_cyq_em` 观测（原始响应先落盘 + SHA-256 + 追加式 `chip_source_observations` 表，迁移 013），失败留痕为 error 观测、不拖垮日线抓取；测试见 `tests/test_chip_source_persistence.py`。）
+- [x] 冻结真实样本贯通验收（**已实现（2026-10-13）**：`docs/v2/implementation-plan/end-to-end/evidence/p2-3-chip-real-sample/` 用生产库只读真实日线冻结 3 个标的样本（嵌入输入切片、SHA-256 清单），`tests/test_p2_3_chip_frozen_sample.py` 离线重放 原始冻结字节 → 筹码分布/同口径比较 → `_chip_fields` → `indicator_snapshots` 持久化 → setup 求值，重算与冻结值逐字段一致、有筹码 vs 无筹码硬动作逐字不变、全部工件无"主力成本"。**保留残余**：风险覆盖与冲突裁决层由既有 `tests/test_risk_overlay.py`/`tests/test_v2_production_chain.py` 覆盖，未在本样本内单独展开。）
+
 ### P2-4 实现布林、成交量、VWAP、顶部结构和波动风险
 
 实现内容：
@@ -537,6 +552,24 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 使用至少一个真实冻结样本保存 `vcp_context` 的输入切片、五类线索、算法版本、计算结果、来源时间和最终决策，证明 VCP 只提高 `compression_turn` 的可信度，不改写结构阶段或硬动作。
 - [ ] 覆盖均线不黏合、布林不收口、振幅不递减、成交量不递减、突破过度放量、窗口不足和输入缺失；时间截断重算不得读取未来数据，相同冻结输入必须逐字幂等。
 
+#### P2-4 实现状态（2026-10-13）
+
+已接生产链并落库的部分：
+
+- **布林**：`volatility.bollinger` 扩展输出 `bandwidth`/`bandwidth_state`（squeeze/expansion/neutral，与自身过去比而非绝对宽度）、`ride_upper_days`、`outside_band` —— 只报事实不下判空结论，"上轨外加速"的组合裁决仍在 `assess_acceleration_risk`（叠加放量滞涨等证据后才成风险）。
+- **成交量状态**：`_volume_price_state` 新增 `breakout_volume`（放量突破）与 `ma20_reclaim_shrink`（缩量破 MA5 后 MA20 承接），既有 pullback_volume_ok/distribution/reclaim_volume_ok 语义不变；回踩类设定的必需检查 `volume_price_support` 接受新形态（量价配合方向不变）。
+- **VCP**：新增 `panfeng/indicators/vcp.py` —— 五类线索（均线黏合、布林收口、振幅递减、量能递减、突破温和放量）+ 阈值/窗口随 provenance 保存；预热不足→`unknown`；只作为 `compression_turn` 的非必需支撑检查 `vcp_compression_support`（字段缺失→`unknown` 而非 `False`），不单独生成候选/买点/失效位/账户动作。
+- **锚定 VWAP**：新增 `panfeng/indicators/anchored_vwap.py` —— 五类锚点日（突破/涨停启动/平台放量/重大缺口/阶段低点反转）确定性判据，取最近锚点，找不到锚点→`unknown`（绝不拿普通 VWAP 冒充锚定 VWAP）。
+- **持久化**：迁移 `012_p2_4_indicators.sql` 把 bollinger 全族、vwap_20、顶部结构/放量滞涨、ATR、量价状态、VCP 五线索、锚定 VWAP 写入 `indicator_snapshots`（与 009/010/011 同表同纪律、首写胜出）。
+- 测试见 `tests/test_p2_4_indicators.py`（20 项）：状态事实性、两新量价形态、VCP 五线索/预热/幂等、锚定 VWAP 锚点与 unknown、接线、持久化 round-trip、VCP 不改变硬动作不变量。
+- **行为修正（2026-10-13 review）**：`volume_price_support` 遇 `volume_price_state == "unknown"`（数据不足）此前被记 failed（reject），现按 fail-closed 纪律记 unknown（watch）——缺证据不再被记成"证据反对"；有数据的各形态判定不变。
+
+**显式残余（未在本轮关闭）：**
+
+- [x] 每项指标的"真实冻结样本"级验收（**已实现（2026-10-14）**：`evidence/p2-4-indicators-real-data/` 以生产库只读真实日线冻结 3 个标的，嵌入输入切片 + SHA-256 清单；`tests/test_p2_4_frozen_sample.py` 离线重放 bollinger/vcp/anchored_vwap/atr 四生产者，`values`/`input_digest` 与冻结值逐字段一致，并钉住事实性（无判空结论）与算法版本 pin。锚定 VWAP 覆盖实际检出的锚点形态，其余形态由确定性构造用例覆盖。）
+- [x] VCP/锚定 VWAP 尚未进入决策报告与仪表盘展示（**部分实现（2026-10-14）**：`v2_pipeline` 候选新增 `auxiliary_evidence` 块（ATR/VCP 五线索/锚定 VWAP/筹码密集区/布林状态/量价形态，`_AUXILIARY_EVIDENCE_FIELDS` 只进报告、绝不进 `_RISK_INPUT_FIELDS`），随 Strategy Candidates 进 bundle 与 markdown；`tests/test_p3_3_auxiliary_evidence.py` 钉住展示、缺席不补值与硬动作不变。**已于 2026-10-14 接入只读仪表盘**：`DecisionDetail` 新增 `behavioral_reminders` 段（旧工件缺省为空），候选 `auxiliary_evidence` 经整包透传在决策详情与 `CandidateDetail` 端点可见；测试见 `tests/test_dashboard_decision_api.py`。）
+- [ ] VWAP 绑定真实分钟数据的窗口/尾盘修复读数依赖日内 probe 工件质量（`_INTRADAY_CONSUMED_FIELDS` 已做来源冲突合并），分钟线管道本身是已知显式残余。
+
 ### P2-5 实现市场、板块、相对强度和研究边界
 
 实现内容：
@@ -555,6 +588,24 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [ ] 覆盖行业逻辑强但个股下行、消息强但不可验证、技术结构强但板块退潮、长周期成立但短期过热等真实场景。
 - [ ] 证明研究层不能绕过结构、风险、预算和执行门禁。
+
+#### P2-5 实现状态（2026-10-14）
+
+已落地（`panfeng/research.py` 扩展 + 迁移 014 + `tests/test_p2_5_research.py`，19 项）：
+
+- **研究层边界**：`research.py` AST 结构测试钉死不 import strategies/portfolio/risk/reports/dashboard；叙述与行业标签字段塞进 setup 求值输入时，必需条件/否决/触发/失效位逐字不变。
+- **research_thesis / sector_view 持久化**：迁移 `014_p2_5_research.sql`（thesis 以 (thesis_id, version) 为主键，同版本不同内容冲突重写直接拒绝；sector_views 以 view_id 为主键），`record_research_thesis`/`read_research_thesis`/`record_sector_view`/`read_sector_view` 落库与读回；`build_sector_view` 组装缺失→unknown。
+- **叙述契约**：`ResearchNarrative`（资金/消息/业绩三类）—— 原始来源/发布时间/影响路径三要素缺一即**强制** `unverified`（不信任自报），`narrative_promotes_stage` 只有 verified 为真：不可核验的叙述在合同层封死提升通道。
+- **行业标签**：科技/医药/消费/周期四类研究问题+证伪模板查表（`industry_template`），未知标签拒绝；模板只进研究层。
+- **宏观缺失**：`narrative_confidence` 只降置信度；硬动作不变性有测试。
+- **行为风险提醒**：`behavioral_reminders` 从既有 payload 字段确定性触发 recency_bias/fomo_risk/loss_aversion/confirmation_bias，每条强制携带证据/反证/失效位/次日计划四件套；已接线进 v2 bundle payload（`behavioral_reminders` 段）与 markdown 渲染。
+- **四个验收场景**：行业强个股弱（价格否决照常）、消息强不可核验（提升通道封死）、结构强板块退潮（veto）、长周期成立短期过热（`acceleration_climax` 不在合法 stage 集，非 signal）。
+
+**显式残余（未在本轮关闭）：**
+
+- [x] 宽度（breadth）、涨停梯队完整度、炸板与跌停扩散计算器（**已实现（2026-10-14）**：`panfeng/data/sentiment.py` 经 `HithinkClient` 拉取 hithink 特色数据三池（limit-up-pool/limit-down-pool/limit-break-pool，原始响应由客户端不可变落盘），聚合 家数/连板分布/封单合计/炸板率（分母为零或池不可用→`None`，不冒充 0%）+ `sector_breadth_evidence` 按显式板块映射投影（池可用而 0 家是真实事实；单票在板块宽度里只是 1 家）。真实数据全链验证：2026-10-14 快照 39 涨停/11 跌停/24 炸板/炸板率 38.1%/最高 4 连板。测试见 `tests/test_sentiment_snapshot.py`（8 项，注入 runner 离线钉住分页/失败降级/不完整分页 fail-closed/板块投影）。**保留残余**：快照的定时生产接线（heartbeat 每期产出）与 `SectorView.breadth_evidence` 的每期落库仍待接。）
+- [ ] thesis/sector_view 的定时生产接线：契约+持久化+组装函数已备，情绪快照计算器已备；生产链（signal_input/heartbeat）尚未每期产出并落库；接入点与"研究层每期只产出观察"的语义需要单独一轮设计。
+- [ ] 行业标签来源：模板查表已备，watchlist/config 的行业标注字段未定义。
 
 ### P2-6 建立真实回测、样本外验证、模拟交易、复盘、结算和生命周期闭环
 
@@ -587,6 +638,18 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] MA5 当前晋级最低门槛保持回测不少于 50 笔、样本外验证不少于 20 笔、策略归属模拟交易不少于 10 笔、盈利样本不少于 2 个，并同时满足回撤、假阳性率、证据完整性和范围完整性。
 - [ ] 趋势突破、板块预启动等没有独立预注册范围的策略只能输出汇总诊断，不得晋级。
 - [ ] 修复空模拟交易、生命周期等消费者对旧冻结日 2026-09-02 的硬编码；新证据从预注册绑定动态取得冻结日，旧工件只走明确的旧版兼容路径。
+
+#### P2-6 实现状态（2026-10-14 盘点与收口）
+
+经全量盘点，本节 26 项中 21+ 项已由既有实现覆盖并被测试钉死（回测引擎执行假设与日线局限、split/滚动切分、预注册绑定十字段 + Git 审计锚点 + 严格绑定模式、冻结/验证清单、复盘→结算→模拟→生命周期链路、零动作清单、单次读取与排他创建等；证据见 `tests/test_preregistration.py`/`test_scoped_promotion.py`/`test_lifecycle_evidence_bridge.py`/`test_backtest_*`）。本轮关闭三个真实缺口：
+
+- **回测指标补齐**：`panfeng/backtesting/analyzers.py` 新增 盈亏比（profit_factor，无亏损交易时如实 None）、换手率（turnover_ratio = 成交额/平均权益，未测时 None）、逐笔 MFE/MAE（相对入场价百分比，analyzer 逐 bar 跟踪未平仓极值）及其均值；engine 传递 `traded_value`。旧证据缺字段时是 None（"没测过"），不是 0。
+- **代码身份摘要**：回测报告嵌入 `strategy_code`（策略类源文件相对路径 + SHA-256，`engine.strategy_code_identity`）；`scoped_promotion` 的回测/OOS 段校验增加代码身份核验（`_verify_strategy_code`）——缺失、路径逃逸、或与当前仓库字节漂移即拒绝，旧证据与新代码从此可区分。
+- **冻结日硬编码收口**：`paper_evidence._source_inventory` 的 post-freeze 边界改为由调用方传入（有绑定时 = 绑定 freeze_date，无绑定时 = 旧版兼容日），不再锚死 2026-09-02；新增"新边界生效"回归测试。
+
+**显式残余：**
+
+- [ ] "每个策略记录假设/适用板块/结构"作为独立可被预注册引用的持久化工件（现状：执行假设与适用 regime 已进报告、registry 已声明，措辞层面的统一绑定工件未单列）。
 
 验收标准：
 

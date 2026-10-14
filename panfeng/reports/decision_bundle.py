@@ -253,6 +253,10 @@ def render_decision_markdown(bundle: DecisionBundle | Mapping[str, Any]) -> str:
         "## Transition History",
         "",
         _json_block(payload.get("transition_history")),
+        "",
+        "## Behavioral Reminders",
+        "",
+        _json_block(payload.get("behavioral_reminders")),
     ]
     return "\n".join(sections)
 

@@ -92,6 +92,7 @@ from panfeng.risk.conflicts import (
 )
 from panfeng.risk.overlay import apply_risk_overlay
 from panfeng.regime.structure import classify_structure
+from panfeng.research import behavioral_reminders
 from panfeng.strategies.definitions import default_registry
 from panfeng.strategies.registry import StrategyRegistry
 from panfeng.strategies.setup_evaluator import (
@@ -466,6 +467,11 @@ def build_v2_candidates_from_signal_input(
             for field in _RISK_INPUT_FIELDS
             if field in candidate
         }
+        # P3-3：辅助指标随候选展示（ATR/VCP/锚定 VWAP/筹码/布林状态）。
+        # 只从行里摊平已计算并验证的值；缺失即缺席，不补值、不改置信度。
+        candidate["auxiliary_evidence"] = {
+            field: row[field] for field in _AUXILIARY_EVIDENCE_FIELDS if field in row
+        }
         candidate["transition_history"] = [
             {
                 "stage": stage,
@@ -542,6 +548,38 @@ _RISK_INPUT_FIELDS = (
     # 绝对 5 日均量（股数）：流动性参与率上限（T 交易 max_liquidity_shares）
     # 的证据输入；此前行内只有量比，绝对量被丢弃。
     "volume_ma5",
+)
+
+#: P3-3 产品输出：随候选展示的辅助证据字段。这些字段**只进报告**，绝不进入
+#: _RISK_INPUT_FIELDS（风险层不读它们），因此展示多少都不改变硬动作。
+_AUXILIARY_EVIDENCE_FIELDS = (
+    # 波动率归一化（批次 15）
+    "atr",
+    "atr_pct",
+    # VCP 五线索（P2-4）
+    "vcp_clues_met",
+    "vcp_ma_convergence",
+    "vcp_bollinger_squeeze",
+    "vcp_range_contraction",
+    "vcp_volume_contraction",
+    "vcp_breakout_moderate_volume",
+    # 锚定 VWAP（P2-4）
+    "anchored_vwap",
+    "anchored_vwap_kind",
+    "anchored_vwap_date",
+    "anchored_vwap_distance_pct",
+    # 筹码密集区（P2-3，algorithmic_estimate）
+    "chip_status",
+    "chip_dense_zone_low",
+    "chip_dense_zone_high",
+    "chip_dense_zone_share",
+    "chip_price_vs_dense_zone",
+    # 布林带宽状态与沿上轨事实（P2-4，无判空结论）
+    "bollinger_bandwidth_state",
+    "bollinger_ride_upper_days",
+    "bollinger_outside_band",
+    # 量价状态（P2-4 形态）
+    "volume_price_state",
 )
 
 
@@ -2511,6 +2549,13 @@ def _payload(
     # The budget decisions worth citing, narrowed once so the registry below
     # does not have to re-derive their type from an untyped mapping.
     citable_budget_decisions = _citable_budget_decisions(account_constraints)
+    # P2-5 行为风险提醒：从既有决策产物确定性触发，只要求展示（证据/反证/
+    # 失效位/次日计划四件套），绝不改变动作、评分或门禁。
+    behavioral = behavioral_reminders(
+        position_actions=position_actions,
+        candidates=candidates,
+        conflict_resolutions=conflict_resolutions,
+    )
     return {
         "run_id": run_id,
         "mode": mode,
@@ -2556,6 +2601,7 @@ def _payload(
         # hand-rolling an anonymous dict, so the main chain owns the lifecycle
         # rather than leaving it to a separate, unreferenced CLI.
         "review_hooks": build_review_lifecycle(run_id, status, reason_codes),
+        "behavioral_reminders": [dict(item) for item in behavioral],
         # One registry entry per object a reader may want to cite, each with a
         # stable id and the version of the contract that produced it.  Evidence
         # is cited by digest in ``evidence_refs`` rather than registered here -

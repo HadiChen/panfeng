@@ -10,7 +10,7 @@ from datetime import date, datetime, time, timezone
 import hashlib
 import json
 import math
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sys
 from zoneinfo import ZoneInfo
 
@@ -294,6 +294,7 @@ def _run_validation_manifest(args: argparse.Namespace, *, root: Path) -> None:
         binding=binding,
         symbols=stock_symbols,
         evaluation_end=evaluation_end,
+        root=root,
     )
     paper_input = _source_json(
         args.paper_input_manifest, root=root, label="paper input manifest"
@@ -477,7 +478,9 @@ def _backtest_binding(
     root: Path,
 ) -> dict[str, object]:
     source = _source_json(path, root=root, label="backtest report")
-    _validate_backtest_report(source.payload, binding=binding, symbols=symbols)
+    _validate_backtest_report(
+        source.payload, binding=binding, symbols=symbols, root=root
+    )
     return {
         **source.descriptor(root),
         "strategy_id": binding.strategy_id,
@@ -499,7 +502,9 @@ def _verify_frozen_backtest(
     )
     if source.sha256 != _text(entry.get("sha256"), "backtest sha256"):
         raise ValueError("freeze backtest hash mismatch")
-    _validate_backtest_report(source.payload, binding=binding, symbols=symbols)
+    _validate_backtest_report(
+        source.payload, binding=binding, symbols=symbols, root=root
+    )
     expected = {
         **source.descriptor(root),
         "strategy_id": binding.strategy_id,
@@ -510,11 +515,39 @@ def _verify_frozen_backtest(
         raise ValueError("freeze backtest binding mismatch")
 
 
+def _verify_strategy_code(payload: Mapping[str, object], *, root: Path) -> None:
+    """校验报告携带的策略代码身份摘要（P2-6 代码身份）。
+
+    证据必须能回答"这份报告是哪份代码跑出来的"：``strategy_code`` 缺失、模块
+    路径逃逸、或摘要与当前字节不一致（代码漂移）都直接拒绝 —— 旧证据与新代码
+    从此可区分。模块在证据根找不到时回退到本工具所在的仓库根（测试用隔离的
+    project_root，但被验证的策略代码始终是真实仓库里的那份）。
+    """
+
+    code = _mapping(payload.get("strategy_code"), "strategy_code identity")
+    module = _text(code.get("module"), "strategy_code module")
+    digest = _text(code.get("sha256"), "strategy_code sha256")
+    pure = PurePosixPath(module)
+    if pure.is_absolute() or ".." in pure.parts or not module.startswith("panfeng/"):
+        raise ValueError("strategy_code module must be a relative in-repo panfeng path")
+    module_path = (root / module).resolve()
+    if not module_path.is_file():
+        module_path = (Path(__file__).resolve().parents[1] / module).resolve()
+    repo_root = Path(__file__).resolve().parents[1]
+    if not module_path.is_file() or repo_root not in module_path.parents:
+        raise ValueError("strategy_code module not found")
+    if hashlib.sha256(module_path.read_bytes()).hexdigest() != digest:
+        raise ValueError(
+            "strategy_code digest drift: current strategy code differs from the evidence"
+        )
+
+
 def _validate_backtest_report(
     report: Mapping[str, object],
     *,
     binding: PreregistrationBinding,
     symbols: list[str],
+    root: Path,
 ) -> None:
     data = _mapping(report.get("data"), "backtest data")
     params = _mapping(report.get("strategy_params"), "backtest strategy_params")
@@ -535,6 +568,7 @@ def _validate_backtest_report(
         != symbols
     ):
         raise ValueError("backtest does not match preregistered freeze scope")
+    _verify_strategy_code(report, root=root)
     _verify_entry_regimes(report, allowed=set(allowed))
 
 
@@ -544,6 +578,7 @@ def _validate_oos_report(
     binding: PreregistrationBinding,
     symbols: list[str],
     evaluation_end: date,
+    root: Path,
 ) -> None:
     if (
         report.get("schema_version") != 2
@@ -565,8 +600,10 @@ def _validate_oos_report(
         raise ValueError("OOS report must contain one in-sample and one OOS segment")
     in_sample = _mapping(indexed["in_sample"], "in-sample segment")
     out_of_sample = _mapping(indexed["out_of_sample"], "OOS segment")
-    _validate_oos_segment_common(in_sample, binding=binding, symbols=symbols)
-    _validate_oos_segment_common(out_of_sample, binding=binding, symbols=symbols)
+    _validate_oos_segment_common(in_sample, binding=binding, symbols=symbols, root=root)
+    _validate_oos_segment_common(
+        out_of_sample, binding=binding, symbols=symbols, root=root
+    )
     in_data = _mapping(in_sample.get("data"), "in-sample data")
     in_boundary = _mapping(in_sample.get("segment"), "in-sample boundary")
     out_data = _mapping(out_of_sample.get("data"), "OOS data")
@@ -593,6 +630,7 @@ def _validate_oos_segment_common(
     *,
     binding: PreregistrationBinding,
     symbols: list[str],
+    root: Path,
 ) -> None:
     params = _mapping(segment.get("strategy_params"), "OOS strategy_params")
     assumptions = _mapping(segment.get("assumptions"), "OOS assumptions")
@@ -610,6 +648,7 @@ def _validate_oos_segment_common(
         or data.get("adjust") != "forward"
     ):
         raise ValueError("OOS segment does not match preregistered scope")
+    _verify_strategy_code(segment, root=root)
 
 
 def _verify_entry_regimes(report: Mapping[str, object], *, allowed: set[str]) -> None:

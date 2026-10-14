@@ -1,0 +1,43 @@
+{
+  "adjust": "forward",
+  "algorithm_note": "triangular chip distribution over real daily OHLCV; dense zones are algorithmic estimates, never holder costs",
+  "rows": [
+    {
+      "bars": 130,
+      "data_date": "2026-10-12T00:00:00",
+      "dense_zone_high": 42.024,
+      "dense_zone_low": 37.185833333333335,
+      "dense_zone_share": 0.4341427033560918,
+      "dense_zone_shift": "stable",
+      "dense_zones": 4,
+      "input_digest": "be66aac49fbe59fca211b8fa900016250d702e4e2ad32773f5f5a82b0c84cd0b",
+      "status": "ok",
+      "symbol": "000426.SZ"
+    },
+    {
+      "bars": 130,
+      "data_date": "2026-10-12T00:00:00",
+      "dense_zone_high": 35.93066666666667,
+      "dense_zone_low": 32.716,
+      "dense_zone_share": 0.288989194305883,
+      "dense_zone_shift": "stable",
+      "dense_zones": 3,
+      "input_digest": "27e2afe55e3e80c94863fda841acb2fdab0a24483f19fd2290ea1f8ce44b65ca",
+      "status": "ok",
+      "symbol": "000603.SZ"
+    },
+    {
+      "bars": 130,
+      "data_date": "2026-10-12T00:00:00",
+      "dense_zone_high": 65.2195,
+      "dense_zone_low": 56.77795,
+      "dense_zone_share": 0.46590565239337556,
+      "dense_zone_shift": "stable",
+      "dense_zones": 3,
+      "input_digest": "b2e057975d0727aa217819bf2b77f63f9cf98fca152d03374e25daa39275edbf",
+      "status": "ok",
+      "symbol": "002156.SZ"
+    }
+  ],
+  "source": "hithink"
+}

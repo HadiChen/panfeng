@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 import pytest
@@ -36,6 +37,21 @@ def _row(thscode: str, trade_date: str, *, stage: str = "prelaunch_turn") -> dic
         "structure_transition": "stage_candidate",
         "structure_rule": "prelaunch_turn",
         "acceleration_risk": "none",
+        # P2-2 extended indicators (persisted alongside the MA/structure columns)
+        "macd_dif": 1.2,
+        "macd_dea": 1.0,
+        "macd_histogram": 0.4,
+        "macd_cross": "golden",
+        "macd_above_zero_axis": True,
+        "macd_histogram_state": "expanding",
+        "rsi6": 55.0,
+        "rsi14": 60.0,
+        "rsi_state": "neutral",
+        "relative_strength": 2.5,
+        "macd_divergence_kind": "none",
+        "rsi_divergence_kind": "bullish",
+        "relative_strength_divergence_kind": "none",
+        "extended_indicators_json": json.dumps({"macd": {"status": "ok"}}),
     }
 
 
@@ -98,3 +114,30 @@ def test_other_symbols_and_versions_do_not_collide(tmp_path):
             )
             is not None
         )
+
+
+def test_extended_indicators_persist_and_round_trip(tmp_path):
+    """P2-2: MACD / RSI / relative strength / divergences are durably stored."""
+    with _store(tmp_path) as store:
+        store.record_indicator_snapshots(
+            [_row("000426.SZ", "2026-09-03")],
+            computed_at=datetime(2026, 9, 3, 15, 30),
+        )
+        previous = store.read_previous_indicator_snapshot(
+            thscode="000426.SZ", before_date="2026-09-04"
+        )
+        assert previous is not None
+        assert previous["macd_dif"] == pytest.approx(1.2)
+        assert previous["macd_above_zero_axis"] is True
+        assert previous["macd_histogram_state"] == "expanding"
+        assert previous["rsi14"] == pytest.approx(60.0)
+        assert previous["rsi_state"] == "neutral"
+        assert previous["relative_strength"] == pytest.approx(2.5)
+        # The three divergence kinds are stored independently, not collapsed.
+        assert previous["macd_divergence_kind"] == "none"
+        assert previous["rsi_divergence_kind"] == "bullish"
+        assert previous["relative_strength_divergence_kind"] == "none"
+        # Full provenance blob survives the round-trip as JSON.
+        assert json.loads(previous["extended_indicators_json"]) == {
+            "macd": {"status": "ok"}
+        }

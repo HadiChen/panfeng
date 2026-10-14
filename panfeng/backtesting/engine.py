@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 import json
+import hashlib
+import inspect
 import math
 from types import SimpleNamespace
 from typing import Any, Iterable, Sequence
@@ -486,6 +488,9 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
     base_metadata = {
         "strategy": config.strategy,
         "strategy_version": _strategy_version(config.strategy),
+        # 顶层报告（split/walk_forward）同样携带代码身份：分段报告各自有
+        # 自己的 strategy_code，顶层这个描述"运行整份报告的引擎代码"。
+        "strategy_code": strategy_code_identity(config.strategy),
         "benchmark_symbol": BENCHMARK_SYMBOL,
         "tradable_symbols": list(resolved.symbols),
         "groups_by_symbol": dict(sorted(resolved.groups_by_symbol.items())),
@@ -791,6 +796,7 @@ def _run_single_backtest(
             "end_cash": analysis["end_cash"],
             "end_value": analysis["end_value"],
             "open_position_count": analysis["open_position_count"],
+            "traded_value": analysis.get("traded_value"),
             "assumptions": {
                 "default_limit_pct": config.limit_pct,
                 "symbol_limit_pcts": dict(sorted(config.symbol_limit_pcts.items())),
@@ -816,6 +822,7 @@ def _run_single_backtest(
     report["tradable_symbols"] = list(resolved.symbols)
     report["groups_by_symbol"] = dict(sorted(resolved.groups_by_symbol.items()))
     report["segment"] = _segment_dict(segment, load_start=load_start)
+    report["strategy_code"] = strategy_code_identity_for_class(strategy_class)
     return report
 
 
@@ -843,6 +850,40 @@ def _strategy_version(strategy_id: str) -> str:
     if len(matches) != 1:
         raise BacktestError("strategy must have one registered version")
     return matches[0].strategy_version
+
+
+def strategy_code_identity_for_class(strategy_class: type) -> dict[str, str]:
+    """按**实际执行的类**取代码身份（P2-6）。
+
+    sensitivity 变体是 engine.py 内动态定义的子类 —— 身份必须指向真正定义
+    其行为的文件，否则对 engine.py 的篡改会躲过漂移检测。
+    """
+
+    source_file = inspect.getsourcefile(strategy_class)
+    if source_file is None:
+        raise BacktestError("strategy class has no source file")
+    path = Path(source_file).resolve()
+    root = Path(__file__).resolve().parents[2]
+    try:
+        module = path.relative_to(root).as_posix()
+    except ValueError as exc:
+        raise BacktestError("strategy source file escapes the project root") from exc
+    return {
+        "module": module,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+
+
+def strategy_code_identity(strategy_id: str) -> dict[str, str]:
+    """策略代码身份摘要（P2-6）：定义该策略类的源文件 + 其 SHA-256。
+
+    报告必须能回答"这份回测是哪份代码跑出来的"——代码变更后旧证据与新代码
+    从此可区分（scoped_promotion 会拿这个摘要与当前仓库字节比对，漂移即拒）。
+    """
+
+    if strategy_id not in BACKTEST_STRATEGIES:
+        raise BacktestError(f"unknown strategy {strategy_id!r}")
+    return strategy_code_identity_for_class(BACKTEST_STRATEGIES[strategy_id])
 
 
 def _segment_dict(
