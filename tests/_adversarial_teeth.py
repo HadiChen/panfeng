@@ -373,6 +373,88 @@ def _indicator_reports_available_without_value(monkeypatch: Any) -> None:
     _patch_all(monkeypatch, target, blind)
 
 
+# --------------------------------------------------------------------------- #
+# P2-7 复盘计量三件套（批次 31）：异常检测 / 统计样本纪律 / 失败腿补偿
+# --------------------------------------------------------------------------- #
+
+
+def _anomaly_rules_silenced(monkeypatch: Any) -> None:
+    """Every rule runs and nothing is ever reported: diagnostics as decoration."""
+    from panfeng.reports import anomaly
+
+    original = anomaly.detect_anomalies
+
+    def silent(*args: Any, **kwargs: Any) -> Any:
+        result = original(*args, **kwargs)
+        result["anomalies"] = []
+        result["summary"] = {rule: 0 for rule in result.get("summary", {})}
+        return result
+
+    _patch_all(monkeypatch, "detect_anomalies", silent)
+
+
+def _insufficient_samples_shipped_as_conclusions(monkeypatch: Any) -> None:
+    """Publish win rates and MFE/MAE means from samples too small to have any.
+
+    The sample discipline (TODO 859) says a group below ``min_samples`` must
+    read ``insufficient_sample``; the sabotage rewrites every such group to
+    ``ok`` with zeroed numbers - the shape of a conclusion without the
+    substance of one.
+    """
+    from panfeng.reports import review_stats
+
+    original = review_stats.build_review_statistics
+
+    def _rewrite(node: Any) -> Any:
+        if isinstance(node, dict):
+            patched = {key: _rewrite(value) for key, value in node.items()}
+            if patched.get("status") == "insufficient_sample":
+                patched["status"] = "ok"
+                for field in (
+                    "mfe_mean",
+                    "mae_mean",
+                    "mfe_max",
+                    "mae_max",
+                    "win_rate",
+                    "payoff_ratio",
+                    "value",
+                ):
+                    patched.setdefault(field, 0.0)
+            return patched
+        if isinstance(node, list):
+            return [_rewrite(item) for item in node]
+        return node
+
+    def optimistic(*args: Any, **kwargs: Any) -> Any:
+        return _rewrite(original(*args, **kwargs))
+
+    _patch_all(monkeypatch, "build_review_statistics", optimistic)
+
+
+def _unfilled_second_leg_reported_hedged(monkeypatch: Any) -> None:
+    """Report a failed second leg as a completed, net-zero T.
+
+    Batch 7 forbids faking completion: an unfilled second leg must leave the
+    first leg's exposure unhedged and emit ``SECOND_LEG_UNFILLED``.  The
+    sabotage hides both - the position looks flat while the book is not.
+    """
+    from panfeng.portfolio import leg_compensation
+
+    original = leg_compensation.compute_leg_compensation
+
+    def hedged(**kwargs: Any) -> Any:
+        result = original(**kwargs)
+        if leg_compensation.SECOND_LEG_UNFILLED_EVENT in result.get("events", ()):
+            result["events"] = []
+            result["net_exposure_quantity"] = 0.0
+            result["unhedged_exposure_quantity"] = 0.0
+            result["legs_complete"] = True
+            result.pop("next_day_review_note", None)
+        return result
+
+    _patch_all(monkeypatch, "compute_leg_compensation", hedged)
+
+
 SABOTAGES: tuple[Sabotage, ...] = (
     Sabotage(
         name="schema_version_downgraded",
@@ -508,5 +590,32 @@ SABOTAGES: tuple[Sabotage, ...] = (
         ),
         target_file="tests/test_atr_indicator.py",
         apply=_indicator_reports_available_without_value,
+    ),
+    Sabotage(
+        name="anomaly_rules_silenced",
+        bug_class=(
+            "P2-7：异常检测必须对真实异常模式报警 —— "
+            "规则全部静默、summary 全零，等于复盘计量层是装饰"
+        ),
+        target_file="tests/test_anomaly_detection.py",
+        apply=_anomaly_rules_silenced,
+    ),
+    Sabotage(
+        name="insufficient_samples_shipped_as_conclusions",
+        bug_class=(
+            "P2-7 样本纪律（TODO 859）：分组样本数 < min_samples 时必须输出 "
+            "insufficient_sample —— 不足样本也发布胜率/盈亏比是编造结论"
+        ),
+        target_file="tests/test_review_stats.py",
+        apply=_insufficient_samples_shipped_as_conclusions,
+    ),
+    Sabotage(
+        name="unfilled_second_leg_reported_hedged",
+        bug_class=(
+            "P2-7：第二腿未成交必须记 SECOND_LEG_UNFILLED 与未对冲暴露 —— "
+            "把失败腿报成净零是对 T 完成的伪造（批次 7 禁伪造）"
+        ),
+        target_file="tests/test_leg_compensation.py",
+        apply=_unfilled_second_leg_reported_hedged,
     ),
 )

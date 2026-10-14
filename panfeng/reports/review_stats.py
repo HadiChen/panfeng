@@ -245,10 +245,18 @@ def _gap_counts(
         )
         if next_bar is None:
             continue
+        # 缺口以信号价为分母；真实工件里 watch_only 候选可以没有
+        # current_price——缺它时该候选整体跳过，不计入 n_with_next_bar
+        # （分母虚高会稀释缺口率），也不猜一个基准价。
+        current_price = candidate.get("current_price")
+        if (
+            not isinstance(current_price, (int, float))
+            or isinstance(current_price, bool)
+            or current_price <= 0
+        ):
+            continue
         counts["n_with_next_bar"] += 1
-        gap = (next_bar["open"] - candidate["current_price"]) / candidate[
-            "current_price"
-        ]
+        gap = (next_bar["open"] - current_price) / current_price
         if gap > gap_high_threshold:
             counts["high_open"] += 1
         elif gap < gap_low_threshold:

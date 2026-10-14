@@ -703,13 +703,13 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - **失败腿补偿核算**（TODO 338 行语义）：`panfeng/portfolio/leg_compensation.py`——已成交腿照常入账 T+1 不豁免、现金不虚拟补偿、未对冲暴露记 SECOND_LEG_UNFILLED 事件、禁伪造，11 项测试。
 - **signal_review 生产链接线**：`tools/review_signals_v2.py` 把 v2 close 报告接入已验收的 v1 review 引擎（6 处显式适配，全部有据）；到期判定按真实交易日日历推进；34 个真实 signal_review 工件已生成并写入 `daily_reviews` 索引（与磁盘逐一致）。
 - **每日只读扫描**：`tools/scan_p2_7.py`（异常 + 统计）已挂工作日 18:05 自动化。
+- **MFE/MAE 与次日缺口 bars 接入**（原残余第 3 条，2026-10-14 收口）：`scan_p2_7.py::_load_realized_inputs` 以只读库（`DuckDBStore(read_only=True)`，不初始化不写库）加载 daily_bars + fund_daily_bars 并集，三条口径纪律——同一 code adjust 混杂整体不用（fail-closed）、同一 (code, trade_date) 取 ingested_at 最新、坏点（非正价）丢弃；交易日历取库内覆盖报告日期范围的 DISTINCT trade_date（报告日期只是"有报告的交易日"，用它当窗口步进日历会让 1/3/5 日窗口按报告密度漂移）；缺库/缺表/无候选如实降级为 `realized_bars={}`，bars 为空即 pending 不伪造；artifact 记 `realized_bars_provenance`（status/codes/database）。10 项测试 + 3 探变异（adjust 混杂不丢/最新覆盖不取最新/坏点不过滤）全杀；真实 dry-run：8 个标的 bars 入库，13 个交易日扫描正常输出。顺带修复 `review_stats._gap_counts` 真实工件崩溃（候选缺 `current_price` 时跳过不计分母，先失败测试后修复）。
+- **对抗测试 SABOTAGES**（原残余第 4 条，2026-10-14 收口）：`tests/_adversarial_teeth.py` 为批次 31 三模块补 3 个破坏案例——`_anomaly_rules_silenced`（异常规则静默 → test_anomaly_detection）、`_insufficient_samples_shipped_as_conclusions`（小样本当结论 → test_review_stats）、`_unfilled_second_leg_reported_hedged`（未填腿报净零 → test_leg_compensation）；control 绿 + sabotage 红双跑，全量 20 个对抗测试通过。
 
 显式残余（勾选框保持未勾的依据，完成状态只能由生产调用链 + 真实工件 + 对抗测试更新）：
 
 - 验收第 1 条（连续多个真实交易日验证）**时间门控未开始**：互斥动作/当日买入误作可卖/失败腿补偿等规则需要真实成交或真实异常才被触发验证，当前 0 笔成交（门禁正常结果）。状态抖动检测已被真实数据验证。
 - 实现内容第 3、4 条（策略/指标增量评估）**引擎就绪、结论等样本**：setup 增量评估结论属数据产物，禁止小样本选参数。
-- MFE/MAE 与次日缺口**引擎已实现、bars 输入未接扫描工具**：`scan_p2_7.py` 当前 `realized_bars={}` 如实降级，存储侧接入前统计工件不含 MFE/MAE。
-- 对抗测试 SABOTAGES 尚未给 `anomaly.py`/`review_stats.py`/`leg_compensation.py` 加破坏案例。
 - review_results 类统计（胜率/盈亏比中依赖人工判定的部分）消费 signal_review 工件，生产链 10-14 起才有每日持久化，历史覆盖从 09-07 起（存量已补评）。
 
 ---

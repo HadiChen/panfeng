@@ -417,3 +417,28 @@ def test_real_shape_smoke_reports_only() -> None:
         )
     for block in result["account"].values():
         assert block["status"] == "insufficient_sample"
+
+
+# ---------------------------------------------------------------------------
+# 缺 current_price 的候选（真实工件观测）：不崩溃、跳过不计入
+# ---------------------------------------------------------------------------
+
+
+def test_candidate_without_current_price_is_skipped_not_crashed() -> None:
+    """真实 close 工件里 watch_only 候选可以没有 current_price。
+
+    缺口分类需要信号价作分母；缺它时该候选整体跳过——既不算高开也不算
+    平开，更不计入 ``n_with_next_bar``（否则分母虚高、缺口率被稀释）。
+    """
+    missing = _candidate("000426.SZ", trade_date="2026-10-12")
+    del missing["current_price"]
+    result = _stats(
+        reports=[
+            _report("2026-10-12", [missing]),
+            _report("2026-10-13", [_candidate("000426.SZ", trade_date="2026-10-13")]),
+        ]
+    )
+    gaps = result["signal_groups"]["by_setup"]["prelaunch_turn"]["next_day_gap"]
+    # 两个候选都有次日 bar，但只有带 current_price 的那个计入分母。
+    assert gaps["n_with_next_bar"] == 1
+    assert gaps["high_open"] + gaps["flat_open"] + gaps["low_open"] == 1

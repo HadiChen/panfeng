@@ -83,10 +83,49 @@ v1 `_window_end` 的 review_date 回退语义——那会在自动化场景产�
 1. ~~**v2 链路尚未持久化 `signal_review` 工件**~~（已关闭：同日完成生产链接线，
    见上文"生产链接线"；每日 18:05 自动化跑 `tools/review_signals_v2.py` +
    `tools/scan_p2_7.py` 两步管线）。
-2. **`tools/scan_p2_7.py` 的统计段当前无 daily bars 输入**，MFE/MAE 在扫描工件中
-   全量 `insufficient_sample`。bars 接入后同结构自动补齐。
-3. 对抗测试 `SABOTAGES` 尚未为 `anomaly.py`/`review_stats.py`/`leg_compensation.py`
-   增加破坏案例。
+2. ~~**`tools/scan_p2_7.py` 的统计段当前无 daily bars 输入**~~（已关闭，2026-10-14
+   收口：`_load_realized_inputs` 只读库接入，见上文"MFE/MAE bars 接入"）。
+3. ~~**对抗测试 `SABOTAGES` 尚未为批次 31 三模块增加破坏案例**~~（已关闭，
+   2026-10-14 收口：新增 3 个 sabotage，见上文"对抗测试"）。
+
+## MFE/MAE bars 接入（2026-10-14 收口）
+
+`tools/scan_p2_7.py::_load_realized_inputs(reports, db_path)` 以只读库
+（`DuckDBStore(read_only=True)`，不初始化不写库）加载 MFE/MAE 与次日缺口所需的
+已实现日线：daily_bars + fund_daily_bars 两表并集，三条口径纪律——
+
+- **同一 code adjust 必须一致**：前复权序列按最新因子重算，与报告里的信号价混口径
+  会让 MFE/MAE 失去意义；出现混杂 adjust 的 code 整体不用（fail-closed）；
+- **同一 (code, trade_date) 多行取 ingested_at 最新**：覆盖写语义，且
+  `review_stats` 拒绝重复交易日；
+- **坏点（非正价）丢弃**：停牌无成交等产生的空/负价不进序列。
+
+交易日历取库内覆盖报告日期范围的 DISTINCT trade_date（stock + fund 并集）：
+报告日期只是"有报告的交易日"，拿它当 1/3/5 日窗口步进会让窗口按报告密度漂移；
+报告日期本身也是交易日（有信号就开着盘），并入保证 signal_date 可 index。
+末信号日 +14 自然日余量容纳最长窗口，真实裁剪由交易日历负责。
+
+缺库/缺表/无候选 → `({}, [])`，调用方如实降级（bars 为空即 pending，不伪造）；
+artifact 记 `realized_bars_provenance`（status/codes/database），降级时 codes=0，
+"全量 pending" 与"有 bars 但样本不足"可区分。
+
+顺带修复 `review_stats._gap_counts` 真实工件崩溃（先失败测试后修复）：真实 close
+工件的候选缺 `current_price` 时 KeyError；现按缺信号价跳过、不计入 n_with_next_bar
+分母。真实 dry-run（13 个交易日、8 个标的 bars 入库、异常事件正常输出）通过。
+10 项测试（`tests/test_scan_p2_7_bars.py`）+ 3 探变异（adjust 混杂不丢/最新覆盖不取
+最新/坏点不过滤）全杀。
+
+## 对抗测试（2026-10-14 收口）
+
+`tests/_adversarial_teeth.py` 新增 3 个 sabotage（control 绿 + sabotage 红双跑）：
+
+| sabotage | 破坏内容 | 目标测试 |
+|---|---|---|
+| `_anomaly_rules_silenced` | 包 `detect_anomalies` 清空 anomalies+summary | `tests/test_anomaly_detection.py` |
+| `_insufficient_samples_shipped_as_conclusions` | 递归把 insufficient_sample 改 ok + 补 0.0 数字 | `tests/test_review_stats.py` |
+| `_unfilled_second_leg_reported_hedged` | 包 `compute_leg_compensation` 把 SECOND_LEG_UNFILLED 报成净零 | `tests/test_leg_compensation.py` |
+
+全量 20 个对抗测试通过（3 个新案例为参数化追加）。
 
 ## 时间门控验收（不可提前勾选）
 
