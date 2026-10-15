@@ -158,6 +158,10 @@ class AutomationConfig:
     max_probe_candidates: int
     sector_by_symbol: Mapping[str, str]
     output_directory: Path
+    # 显式行业标注（TODO 620）：symbol -> 四个粗行业标签之一。只用于选择
+    # 研究问题/证伪模板（research.industry_template），绝不进入 setup 评分或
+    # 硬动作；未标注的标的只是没有行业研究，不阻断核心价格结构设定。
+    industry_by_symbol: Mapping[str, str] = dataclass_field(default_factory=dict)
     sector_proxy_by_index: Mapping[str, str] = dataclass_field(default_factory=dict)
     core_symbols_by_sector: Mapping[str, tuple[str, ...]] = dataclass_field(
         default_factory=dict
@@ -224,6 +228,7 @@ def load_automation_config(
     optional_keys = {
         "sector_proxy_by_index",
         "core_symbols_by_sector",
+        "industry_by_symbol",
         "portfolio",
         "structure_parameters",
     }
@@ -252,6 +257,10 @@ def load_automation_config(
         watchlist_symbols=watchlist_symbols,
         sector_indices=sector_indices,
     )
+    industry_by_symbol = _validate_industry_mapping(
+        data.get("industry_by_symbol", {}),
+        watchlist_symbols=watchlist_symbols,
+    )
     sector_proxy_by_index = _validate_sector_proxies(
         data.get("sector_proxy_by_index", {}),
         sector_indices=sector_indices,
@@ -273,6 +282,7 @@ def load_automation_config(
         output_directory=_resolve_output_directory(
             data["output_directory"], project_root=root
         ),
+        industry_by_symbol=MappingProxyType(dict(industry_by_symbol)),
         sector_proxy_by_index=MappingProxyType(dict(sector_proxy_by_index)),
         core_symbols_by_sector=MappingProxyType(dict(core_symbols_by_sector)),
         portfolio=parse_portfolio_binding(
@@ -483,6 +493,51 @@ def _validate_sector_mapping(
     return normalized
 
 
+def _validate_industry_mapping(
+    value: Any,
+    *,
+    watchlist_symbols: Mapping[str, Symbol],
+) -> dict[str, str]:
+    """显式行业标注校验（TODO 620）。
+
+    key 必须是 watchlist 里的 stock/etf；value 必须是 ``research`` 的四个粗
+    行业标签之一。空/缺失是合法的（该标的 simply 没有行业研究），与
+    ``sector_by_symbol`` 的"非空"要求不同——行业研究是可选增强，不是必需映射。
+    """
+
+    from panfeng.research import INDUSTRY_RESEARCH_TEMPLATES
+
+    allowed = set(INDUSTRY_RESEARCH_TEMPLATES)
+    if not isinstance(value, Mapping):
+        raise ValueError("industry_by_symbol must be a mapping")
+    normalized: dict[str, str] = {}
+    for raw_symbol, raw_industry in value.items():
+        if not isinstance(raw_symbol, str):
+            raise ValueError("industry_by_symbol keys must be strings")
+        symbol_code = canonical_thscode(raw_symbol)
+        if symbol_code in normalized:
+            raise ValueError(
+                f"normalized duplicate symbol in industry_by_symbol: {symbol_code}"
+            )
+        watchlist_symbol = watchlist_symbols.get(symbol_code)
+        if watchlist_symbol is None:
+            raise ValueError(f"mapped symbol must exist in watchlist: {symbol_code}")
+        if watchlist_symbol.asset_type not in {"stock", "etf"}:
+            raise ValueError("industry_by_symbol keys must be stock or etf symbols")
+        if not isinstance(raw_industry, str):
+            raise ValueError(
+                f"industry_by_symbol value must be an industry tag: {raw_symbol}"
+            )
+        tag = raw_industry.strip().lower()
+        if tag not in allowed:
+            raise ValueError(
+                "industry_by_symbol value must be one of "
+                f"{sorted(allowed)}: {raw_symbol}"
+            )
+        normalized[symbol_code] = tag
+    return normalized
+
+
 def _positive_int(value: Any, *, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValueError(f"{field} must be a positive integer")
@@ -552,6 +607,10 @@ def build_signal_input(
         config.sector_by_symbol,
         watchlist_symbols=watchlist_symbols,
         sector_indices=sector_indices,
+    )
+    validated_industry_by_symbol = _validate_industry_mapping(
+        config.industry_by_symbol,
+        watchlist_symbols=watchlist_symbols,
     )
     technology_holdings = {
         normalize_thscode(raw, "stock").thscode
@@ -830,6 +889,7 @@ def build_signal_input(
                     "source": history_source,
                     "adjust": adjust,
                     "sector_code": sector_code,
+                    "industry_tag": validated_industry_by_symbol.get(code),
                     "technology_holding": code in technology_holdings,
                     "close": _json_number(feature_row.get("close")),
                     "low": _json_number(feature_row.get("low")),

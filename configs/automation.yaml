@@ -10,6 +10,20 @@ sector_by_symbol:
   600584.SH: 885756.TI
   002156.SZ: 885756.TI
   002837.SZ: 886044.TI
+# 显式行业标注（TODO 620）：symbol -> 四个粗行业标签之一
+# （technology/pharma/consumer/cyclical）。只用于选择研究问题/证伪模板，
+# 绝不进入 setup 评分或硬动作；未标注的标的只是没有行业研究，不阻断。
+# 说明：这是粗行业分类，与上面 sector_by_symbol 的 .TI 概念板块是两套
+# 分类法——概念板块按主题细分，粗行业按产业链属性归类。
+industry_by_symbol:
+  000603.SZ: cyclical
+  000426.SZ: cyclical
+  601899.SH: cyclical
+  002185.SZ: technology
+  600183.SH: technology
+  600584.SH: technology
+  002156.SZ: technology
+  002837.SZ: technology
 sector_proxy_by_index:
   885530.TI:
     symbol: 159562.SZ

@@ -34,7 +34,7 @@ from panfeng.data.sentiment import (
     build_sentiment_snapshot,
     sector_breadth_evidence,
 )
-from panfeng.research import build_sector_view
+from panfeng.research import build_sector_view, industry_template
 from panfeng.reports.artifacts import atomic_write_immutable
 from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.storage.write_coordinator import writer_lease
@@ -107,6 +107,35 @@ def _decision_status_from_gate(gate: SourceGate) -> DecisionStatus:
     return DecisionStatus.PARTIAL
 
 
+def _industry_research_for_members(
+    members: list[dict[str, Any]],
+    industry_by_symbol: dict[str, str],
+) -> list[dict[str, Any]]:
+    """按板块成员的显式行业标注取研究问题/证伪模板（TODO 620）。
+
+    只选择研究问题，绝不进入 setup 评分或硬动作；未标注的标的不产生行业研究。
+    未知标签在加载期已被 ``_validate_industry_mapping`` 拒绝。
+    """
+
+    symbols_by_tag: dict[str, list[str]] = {}
+    for row in members:
+        tag = industry_by_symbol.get(str(row.get("code")))
+        if isinstance(tag, str) and tag:
+            symbols_by_tag.setdefault(tag, []).append(str(row["code"]))
+    research: list[dict[str, Any]] = []
+    for tag in sorted(symbols_by_tag):
+        template = industry_template(tag)
+        research.append(
+            {
+                "industry_tag": tag,
+                "symbols": sorted(symbols_by_tag[tag]),
+                "research_questions": list(template["research_questions"]),
+                "falsification_templates": list(template["falsification_templates"]),
+            }
+        )
+    return research
+
+
 def build_observation_views(
     *,
     rows: list[dict[str, Any]],
@@ -114,6 +143,7 @@ def build_observation_views(
     sector_by_symbol: dict[str, str],
     trade_date: str,
     generated_at: datetime,
+    industry_by_symbol: dict[str, str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """按板块组装 SectorView；返回 (view payloads, errors)。"""
 
@@ -191,6 +221,15 @@ def build_observation_views(
             generated_at=generated_at,
         )
         views.append(view.to_dict())
+        # TODO 620: attach per-sector industry research (questions/falsification
+        # from the config-driven coarse industry tag). record_sector_view reads
+        # only its explicit columns, so this extra key is inert to persistence
+        # but available to consumers of the observation payload.
+        industry_research = _industry_research_for_members(
+            members, industry_by_symbol or {}
+        )
+        if industry_research:
+            views[-1]["industry_research"] = industry_research
     return views, errors
 
 
@@ -268,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             sector_by_symbol=dict(automation.sector_by_symbol),
             trade_date=trade_date,
             generated_at=generated_at,
+            industry_by_symbol=dict(automation.industry_by_symbol),
         )
         with writer_lease(db_path, owner="build_research_observation"):
             with DuckDBStore(db_path) as store:

@@ -66,6 +66,12 @@ def _test_config(output_directory: Path) -> AutomationConfig:
             }
         ),
         output_directory=output_directory,
+        industry_by_symbol=MappingProxyType(
+            {
+                "002185.SZ": "technology",
+                "159652.SZ": "cyclical",
+            }
+        ),
     )
 
 
@@ -683,6 +689,65 @@ def test_load_automation_config_rejects_sector_outside_sector_indices(tmp_path: 
         load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
 
 
+def test_load_automation_config_reads_industry_labels():
+    # TODO 620: the shipped config carries the explicit coarse industry labels.
+    watchlist = load_watchlist(root=ROOT)
+    config = load_automation_config(
+        ROOT / "configs" / "automation.yaml",
+        watchlist=watchlist,
+        project_root=ROOT,
+    )
+
+    assert config.industry_by_symbol["002185.SZ"] == "technology"
+    assert config.industry_by_symbol["601899.SH"] == "cyclical"
+    assert set(config.industry_by_symbol.values()) <= {
+        "technology",
+        "pharma",
+        "consumer",
+        "cyclical",
+    }
+
+
+def test_load_automation_config_rejects_unknown_industry_tag(tmp_path: Path):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        industry_by_symbol:
+          002185.SZ: crypto
+        """,
+    )
+
+    with pytest.raises(ValueError, match="industry_by_symbol"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
+def test_load_automation_config_rejects_industry_label_for_non_watchlist_symbol(
+    tmp_path: Path,
+):
+    watchlist = load_watchlist(root=ROOT)
+    config_path = _write_automation_yaml(
+        tmp_path,
+        """
+        history_lookback_calendar_days: 400
+        max_probe_candidates: 2
+        output_directory: data/reports/automation
+        sector_by_symbol:
+          002185.SZ: 885756.TI
+        industry_by_symbol:
+          999999.SZ: technology
+        """,
+    )
+
+    with pytest.raises(ValueError, match="watchlist"):
+        load_automation_config(config_path, watchlist=watchlist, project_root=ROOT)
+
+
 def test_load_automation_config_rejects_unsupported_symbol_syntax(tmp_path: Path):
     watchlist = load_watchlist(root=ROOT)
     config_path = _write_automation_yaml(
@@ -1155,6 +1220,15 @@ def test_build_signal_input_sector_mapping_uses_explicit_sector_indices(tmp_path
     assert rows["159652.SZ"]["sector_stage"] == _expected_sector_stage(
         etf_sector, benchmark
     )
+
+
+def test_build_signal_input_writes_industry_tag_from_config(tmp_path: Path):
+    # TODO 620: the explicit coarse industry label rides the signal-input row.
+    payload = _build_fixture_signal_input(tmp_path)
+    rows = {row["code"]: row for row in payload["rows"]}
+
+    assert rows["002185.SZ"]["industry_tag"] == "technology"
+    assert rows["159652.SZ"]["industry_tag"] == "cyclical"
 
 
 def test_build_signal_input_technology_holding_comes_only_from_group_membership(

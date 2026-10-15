@@ -20,9 +20,11 @@ from panfeng.automation.heartbeat import (
 )
 from panfeng.contracts import DecisionStatus, EvidenceStatus
 from panfeng.data.sentiment import SentimentSnapshot, build_sentiment_snapshot
+from panfeng.research import industry_template
 from panfeng.storage.duckdb_store import DuckDBStore
 from tools.build_research_observation import (
     UNATTACHED_THESIS_ID,
+    _industry_research_for_members,
     _trade_date_ms,
     build_observation_views,
 )
@@ -158,6 +160,59 @@ def test_sector_views_are_built_from_frozen_rows_and_sentiment():
     assert "max_ladder:sector:tech:3" in tech["breadth_evidence"]
     assert "limit_up:sector:finance:1" in views[0]["breadth_evidence"]
     assert "max_ladder:sector:finance:1" in views[0]["breadth_evidence"]
+
+
+def test_industry_research_selects_questions_from_config_tags():
+    # TODO 620: the explicit coarse industry tag drives industry_template; an
+    # unmapped symbol simply contributes no industry research.
+    members = [
+        {"code": "002185.SZ"},
+        {"code": "600183.SH"},
+        {"code": "000001.SZ"},
+    ]
+    research = _industry_research_for_members(
+        members,
+        {"002185.SZ": "technology", "600183.SH": "technology"},
+    )
+
+    assert [entry["industry_tag"] for entry in research] == ["technology"]
+    entry = research[0]
+    assert entry["symbols"] == ["002185.SZ", "600183.SH"]
+    template = industry_template("technology")
+    assert entry["research_questions"] == list(template["research_questions"])
+    assert entry["falsification_templates"] == list(template["falsification_templates"])
+
+
+def test_industry_research_is_empty_without_any_mapping():
+    assert _industry_research_for_members([{"code": "000001.SZ"}], {}) == []
+
+
+def test_sector_views_carry_industry_research_from_config():
+    rows = [
+        _row("000001.SZ", "sector:tech", relative_strength=1.5),
+        _row("000002.SZ", "sector:tech", relative_strength=2.5),
+    ]
+    views, errors = build_observation_views(
+        rows=rows,
+        sentiment=_snapshot(),
+        sector_by_symbol={"000001.SZ": "sector:tech", "000002.SZ": "sector:tech"},
+        trade_date=_TRADE_DATE,
+        generated_at=_GENERATED_AT,
+        industry_by_symbol={"000001.SZ": "technology"},
+    )
+
+    assert errors == []
+    tech = views[0]
+    research = tech["industry_research"]
+    assert [entry["industry_tag"] for entry in research] == ["technology"]
+    # Only the mapped member contributes; the tag selects research questions.
+    assert research[0]["symbols"] == ["000001.SZ"]
+    assert set(research[0]) == {
+        "industry_tag",
+        "symbols",
+        "research_questions",
+        "falsification_templates",
+    }
 
 
 def test_sector_without_gate_is_skipped_not_guessed():
