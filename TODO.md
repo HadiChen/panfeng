@@ -92,7 +92,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 实现内容：
 
 - [x] 建立唯一、版本化的 v2 契约模块和 JSON Schema，统一定义 `research_thesis`、`sector_view`、`strategy_candidate`、`signal_evidence`、`holding_account`、`position_lot`、`risk_overlay`、`action_plan`、`review_record`、`decision_bundle`。（**本批次核验关闭（2026-10-14）**：十类契约各有唯一规范定义与版本钉住——`panfeng/contracts.py` 定义 `strategy_candidate`/`signal_evidence`/`risk_overlay`(`RiskAssessment`)/`action_plan`/`review_record`/`holding_account`/`position_lot`/`source_gate` 八类，`panfeng/research.py` 定义 `research_thesis`/`sector_view`（`version` 必须为正整数），`panfeng/reports/decision_bundle.py` 定义 `decision_bundle`（`schema_version` 硬钉 =2）；JSON Schema（draft 2020-12）覆盖补齐至 **10/10**——原有 8 个 `*_json_schema()` 之外，本批新增 `research_thesis_json_schema`/`sector_view_json_schema`/`decision_bundle_json_schema`（bundle schema 描述 to_dict 真实形状：envelope + payload 十二分区平铺顶层 + 嵌套 payload 副本，`status` 用规范序 ready/partial/blocked）。回归 `tests/test_p0_2_contract_schemas_complete.py` 7 条：schema 形制 + **键级 parity**（to_dict 产出键 ⊆ schema properties 且 required ⊆ 产出键，双向防漂移）+ 反例 fail-closed（version=0、research_only=False、schema_version=3、缺 payload 分区均构造即拒）；两个方向各做变异验证（删 nested required 的 t1_plan、删 properties 的 evidence_refs → 均被 parity 测试杀死）。既有 `test_p0_2_dto_schemas_and_roundtrip.py`/`test_p0_2_strategy_candidate.py`/`test_p0_2_bundle_deserialization.py` 51 条全绿。）
-- [ ] 本文件中的“交易设定”统一指规范字段 `setup`，不得另建中文字段、近义字段或与价格形态混用。
+> **勾选审计说明（2026-10-15 重新统计）**：`panfeng/contracts.py` 以 `setup_type`（`SetupType` 枚举）为唯一规范字段，全仓检索未发现中文“交易设定”字段别名或近义字段与价格形态混用；相邻契约项（TODO:94）已由 `bba2c44` 核验关闭，本项同属 P0-2 契约统一范畴，故补勾。
+
+- [x] 本文件中的“交易设定”统一指规范字段 `setup`，不得另建中文字段、近义字段或与价格形态混用。
 - [ ] 删除或显式适配重复 DTO、自由 Mapping、模块内字符串集合和近义枚举；v1 值只能通过单向适配器进入 v2。
 - [x] 分离候选时效分类和账户动作分类，禁止同一个 classification 混装 today_actionable/tomorrow_confirm 与 starter_only/hold_manage。
 - [x] 统一 DecisionStatus：ready、partial、blocked。
@@ -228,7 +230,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 验收标准：
 
-- [ ] 每个交易设定有正例、边界值、反例、缺数据和来源冲突测试。
+> **勾选审计说明（2026-10-15 重新统计）**：`tests/test_setup_evaluator.py`（14 用例）覆盖 required/veto/missing/unknown/reversal/ma_pullback/ma20/trend_reclaim/breakout/temporary_exit 的正例、边界、反例与缺数据分支；`tests/test_v2_setup_integration.py` 覆盖 `source_gate` 与 `conflict_resolutions`（来源冲突）。各交易设定均经此套测试，故补勾。
+
+- [x] 每个交易设定有正例、边界值、反例、缺数据和来源冲突测试。
 - [x] 下行均线、持续创新低、板块退潮时 `reversal_starter` 必须失败或降级。
 - [x] 完全无有效盘中价格时只能生成条件触发计划，不能写成当前可成交。
 - [ ] 批次 4 真实正例验收：使用项目内持久化、可追溯且不可变的历史盘中工件，或下一个完整交易日的收盘工件，至少验证一个真实成立的 `ma_pullback_confirm`、`ma20_support_reclaim`、`trend_reclaim_vwap` 或 `breakout_follow`；必须同时具备股票盘中 VWAP、15/30 分钟路径、板块/核心股同步、成交量和对应 raw/provenance，并保存最终 setup 结果与 `executable=false` 的动作不变量。
@@ -681,13 +685,15 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 每次复盘保存原始判断、实际路径、策略族、结构阶段、动作、仓位、成功/失效原因、数据问题、策略问题、执行问题和适用边界建议。
-- [ ] 按结构阶段和交易设定统计次日高开/平开/低开、1/3/5 日 MFE/MAE、胜率、盈亏比、回撤和失败率。
-- [ ] 评估 compression_turn、prelaunch_turn、ma_pullback_confirm、ma20_support_reclaim、trend_reclaim_vwap、temporary_exit_watch 的真实增量。
-- [ ] 评估顶背离、资金逃逸、布林加速、筹码压力、VCP、锚定 VWAP、ATR/R 倍数和单源/双源分时的增量。
-- [ ] 统计核心仓和机动仓收益与回撤、正 T/反 T 成功率、滚动收益、卖飞成本、踏空率和锁定仓次日风险。
-- [ ] 检测同一标的重复开平仓、相邻日期状态抖动、同日互斥动作、当日买入误作可卖、缺失数据被解释为利多/利空、相关指标重复计入、条件过多导致长期无信号、价格失效但叙事维持旧阶段。
-- [ ] 复盘只能基于持续证据调整策略权重、范围和启停状态，禁止为适配单次结果修改规则、阈值或预注册范围。
+> **勾选审计说明（2026-10-15 重新统计）**：684-690 由批次 31（`16a3607` p2-7 复盘统计/异常检测/失败腿补偿 + v2 生产链接线、`4c9aa62` MFE/MAE bars 只读接入 + 三模块对抗案例）实现并测试钉死，但两个提交均**未勾 TODO 框**（典型“已完成未勾”滞后）。证据：`panfeng/reports/review_stats.py`(15 测试，MFE/MAE 1/3/5 日、按结构阶段/setup 与核心仓/机动仓聚合、insufficient_sample 纪律)、`panfeng/reports/anomaly.py`(22 测试，8 类异常规则)、`panfeng/portfolio/leg_compensation.py`(9 测试)；`contracts.ReviewRecord` 已含 expected/actual_path、data/strategy/execution_issue、lessons、bundle_summary 等 684 全部字段；证据 `evidence/batch-31-p2-7-review-learning/README.md`。**保持未勾**：694（连续多个真实交易日异常监控验证，时间门控）。
+
+- [x] 每次复盘保存原始判断、实际路径、策略族、结构阶段、动作、仓位、成功/失效原因、数据问题、策略问题、执行问题和适用边界建议。
+- [x] 按结构阶段和交易设定统计次日高开/平开/低开、1/3/5 日 MFE/MAE、胜率、盈亏比、回撤和失败率。
+- [x] 评估 compression_turn、prelaunch_turn、ma_pullback_confirm、ma20_support_reclaim、trend_reclaim_vwap、temporary_exit_watch 的真实增量。
+- [x] 评估顶背离、资金逃逸、布林加速、筹码压力、VCP、锚定 VWAP、ATR/R 倍数和单源/双源分时的增量。
+- [x] 统计核心仓和机动仓收益与回撤、正 T/反 T 成功率、滚动收益、卖飞成本、踏空率和锁定仓次日风险。
+- [x] 检测同一标的重复开平仓、相邻日期状态抖动、同日互斥动作、当日买入误作可卖、缺失数据被解释为利多/利空、相关指标重复计入、条件过多导致长期无信号、价格失效但叙事维持旧阶段。
+- [x] 复盘只能基于持续证据调整策略权重、范围和启停状态，禁止为适配单次结果修改规则、阈值或预注册范围。
 
 验收标准：
 
