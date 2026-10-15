@@ -13,7 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from panfeng.automation.heartbeat import build_command_plan
+from panfeng.automation.heartbeat import (
+    RESEARCH_OBSERVATION_SESSIONS,
+    SESSIONS,
+    build_command_plan,
+)
 from panfeng.contracts import DecisionStatus, EvidenceStatus
 from panfeng.data.sentiment import SentimentSnapshot, build_sentiment_snapshot
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -351,6 +355,43 @@ def test_heartbeat_plan_skips_research_observation_for_replays(tmp_path):
         )
         commands = [" ".join(item) for item in plan]
         assert not any("build_research_observation.py" in item for item in commands)
+
+
+def test_heartbeat_plan_skips_research_observation_for_intraday_sessions(tmp_path):
+    """盘中轮（preopen/intraday）不写研究工件。
+
+    ``duckdb_store.record_sector_view`` 是纯 INSERT，唯一键 ``view_id`` 由
+    ``sector_view:<板块>:<交易日>`` 组成、不含 session，即每个交易日只写一次。
+    盘中轮启用后它们会先占位，权威 close 轮便永远写不进去
+    （2026-10-15 实测 research_observation_failed）。研究观察改由 close 独占，
+    盘中半成品不产生冻结研究工件。
+    """
+    for session in ("preopen", "intraday"):
+        plan = build_command_plan(
+            trade_date=_TRADE_DATE,
+            session=session,
+            refresh="none",
+            root=tmp_path,
+            db=tmp_path / "db.duckdb",
+            watchlist=tmp_path / "watchlist.yaml",
+            automation_config=tmp_path / "automation.yaml",
+            run_dir=tmp_path / "run",
+            generated_at=_GENERATED_AT,
+        )
+        commands = [" ".join(item) for item in plan]
+        assert not any("build_research_observation.py" in item for item in commands)
+        # 决策链本身一条不少：盘中轮仍要跑 signal_input
+        assert any("build_signal_input.py" in item for item in commands)
+
+
+def test_research_observation_sessions_is_close_only():
+    """研究观察的写入 session 集合钉死为 close，防止扩容时静默改宽。
+
+    更远期方向是把 sector_views 版本化（version 列已预留），需要多日/多时点
+    数据累计后才能定口径；在版本化落地前，这里保持 fail-closed 的单一写入者。
+    """
+    assert RESEARCH_OBSERVATION_SESSIONS == frozenset({"close"})
+    assert RESEARCH_OBSERVATION_SESSIONS <= SESSIONS
 
 
 def test_main_rejects_artifact_identity_mismatch(tmp_path: Path):

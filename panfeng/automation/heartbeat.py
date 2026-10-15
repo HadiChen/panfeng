@@ -44,6 +44,15 @@ SCHEMA_VERSION = 1
 STATUSES = frozenset({"completed", "degraded", "failed"})
 DECISION_STATUSES = frozenset({"ready", "partial", "blocked", "unavailable"})
 SESSIONS = frozenset({"preopen", "intraday", "close", "offline", "review"})
+# P2-5 研究观察（情绪快照 + 板块 SectorView）按交易日冻结，落库后同版本不可重写
+# （``duckdb_store.record_sector_view`` 是纯 INSERT，唯一键 ``view_id`` =
+# ``sector_view:<板块>:<交易日>``，不含 session）。盘中轮启用后，preopen/intraday
+# 会先占位，权威 close 轮便永远写不进去（2026-10-15 起实测
+# ``research_observation_failed``）。因此研究观察只在 close 轮落库：盘中数据是
+# 半成品，收盘才是权威口径。更远期方向是把 sector_views 版本化（``version``
+# 列已预留），但那需要多日/多时点数据累计后才能定版本与回填口径，见 TODO；
+# 在版本化落地前这里保持 fail-closed 的单一写入者，绝不静默放宽。
+RESEARCH_OBSERVATION_SESSIONS = frozenset({"close"})
 MAX_ERROR_ITEMS = 20
 MAX_TEXT_CHARS = 240
 MAX_ACTIONS = 3
@@ -583,9 +592,10 @@ def build_command_plan(
     commands.append(final_cmd)
     # The v1 final scan is gone with the daily report: its output only fed that
     # report, and the v2 pipeline reads ``signal-input-final.json`` directly.
-    if session not in {"offline", "review"}:
+    if session in RESEARCH_OBSERVATION_SESSIONS:
         # P2-5 定时研究观察：情绪快照 + 板块 SectorView 落库。只读事实、
-        # 不产结论；offline/review 重放冻结工件，绝不拉实时数据。
+        # 不产结论；offline/review 重放冻结工件，绝不拉实时数据，盘中轮
+        # 不落库（同交易日工件不可重写，见 RESEARCH_OBSERVATION_SESSIONS）。
         commands.append(
             [
                 py,
