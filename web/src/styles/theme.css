@@ -933,8 +933,11 @@ pre {
 }
 
 .decision-json {
-  max-height: 340px;
-  overflow: auto;
+  /* Read-only JSON evidence block. It expands to fit its content instead of
+     scrolling in a fixed-height box: a nested scroll region that is not
+     keyboard-focusable trips axe scrollable-region-focusable, and Biome's
+     noNoninteractiveTabindex forbids tabindex on a non-interactive <pre>.
+     Letting it grow keeps the whole page the single scroll surface. */
   margin: 0;
   padding: 14px;
   color: var(--ink);

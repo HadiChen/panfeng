@@ -8,8 +8,8 @@ import { renderPage, setupPageServer } from "./pageTestUtils";
 
 setupPageServer();
 
-const route = `/decisions/${decisionTimeseries.report_id}/timeseries/${decisionTimeseries.thscode}`;
-const path = "/decisions/:reportId/timeseries/:thscode";
+const route = `/decisions/${decisionTimeseries.report_id}/timeseries?symbol=${decisionTimeseries.thscode}`;
+const path = "/decisions/:reportId/timeseries";
 
 describe("DecisionTimeseriesPage", () => {
   it("renders the persisted time-series contract verbatim", async () => {

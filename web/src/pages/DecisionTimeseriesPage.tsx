@@ -8,7 +8,7 @@ import {
   Typography,
 } from "@douyinfe/semi-ui";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import type { TimeSeriesPoint } from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
@@ -132,8 +132,12 @@ function formatPct(pct: number | null | undefined): string {
 
 export function DecisionTimeseriesPage() {
   const params = useParams();
+  const [searchParams] = useSearchParams();
   const reportId = params.reportId ?? "";
-  const thscode = params.thscode ?? "";
+  // The symbol rides the query string, not a path segment: a segment like
+  // "600460.SH" would make the production static handler treat the SPA route as
+  // a dotted asset and return 404 instead of serving index.html.
+  const thscode = searchParams.get("symbol") ?? "";
   const query = useQuery(
     dashboardQueries.decisionTimeseries(reportId, thscode),
   );

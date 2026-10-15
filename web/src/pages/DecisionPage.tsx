@@ -357,14 +357,27 @@ export function DecisionPage() {
                           row?.candidate_id ?? row?.code ?? row?.symbol,
                           "",
                         );
+                        const code = textValue(
+                          row?.code ?? row?.symbol ?? row?.candidate_id,
+                          "",
+                        );
                         return (
-                          <Button
-                            type="tertiary"
-                            size="small"
-                            onClick={() => setSelectedCandidate(id)}
-                          >
-                            查看证据
-                          </Button>
+                          <Space>
+                            <Button
+                              type="tertiary"
+                              size="small"
+                              onClick={() => setSelectedCandidate(id)}
+                            >
+                              查看证据
+                            </Button>
+                            {code ? (
+                              <Link
+                                to={`/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(code)}`}
+                              >
+                                时序
+                              </Link>
+                            ) : null}
+                          </Space>
                         );
                       },
                     },

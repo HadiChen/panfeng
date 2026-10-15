@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 // GET-only, on desktop and mobile viewports.
 
 const reportId = "2026-09-04-close-20260904T010000000000Z";
-const route = `/decisions/${reportId}/timeseries/600460.SH`;
+const route = `/decisions/${reportId}/timeseries?symbol=600460.SH`;
 
 function watchMutations(page: import("@playwright/test").Page) {
   const mutations: string[] = [];

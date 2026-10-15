@@ -61,7 +61,7 @@ export function DashboardRouter() {
           <Route path="/decisions" element={<DecisionPage />} />
           <Route path="/decisions/:reportId" element={<DecisionPage />} />
           <Route
-            path="/decisions/:reportId/timeseries/:thscode"
+            path="/decisions/:reportId/timeseries"
             element={<DecisionTimeseriesPage />}
           />
           <Route path="/reports" element={<ReportsPage />} />
