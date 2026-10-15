@@ -278,6 +278,68 @@ def main() -> int:
                 "WHERE report_id = ?",
                 ["2026-08-29-close-20260829T070000000000Z"],
             )
+            # P3-3 / 797: frozen minute bars so the read-only time-series page has
+            # a persisted series to render. Timestamps precede the 2026-09-04
+            # decision's generated_at (01:00Z) so the future-data guard keeps them.
+            connection.execute(
+                """
+                CREATE TABLE minute_bars (
+                    thscode VARCHAR, timestamp TIMESTAMP, open DOUBLE, high DOUBLE,
+                    low DOUBLE, close DOUBLE, volume DOUBLE, turnover DOUBLE,
+                    source VARCHAR
+                )
+                """
+            )
+            connection.executemany(
+                "INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    # Prior trading day close -> overnight gap reference.
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 3, 6, 0),
+                        9.9,
+                        10.1,
+                        9.8,
+                        10.0,
+                        500.0,
+                        5000.0,
+                        "hithink",
+                    ),
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 4, 0, 30),
+                        10.5,
+                        10.6,
+                        10.4,
+                        10.5,
+                        1000.0,
+                        10500.0,
+                        "hithink",
+                    ),
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 4, 0, 40),
+                        10.5,
+                        10.7,
+                        10.5,
+                        10.6,
+                        1000.0,
+                        10600.0,
+                        "hithink",
+                    ),
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 4, 0, 50),
+                        10.6,
+                        10.8,
+                        10.6,
+                        10.7,
+                        1000.0,
+                        10700.0,
+                        "hithink",
+                    ),
+                ],
+            )
         config = DashboardConfig(
             project_root=REPOSITORY_ROOT,
             database_path=index["path"],

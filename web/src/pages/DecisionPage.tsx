@@ -183,7 +183,7 @@ export function DecisionPage() {
           <Card title="市场与板块">
             <Descriptions>
               <Descriptions.Item itemKey="市场状态">
-                {statusLabel(textValue(market.status, "unknown"))}
+                {textValue(market.status, "unknown")}
               </Descriptions.Item>
               <Descriptions.Item itemKey="市场交易日">
                 {textValue(market.trade_date)}
@@ -191,13 +191,6 @@ export function DecisionPage() {
               <Descriptions.Item itemKey="板块阶段">
                 {textValue(sector.stage, "unknown")}
               </Descriptions.Item>
-              {Object.entries(sector)
-                .filter(([key]) => key !== "stage")
-                .map(([key, value]) => (
-                  <Descriptions.Item itemKey={key} key={key}>
-                    {textValue(value)}
-                  </Descriptions.Item>
-                ))}
             </Descriptions>
           </Card>
           <Card title="账户约束与预算">
