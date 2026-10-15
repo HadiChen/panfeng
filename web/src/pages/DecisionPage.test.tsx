@@ -23,6 +23,15 @@ describe("DecisionPage", () => {
     expect(screen.getAllByText("不可执行")).not.toHaveLength(0);
     expect(screen.getByText("500 股")).toBeInTheDocument();
     expect(screen.getByText("100 股")).toBeInTheDocument();
+    // P3-3 / 786: market/sector and account constraints are surfaced as
+    // first-class fields, not only in the raw DTO tab. "rotation" appears in
+    // both the sector state and the lifecycle scope, so match all.
+    expect(screen.getAllByText("rotation").length).toBeGreaterThan(0);
+    expect(screen.getByText("100000")).toBeInTheDocument();
+    // Conflict resolutions and lifecycle scope are surfaced too. The raw DTO
+    // tab also embeds them, so match all occurrences.
+    expect(screen.getByText("core")).toBeInTheDocument();
+    expect(screen.getAllByText(/prefer_daily/).length).toBeGreaterThan(0);
     expect(screen.getByText("downgrade")).toBeInTheDocument();
     expect(screen.getAllByText("no_action")).not.toHaveLength(0);
     expect(screen.getByText("action-600460")).toBeInTheDocument();

@@ -180,6 +180,22 @@ def test_v2_decision_projection_is_get_only_and_fail_closed(tmp_path):
     assert empty_response.json()["error"]["code"] == "decision_not_found"
 
 
+def test_v2_decision_projection_surfaces_conflict_and_lifecycle(tmp_path):
+    payload = _payload()
+    payload["conflict_resolutions"] = [
+        {"conflict": "intraday_vs_daily", "resolution": "prefer_daily"}
+    ]
+    app, _ = _app(tmp_path, payload=payload)
+
+    body = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}").json()
+    assert body["conflict_resolutions"] == [
+        {"conflict": "intraday_vs_daily", "resolution": "prefer_daily"}
+    ]
+    # A bundle without registered metadata has no lifecycle scope; the
+    # projection reports an empty object rather than inventing one.
+    assert body["lifecycle_scope"] == {}
+
+
 def test_v2_decision_projection_rejects_top_level_payload_conflict(tmp_path):
     app, report_path = _app(tmp_path)
     value = json.loads(report_path.read_text(encoding="utf-8"))

@@ -61,12 +61,16 @@ export interface components {
     };
     DecisionDetail: {
       account_constraints: { [key: string]: unknown };
+      behavioral_reminders?: Array<{ [key: string]: unknown }>;
       canonical_objects: Array<{ [key: string]: unknown }>;
+      conflict_resolutions?: Array<{ [key: string]: unknown }>;
+      content_sha256?: string;
       data_integrity: { [key: string]: unknown };
       evidence_refs: Array<string>;
       execution_plan: { [key: string]: unknown };
       generated_at?: string | null;
       input_manifest_hash: string;
+      lifecycle_scope?: { [key: string]: unknown };
       market_state: { [key: string]: unknown };
       offline: boolean;
       position_actions: Array<{ [key: string]: unknown }>;
@@ -115,6 +119,7 @@ export interface components {
     };
     DecisionStatus: "ready" | "partial" | "blocked";
     DecisionSummary: {
+      content_sha256?: string;
       generated_at?: string | null;
       input_manifest_hash: string;
       offline: boolean;
@@ -123,6 +128,16 @@ export interface components {
       schema_version: number;
       session?: string | null;
       status: components["schemas"]["DecisionStatus"];
+      trade_date?: string | null;
+      [key: string]: unknown;
+    };
+    DecisionTimeSeriesResponse: {
+      actions?: Array<components["schemas"]["TimeSeriesAction"]>;
+      gaps?: Array<components["schemas"]["TimeSeriesGap"]>;
+      points?: Array<components["schemas"]["TimeSeriesPoint"]>;
+      report_id: string;
+      source_status: string;
+      thscode: string;
       trade_date?: string | null;
       [key: string]: unknown;
     };
@@ -154,6 +169,24 @@ export interface components {
       read_only?: boolean;
       supported_report_schemas: Array<number>;
       supported_review_schemas: Array<number>;
+      [key: string]: unknown;
+    };
+    MinuteBar: {
+      close?: number | null;
+      high?: number | null;
+      low?: number | null;
+      open?: number | null;
+      source?: string | null;
+      timestamp?: string | null;
+      turnover?: number | null;
+      volume?: number | null;
+      [key: string]: unknown;
+    };
+    MinuteBarListResponse: {
+      bars?: Array<components["schemas"]["MinuteBar"]>;
+      count: number;
+      thscode: string;
+      trade_date: string;
       [key: string]: unknown;
     };
     OpportunityPool: {
@@ -291,6 +324,27 @@ export interface components {
       status: string;
       [key: string]: unknown;
     };
+    TimeSeriesAction: {
+      action_type: string;
+      label: string;
+      time?: string | null;
+      [key: string]: unknown;
+    };
+    TimeSeriesGap: {
+      gap_type: string;
+      pct?: number | null;
+      time: string;
+      [key: string]: unknown;
+    };
+    TimeSeriesPoint: {
+      ma20?: number | null;
+      ma5?: number | null;
+      price?: number | null;
+      time: string;
+      volume?: number | null;
+      vwap?: number | null;
+      [key: string]: unknown;
+    };
     ValidationError: {
       ctx?: Record<string, never>;
       input?: unknown;
@@ -310,7 +364,9 @@ export interface paths {
   "/api/v1/decisions/{report_id}/data-quality": { get: unknown };
   "/api/v1/decisions/{report_id}/evidence": { get: unknown };
   "/api/v1/decisions/{report_id}/review": { get: unknown };
+  "/api/v1/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
   "/api/v1/health": { get: unknown };
+  "/api/v1/market/minute-bars/{thscode}": { get: unknown };
   "/api/v1/meta": { get: unknown };
   "/api/v1/reports": { get: unknown };
   "/api/v1/reports/latest": { get: unknown };

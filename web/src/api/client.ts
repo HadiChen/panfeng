@@ -8,6 +8,7 @@ import type {
   DecisionFilters,
   DecisionListResponse,
   DecisionReviewHooks,
+  DecisionTimeSeriesResponse,
   HealthResponse,
   MetaResponse,
   ReportDetail,
@@ -148,6 +149,24 @@ function isDecisionDataQuality(value: unknown): boolean {
         isString(row.gate_key) &&
         isString(row.status) &&
         isBoolean(row.allowed),
+    )
+  );
+}
+
+function isDecisionTimeSeries(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.report_id) &&
+    isString(value.thscode) &&
+    isString(value.source_status) &&
+    isArrayOf(
+      value.points,
+      (point) => isRecord(point) && isString(point.time),
+    ) &&
+    isArrayOf(value.gaps, (gap) => isRecord(gap) && isString(gap.time)) &&
+    isArrayOf(
+      value.actions,
+      (action) => isRecord(action) && isString(action.label),
     )
   );
 }
@@ -345,5 +364,15 @@ export const dashboardApi = {
         isString(body.report_id) &&
         (isRecord(body.review_hooks) || Array.isArray(body.review_hooks)) &&
         Array.isArray(body.transition_history),
+    ),
+  decisionTimeseries: (
+    reportId: string,
+    thscode: string,
+    signal?: AbortSignal,
+  ) =>
+    getJson<DecisionTimeSeriesResponse>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/timeseries/${encodeURIComponent(thscode)}`,
+      signal,
+      isDecisionTimeSeries,
     ),
 };

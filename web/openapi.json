@@ -290,6 +290,14 @@
             "title": "Account Constraints",
             "type": "object"
           },
+          "behavioral_reminders": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Behavioral Reminders",
+            "type": "array"
+          },
           "canonical_objects": {
             "items": {
               "additionalProperties": true,
@@ -297,6 +305,19 @@
             },
             "title": "Canonical Objects",
             "type": "array"
+          },
+          "conflict_resolutions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Conflict Resolutions",
+            "type": "array"
+          },
+          "content_sha256": {
+            "default": "",
+            "title": "Content Sha256",
+            "type": "string"
           },
           "data_integrity": {
             "additionalProperties": true,
@@ -330,6 +351,11 @@
           "input_manifest_hash": {
             "title": "Input Manifest Hash",
             "type": "string"
+          },
+          "lifecycle_scope": {
+            "additionalProperties": true,
+            "title": "Lifecycle Scope",
+            "type": "object"
           },
           "market_state": {
             "additionalProperties": true,
@@ -644,6 +670,11 @@
         "additionalProperties": true,
         "description": "One v2 decision as listed by the read-only projection.\n\n``trade_date`` / ``session`` / ``generated_at`` come from the report id and\nare ``None`` for artifacts that were not produced by ``make_report_id``\n(hand-made validation directories): those have no knowable identity, so the\nprojection reports \"unknown\" instead of inventing a date.",
         "properties": {
+          "content_sha256": {
+            "default": "",
+            "title": "Content Sha256",
+            "type": "string"
+          },
           "generated_at": {
             "anyOf": [
               {
@@ -712,6 +743,60 @@
           "offline"
         ],
         "title": "DecisionSummary",
+        "type": "object"
+      },
+      "DecisionTimeSeriesResponse": {
+        "additionalProperties": true,
+        "description": "Persistent v2 read-only time-series contract consumed by ECharts.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSeriesAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSeriesGap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSeriesPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "source_status": {
+            "title": "Source Status",
+            "type": "string"
+          },
+          "thscode": {
+            "title": "Thscode",
+            "type": "string"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          }
+        },
+        "required": ["report_id", "thscode", "source_status"],
+        "title": "DecisionTimeSeriesResponse",
         "type": "object"
       },
       "FinalAction": {
@@ -862,6 +947,128 @@
           "supported_review_schemas"
         ],
         "title": "MetaResponse",
+        "type": "object"
+      },
+      "MinuteBar": {
+        "additionalProperties": true,
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "title": "MinuteBar",
+        "type": "object"
+      },
+      "MinuteBarListResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "thscode": {
+            "title": "Thscode",
+            "type": "string"
+          },
+          "trade_date": {
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": ["thscode", "trade_date", "count"],
+        "title": "MinuteBarListResponse",
         "type": "object"
       },
       "OpportunityPool": {
@@ -1509,6 +1716,130 @@
         "title": "SourceObservation",
         "type": "object"
       },
+      "TimeSeriesAction": {
+        "additionalProperties": true,
+        "description": "A decision-level action annotation over the whole series.",
+        "properties": {
+          "action_type": {
+            "title": "Action Type",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "required": ["label", "action_type"],
+        "title": "TimeSeriesAction",
+        "type": "object"
+      },
+      "TimeSeriesGap": {
+        "additionalProperties": true,
+        "description": "An explicit gap marker (e.g. overnight open gap vs prior close).",
+        "properties": {
+          "gap_type": {
+            "title": "Gap Type",
+            "type": "string"
+          },
+          "pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": ["time", "gap_type"],
+        "title": "TimeSeriesGap",
+        "type": "object"
+      },
+      "TimeSeriesPoint": {
+        "additionalProperties": true,
+        "description": "One read-only time-series sample (P3-3 / 784 contract).\n\n``price`` / ``vwap`` / ``ma5`` / ``ma20`` are server-computed from the\nfrozen ``minute_bars`` evidence. The browser must consume them verbatim and\nnever recompute, fill gaps, or infer actions.",
+        "properties": {
+          "ma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma20"
+          },
+          "ma5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma5"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "vwap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vwap"
+          }
+        },
+        "required": ["time"],
+        "title": "TimeSeriesPoint",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1956,6 +2287,54 @@
         "summary": "Decision Review"
       }
     },
+    "/api/v1/decisions/{report_id}/timeseries/{thscode}": {
+      "get": {
+        "operationId": "decision_timeseries_api_v1_decisions__report_id__timeseries__thscode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thscode",
+            "required": true,
+            "schema": {
+              "title": "Thscode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionTimeSeriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Timeseries"
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "health_api_v1_health_get",
@@ -1972,6 +2351,57 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/v1/market/minute-bars/{thscode}": {
+      "get": {
+        "operationId": "market_minute_bars_api_v1_market_minute_bars__thscode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thscode",
+            "required": true,
+            "schema": {
+              "title": "Thscode",
+              "type": "string"
+            }
+          },
+          {
+            "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+            "in": "query",
+            "name": "trade_date",
+            "required": true,
+            "schema": {
+              "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+              "format": "date",
+              "title": "Trade Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinuteBarListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Market Minute Bars"
       }
     },
     "/api/v1/meta": {

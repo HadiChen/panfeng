@@ -104,4 +104,12 @@ export const dashboardQueries = {
       enabled: Boolean(reportId),
       ...manualRefreshOptions,
     }),
+  decisionTimeseries: (reportId: string, thscode: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-timeseries", reportId, thscode],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionTimeseries(reportId, thscode, signal),
+      enabled: Boolean(reportId && thscode),
+      ...manualRefreshOptions,
+    }),
 };

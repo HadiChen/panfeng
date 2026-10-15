@@ -8,6 +8,7 @@ import type {
   DecisionEvidence,
   DecisionListResponse,
   DecisionReviewHooks,
+  DecisionTimeSeriesResponse,
   HealthResponse,
   MetaResponse,
   ReportDetail,
@@ -341,6 +342,19 @@ export const decisionDetail: DecisionDetail = {
     sellable_quantity: 500,
     locked_quantity: 100,
   },
+  conflict_resolutions: [
+    {
+      conflict: "intraday_vs_daily",
+      resolution: "prefer_daily",
+      reason: "intraday single_source",
+    },
+  ],
+  lifecycle_scope: {
+    market_regime: "trend",
+    sector_stage: "rotation",
+    setup: "trend_reclaim_vwap",
+    position: "core",
+  },
 };
 
 export const decisionListResponse: DecisionListResponse = {
@@ -417,6 +431,45 @@ export const decisionReview: DecisionReviewHooks = {
   report_id: decisionDetail.report_id,
   review_hooks: decisionDetail.review_hooks,
   transition_history: decisionDetail.transition_history,
+};
+
+export const decisionTimeseries: DecisionTimeSeriesResponse = {
+  report_id: decisionDetail.report_id,
+  thscode: "600460.SH",
+  trade_date: "2026-09-04",
+  source_status: "available",
+  points: [
+    {
+      time: "2026-09-04T02:00:00",
+      price: 10.5,
+      vwap: 10.5,
+      ma5: 10.5,
+      ma20: 10.5,
+      volume: 1000,
+    },
+    {
+      time: "2026-09-04T02:01:00",
+      price: 10.6,
+      vwap: 10.55,
+      ma5: 10.55,
+      ma20: 10.55,
+      volume: 1000,
+    },
+    {
+      time: "2026-09-04T02:02:00",
+      price: 10.7,
+      vwap: 10.6,
+      ma5: 10.6,
+      ma20: 10.6,
+      volume: 1000,
+    },
+  ],
+  actions: [
+    { time: null, label: "tomorrow_confirm", action_type: "tomorrow_confirm" },
+  ],
+  gaps: [
+    { time: "2026-09-04T02:00:00", gap_type: "overnight_open", pct: 0.05 },
+  ],
 };
 
 export const healthResponse: HealthResponse = {

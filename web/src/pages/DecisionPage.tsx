@@ -44,6 +44,16 @@ function sessionLabel(value: string | null | undefined): string {
   return { preopen: "盘前", intraday: "盘中", close: "收盘" }[value] ?? value;
 }
 
+// P3-3 / 786: account-constraint field labels for the read-only account view.
+const ACCOUNT_LABELS: Record<string, string> = {
+  cash_available: "可用现金",
+  cash_reserved: "冻结现金",
+  budget_used: "已用预算",
+  budget_total: "预算总额",
+  sellable_quantity: "可卖数量",
+  locked_quantity: "锁定数量",
+};
+
 function decisionHeading(decision: {
   trade_date?: string | null;
   session?: string | null;
@@ -119,6 +129,9 @@ export function DecisionPage() {
   const integrity = asRecord(decision.data_integrity);
   const gates = asRecord(integrity.source_gates);
   const blocked = decision.status !== "ready" || execution.executable !== true;
+  const market = asRecord(decision.market_state);
+  const sector = asRecord(decision.sector_state);
+  const account = asRecord(decision.account_constraints);
 
   return (
     <PageFrame
@@ -165,6 +178,60 @@ export function DecisionPage() {
             closeIcon={null}
           />
         ) : null}
+
+        <div className="decision-columns">
+          <Card title="市场与板块">
+            <Descriptions>
+              <Descriptions.Item itemKey="市场状态">
+                {statusLabel(textValue(market.status, "unknown"))}
+              </Descriptions.Item>
+              <Descriptions.Item itemKey="市场交易日">
+                {textValue(market.trade_date)}
+              </Descriptions.Item>
+              <Descriptions.Item itemKey="板块阶段">
+                {textValue(sector.stage, "unknown")}
+              </Descriptions.Item>
+              {Object.entries(sector)
+                .filter(([key]) => key !== "stage")
+                .map(([key, value]) => (
+                  <Descriptions.Item itemKey={key} key={key}>
+                    {textValue(value)}
+                  </Descriptions.Item>
+                ))}
+            </Descriptions>
+          </Card>
+          <Card title="账户约束与预算">
+            <Descriptions>
+              {Object.entries(account).map(([key, value]) => (
+                <Descriptions.Item
+                  itemKey={ACCOUNT_LABELS[key] ?? key}
+                  key={key}
+                >
+                  {textValue(value, "0")}
+                </Descriptions.Item>
+              ))}
+            </Descriptions>
+          </Card>
+        </div>
+
+        <Card title="冲突与生命周期">
+          <Descriptions>
+            {Object.entries(asRecord(decision.lifecycle_scope)).map(
+              ([key, value]) => (
+                <Descriptions.Item itemKey={key} key={key}>
+                  {textValue(value, "-")}
+                </Descriptions.Item>
+              ),
+            )}
+          </Descriptions>
+          {(decision.conflict_resolutions ?? []).length ? (
+            <pre className="decision-json">
+              {jsonText(decision.conflict_resolutions)}
+            </pre>
+          ) : (
+            <Empty description="无冲突处置记录" />
+          )}
+        </Card>
 
         <Tabs type="line" defaultActiveKey="actions">
           <Tabs.TabPane tab="动作与候选" itemKey="actions">

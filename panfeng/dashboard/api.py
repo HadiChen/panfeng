@@ -6,8 +6,11 @@ from collections.abc import Generator
 from datetime import date
 from pathlib import Path, PurePosixPath
 import re
+from typing import Any
 from urllib.parse import unquote
 import uuid
+
+from panfeng.reports.artifacts import parse_report_id
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -33,6 +36,7 @@ from panfeng.dashboard.decision_api import (
     DecisionNotFoundError,
     DecisionProjectionService,
     DecisionReviewHooks,
+    DecisionTimeSeriesResponse,
 )
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
 from panfeng.contracts import DecisionStatus
@@ -304,6 +308,28 @@ def create_app(
                 thscode=_bounded_id(thscode, "thscode"), trade_date=trade_date
             )
         )
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/timeseries/{thscode}",
+        response_model=DecisionTimeSeriesResponse,
+    )
+    def decision_timeseries(
+        report_id: str,
+        thscode: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+        service: DashboardService = Depends(get_service),
+    ) -> DecisionTimeSeriesResponse:
+        rid = _bounded_id(report_id, "report_id")
+        tsc = _bounded_id(thscode, "thscode")
+        identity = parse_report_id(rid)
+        trade_date = identity.trade_date if identity is not None else None
+        bars: list[dict[str, Any]] = []
+        prior_close: float | None = None
+        if trade_date is not None:
+            bars_response = service.minute_bars(thscode=tsc, trade_date=trade_date)
+            bars = bars_response.get("bars") or []
+            prior_close = service.prior_close(thscode=tsc, trade_date=trade_date)
+        return decision_service.timeseries(rid, tsc, bars, prior_close)
 
     install_service_error_mapping(app)
     return app

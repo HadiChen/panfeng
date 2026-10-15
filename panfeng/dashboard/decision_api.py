@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -22,6 +23,10 @@ from panfeng.dashboard.decision_schemas import (
     DecisionQualityObservation,
     DecisionReviewHooks,
     DecisionSummary,
+    DecisionTimeSeriesResponse,
+    TimeSeriesAction,
+    TimeSeriesGap,
+    TimeSeriesPoint,
 )
 from panfeng.contracts import DecisionStatus
 from panfeng.reports.artifacts import (
@@ -102,6 +107,18 @@ class DecisionBundleStore:
         return tuple(report_id for report_id, _ in canonical) + tuple(unparsed)
 
     def load(self, report_id: str) -> DecisionBundle:
+        bundle, _ = self.load_with_digest(report_id)
+        return bundle
+
+    def load_with_digest(self, report_id: str) -> tuple[DecisionBundle, str]:
+        """Load one bundle and its on-disk SHA-256, verifying any sidecar digest.
+
+        When a ``report.json.sha256`` sidecar is present the file's content hash
+        must match it; a mismatch (silent tampering) is rejected fail-closed.
+        Legacy artifacts without a sidecar still load — there is no external
+        reference to compare against, so they are not falsely rejected.
+        """
+
         if not _safe_identifier(report_id):
             raise DecisionArtifactInvalidError("decision report id is invalid")
         report_path = self._confined_path(report_id)
@@ -113,6 +130,8 @@ class DecisionBundleStore:
             raise DecisionArtifactInvalidError(
                 "decision artifact cannot be read"
             ) from exc
+        content_sha256 = hashlib.sha256(raw).hexdigest()
+        _verify_sidecar_digest(report_path, content_sha256)
         try:
             value = json.loads(
                 raw.decode("utf-8"), parse_constant=_reject_non_finite_constant
@@ -121,17 +140,21 @@ class DecisionBundleStore:
             raise DecisionArtifactInvalidError("decision artifact is invalid") from exc
         if not isinstance(value, dict):
             raise DecisionArtifactInvalidError("decision artifact is invalid")
-        return _bundle_from_json(value, report_id=report_id)
+        return _bundle_from_json(value, report_id=report_id), content_sha256
 
     def latest(self) -> DecisionBundle:
-        """Load the newest canonical decision.
+        bundle, _ = self.latest_with_digest()
+        return bundle
+
+    def latest_with_digest(self) -> tuple[DecisionBundle, str]:
+        """Load the newest canonical decision and its SHA-256.
 
         Fail-closed: when every directory is non-canonical the recency is
         unknowable, so this raises instead of returning an arbitrary directory.
         """
         for report_id in self.list_report_ids():
             if parse_report_id(report_id) is not None:
-                return self.load(report_id)
+                return self.load_with_digest(report_id)
         raise DecisionNotFoundError("decision report not found")
 
     def _confined_path(self, report_id: str) -> Path:
@@ -238,10 +261,10 @@ class DecisionProjectionService:
             raise DecisionFilterError(
                 f"decision limit must be between 1 and {MAX_DECISION_LIMIT}"
             )
-        items = [
-            _summary(self.store.load(report_id))
-            for report_id in self.store.list_report_ids()
-        ]
+        items: list[DecisionSummary] = []
+        for report_id in self.store.list_report_ids():
+            bundle, digest = self.store.load_with_digest(report_id)
+            items.append(_summary(bundle, digest))
         if filters is not None:
             items = [item for item in items if filters.matches(item)]
         if cursor is not None:
@@ -258,10 +281,12 @@ class DecisionProjectionService:
         return DecisionListResponse(items=items[:limit], next_cursor=next_cursor)
 
     def latest(self) -> DecisionDetail:
-        return _detail(self.store.latest())
+        bundle, digest = self.store.latest_with_digest()
+        return _detail(bundle, digest)
 
     def detail(self, report_id: str) -> DecisionDetail:
-        return _detail(self.store.load(report_id))
+        bundle, digest = self.store.load_with_digest(report_id)
+        return _detail(bundle, digest)
 
     def candidate(self, report_id: str, candidate_id: str) -> CandidateDetail:
         bundle = self.store.load(report_id)
@@ -320,6 +345,39 @@ class DecisionProjectionService:
                 dict(item)
                 for item in _mapping_sequence(bundle.payload.get("transition_history"))
             ],
+        )
+
+    def timeseries(
+        self,
+        report_id: str,
+        thscode: str,
+        bars: list[dict[str, Any]],
+        prior_close: float | None,
+    ) -> DecisionTimeSeriesResponse:
+        """Build the read-only v2 time-series contract for one symbol.
+
+        ``bars`` and ``prior_close`` are fetched by the caller from the frozen
+        read-only ``minute_bars`` evidence; this method only projects them and
+        never recomputes or fetches live data.
+        """
+
+        bundle = self.store.load(report_id)
+        identity = parse_report_id(report_id)
+        trade_date = identity.trade_date if identity is not None else None
+        generated_at = identity.generated_at if identity is not None else None
+        data_integrity = _mapping(bundle.payload.get("data_integrity"))
+        status = data_integrity.get("status")
+        source_status = status if isinstance(status, str) and status else "unknown"
+        action = _find_candidate_action(bundle.payload, thscode)
+        return _build_timeseries_response(
+            report_id=report_id,
+            thscode=thscode,
+            trade_date=trade_date,
+            generated_at=generated_at,
+            source_status=source_status,
+            bars=bars,
+            prior_close=prior_close,
+            action=action,
         )
 
 
@@ -420,6 +478,27 @@ def _recency_key(item: tuple[str, ReportIdentity]) -> tuple[Any, ...]:
     )
 
 
+def _verify_sidecar_digest(report_path: Path, content_sha256: str) -> None:
+    """Reject a v2 artifact whose content hash diverges from its sidecar.
+
+    A missing sidecar is treated as a legacy artifact (no external reference),
+    not a tamper signal. A present-but-different digest is fail-closed.
+    """
+
+    sidecar = report_path.with_name(f"{report_path.name}.sha256")
+    if not sidecar.exists():
+        return
+    try:
+        recorded = sidecar.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise DecisionArtifactInvalidError(
+            "decision artifact digest is unreadable"
+        ) from exc
+    recorded_hash = recorded.split()[0] if recorded else ""
+    if recorded_hash != content_sha256:
+        raise DecisionArtifactInvalidError("decision artifact digest mismatch")
+
+
 def _bundle_from_json(value: dict[str, Any], *, report_id: str) -> DecisionBundle:
     required = {
         "report_id",
@@ -461,12 +540,13 @@ def _bundle_from_json(value: dict[str, Any], *, report_id: str) -> DecisionBundl
         raise DecisionArtifactInvalidError("decision artifact is invalid") from exc
 
 
-def _summary(bundle: DecisionBundle) -> DecisionSummary:
+def _summary(bundle: DecisionBundle, content_sha256: str) -> DecisionSummary:
     identity = parse_report_id(bundle.report_id)
     return DecisionSummary(
         report_id=bundle.report_id,
         schema_version=bundle.schema_version,
         input_manifest_hash=bundle.input_manifest_hash,
+        content_sha256=content_sha256,
         status=DecisionStatus(bundle.status),
         research_only=bundle.research_only,
         offline=bundle.offline,
@@ -511,11 +591,11 @@ def _validate_payload_sections(payload: Mapping[str, Any]) -> None:
         raise DecisionArtifactInvalidError("decision review hooks have invalid type")
 
 
-def _detail(bundle: DecisionBundle) -> DecisionDetail:
+def _detail(bundle: DecisionBundle, content_sha256: str) -> DecisionDetail:
     payload = _jsonable(bundle.payload)
     assert isinstance(payload, dict)
     return DecisionDetail(
-        **_summary(bundle).model_dump(),
+        **_summary(bundle, content_sha256).model_dump(),
         data_integrity=dict(_mapping(payload["data_integrity"])),
         market_state=dict(_mapping(payload["market_state"])),
         sector_state=dict(_mapping(payload["sector_state"])),
@@ -541,6 +621,11 @@ def _detail(bundle: DecisionBundle) -> DecisionDetail:
             dict(item)
             for item in _mapping_sequence(payload.get("behavioral_reminders"))
         ],
+        conflict_resolutions=[
+            dict(item)
+            for item in _mapping_sequence(payload.get("conflict_resolutions"))
+        ],
+        lifecycle_scope=dict(_mapping(bundle.lifecycle_scope)),
     )
 
 
@@ -562,6 +647,149 @@ def _candidate_identity(candidate: Mapping[str, Any]) -> str:
         if isinstance(value, str) and _safe_identifier(value):
             return value
     raise DecisionArtifactInvalidError("decision candidate identity is invalid")
+
+
+def _find_candidate_action(
+    payload: Mapping[str, Any], thscode: str
+) -> TimeSeriesAction | None:
+    """Decision-level action annotation for ``thscode``, if it is a candidate.
+
+    Matches on the symbol ``code``/``symbol`` (or ``candidate_id``), not the
+    bundle's internal candidate identity, because the time-series is keyed by the
+    market symbol the operator queries.
+    """
+
+    for candidate in _mapping_sequence(payload.get("strategy_candidates")):
+        code = (
+            candidate.get("code")
+            or candidate.get("symbol")
+            or candidate.get("candidate_id")
+        )
+        if code != thscode:
+            continue
+        action_type = (
+            candidate.get("action_type")
+            or candidate.get("action")
+            or candidate.get("classification")
+        )
+        label = candidate.get("label") or action_type or "candidate"
+        return TimeSeriesAction(
+            time=None,
+            label=str(label),
+            action_type=str(action_type) if action_type is not None else "unknown",
+        )
+    return None
+
+
+def _as_float(value: object) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def _as_int(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return None
+
+
+def _mean(values: list[float]) -> float | None:
+    if not values:
+        return None
+    return sum(values) / len(values)
+
+
+def _to_aware(ts: str, ref: datetime | None) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(ts)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None and ref is not None and ref.tzinfo is not None:
+        parsed = parsed.replace(tzinfo=ref.tzinfo)
+    return parsed
+
+
+def _build_timeseries_response(
+    *,
+    report_id: str,
+    thscode: str,
+    trade_date: date | None,
+    generated_at: datetime | None,
+    source_status: str,
+    bars: list[dict[str, Any]],
+    prior_close: float | None,
+    action: TimeSeriesAction | None,
+) -> DecisionTimeSeriesResponse:
+    """Project frozen ``minute_bars`` into the v2 time-series contract.
+
+    Fail-closed: any bar stamped after the decision was generated (intraday
+    future data) is dropped, and malformed samples are skipped rather than
+    patched. The browser must consume ``points`` verbatim.
+    """
+
+    points: list[TimeSeriesPoint] = []
+    cum_turnover = 0.0
+    cum_volume = 0.0
+    closes: list[float] = []
+    first_open: float | None = None
+    first_time: str | None = None
+    for bar in bars:
+        ts = bar.get("timestamp")
+        close = _as_float(bar.get("close"))
+        volume = _as_int(bar.get("volume"))
+        turnover = _as_float(bar.get("turnover"))
+        if ts is None or close is None:
+            continue
+        aware = _to_aware(ts, generated_at)
+        if aware is not None and generated_at is not None and aware > generated_at:
+            continue
+        if first_open is None:
+            first_open = _as_float(bar.get("open"))
+            first_time = ts
+        closes.append(close)
+        if volume:
+            cum_volume += volume
+        if turnover:
+            cum_turnover += turnover
+        vwap = (cum_turnover / cum_volume) if cum_volume else None
+        points.append(
+            TimeSeriesPoint(
+                time=ts,
+                price=close,
+                vwap=vwap,
+                ma5=_mean(closes[-5:]),
+                ma20=_mean(closes[-20:]),
+                volume=volume,
+            )
+        )
+    gaps: list[TimeSeriesGap] = []
+    if (
+        first_open is not None
+        and prior_close not in (None, 0)
+        and first_time is not None
+    ):
+        gaps.append(
+            TimeSeriesGap(
+                time=first_time,
+                gap_type="overnight_open",
+                pct=(first_open - prior_close) / prior_close,
+            )
+        )
+    return DecisionTimeSeriesResponse(
+        report_id=report_id,
+        thscode=thscode,
+        trade_date=trade_date,
+        source_status=source_status,
+        points=points,
+        actions=[action] if action is not None else [],
+        gaps=gaps,
+    )
 
 
 def _mapping(value: object) -> Mapping[str, Any]:

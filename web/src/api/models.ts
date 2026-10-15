@@ -20,6 +20,11 @@ export type DecisionAccountSnapshot =
 export type DecisionReviewHooks = components["schemas"]["DecisionReviewHooks"];
 export type DecisionDataQualityResponse =
   components["schemas"]["DecisionDataQualityResponse"];
+export type DecisionTimeSeriesResponse =
+  components["schemas"]["DecisionTimeSeriesResponse"];
+export type TimeSeriesPoint = components["schemas"]["TimeSeriesPoint"];
+export type TimeSeriesGap = components["schemas"]["TimeSeriesGap"];
+export type TimeSeriesAction = components["schemas"]["TimeSeriesAction"];
 
 export type DecisionFilters = {
   trade_date?: string;

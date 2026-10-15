@@ -9,6 +9,7 @@ import {
   decisionEvidence,
   decisionListResponse,
   decisionReview,
+  decisionTimeseries,
   healthResponse,
   metaResponse,
   missingReportError,
@@ -40,6 +41,21 @@ export const handlers = [
   http.get("*/api/v1/decisions/:reportId/data-quality", () =>
     HttpResponse.json(decisionDataQuality),
   ),
+  http.get("*/api/v1/decisions/:reportId/timeseries/:thscode", ({ params }) => {
+    if (params.thscode !== decisionTimeseries.thscode) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: "decision_artifact_missing",
+            message: "no time-series for symbol",
+            request_id: "request-timeseries-missing",
+          },
+        },
+        { status: 404 },
+      );
+    }
+    return HttpResponse.json(decisionTimeseries);
+  }),
   http.get("*/api/v1/decisions/:reportId", () =>
     HttpResponse.json(decisionDetail),
   ),

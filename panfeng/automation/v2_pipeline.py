@@ -1368,6 +1368,14 @@ def run_minimal_v2_pipeline(
             payload=payload,
         )
         written = write_decision_bundle(output_dir, bundle)
+    # Persist the on-disk content hash as an external integrity reference so the
+    # read-only dashboard can reject a silently tampered ``report.json`` (P3-3 /
+    # 781, 794). The sidecar is additive and never changes the artifact itself;
+    # it is written once (immutable artifacts) and skipped on a re-run.
+    report_path = _path(written["report_path"])
+    sidecar_path = report_path.with_name(f"{report_path.name}.sha256")
+    if not sidecar_path.exists():
+        sidecar_path.write_text(f"{written['report_sha256']}\n", encoding="utf-8")
     return MinimalV2PipelineResult(
         stage=stage,
         bundle=bundle,

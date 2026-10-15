@@ -89,6 +89,11 @@ class DashboardService:
             "bars": bars,
         }
 
+    def prior_close(self, *, thscode: str, trade_date: date) -> float | None:
+        """Last close before ``trade_date`` for ``thscode`` (read-only)."""
+
+        return self.repository.read_prior_close(thscode=thscode, trade_date=trade_date)
+
     def list_reports(
         self,
         *,

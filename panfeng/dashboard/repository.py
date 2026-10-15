@@ -340,6 +340,32 @@ class ReadOnlyReportRepository:
             for row in rows
         ]
 
+    def read_prior_close(self, *, thscode: str, trade_date: date) -> float | None:
+        """Last ``close`` strictly before ``trade_date`` for ``thscode``.
+
+        Read-only; used to express the overnight gap at the open. Missing prior
+        data is ``None`` (gap unknown), never an error.
+        """
+
+        connection = self._ensure_open()
+        try:
+            rows = connection.execute(
+                """
+                SELECT close FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) < ?
+                ORDER BY timestamp DESC LIMIT 1
+                """,
+                [thscode, trade_date],
+            ).fetchall()
+        except duckdb.Error:
+            return None
+        if not rows or rows[0][0] is None:
+            return None
+        try:
+            return float(rows[0][0])
+        except (TypeError, ValueError):
+            return None
+
     def list_reports(
         self,
         *,

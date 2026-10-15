@@ -23,6 +23,9 @@ class DecisionSummary(DashboardModel):
     report_id: str
     schema_version: int
     input_manifest_hash: str
+    # SHA-256 of the on-disk ``report.json`` bytes, computed at read time. The UI
+    # can compare it against a known-good value to detect silent tampering.
+    content_sha256: str = ""
     status: DecisionStatus
     research_only: bool
     offline: bool
@@ -48,6 +51,10 @@ class DecisionDetail(DecisionSummary):
     # P2-5/P3-3：行为风险提醒（只读展示件）。旧于该段的工件缺省为空 ——
     # 展示层绝不补值或重算。
     behavioral_reminders: list[dict[str, Any]] = Field(default_factory=list)
+    # P3-3 / 786: conflict resolutions and the registered lifecycle scope are
+    # part of the frozen bundle; older artifacts that lack them project empty.
+    conflict_resolutions: list[dict[str, Any]] = Field(default_factory=list)
+    lifecycle_scope: dict[str, Any] = Field(default_factory=dict)
 
 
 class DecisionListResponse(DashboardModel):
@@ -126,6 +133,50 @@ class DecisionReviewHooks(DashboardModel):
     report_id: str
     review_hooks: dict[str, Any] | list[Any]
     transition_history: list[dict[str, Any]]
+
+
+class TimeSeriesPoint(DashboardModel):
+    """One read-only time-series sample (P3-3 / 784 contract).
+
+    ``price`` / ``vwap`` / ``ma5`` / ``ma20`` are server-computed from the
+    frozen ``minute_bars`` evidence. The browser must consume them verbatim and
+    never recompute, fill gaps, or infer actions.
+    """
+
+    time: str
+    price: float | None = None
+    vwap: float | None = None
+    ma5: float | None = None
+    ma20: float | None = None
+    volume: int | None = None
+
+
+class TimeSeriesAction(DashboardModel):
+    """A decision-level action annotation over the whole series."""
+
+    time: str | None = None
+    label: str
+    action_type: str
+
+
+class TimeSeriesGap(DashboardModel):
+    """An explicit gap marker (e.g. overnight open gap vs prior close)."""
+
+    time: str
+    gap_type: str
+    pct: float | None = None
+
+
+class DecisionTimeSeriesResponse(DashboardModel):
+    """Persistent v2 read-only time-series contract consumed by ECharts."""
+
+    report_id: str
+    thscode: str
+    trade_date: date | None = None
+    source_status: str
+    points: list[TimeSeriesPoint] = Field(default_factory=list)
+    actions: list[TimeSeriesAction] = Field(default_factory=list)
+    gaps: list[TimeSeriesGap] = Field(default_factory=list)
 
 
 __all__ = [
