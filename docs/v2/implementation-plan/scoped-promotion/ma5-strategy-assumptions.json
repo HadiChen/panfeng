@@ -1,0 +1,34 @@
+{
+  "purpose": "strategy_assumptions",
+  "offline": true,
+  "research_only": true,
+  "schema_version": 1,
+  "strategy_id": "ma5_pullback_right_side",
+  "strategy_version": "1.0.0",
+  "hypothesis": "趋势或震荡市中，股价回踩 MA5 后在其右侧再度企稳时，短线延续概率偏高；仅在结构未被破坏、量价配合时取 starter 仓，失效位清晰、T+1 约束下不追高。",
+  "applicable_market_regimes": [
+    "trend",
+    "range"
+  ],
+  "applicable_sectors": [],
+  "applicable_structures": [],
+  "train_test_split": {
+    "method": "walk_forward",
+    "train_days": 120,
+    "test_days": 20,
+    "split_date": "2025-08-22",
+    "note": "固定切分 + 滚动样本外；唯一训练段与唯一样本外段严格绑定策略、版本、来源、复权、标的集与冻结日。"
+  },
+  "execution": {
+    "commission_rate": 0.0003,
+    "minimum_commission": 5.0,
+    "stamp_tax_rate": 0.001,
+    "slippage_perc": 0.0,
+    "limit_pct": 0.1,
+    "round_lot_shares": 100,
+    "t_plus_one": true,
+    "fill_model": "next_bar_open",
+    "zero_volume_rejection": true,
+    "sealed_limit_rejection": true
+  }
+}

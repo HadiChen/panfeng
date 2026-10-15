@@ -617,14 +617,14 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [x] 宽度（breadth）、涨停梯队完整度、炸板与跌停扩散计算器（**已实现（2026-10-14）**：`panfeng/data/sentiment.py` 经 `HithinkClient` 拉取 hithink 特色数据三池（limit-up-pool/limit-down-pool/limit-break-pool，原始响应由客户端不可变落盘），聚合 家数/连板分布/封单合计/炸板率（分母为零或池不可用→`None`，不冒充 0%）+ `sector_breadth_evidence` 按显式板块映射投影（池可用而 0 家是真实事实；单票在板块宽度里只是 1 家）。真实数据全链验证：2026-10-14 快照 39 涨停/11 跌停/24 炸板/炸板率 38.1%/最高 4 连板。测试见 `tests/test_sentiment_snapshot.py`（8 项，注入 runner 离线钉住分页/失败降级/不完整分页 fail-closed/板块投影）。**保留残余**：快照的定时生产接线（heartbeat 每期产出）与 `SectorView.breadth_evidence` 的每期落库仍待接。）
 - [x] thesis/sector_view 的定时生产接线（**已实现（2026-10-14）**：`tools/build_research_observation.py` 每期读取冻结 `signal-input-final.json`，拉取情绪快照并为 watchlist 每个板块组装 SectorView 落库；heartbeat 在 final signal input 之后执行该命令（offline/review 重放不拉实时数据，失败只记账降级）；迁移 015 `sentiment_snapshots` 追加式落库。**设计口径**：研究层**不自动生成 thesis**——假设/证伪条件是策展内容，自动生成等于伪造研究；SectorView 用 `unattached` 哨兵表示"未绑定 thesis 的市场观察"。真实端到端验证：2026-10-13 工件 → 70 涨停/10 跌停/19 炸板（炸板率 21.35%）+ 4 个板块视图落库、0 错误。测试见 `tests/test_research_observation.py`。）
-- [ ] 行业标签来源：模板查表已备，watchlist/config 的行业标注字段未定义。
+- [x] 行业标签来源：模板查表已备，watchlist/config 的行业标注字段未定义。（**已实现（2026-10-15 勾选审计）**：`configs/automation.yaml` 新增 `industry_by_symbol`（symbol → technology/pharma/consumer/cyclical 四粗行业之一），`AutomationConfig.industry_by_symbol` + `_validate_industry_mapping`（key 必须是 watchlist stock/etf、value 必须是已知粗标签、空合法）仿 sector 模式加载校验；`build_signal_input` 将 `industry_tag` 写入每个 signal-input 行；`tools/build_research_observation.py` 首次在生产中消费 `research.industry_template`，按板块成员行业标注附着 `industry_research`（研究问题/证伪模板）到观察 view payload。行业标签只选研究问题，绝不进 setup 评分或硬动作（`tests/test_p2_5_research.py` 不变式仍钉死）。证据：`tests/test_signal_input_builder.py`（配置读取/未知标签/非 watchlist 拒绝/`industry_tag` 行字段）+ `tests/test_research_observation.py`（`industry_template` 消费）。提交 `f15be99`。）
 - [ ] SectorView 写入时序策略（**2026-10-15 决策：先 C，B 留远**）：盘中轮（preopen/intraday）启用后暴露同交易日工件重写冲突——`duckdb_store.record_sector_view` 是纯 INSERT，唯一键 `view_id = sector_view:<板块>:<交易日>` 不含 session，每个交易日只写一次；盘中轮先占位后，权威 close 轮便永远写不进去（2026-10-15 起实测 `research_observation_failed`，此前无盘中轮故未暴露）。**影响范围已核实**：`read_sector_view` 无生产调用方，决策链的 `sector_stage` 由 signal_input 运行时从收盘 bar 现算，该错误**不污染决策链**，只影响研究观察留痕（当日留下的是首轮版本）。**已落地 C**（`panfeng/automation/heartbeat.py::RESEARCH_OBSERVATION_SESSIONS = frozenset({"close"})`）：研究观察只在 close 轮落库——盘中数据是半成品，收盘才是权威口径；"同版本重写拒绝"护栏及其测试未弱化，只是不再被触发。**B 方向（view_id 版本化）暂缓**：`sector_views.version` 列已预留（恒为 1），把唯一键改为 (view_id, version)、读最新版本，语义更完整，但**准确性要靠数据累计才能兑现**——哪些时点的板块阶段差异是"信息增量"、哪些是半成品噪声，没有足够多的同标的多日/多时点样本前定规则就是拍脑袋；且 B 要动表约束 + 迁移 + 消费方读法，属共享管线变更，须与正在改 regime/ 的线程对齐。**启动 B 的条件**（两条同时满足）：① close 轮连续多日的 sector_view 与 signal_input 现算口径形成可比样本；② 研究工件确实要接进决策链（P2-5 收口）时。在那之前保持 C 的 fail-closed 单一写入者，不静默放宽。
 
 ### P2-6 建立真实回测、样本外验证、模拟交易、复盘、结算和生命周期闭环
 
 实现内容：
 
-- [ ] 每个策略记录假设、适用市场/板块/结构、训练/测试切分、交易日执行假设、费用、滑点、涨跌停、整数手、T+1 和成交限制。
+- [x] 每个策略记录假设、适用市场/板块/结构、训练/测试切分、交易日执行假设、费用、滑点、涨跌停、整数手、T+1 和成交限制。（**已实现（2026-10-15 勾选审计）**：上述全部字段由独立工件 `ma5-strategy-assumptions.json` + `panfeng/strategies/assumptions.py` 的 `StrategyAssumptions` 记录与校验；执行假设口径与 `backtesting/analyzers.py::DEFAULT_ASSUMPTIONS` / `brokers.py` 默认一致，适用范围与 `default_registry()` 交叉核对。）
 > **勾选审计说明（2026-10-14）**：本节实现内容 615-640 与验收标准 656-666 由 2026-10-14 全量盘点确认已实现且被测试钉死（证据：`tests/test_preregistration.py` 绑定十字段/Git 锚点/路径与符号链接逃逸/哈希漂移/旧锚点保留；`tests/test_scoped_promotion.py` 冻结清单/并发写入冲突保留原字节/校验清单派生/日常监控证据/单字节校验/OOS 范围与版本漂移拒绝/策略代码身份漂移；`tests/test_lifecycle_evidence_bridge.py` 零动作 fail-close/结算门禁与复盘派生/模拟清单重验/重复结算拒绝/生命周期按范围独立评分与手工计数拒绝；`tests/test_backtest_*` 执行假设与日线局限/split 与滚动切分/盈亏比与换手与 MFE/MAE）。唯一保持未勾的是 614（假设统一绑定工件，见下方显式残余）。
 
 - [x] 回测输出交易笔数、样本量、收益、胜率、盈亏比、最大回撤、连续亏损、换手、成本后收益、MFE、MAE、分阶段/行业/标的结果、敏感性和失败样本。
@@ -664,7 +664,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 **显式残余：**
 
-- [ ] "每个策略记录假设/适用板块/结构"作为独立可被预注册引用的持久化工件（现状：执行假设与适用 regime 已进报告、registry 已声明，措辞层面的统一绑定工件未单列）。
+- [x] "每个策略记录假设/适用板块/结构"作为独立可被预注册引用的持久化工件（**已实现（2026-10-15 勾选审计）**：新增 `panfeng/strategies/assumptions.py`——`StrategyAssumptions` 冻结 DTO 记录假设/适用市场·板块·结构/训练测试切分/执行假设（费率、最低佣金、印花税、滑点、涨跌停、整手、T+1、成交模型、零成交/涨停拒收），`assumptions_from_payload` 精确字段集校验 + 与 `default_registry()` 的身份及适用范围交叉核对（漂移即拒），`load_strategy_assumptions` 单次读字节同时算 sha256 与解析 + 项目根/符号链接/`..` 逃逸拒绝，`reference()` 产出 `(path,sha256,strategy_id,strategy_version)` 描述符，`verify_assumption_reference` 供下游工件持有并重验该引用。首个工件 `docs/v2/implementation-plan/scoped-promotion/ma5-strategy-assumptions.json` 独立落盘、可被预注册/生命周期链路引用。刻意做成独立文件，避免破坏 `preregistration` JSON 的精确顶层字段集。证据：`tests/test_strategy_assumptions.py` 13 项（加载/引用/哈希漂移/篡改/路径+符号链接逃逸/字段集/未知身份/适用范围漂移/非 research_only/执行字段漂移/消费端重验）。**剩余接线**：freeze-manifest / decision_bundle / backtest 报告实际携带并逐字重验该 `assumption_artifact` 描述符（`tools/scoped_promotion.py`、`panfeng/reports/decision_bundle.py`、`panfeng/backtesting/engine.py` 的 assumptions 块）为后续增强，不影响工件本身的独立可引用性。）
 
 验收标准：
 
