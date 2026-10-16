@@ -460,6 +460,24 @@ def test_cash_is_spent_cumulatively_not_per_order() -> None:
     assert batch.rejections[0].symbol == "002185.SZ"
 
 
+def test_max_positions_blocks_a_new_symbol_when_the_book_is_full() -> None:
+    # One slot, one name already held: open_slots is zero, so a *new* name has
+    # nowhere to go. This is what pins open_slots to the holdings it counts.
+    account = _account(
+        max_positions=1,
+        positions=(
+            PositionState(
+                symbol="000426.SZ", total_quantity=500, sellable_quantity=500
+            ),
+        ),
+    )
+    batch = _build(_report(_plan("002185.SZ")), account=account)
+
+    assert batch.orders == ()
+    assert [item.reason_code for item in batch.rejections] == ["max_positions_exceeded"]
+    assert batch.rejections[0].detail["open_slots"] == 0
+
+
 def test_max_positions_blocks_a_new_symbol_but_not_an_add() -> None:
     account = _account(
         max_positions=1,
@@ -668,6 +686,14 @@ def test_account_row_without_used_risk_budget_refuses() -> None:
 def test_report_without_execution_plans_is_an_input_error() -> None:
     with pytest.raises(ValueError, match="execution_plans"):
         _build({"report_id": REPORT_ID})
+
+
+def test_shape_is_reported_before_identity() -> None:
+    # A report with neither plans nor an id is a shape problem first: telling the
+    # caller to fix the id on an artifact that cannot be projected at all sends
+    # them at the wrong thing.
+    with pytest.raises(ValueError, match="execution_plans"):
+        _build({"report_id": "  "})
 
 
 def test_report_without_an_id_is_an_input_error() -> None:

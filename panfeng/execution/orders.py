@@ -641,11 +641,15 @@ def build_paper_orders(
     trade_date = _iso_date(trade_date, "trade_date")
     session = _text(session, "session")
     created_at = _text(created_at, "created_at")
-    report_id = _text(report.get("report_id"), "report_id")
 
+    # Shape before identity: a report with no plans is the more fundamental
+    # problem, and reporting it first means the caller is not told to fix an id
+    # on an artifact that cannot be projected at all.
     plans = report.get("execution_plans")
     if not isinstance(plans, Sequence) or isinstance(plans, (str, bytes)):
         raise ValueError("report has no execution_plans list")
+
+    report_id = _text(report.get("report_id"), "report_id")
 
     budget_by_symbol = _budget_by_symbol(report)
     candidate_by_symbol = _candidate_by_symbol(report)
