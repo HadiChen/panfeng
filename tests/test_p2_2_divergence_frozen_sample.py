@@ -11,6 +11,11 @@ This closes the "RSI / RSI-divergence has no independent real frozen sample"
 half of TODO 473. The relative-strength-divergence half still needs the
 ``000001.SH`` benchmark series to be persisted first (it is not in
 ``daily_bars``), and the four-scenario / end-to-end items (492, 494) remain.
+
+TODO 490 / 492 (single soft divergence never changes the hard action) are pinned
+by the ``p2_2_rsi_bearish_divergence`` sample: a real isolated bearish RSI
+divergence (MACD and relative strength both ``none``) replayed through the real
+``apply_risk_overlay`` in both the watch-only and the confirmed-entry scenario.
 """
 
 from __future__ import annotations
@@ -30,11 +35,13 @@ from panfeng.indicators.divergence import (
     rsi_divergence,
 )
 from panfeng.indicators.features import relative_strength
+from panfeng.indicators.momentum import macd_divergence
 from panfeng.indicators.relative_strength_producer import (
     RELATIVE_STRENGTH_ALGORITHM_VERSION,
     relative_strength_indicator,
 )
 from panfeng.indicators.rsi import RSI_ALGORITHM_VERSION, rsi
+from panfeng.risk.overlay import apply_risk_overlay
 
 EVIDENCE_DIR = (
     Path(__file__).resolve().parents[1]
@@ -100,6 +107,35 @@ def _replay(payload: dict) -> dict[str, Any]:
             "relative_strength_indicator": indicator.to_dict(),
             "relative_strength_divergence": divergence.to_dict(),
         }
+    if payload["sample"] == "p2_2_rsi_bearish_divergence":
+        # TODO 490/492: the real isolated bearish RSI divergence.  All three
+        # producers are replayed so the "isolated" claim itself is re-derived,
+        # not trusted from the frozen metadata.
+        rsi_series = rsi(frame["close"], period=payload["rsi_period"])
+        rs_series = relative_strength(
+            frame["close"], frame["benchmark_close"], window=payload["rs_window"]
+        )
+        return {
+            "rsi14": float(rsi_series.iloc[-1]),
+            "relative_strength": float(rs_series.iloc[-1]),
+            "rsi_divergence": rsi_divergence(
+                frame["close"],
+                rsi_series,
+                data_date=payload["data_date"],
+                adjustment_mode=payload["adjust"],
+            ).to_dict(),
+            "macd_divergence": macd_divergence(
+                frame["close"],
+                data_date=payload["data_date"],
+                adjustment_mode=payload["adjust"],
+            ).to_dict(),
+            "relative_strength_divergence": relative_strength_divergence(
+                frame["close"],
+                rs_series,
+                data_date=payload["data_date"],
+                adjustment_mode=payload["adjust"],
+            ).to_dict(),
+        }
     raise AssertionError(f"unknown sample kind: {payload['sample']}")
 
 
@@ -126,6 +162,17 @@ def test_frozen_p2_2_sample_replays_field_for_field(sample):
         _assert_result_matches(
             name, payload["rsi_divergence"], replayed["rsi_divergence"]
         )
+    elif payload["sample"] == "p2_2_rsi_bearish_divergence":
+        assert replayed["rsi14"] == pytest.approx(payload["rsi14"]), name
+        assert replayed["relative_strength"] == pytest.approx(
+            payload["relative_strength"]
+        ), name
+        for key in (
+            "rsi_divergence",
+            "macd_divergence",
+            "relative_strength_divergence",
+        ):
+            _assert_result_matches(name, payload[key], replayed[key])
     else:
         assert replayed["relative_strength"] == pytest.approx(
             payload["relative_strength"]
@@ -151,6 +198,20 @@ def test_frozen_p2_2_producer_versions_are_current(sample):
             payload["rsi_divergence_algorithm_version"]
             == RSI_DIVERGENCE_ALGORITHM_VERSION
         )
+    elif payload["sample"] == "p2_2_rsi_bearish_divergence":
+        assert payload["rsi_algorithm_version"] == RSI_ALGORITHM_VERSION
+        assert (
+            payload["rsi_divergence_algorithm_version"]
+            == RSI_DIVERGENCE_ALGORITHM_VERSION
+        )
+        assert (
+            payload["relative_strength_algorithm_version"]
+            == RELATIVE_STRENGTH_ALGORITHM_VERSION
+        )
+        assert (
+            payload["relative_strength_divergence_algorithm_version"]
+            == RELATIVE_STRENGTH_DIVERGENCE_ALGORITHM_VERSION
+        )
     else:
         assert (
             payload["relative_strength_algorithm_version"]
@@ -170,9 +231,63 @@ def test_frozen_p2_2_divergence_is_a_fact_not_a_verdict(sample):
     _, payload = sample
     key = (
         "rsi_divergence"
-        if payload["sample"] == "p2_2_rsi_divergence"
+        if payload["sample"] != "p2_2_relative_strength_divergence"
         else "relative_strength_divergence"
     )
     values = payload[key]["values"]
     assert values["divergence"] in {"none", "bearish", "bullish"}
     assert "action" not in values and "verdict" not in values
+
+
+def _bearish_sample() -> dict:
+    for name, payload in _samples():
+        if payload["sample"] == "p2_2_rsi_bearish_divergence":
+            return payload
+    raise AssertionError("the isolated bearish RSI sample must be frozen")
+
+
+def test_frozen_bearish_sample_is_an_isolated_single_soft_divergence():
+    # TODO 492 "only RSI" scenario: the replayed kinds (re-derived, not trusted)
+    # must show exactly one bearish family.
+    payload = _bearish_sample()
+    replayed = _replay(payload)
+    kinds = {
+        "macd": replayed["macd_divergence"]["values"]["divergence"],
+        "rsi": replayed["rsi_divergence"]["values"]["divergence"],
+        "relative_strength": replayed["relative_strength_divergence"]["values"][
+            "divergence"
+        ],
+    }
+    assert kinds == {"macd": "none", "rsi": "bearish", "relative_strength": "none"}
+    assert payload["divergence_kinds"] == kinds
+
+
+@pytest.mark.parametrize("scenario", ["watch_only", "confirmed_entry_no_position"])
+def test_frozen_bearish_sample_overlay_only_downgrades_never_vetoes(scenario):
+    # TODO 490: the real overlay applied to the real mapped fields of a real
+    # bearish divergence must downgrade (attach a warning) and must never (a)
+    # veto, (b) create an action where none existed, or (c) destroy an existing
+    # entry action.  A fresh overlay run must reproduce the frozen outcome.
+    payload = _bearish_sample()
+    frozen = payload["overlay_cases"][scenario]
+    assessment = apply_risk_overlay(frozen["candidate"])
+
+    assert str(assessment.status) == frozen["status"] == "downgrade"
+    assert str(assessment.overlay) == frozen["overlay"] == "divergence_warning"
+    assert (
+        list(assessment.reason_codes)
+        == frozen["reason_codes"]
+        == ["bearish_divergence"]
+    )
+    assert list(assessment.evidence_families) == ["momentum"]
+    assert assessment.hard_veto is False
+    assert str(assessment.action_after) == frozen["action_after"]
+
+    if scenario == "watch_only":
+        # No action existed and none may be created.
+        assert frozen["action_before"] == "no_action"
+        assert frozen["action_after"] == "no_action"
+    else:
+        # A confirmed entry survives a single soft divergence untouched.
+        assert frozen["action_before"] == "open"
+        assert frozen["action_after"] == "open"
