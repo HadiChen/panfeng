@@ -24,8 +24,15 @@ import pandas as pd
 import pytest
 
 from panfeng.indicators.divergence import (
+    RELATIVE_STRENGTH_DIVERGENCE_ALGORITHM_VERSION,
     RSI_DIVERGENCE_ALGORITHM_VERSION,
+    relative_strength_divergence,
     rsi_divergence,
+)
+from panfeng.indicators.features import relative_strength
+from panfeng.indicators.relative_strength_producer import (
+    RELATIVE_STRENGTH_ALGORITHM_VERSION,
+    relative_strength_indicator,
 )
 from panfeng.indicators.rsi import RSI_ALGORITHM_VERSION, rsi
 
@@ -60,27 +67,45 @@ def _samples() -> list[tuple[str, dict]]:
 
 def _replay(payload: dict) -> dict[str, Any]:
     frame = pd.DataFrame(payload["input_slice"])
-    rsi_series = rsi(frame["close"], period=payload["rsi_period"])
-    divergence = rsi_divergence(
-        frame["close"],
-        rsi_series,
-        data_date=payload["data_date"],
-        adjustment_mode=payload["adjust"],
-    )
-    return {
-        "rsi14": float(rsi_series.iloc[-1]),
-        "rsi_divergence": divergence.to_dict(),
-    }
+    if payload["sample"] == "p2_2_rsi_divergence":
+        rsi_series = rsi(frame["close"], period=payload["rsi_period"])
+        divergence = rsi_divergence(
+            frame["close"],
+            rsi_series,
+            data_date=payload["data_date"],
+            adjustment_mode=payload["adjust"],
+        )
+        return {
+            "rsi14": float(rsi_series.iloc[-1]),
+            "rsi_divergence": divergence.to_dict(),
+        }
+    if payload["sample"] == "p2_2_relative_strength_divergence":
+        rs_series = relative_strength(
+            frame["close"], frame["benchmark_close"], window=payload["rs_window"]
+        )
+        divergence = relative_strength_divergence(
+            frame["close"],
+            rs_series,
+            data_date=payload["data_date"],
+            adjustment_mode=payload["adjustment_mode"],
+        )
+        indicator = relative_strength_indicator(
+            frame["close"],
+            frame["benchmark_close"],
+            data_date=payload["data_date"],
+            adjustment_mode=payload["adjustment_mode"],
+        )
+        return {
+            "relative_strength": float(rs_series.iloc[-1]),
+            "relative_strength_indicator": indicator.to_dict(),
+            "relative_strength_divergence": divergence.to_dict(),
+        }
+    raise AssertionError(f"unknown sample kind: {payload['sample']}")
 
 
-@pytest.mark.parametrize("sample", _samples(), ids=lambda item: item[0])
-def test_frozen_p2_2_rsi_divergence_replays_field_for_field(sample):
-    name, payload = sample
-    replayed = _replay(payload)
-
-    assert replayed["rsi14"] == pytest.approx(payload["rsi14"]), name
-    frozen = dict(payload["rsi_divergence"])
-    fresh = replayed["rsi_divergence"]
+def _assert_result_matches(name: str, frozen: dict, fresh: dict) -> None:
+    frozen = dict(frozen)
+    fresh = dict(fresh)
     frozen.pop("calculated_at")
     fresh.pop("calculated_at")
     assert frozen["status"] == fresh["status"], name
@@ -92,20 +117,62 @@ def test_frozen_p2_2_rsi_divergence_replays_field_for_field(sample):
 
 
 @pytest.mark.parametrize("sample", _samples(), ids=lambda item: item[0])
+def test_frozen_p2_2_sample_replays_field_for_field(sample):
+    name, payload = sample
+    replayed = _replay(payload)
+
+    if payload["sample"] == "p2_2_rsi_divergence":
+        assert replayed["rsi14"] == pytest.approx(payload["rsi14"]), name
+        _assert_result_matches(
+            name, payload["rsi_divergence"], replayed["rsi_divergence"]
+        )
+    else:
+        assert replayed["relative_strength"] == pytest.approx(
+            payload["relative_strength"]
+        ), name
+        _assert_result_matches(
+            name,
+            payload["relative_strength_indicator"],
+            replayed["relative_strength_indicator"],
+        )
+        _assert_result_matches(
+            name,
+            payload["relative_strength_divergence"],
+            replayed["relative_strength_divergence"],
+        )
+
+
+@pytest.mark.parametrize("sample", _samples(), ids=lambda item: item[0])
 def test_frozen_p2_2_producer_versions_are_current(sample):
     _, payload = sample
-    assert payload["rsi_algorithm_version"] == RSI_ALGORITHM_VERSION
-    assert (
-        payload["rsi_divergence_algorithm_version"] == RSI_DIVERGENCE_ALGORITHM_VERSION
-    )
+    if payload["sample"] == "p2_2_rsi_divergence":
+        assert payload["rsi_algorithm_version"] == RSI_ALGORITHM_VERSION
+        assert (
+            payload["rsi_divergence_algorithm_version"]
+            == RSI_DIVERGENCE_ALGORITHM_VERSION
+        )
+    else:
+        assert (
+            payload["relative_strength_algorithm_version"]
+            == RELATIVE_STRENGTH_ALGORITHM_VERSION
+        )
+        assert (
+            payload["relative_strength_divergence_algorithm_version"]
+            == RELATIVE_STRENGTH_DIVERGENCE_ALGORITHM_VERSION
+        )
 
 
 @pytest.mark.parametrize("sample", _samples(), ids=lambda item: item[0])
 def test_frozen_p2_2_divergence_is_a_fact_not_a_verdict(sample):
-    # The producer only reports the divergence fact (none/bearish/bullish + the
-    # pivots); it never emits a buy/sell action. Action invariants live in the
+    # The producers only report the divergence fact (none/bearish/bullish + the
+    # pivots); they never emit a buy/sell action. Action invariants live in the
     # risk-overlay suite (single soft divergence only downgrades, never vetoes).
     _, payload = sample
-    values = payload["rsi_divergence"]["values"]
+    key = (
+        "rsi_divergence"
+        if payload["sample"] == "p2_2_rsi_divergence"
+        else "relative_strength_divergence"
+    )
+    values = payload[key]["values"]
     assert values["divergence"] in {"none", "bearish", "bullish"}
     assert "action" not in values and "verdict" not in values
