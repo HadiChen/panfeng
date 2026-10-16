@@ -67,6 +67,27 @@ def test_single_optional_soft_risk_cannot_create_a_hard_veto():
     assert result.hard_veto is False
 
 
+def test_divergence_acceleration_sector_escape_without_price_damage_only_downgrades():
+    # P2-2 / 486, reconciled with the frozen P0-5 boundary: 高位加速 + 板块撤退
+    # + 资金逃逸 + 背离 的组合，在没有价格/盘中结构损害（vwap_lost /
+    # intraday_weakness / structure_damage）时只降级、不硬否决。acceleration 被
+    # 刻意设计为永不否决；硬否决由价格结构破坏 + 板块/逃逸/盘中走弱组合承担
+    # (divergence_vwap_sector_veto / divergence_risk_veto)。
+    result = apply_risk_overlay(
+        {
+            "bearish_divergence": True,
+            "divergence_grade": "tactical_downgrade",
+            "acceleration_risk": "confirmed",
+            "sector_retreat": True,
+            "capital_escape_state": "suspected",
+        }
+    )
+
+    assert result.status is RiskDecisionStatus.DOWNGRADE
+    assert result.hard_veto is False
+    assert set(result.evidence_families) == {"momentum", "sector", "risk"}
+
+
 def test_same_tactical_risk_resolves_differently_with_and_without_position():
     flat = apply_risk_overlay(
         {
