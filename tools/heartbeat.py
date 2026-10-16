@@ -61,6 +61,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--generated-at", default=None)
     parser.add_argument("--output-json", default=None)
+    parser.add_argument(
+        "--watchlist",
+        default=None,
+        help="watchlist YAML the run should trade (relative paths resolve "
+        "against --root); defaults to configs/watchlist.yaml, the release "
+        "baseline pool",
+    )
     parser.add_argument("--format", choices=("json", "text"), default="text")
     parser.add_argument(
         "--allow-non-trading-day",
@@ -109,7 +116,7 @@ def main(
             else Path(__file__).resolve().parents[1]
         )
         app = load_config(root)
-        watchlist_path = root / "configs" / "watchlist.yaml"
+        watchlist_path = _resolve_watchlist_path(args.watchlist, root)
         automation_path = root / "configs" / "automation.yaml"
         watchlist = load_watchlist(path=watchlist_path, root=root)
         automation = load_automation_config(
@@ -228,6 +235,33 @@ def _trade_date(raw: str | None, local: datetime) -> date:
     if value.isoformat() != raw:
         raise ValueError("date must be an ISO calendar date")
     return value
+
+
+def _resolve_watchlist_path(raw: str | None, root: Path) -> Path:
+    """Pick the pool this run trades.
+
+    Paper trading has to be able to trade a pool the release baseline does not
+    contain, so the hardcoded ``configs/watchlist.yaml`` gets an override.  The
+    default is left byte-identical: release runs still read the baseline file
+    and still make the universe manifest cite it.
+
+    An explicit pool must live inside the project root.  The point-in-time
+    universe manifest records a root-relative path, and a pool outside the root
+    could only be written down as an absolute path -- which would bake this
+    machine's layout into a frozen artifact.  Refuse rather than invent.
+    """
+
+    if raw is None:
+        return root / "configs" / "watchlist.yaml"
+    candidate = Path(raw).expanduser()
+    resolved = (
+        candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+    )
+    try:
+        resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("watchlist must live inside the project root") from exc
+    return resolved
 
 
 def _default_session(local: datetime) -> str:

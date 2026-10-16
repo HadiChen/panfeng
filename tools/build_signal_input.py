@@ -98,6 +98,8 @@ def main(
             config=automation,
             probe_paths=tuple(Path(value).expanduser() for value in args.probe_json),
             project_root=root,
+            # 登记真实池子：universe manifest 不再写死 configs/watchlist.yaml。
+            watchlist_path=watchlist_path,
             allow_universe_create=(
                 (now or datetime.now(timezone.utc)).astimezone(MARKET_TZ).date()
                 == date.fromisoformat(args.trade_date)

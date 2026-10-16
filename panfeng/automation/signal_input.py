@@ -588,6 +588,7 @@ def build_signal_input(
     probe_paths: Sequence[str | Path] = (),
     project_root: str | Path | None = None,
     allow_universe_create: bool = False,
+    watchlist_path: str | Path | None = None,
 ) -> dict[str, Any]:
     requested_date = _iso_trade_date(trade_date)
     root = Path(project_root or Path(db_path).resolve().parent).resolve()
@@ -1252,6 +1253,8 @@ def build_signal_input(
             requested_date=requested_date,
             watchlist=watchlist,
             required_facts=required_facts,
+            watchlist_path=watchlist_path,
+            project_root=root,
         )
         persisted_universe = store.read_universe_snapshot(requested_date)
         if persisted_universe is None:
@@ -1435,12 +1438,49 @@ def _observation_for_frozen_fact(
     )
 
 
+_DEFAULT_WATCHLIST_MANIFEST_PATH = "configs/watchlist.yaml"
+
+
+def _watchlist_manifest_path(
+    watchlist_path: str | Path | None,
+    *,
+    project_root: str | Path | None,
+) -> str:
+    """The pool file to record in the frozen universe manifest.
+
+    The manifest used to hard-code ``configs/watchlist.yaml``.  That is true for
+    the release baseline but becomes a false provenance the moment the run
+    trades a different pool, which is exactly what paper trading needs to do.
+    It is also the opposite of the lifecycle-evidence rule that an independent
+    manifest must never point at the default pool.
+
+    Recorded as a **root-relative** path on purpose: frozen artifacts have to
+    reproduce on another machine, and an absolute path would bake this machine's
+    directory layout into them.  A pool outside the project root cannot be
+    recorded honestly, so it is refused instead of being rewritten into
+    something plausible.
+    """
+
+    if watchlist_path is None:
+        return _DEFAULT_WATCHLIST_MANIFEST_PATH
+    if project_root is None:
+        raise ValueError("watchlist_path requires project_root")
+    resolved = Path(watchlist_path).expanduser().resolve()
+    root = Path(project_root).expanduser().resolve()
+    try:
+        return resolved.relative_to(root).as_posix()
+    except ValueError as exc:
+        raise ValueError("watchlist must live inside the project root") from exc
+
+
 def _point_in_time_universe_manifest(
     *,
     run_id: str,
     requested_date: date,
     watchlist: Mapping[str, list[str]],
     required_facts: Mapping[str, tuple[Symbol, str, str]],
+    watchlist_path: str | Path | None = None,
+    project_root: str | Path | None = None,
 ) -> FrozenRunInputManifest:
     groups_by_symbol: dict[str, list[str]] = {}
     for group, values in watchlist.items():
@@ -1491,7 +1531,9 @@ def _point_in_time_universe_manifest(
             "watchlist": {
                 "version": watchlist_version,
                 "kind": "inline_snapshot",
-                "path": "configs/watchlist.yaml",
+                "path": _watchlist_manifest_path(
+                    watchlist_path, project_root=project_root
+                ),
             },
             "members": members,
             "excluded": excluded,
