@@ -470,7 +470,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 验收标准：
 
 - [x] 时间截断、预热不足、复权变化、算法版本变化、缺失输入和相同输入幂等测试全部通过。
-- [ ] 每项指标至少有一个真实可追溯样本和最终动作不变量验证。（**部分（2026-10-14 勾选审计）**：MACD/布林/VWAP/MACD 背离/顶部结构/筹码有 `batch-9-real-indicators` 真实字节重放，ATR 有 `batch-15-atr-real-data`，筹码有 `p2-3-chip-real-sample`，布林/VCP/锚定 VWAP/ATR 有 `p2-4-indicators-real-data`，且各自有最终动作不变量测试；**RSI 与 RSI/相对板块强度背离尚无独立真实冻结样本目录**，故本项保持未勾，待按同一模式补 `p2-2-*` 证据后关闭。）
+- [ ] 每项指标至少有一个真实可追溯样本和最终动作不变量验证。（**部分（2026-10-14 勾选审计）**：MACD/布林/VWAP/MACD 背离/顶部结构/筹码有 `batch-9-real-indicators` 真实字节重放，ATR 有 `batch-15-atr-real-data`，筹码有 `p2-3-chip-real-sample`，布林/VCP/锚定 VWAP/ATR 有 `p2-4-indicators-real-data`，且各自有最终动作不变量测试。**2026-10-15 更新**：RSI 背离已按同一模式补 `p2-2-divergence-real-data/`（`p2_2_rsi_divergence_002185.SZ.json`，生产库 forward/hithink 真实日线冻结，`tests/test_p2_2_divergence_frozen_sample.py` 离线重放逐字段复现）；**仍保持未勾**：RSI/相对板块强度背离中的**相对强度背离**缺独立真实冻结样本——其基准 `000001.SH` 尚未持久化进 `daily_bars`（`signal_input` 现经 `_history_frame` 取数），需先把基准序列落库才能冻结；此外 492 的"只有 RSI/只有相对强度/只有 MACD/三者组合"四场景与 494 的端到端贯通样本仍待补。）
 
 ### P2-2 实现动能指标和背离真实生产器
 
