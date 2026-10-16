@@ -652,7 +652,15 @@ def build_signal_input(
             generated_at=generated_at,
             benchmark_history=benchmark_history,
         )
-        if time_context.expected_data_date != anchor_date:
+        # 行锚点与事实锚点是两个概念，只有单锚点会话（preopen/close）才要求重合。
+        # TimeContext.expected_data_date 描述"事实选取所期望的数据日期"——非 close
+        # 会话恒为上一交易日（data/time_context.py）；而 intraday 的行锚点按设计文档
+        # 是运行日本身（当日日线是未收盘的半成品种子，晚上的 close 轮会重抓覆盖）。
+        # intraday 两者天然不等，2026-10-16 曾因画等号导致所有盘中轮必败。
+        if (
+            mode in _SINGLE_ANCHOR_SESSIONS
+            and time_context.expected_data_date != anchor_date
+        ):
             raise ValueError(
                 "signal input anchor date does not match expected data date"
             )
@@ -1337,6 +1345,9 @@ def _preopen_anchor_date(
     if anchor >= requested_date:
         raise ValueError("preopen anchor date must be earlier than the run date")
     return anchor
+
+
+_SINGLE_ANCHOR_SESSIONS = frozenset({"preopen", "close"})
 
 
 def _fact_time_context(

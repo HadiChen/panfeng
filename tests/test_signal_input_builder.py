@@ -1909,3 +1909,89 @@ def test_build_signal_input_preopen_without_completed_history_fails_closed(
     db_path = tmp_path / "empty.duckdb"
     with pytest.raises(ValueError, match="no completed daily history"):
         _build_preopen_signal_input(db_path)
+
+
+# ---------------------------------------------------------------------------
+# intraday 锚点（2026-10-16）：行锚运行日 ≠ fact provenance 的期望数据日期。
+#
+# `TimeContext.expected_data_date` 对非 close 会话恒为上一交易日
+# （data/time_context.py），它描述的是"last completed daily bar"的事实选取；
+# 而 intraday 的行锚点按 phase7「Daily-bar anchor by session」口径是运行日
+# 本身（半成品种子，晚上的 close 轮会覆盖）。二者天然不等——把 `expected_data_date`
+# 与 `anchor_date` 画等号会让盘中所有 intraday 轮必败
+# （signal input anchor date does not match expected data date）。
+# 该不变量只对单锚点会话（preopen/close）成立，本用例钉住这条边界。
+# ---------------------------------------------------------------------------
+
+INTRADAY_GENERATED_AT = datetime.combine(
+    TARGET_DATE,
+    datetime.min.time(),
+    tzinfo=timezone(timedelta(hours=8)),
+).replace(hour=10, minute=36)
+
+
+def _rewind_facts_for_intraday(db_path: Path) -> None:
+    """事实时间戳回退到盘中时点之前；当天行情行保留（intraday 就是要读它）。"""
+    checked_at = (
+        (INTRADAY_GENERATED_AT - timedelta(minutes=5))
+        .astimezone(timezone.utc)
+        .replace(tzinfo=None)
+    )
+    requested_at = (
+        (INTRADAY_GENERATED_AT - timedelta(minutes=10))
+        .astimezone(timezone.utc)
+        .replace(tzinfo=None)
+    )
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            "UPDATE fact_provenance SET checked_at = ?, requested_at = ?, as_of = ?",
+            [checked_at, requested_at, checked_at],
+        )
+    raw_requested_at = (INTRADAY_GENERATED_AT - timedelta(minutes=10)).astimezone(
+        timezone.utc
+    )
+    for raw_file in sorted((db_path.parent / "raw").rglob("*.json")):
+        envelope = json.loads(raw_file.read_text(encoding="utf-8"))
+        envelope["requested_at"] = raw_requested_at.isoformat()
+        raw_file.write_text(json.dumps(envelope, sort_keys=True), encoding="utf-8")
+        digest = _raw_artifact(raw_file)["content_hash"]
+        with DuckDBStore(db_path) as store:
+            store.connection.execute(
+                "UPDATE fact_provenance SET raw_content_hash = ? WHERE raw_path = ?",
+                [digest, str(raw_file)],
+            )
+
+
+def _build_intraday_signal_input(db_path: Path) -> dict[str, Any]:
+    return build_signal_input(
+        db_path,
+        run_id=f"{TARGET_DATE_TEXT}-intraday-signal-input-test",
+        trade_date=TARGET_DATE_TEXT,
+        generated_at=INTRADAY_GENERATED_AT,
+        mode="intraday",
+        watchlist=_test_watchlist(),
+        config=_test_config(db_path.parent / "automation-output"),
+        probe_paths=(),
+        project_root=db_path.parent,
+        allow_universe_create=True,
+    )
+
+
+def test_build_signal_input_intraday_anchors_rows_to_run_date_with_prior_day_facts(
+    tmp_path: Path,
+):
+    db_path = _seed_signal_input_db(tmp_path)
+    _rewind_facts_for_intraday(db_path)
+    _write_prev_day_history_status(db_path)
+
+    payload = _build_intraday_signal_input(db_path)
+
+    rows = {row["code"]: row for row in payload["rows"]}
+    # 运行标识属运行日，数据行按 intraday 口径锚运行日（半成品）。
+    assert payload["trade_date"] == TARGET_DATE_TEXT
+    assert rows["002185.SZ"]["trade_date"] == TARGET_DATE_TEXT
+    assert rows["159652.SZ"]["trade_date"] == TARGET_DATE_TEXT
+    # 事实 provenance 仍按 TimeContext 取上一交易日 —— 与 anchor 不同是被允许的。
+    facts = payload["fact_input"]["payload"]["facts"]
+    assert facts
+    assert {fact["data_date"] for fact in facts} == {PREV_DATE_TEXT}
