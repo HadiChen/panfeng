@@ -184,10 +184,19 @@ def intraday_vwap(
         typical=typical[tail_start:],
     )
 
-    session_low = min(value for value in lows if value is not None and value == value)
+    # ``low`` is a per-reading input, not a precondition for the whole result: a
+    # provider that carries no low (tencent) still yields a valid VWAP, and only
+    # ``left_low`` becomes unknown. This must never raise - it runs in the
+    # production path, where an exception would break the daily run.
+    finite_lows = [value for value in lows if value is not None and value == value]
+    session_low = min(finite_lows) if finite_lows else None
     last_close = closes[-1]
     last_above_vwap = last_close >= day_vwap
-    left_low = last_close > session_low * (1 + epsilon_pct) if session_low else None
+    left_low = (
+        last_close > session_low * (1 + epsilon_pct)
+        if session_low is not None
+        else None
+    )
     tail_opened_below = (
         closes[tail_start] < day_vwap if closes[tail_start] is not None else None
     )

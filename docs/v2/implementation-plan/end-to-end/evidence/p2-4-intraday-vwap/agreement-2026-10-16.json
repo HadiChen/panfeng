@@ -1,0 +1,1342 @@
+{
+  "comparisons": 60,
+  "conclusive": false,
+  "day_vwap_agree_rate": 1.0,
+  "day_vwap_rel_diff": {
+    "max": 2.9180118356134025e-05,
+    "median": 3.5675919694956275e-10
+  },
+  "last_above_vwap_agree_rate": 1.0,
+  "min_sessions": 20,
+  "rows": [
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 30.9185773582529,
+        "tencent": 30.918577355702055
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 8.250201292296603e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000426.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.0016447454943657e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 29.725800147438473,
+        "tencent": 29.725800150414283
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.0010865328681957e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000603.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.418562789929366e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 53.783721813098964,
+        "tencent": 53.78372181895055
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.0879852188809558e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002156.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.589366142950362e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 15.425637269594436,
+        "tencent": 15.42563727037382
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 5.0525216888820273e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002185.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 4.932114043899746e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 49.57341393099794,
+        "tencent": 49.57341391074438
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 4.085568700673317e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002837.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 8.057836832378423e-05
+    },
+    {
+      "bars": {
+        "akshare": 185,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 2.140979733572089,
+        "tencent": 2.140979727430359
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.8686540783178765e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159511.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 9.890817269454952e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 0.6229529841923891,
+        "tencent": 0.6229529852756267
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.7388753842864038e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159516.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 1.790828627779389e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 1.4654752279125316,
+        "tencent": 1.4654752322659936
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.9706827832540192e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159652.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 9.62970899900134e-06
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 28.071522885016325,
+        "tencent": 28.07152288997272
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.7656307518023054e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "300499.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 1.1101642598450001e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 80.78649111115394,
+        "tencent": 80.78649111494471
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 4.692336385404969e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "301018.SZ",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 8.051547960018556e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 122.38102199123959,
+        "tencent": 122.37745095063504
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.9180118356134025e-05,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600183.SH",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 2.4090060828699172e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 60.799374272826476,
+        "tencent": 60.79991014496018
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 8.813738275993086e-06,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600584.SH",
+      "trade_date": "2026-10-12",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.096222746217005e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 29.808184454584865,
+        "tencent": 29.808184456727446
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 7.187895749704018e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000426.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 4.4350112682353715e-06
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 28.718096070364346,
+        "tencent": 28.718096069694536
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.332365181171169e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000603.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0001253406663636085
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 53.099141769096825,
+        "tencent": 53.09914175823166
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.0462034614893908e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002156.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 5.165507013377338e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 15.036168508413867,
+        "tencent": 15.036168505359297
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.0314815765256235e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002185.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 6.349433799046186e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 48.0168831094334,
+        "tencent": 48.01688311599117
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.3657215990453163e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002837.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 1.7697540908160473e-06
+    },
+    {
+      "bars": {
+        "akshare": 216,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 2.0916485696796734,
+        "tencent": 2.091648569229036
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.1544599404997506e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159511.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 6.805717319977001e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 0.6085708978630016,
+        "tencent": 0.6085708981017413
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.9229561497541437e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159516.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 5.5039936636910256e-05
+    },
+    {
+      "bars": {
+        "akshare": 236,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 1.4401541131962323,
+        "tencent": 1.440154114497422
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 9.035071927374701e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159652.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.406025665393468e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 27.845347954329196,
+        "tencent": 27.845347953771594
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.0024959484132013e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "300499.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 9.981983728140063e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 77.66482628931024,
+        "tencent": 77.66482636554508
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 9.81587731118305e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "301018.SZ",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.405108108713544e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 118.00521835362503,
+        "tencent": 118.0052183575234
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.3035645060597665e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600183.SH",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 2.1990407277130703e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 59.26029300162771,
+        "tencent": 59.26029300442447
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 4.7194504364923706e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600584.SH",
+      "trade_date": "2026-10-13",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 1.8362045952916936e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 29.651877818994365,
+        "tencent": 29.651877819687556
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.3377652045385548e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000426.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00023972792095477952
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 28.831360427837048,
+        "tencent": 28.831360428851127
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.5172793513153703e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000603.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.535820880301327e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 52.67089237557596,
+        "tencent": 52.67089237892867
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 6.365394543774101e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002156.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0001697022738622585
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 14.992092656924571,
+        "tencent": 14.9920926563427
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.8811830013860015e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002185.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 8.153819645526296e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 48.067186994779114,
+        "tencent": 48.067187010272605
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.2232988657824284e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002837.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 6.45563951628748e-05
+    },
+    {
+      "bars": {
+        "akshare": 234,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 2.106170161330076,
+        "tencent": 2.1061701676473854
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.9994296989013562e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159511.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0003567988952339009
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 0.6118968433588633,
+        "tencent": 0.6118968465492047
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 5.213855017861565e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159516.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00011233220280207503
+    },
+    {
+      "bars": {
+        "akshare": 236,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 1.4394213932707192,
+        "tencent": 1.43942139924205
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 4.148424345169682e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159652.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.7281823309829265e-06
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 27.821217471763358,
+        "tencent": 27.82121747377427
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 7.227974660550357e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "300499.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 1.525991704237965e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 78.72415769943217,
+        "tencent": 78.72415762012535
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.0074012564201212e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "301018.SZ",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.602655358007287e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 122.63480445208481,
+        "tencent": 122.63472946948559
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 6.114301928740766e-07,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600183.SH",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0001545812633391208
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 59.68802383042612,
+        "tencent": 59.688073707406936
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 8.356275979231079e-07,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600584.SH",
+      "trade_date": "2026-10-14",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00011515152824104842
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 28.12485128589646,
+        "tencent": 28.124851287640983
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 6.202774031894083e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000426.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.76057194614131e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 27.48029169299036,
+        "tencent": 27.4802916901378
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.0380381365139927e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000603.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 4.44975023164427e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 49.77951957913503,
+        "tencent": 49.7795195858529
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.3495260881541042e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002156.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00020382534328118972
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 14.241650567876073,
+        "tencent": 14.24165057009167
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.555716161091594e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002185.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 4.634074478369865e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 45.187759249167975,
+        "tencent": 45.187759274097296
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 5.516830495075281e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002837.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.726030317159621e-05
+    },
+    {
+      "bars": {
+        "akshare": 190,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 2.0151174640826186,
+        "tencent": 2.0151174506727205
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 6.65464835896086e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159511.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.001094356846683599
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 0.5888747270552678,
+        "tencent": 0.5888747273073734
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 4.281142627402498e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159516.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00032229189217676096
+    },
+    {
+      "bars": {
+        "akshare": 237,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 1.3836055730279586,
+        "tencent": 1.3836055694105251
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.6144976134343723e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159652.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 7.560274576963173e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 26.52434784498222,
+        "tencent": 26.52434785535824
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.9118850732088266e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "300499.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00016472566098773997
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 74.55609730269603,
+        "tencent": 74.55609720438568
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.318609147752638e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "301018.SZ",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00018117613993650272
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 115.98368146148472,
+        "tencent": 115.98384834446264
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.4388477392642543e-06,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600183.SH",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00032992534409380896
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 56.776759879075826,
+        "tencent": 56.776660505204305
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.75025765291138e-06,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600584.SH",
+      "trade_date": "2026-10-15",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0005598237846110952
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 28.818469248258292,
+        "tencent": 28.818469247466023
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 2.7491722562120465e-11,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000426.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.201130065458971e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 27.82586048741025,
+        "tencent": 27.825860476338786
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.978839667152429e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "000603.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 9.982622975001646e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 49.45202916571355,
+        "tencent": 49.45202917319426
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.5127214878713585e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002156.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00019981554433576437
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 14.234690891894349,
+        "tencent": 14.234690893828699
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.3588981903219505e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002185.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00017884867729575313
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 45.363425518076866,
+        "tencent": 45.36342550966008
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.8554118475608937e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "002837.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 5.5445644376351934e-05
+    },
+    {
+      "bars": {
+        "akshare": 236,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 1.9999582328461363,
+        "tencent": 1.9999582355080852
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.3310022369729519e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159511.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0002644563834537592
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 0.6017411425006779,
+        "tencent": 0.6017411430989881
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 9.942982731653873e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159516.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00028047613741391097
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 1.389536809566603,
+        "tencent": 1.389536813754575
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.013933804467734e-09,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "159652.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 3.311239919661135e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 26.235275148534594,
+        "tencent": 26.235275145819553
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 1.0348817085115812e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "300499.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 9.245794800888881e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 75.67948604982098,
+        "tencent": 75.67948597506964
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 9.877358456783766e-10,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "301018.SZ",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.00014021453728568694
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 115.18738329380703,
+        "tencent": 115.18656325504828
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 7.119197036220171e-06,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600183.SH",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 6.70418036877153e-05
+    },
+    {
+      "bars": {
+        "akshare": 238,
+        "tencent": 242
+      },
+      "day_vwap": {
+        "akshare": 57.47267739064248,
+        "tencent": 57.472891565355084
+      },
+      "day_vwap_agree": true,
+      "day_vwap_rel_diff": 3.7265414325836e-06,
+      "last_above_vwap_agree": true,
+      "sources": [
+        "akshare",
+        "tencent"
+      ],
+      "tail_repaired_agree": true,
+      "thscode": "600584.SH",
+      "trade_date": "2026-10-16",
+      "window_vwap_agree": true,
+      "window_vwap_rel_diff": 0.0001802270808714405
+    }
+  ],
+  "sessions_available": 5,
+  "sources": [
+    "akshare",
+    "tencent"
+  ],
+  "tail_repaired_agree_rate": 1.0,
+  "tolerance": 0.002,
+  "window": 30,
+  "window_vwap_agree_rate": 1.0
+}

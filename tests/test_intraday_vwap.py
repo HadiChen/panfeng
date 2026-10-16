@@ -357,6 +357,22 @@ def test_extended_fields_carry_the_minute_readings_when_bars_exist():
     assert "minute_vwap_status" not in fields
 
 
+def test_missing_low_only_unknowns_left_low_and_never_raises():
+    # tencent rows carry no low at all. The VWAP must still be produced and only
+    # left_low may go unknown - and it must never raise, because this runs in the
+    # production path where an exception would break the daily run.
+    frame = _frame(_bars(5))
+    frame["low"] = None
+    result = _run(frame)
+    assert str(result.status) == "ok"
+    assert result.values["day_vwap"] == pytest.approx(10.0)
+    assert result.values["window_vwap"] == pytest.approx(10.0)
+    assert result.values["last_above_vwap"] is True
+    assert isinstance(result.values["tail_repaired"], bool)
+    assert result.values["left_low"] is None
+    assert result.values["session_low"] is None
+
+
 def test_extended_fields_stamp_unavailable_without_minute_bars():
     from panfeng.automation.signal_input import _extended_indicator_fields
 
