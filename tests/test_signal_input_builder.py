@@ -19,6 +19,7 @@ from panfeng.automation.signal_input import (
     load_automation_config,
 )
 from panfeng.data.fact_provenance import (
+    _raw_artifact,
     daily_bar_facts_from_frame,
     freeze_fetch_manifest,
 )
@@ -1751,3 +1752,160 @@ def test_build_signal_input_cli_invalid_explicit_input_is_bounded_and_does_not_w
     assert "Traceback" not in captured.err
     assert len(captured.err.splitlines()) == 1
     assert not output_path.exists()
+
+
+# ---------------------------------------------------------------------------
+# preopen 锚点（2026-10-16 方向 1）：盘前运行日的日线锚点 = 上一交易日。
+#
+# 真实形态：preopen 窗口 09:15–09:30 内抓数，指数/ETF 的 history 端点不返回
+# 当天 bar（股票行也只是集合竞价单点），因此"最后一根已完成日线"只能是
+# 上一交易日。此前 build_signal_input 硬要求 data_date == 运行日，preopen
+# 通路因此从未产出过决策（failed_layer=signal_input）。
+# ---------------------------------------------------------------------------
+
+PREOPEN_GENERATED_AT = datetime.combine(
+    TARGET_DATE,
+    datetime.min.time(),
+    tzinfo=timezone(timedelta(hours=8)),
+).replace(hour=9, minute=20)
+PREV_DATE = TARGET_DATE - timedelta(days=1)
+PREV_DATE_TEXT = PREV_DATE.isoformat()
+
+
+def _strip_target_day(db_path: Path) -> None:
+    """清掉运行当天的行情/事实/源状态，模拟盘前（当天日线不存在）形态。"""
+    with DuckDBStore(db_path) as store:
+        for table in ("daily_bars", "fund_daily_bars", "index_daily_bars"):
+            store.connection.execute(
+                f"DELETE FROM {table} WHERE trade_date = ?", [TARGET_DATE]
+            )
+        store.connection.execute(
+            "DELETE FROM fact_provenance WHERE data_date = ?", [TARGET_DATE_TEXT]
+        )
+        store.connection.execute(
+            "DELETE FROM source_status WHERE data_date = ?", [TARGET_DATE_TEXT]
+        )
+        # 夹具事实原本按 close 时刻登记（18:30 附近）；preopen 决策的时点
+        # 截止是当天 09:20，存量事实必须早于该截止才可见——这与真实链路
+        # 一致（昨日收盘轮写入的事实，次日盘前读取）。列存 naive UTC，
+        # 与 duckdb 比较参数的转换口径对齐。
+        store.connection.execute(
+            "UPDATE fact_provenance SET checked_at = ?, requested_at = ?, as_of = ?",
+            [
+                (PREOPEN_GENERATED_AT - timedelta(minutes=5))
+                .astimezone(timezone.utc)
+                .replace(tzinfo=None),
+                (PREOPEN_GENERATED_AT - timedelta(minutes=10))
+                .astimezone(timezone.utc)
+                .replace(tzinfo=None),
+                (PREOPEN_GENERATED_AT - timedelta(minutes=5))
+                .astimezone(timezone.utc)
+                .replace(tzinfo=None),
+            ],
+        )
+        # raw 信封的 requested_at 与 fact 行严格对账，且内容哈希必须一致：
+        # 同步改写 raw 文件并回填哈希。
+        raw_requested_at = (PREOPEN_GENERATED_AT - timedelta(minutes=10)).astimezone(
+            timezone.utc
+        )
+        for raw_file in sorted((db_path.parent / "raw").rglob("*.json")):
+            envelope = json.loads(raw_file.read_text(encoding="utf-8"))
+            envelope["requested_at"] = raw_requested_at.isoformat()
+            raw_file.write_text(json.dumps(envelope, sort_keys=True), encoding="utf-8")
+            digest = _raw_artifact(raw_file)["content_hash"]
+            store.connection.execute(
+                "UPDATE fact_provenance SET raw_content_hash = ? WHERE raw_path = ?",
+                [digest, str(raw_file)],
+            )
+
+
+def _write_prev_day_history_status(db_path: Path, *, adjust: str = "forward") -> None:
+    checked_at = PREOPEN_GENERATED_AT - timedelta(minutes=5)
+    with DuckDBStore(db_path) as store:
+        for thscode in (
+            "002185.SZ",
+            "159652.SZ",
+            "000001.SH",
+            "885756.TI",
+            "885552.TI",
+        ):
+            store.write_source_status(
+                thscode,
+                "daily_history",
+                observe(
+                    "hithink",
+                    ok=True,
+                    checked_at=checked_at,
+                    last_success_at=checked_at,
+                    provider="hithink-finance",
+                    requested_adjust=adjust,
+                    effective_adjust=adjust,
+                    data_date=PREV_DATE_TEXT,
+                ),
+            )
+
+
+def _build_preopen_signal_input(db_path: Path) -> dict[str, Any]:
+    return build_signal_input(
+        db_path,
+        run_id=f"{TARGET_DATE_TEXT}-preopen-signal-input-test",
+        trade_date=TARGET_DATE_TEXT,
+        generated_at=PREOPEN_GENERATED_AT,
+        mode="preopen",
+        watchlist=_test_watchlist(),
+        config=_test_config(db_path.parent / "automation-output"),
+        probe_paths=(),
+        project_root=db_path.parent,
+        allow_universe_create=True,
+    )
+
+
+def test_fact_time_context_preopen_calendar_admits_run_date_without_daily_bar():
+    context = _fact_time_context(
+        requested_date=TARGET_DATE,
+        mode="preopen",
+        generated_at=PREOPEN_GENERATED_AT,
+        benchmark_history=pd.DataFrame({"trade_date": [PREV_DATE]}),
+    )
+    assert context.expected_data_date == PREV_DATE
+    assert context.as_of == PREOPEN_GENERATED_AT
+
+
+def test_build_signal_input_preopen_anchors_rows_to_previous_completed_daily(
+    tmp_path: Path,
+):
+    db_path = _seed_signal_input_db(tmp_path)
+    _strip_target_day(db_path)
+    _write_prev_day_history_status(db_path)
+
+    payload = _build_preopen_signal_input(db_path)
+
+    # 运行标识仍属运行日；数据行锚在上一交易日。
+    assert payload["trade_date"] == TARGET_DATE_TEXT
+    rows = {row["code"]: row for row in payload["rows"]}
+    stock_row = rows["002185.SZ"]
+    etf_row = rows["159652.SZ"]
+    assert stock_row["trade_date"] == PREV_DATE_TEXT
+    assert etf_row["trade_date"] == PREV_DATE_TEXT
+    assert stock_row["close"] == pytest.approx(20.0 + 0.8 * 78)
+    assert etf_row["close"] == pytest.approx(15.0 + 0.25 * 78)
+
+    # 指标快照必须落在锚点日：不得占用运行日的快照槽位（first-write-wins，
+    # preopen 若写运行日会把当晚 close 轮的权威快照挡在门外）。
+    with DuckDBStore(db_path) as store:
+        dates = {
+            str(row[0])
+            for row in store.connection.execute(
+                "SELECT DISTINCT trade_date FROM indicator_snapshots"
+            ).fetchall()
+        }
+    assert PREV_DATE_TEXT in dates
+    assert TARGET_DATE_TEXT not in dates
+
+
+def test_build_signal_input_preopen_without_completed_history_fails_closed(
+    tmp_path: Path,
+):
+    db_path = tmp_path / "empty.duckdb"
+    with pytest.raises(ValueError, match="no completed daily history"):
+        _build_preopen_signal_input(db_path)

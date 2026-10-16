@@ -59,7 +59,7 @@ from panfeng.regime import market_regime, sector_stage
 from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 from panfeng.regime.sector_sync import evaluate_sector_sync
 from panfeng.reports.snapshot import load_probe_artifact
-from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.duckdb_store import DuckDBStore, _naive_utc
 from panfeng.symbols import (
     Symbol,
     canonical_thscode,
@@ -618,23 +618,31 @@ def build_signal_input(
     }
 
     with DuckDBStore(db_path) as store:
+        # 数据锚点：preopen 用上一交易日（盘前拿不到当天已完成日线），
+        # intraday/close 锚运行日本身，行为不变。
+        if mode == "preopen":
+            anchor_date = _preopen_anchor_date(
+                store, requested_date=requested_date, checked_at=generated_at
+            )
+        else:
+            anchor_date = requested_date
         benchmark_adjust = _preferred_adjust(
             store,
             "000001.SH",
             DAILY_HISTORY_STATUS_KIND,
             table="index_daily_bars",
-            trade_date=requested_date,
+            trade_date=anchor_date,
             checked_at=generated_at,
         )
         benchmark_history = _history_frame(
             store,
             table="index_daily_bars",
             thscode="000001.SH",
-            trade_date=requested_date,
+            trade_date=anchor_date,
             adjust=benchmark_adjust,
             checked_at=generated_at,
         )
-        _exact_feature_row(benchmark_history, requested_date, "000001.SH")
+        _exact_feature_row(benchmark_history, anchor_date, "000001.SH")
         history_slices = {
             "000001.SH": _history_slice_summary(benchmark_history),
         }
@@ -644,9 +652,13 @@ def build_signal_input(
             generated_at=generated_at,
             benchmark_history=benchmark_history,
         )
+        if time_context.expected_data_date != anchor_date:
+            raise ValueError(
+                "signal input anchor date does not match expected data date"
+            )
         benchmark_features = build_features(benchmark_history.copy())
         _require_finite_fields(
-            _exact_feature_row(benchmark_features, requested_date, "000001.SH"),
+            _exact_feature_row(benchmark_features, anchor_date, "000001.SH"),
             symbol="000001.SH",
             fields=("close", "ma20", "ma60"),
             context="market regime",
@@ -680,7 +692,7 @@ def build_signal_input(
                 etf.thscode,
                 DAILY_HISTORY_STATUS_KIND,
                 table="fund_daily_bars",
-                trade_date=requested_date,
+                trade_date=anchor_date,
                 source=etf_source,
                 checked_at=generated_at,
             )
@@ -688,12 +700,12 @@ def build_signal_input(
                 store,
                 table="fund_daily_bars",
                 thscode=etf.thscode,
-                trade_date=requested_date,
+                trade_date=anchor_date,
                 adjust=etf_adjust,
                 source=etf_source,
                 checked_at=generated_at,
             )
-            _exact_feature_row(etf_history, requested_date, etf.thscode)
+            _exact_feature_row(etf_history, anchor_date, etf.thscode)
             history_slices[etf.thscode] = _history_slice_summary(etf_history)
             required_facts[etf.thscode] = (etf, etf_source, etf_adjust)
         for code, sector_code in validated_sector_by_symbol.items():
@@ -716,7 +728,7 @@ def build_signal_input(
                 code,
                 DAILY_HISTORY_STATUS_KIND,
                 table=bar_table,
-                trade_date=requested_date,
+                trade_date=anchor_date,
                 source=history_source,
                 checked_at=generated_at,
             )
@@ -724,7 +736,7 @@ def build_signal_input(
                 store,
                 table=bar_table,
                 thscode=code,
-                trade_date=requested_date,
+                trade_date=anchor_date,
                 adjust=adjust,
                 source=history_source,
                 checked_at=generated_at,
@@ -740,15 +752,15 @@ def build_signal_input(
                 .rolling(20, min_periods=20)
                 .max()
             )
-            feature_row = _exact_feature_row(features, requested_date, code)
+            feature_row = _exact_feature_row(features, anchor_date, code)
             structure_snapshot = build_structure_feature_snapshot(
                 history,
-                daily_provenance=(f"fact:{code}:{requested_date.isoformat()}",),
+                daily_provenance=(f"fact:{code}:{anchor_date.isoformat()}",),
             )
             extended_fields = _extended_indicator_fields(
                 history,
                 code=code,
-                data_date=requested_date.isoformat(),
+                data_date=anchor_date.isoformat(),
                 adjust=adjust,
                 source=history_source,
                 atr_window=config.structure_parameters.atr_window,
@@ -770,7 +782,7 @@ def build_signal_input(
             # ← 板块覆盖），随行留痕并传给分类器。
             row_thresholds = config.structure_parameters.thresholds_for(code)
             previous_snapshot = store.read_previous_indicator_snapshot(
-                thscode=code, before_date=requested_date.isoformat()
+                thscode=code, before_date=anchor_date.isoformat()
             )
             _require_finite_fields(
                 feature_row,
@@ -800,14 +812,14 @@ def build_signal_input(
                 sector_code,
                 DAILY_HISTORY_STATUS_KIND,
                 table="index_daily_bars",
-                trade_date=requested_date,
+                trade_date=anchor_date,
                 checked_at=generated_at,
             )
             sector_history = _history_frame(
                 store,
                 table="index_daily_bars",
                 thscode=sector_code,
-                trade_date=requested_date,
+                trade_date=anchor_date,
                 adjust=sector_adjust,
                 checked_at=generated_at,
             )
@@ -816,9 +828,7 @@ def build_signal_input(
                 benchmark_close, on="trade_date", how="left"
             )
             sector_features = build_features(sector_aligned.copy())
-            sector_row = _exact_feature_row(
-                sector_features, requested_date, sector_code
-            )
+            sector_row = _exact_feature_row(sector_features, anchor_date, sector_code)
             _require_finite_fields(
                 sector_row,
                 symbol=sector_code,
@@ -864,7 +874,7 @@ def build_signal_input(
             daily_gate = _daily_row_gate(
                 store,
                 code,
-                requested_date,
+                anchor_date,
                 required_source=history_source,
                 checked_at=time_context.checked_at,
             )
@@ -884,7 +894,9 @@ def build_signal_input(
                     "code": code,
                     "asset_type": symbol.asset_type,
                     "name": _row_name(store, code),
-                    "trade_date": requested_date.isoformat(),
+                    # 数据行的交易日 = 锚点日（preopen 下为上一交易日）；
+                    # 运行标识走 artifact 根部的 trade_date / run_id。
+                    "trade_date": anchor_date.isoformat(),
                     "bar_table": bar_table,
                     "source": history_source,
                     "adjust": adjust,
@@ -1042,7 +1054,9 @@ def build_signal_input(
             indicator_snapshot_rows.append(
                 {
                     "thscode": code,
-                    "trade_date": requested_date.isoformat(),
+                    # 快照归属锚点日：与 close 轮同日快照同键（first-write-wins，
+                    # preopen 先到也只是补位 close 漏跑；绝不能占运行日的槽位）。
+                    "trade_date": anchor_date.isoformat(),
                     "algorithm_version": INDICATOR_SNAPSHOT_ALGORITHM_VERSION,
                     "session": mode,
                     "close": _snapshot_number(latest_row.get("close")),
@@ -1284,6 +1298,47 @@ def build_signal_input(
     }
 
 
+def _preopen_anchor_date(
+    store: DuckDBStore, *, requested_date: date, checked_at: datetime
+) -> date:
+    """preopen 的日线锚点 = 最近一个已完成日线的交易日（严格早于运行日）。
+
+    盘前窗口（09:15–09:30）内抓数，指数/ETF 的 history 端点不返回当天 bar，
+    股票行也只是集合竞价单点；preopen 的"最后一根日线"必须锚在上一交易日，
+    与 ``TimeContext.expected_data_date`` 的口径一致。没有更早的完成日线时
+    fail-closed，绝不拿当天半成品行凑数。
+    """
+    if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+        raise ValueError("checked_at must be timezone-aware")
+    # 与 read_fact_history_as_of 相同的时点截断口径（naive UTC）。
+    cutoff = _naive_utc(checked_at)
+    row = store.connection.execute(
+        """
+        SELECT max(data_date) FROM fact_provenance
+        WHERE thscode = '000001.SH'
+          AND data_kind = 'daily_history'
+          AND data_date < ?
+          AND checked_at <= ?
+          AND requested_at <= ?
+          AND as_of <= ?
+        """,
+        [requested_date.isoformat(), cutoff, cutoff, cutoff],
+    ).fetchone()
+    anchor_raw = row[0] if row else None
+    if anchor_raw is None:
+        raise ValueError(
+            "000001.SH has no completed daily history before the preopen date"
+        )
+    anchor = (
+        anchor_raw
+        if isinstance(anchor_raw, date)
+        else date.fromisoformat(str(anchor_raw))
+    )
+    if anchor >= requested_date:
+        raise ValueError("preopen anchor date must be earlier than the run date")
+    return anchor
+
+
 def _fact_time_context(
     *,
     requested_date: date,
@@ -1312,11 +1367,15 @@ def _fact_time_context(
         market_as_of = local_generated
     else:
         raise ValueError("mode must be preopen, intraday, or close")
-    sessions = {
+    sessions: dict[str, tuple[str, ...]] = {
         row_date.isoformat(): ("preopen", "intraday", "close")
         for row_date in pd.to_datetime(benchmark_history["trade_date"]).dt.date
         if row_date <= requested_date
     }
+    if mode == "preopen" and requested_date.isoformat() not in sessions:
+        # 盘前基准历史只到上一交易日（锚点），但运行日的 preopen session
+        # 依然存在——补登记，否则合法窗口会被 require_session 拒绝。
+        sessions[requested_date.isoformat()] = ("preopen",)
     return TimeContext(
         trade_date=requested_date,
         session=mode,
