@@ -1,0 +1,751 @@
+{
+  "adjust": "forward",
+  "bearish_divergence": true,
+  "benchmark": "000001.SH",
+  "data_date": "2026-07-28",
+  "divergence_grade": "early_warning",
+  "divergence_kinds": {
+    "macd": "bearish",
+    "relative_strength": "none",
+    "rsi": "none"
+  },
+  "input_slice": [
+    {
+      "benchmark_close": 4139.9,
+      "close": 53.169,
+      "trade_date": "2026-01-27"
+    },
+    {
+      "benchmark_close": 4151.24,
+      "close": 54.028999999999996,
+      "trade_date": "2026-01-28"
+    },
+    {
+      "benchmark_close": 4157.98,
+      "close": 51.388999999999996,
+      "trade_date": "2026-01-29"
+    },
+    {
+      "benchmark_close": 4117.95,
+      "close": 51.979,
+      "trade_date": "2026-01-30"
+    },
+    {
+      "benchmark_close": 4015.75,
+      "close": 48.799,
+      "trade_date": "2026-02-02"
+    },
+    {
+      "benchmark_close": 4067.74,
+      "close": 50.809,
+      "trade_date": "2026-02-03"
+    },
+    {
+      "benchmark_close": 4102.2,
+      "close": 48.968999999999994,
+      "trade_date": "2026-02-04"
+    },
+    {
+      "benchmark_close": 4075.92,
+      "close": 47.638999999999996,
+      "trade_date": "2026-02-05"
+    },
+    {
+      "benchmark_close": 4065.58,
+      "close": 46.818999999999996,
+      "trade_date": "2026-02-06"
+    },
+    {
+      "benchmark_close": 4123.09,
+      "close": 48.759,
+      "trade_date": "2026-02-09"
+    },
+    {
+      "benchmark_close": 4128.37,
+      "close": 48.07899999999999,
+      "trade_date": "2026-02-10"
+    },
+    {
+      "benchmark_close": 4131.99,
+      "close": 47.689,
+      "trade_date": "2026-02-11"
+    },
+    {
+      "benchmark_close": 4134.02,
+      "close": 48.919,
+      "trade_date": "2026-02-12"
+    },
+    {
+      "benchmark_close": 4082.07,
+      "close": 48.428999999999995,
+      "trade_date": "2026-02-13"
+    },
+    {
+      "benchmark_close": 4117.41,
+      "close": 49.07899999999999,
+      "trade_date": "2026-02-24"
+    },
+    {
+      "benchmark_close": 4147.23,
+      "close": 50.439,
+      "trade_date": "2026-02-25"
+    },
+    {
+      "benchmark_close": 4146.63,
+      "close": 52.189,
+      "trade_date": "2026-02-26"
+    },
+    {
+      "benchmark_close": 4162.88,
+      "close": 51.928999999999995,
+      "trade_date": "2026-02-27"
+    },
+    {
+      "benchmark_close": 4182.59,
+      "close": 50.818999999999996,
+      "trade_date": "2026-03-02"
+    },
+    {
+      "benchmark_close": 4122.68,
+      "close": 47.958999999999996,
+      "trade_date": "2026-03-03"
+    },
+    {
+      "benchmark_close": 4082.47,
+      "close": 48.108999999999995,
+      "trade_date": "2026-03-04"
+    },
+    {
+      "benchmark_close": 4108.57,
+      "close": 48.759,
+      "trade_date": "2026-03-05"
+    },
+    {
+      "benchmark_close": 4124.19,
+      "close": 47.849,
+      "trade_date": "2026-03-06"
+    },
+    {
+      "benchmark_close": 4096.6,
+      "close": 46.669,
+      "trade_date": "2026-03-09"
+    },
+    {
+      "benchmark_close": 4123.14,
+      "close": 47.82899999999999,
+      "trade_date": "2026-03-10"
+    },
+    {
+      "benchmark_close": 4133.43,
+      "close": 47.009,
+      "trade_date": "2026-03-11"
+    },
+    {
+      "benchmark_close": 4129.1,
+      "close": 46.248999999999995,
+      "trade_date": "2026-03-12"
+    },
+    {
+      "benchmark_close": 4095.45,
+      "close": 45.778999999999996,
+      "trade_date": "2026-03-13"
+    },
+    {
+      "benchmark_close": 4084.79,
+      "close": 46.718999999999994,
+      "trade_date": "2026-03-16"
+    },
+    {
+      "benchmark_close": 4049.91,
+      "close": 45.169,
+      "trade_date": "2026-03-17"
+    },
+    {
+      "benchmark_close": 4062.98,
+      "close": 47.318999999999996,
+      "trade_date": "2026-03-18"
+    },
+    {
+      "benchmark_close": 4006.55,
+      "close": 45.869,
+      "trade_date": "2026-03-19"
+    },
+    {
+      "benchmark_close": 3957.05,
+      "close": 44.259,
+      "trade_date": "2026-03-20"
+    },
+    {
+      "benchmark_close": 3813.28,
+      "close": 41.498999999999995,
+      "trade_date": "2026-03-23"
+    },
+    {
+      "benchmark_close": 3881.28,
+      "close": 41.998999999999995,
+      "trade_date": "2026-03-24"
+    },
+    {
+      "benchmark_close": 3931.84,
+      "close": 43.439,
+      "trade_date": "2026-03-25"
+    },
+    {
+      "benchmark_close": 3889.08,
+      "close": 42.678999999999995,
+      "trade_date": "2026-03-26"
+    },
+    {
+      "benchmark_close": 3913.72,
+      "close": 42.369,
+      "trade_date": "2026-03-27"
+    },
+    {
+      "benchmark_close": 3923.29,
+      "close": 42.419,
+      "trade_date": "2026-03-30"
+    },
+    {
+      "benchmark_close": 3891.86,
+      "close": 41.248999999999995,
+      "trade_date": "2026-03-31"
+    },
+    {
+      "benchmark_close": 3948.55,
+      "close": 42.32899999999999,
+      "trade_date": "2026-04-01"
+    },
+    {
+      "benchmark_close": 3919.29,
+      "close": 40.689,
+      "trade_date": "2026-04-02"
+    },
+    {
+      "benchmark_close": 3880.1,
+      "close": 40.339,
+      "trade_date": "2026-04-03"
+    },
+    {
+      "benchmark_close": 3890.16,
+      "close": 41.108999999999995,
+      "trade_date": "2026-04-07"
+    },
+    {
+      "benchmark_close": 3995.0,
+      "close": 44.568999999999996,
+      "trade_date": "2026-04-08"
+    },
+    {
+      "benchmark_close": 3966.17,
+      "close": 44.659,
+      "trade_date": "2026-04-09"
+    },
+    {
+      "benchmark_close": 3986.22,
+      "close": 45.148999999999994,
+      "trade_date": "2026-04-10"
+    },
+    {
+      "benchmark_close": 3988.56,
+      "close": 45.568999999999996,
+      "trade_date": "2026-04-13"
+    },
+    {
+      "benchmark_close": 4026.63,
+      "close": 46.669,
+      "trade_date": "2026-04-14"
+    },
+    {
+      "benchmark_close": 4027.21,
+      "close": 46.909,
+      "trade_date": "2026-04-15"
+    },
+    {
+      "benchmark_close": 4055.55,
+      "close": 47.939,
+      "trade_date": "2026-04-16"
+    },
+    {
+      "benchmark_close": 4051.43,
+      "close": 48.099,
+      "trade_date": "2026-04-17"
+    },
+    {
+      "benchmark_close": 4082.13,
+      "close": 48.409,
+      "trade_date": "2026-04-20"
+    },
+    {
+      "benchmark_close": 4085.08,
+      "close": 47.148999999999994,
+      "trade_date": "2026-04-21"
+    },
+    {
+      "benchmark_close": 4106.26,
+      "close": 48.809,
+      "trade_date": "2026-04-22"
+    },
+    {
+      "benchmark_close": 4093.25,
+      "close": 47.159,
+      "trade_date": "2026-04-23"
+    },
+    {
+      "benchmark_close": 4079.9,
+      "close": 48.339,
+      "trade_date": "2026-04-24"
+    },
+    {
+      "benchmark_close": 4086.34,
+      "close": 51.119,
+      "trade_date": "2026-04-27"
+    },
+    {
+      "benchmark_close": 4078.64,
+      "close": 50.169,
+      "trade_date": "2026-04-28"
+    },
+    {
+      "benchmark_close": 4107.51,
+      "close": 49.419,
+      "trade_date": "2026-04-29"
+    },
+    {
+      "benchmark_close": 4112.16,
+      "close": 51.689,
+      "trade_date": "2026-04-30"
+    },
+    {
+      "benchmark_close": 4160.17,
+      "close": 56.869,
+      "trade_date": "2026-05-06"
+    },
+    {
+      "benchmark_close": 4180.09,
+      "close": 58.998999999999995,
+      "trade_date": "2026-05-07"
+    },
+    {
+      "benchmark_close": 4179.95,
+      "close": 57.07899999999999,
+      "trade_date": "2026-05-08"
+    },
+    {
+      "benchmark_close": 4225.02,
+      "close": 61.138999999999996,
+      "trade_date": "2026-05-11"
+    },
+    {
+      "benchmark_close": 4214.49,
+      "close": 59.398999999999994,
+      "trade_date": "2026-05-12"
+    },
+    {
+      "benchmark_close": 4242.57,
+      "close": 60.778999999999996,
+      "trade_date": "2026-05-13"
+    },
+    {
+      "benchmark_close": 4177.92,
+      "close": 57.318999999999996,
+      "trade_date": "2026-05-14"
+    },
+    {
+      "benchmark_close": 4135.39,
+      "close": 56.939,
+      "trade_date": "2026-05-15"
+    },
+    {
+      "benchmark_close": 4131.53,
+      "close": 57.989,
+      "trade_date": "2026-05-18"
+    },
+    {
+      "benchmark_close": 4169.54,
+      "close": 58.778999999999996,
+      "trade_date": "2026-05-19"
+    },
+    {
+      "benchmark_close": 4162.18,
+      "close": 62.199,
+      "trade_date": "2026-05-20"
+    },
+    {
+      "benchmark_close": 4077.28,
+      "close": 61.678999999999995,
+      "trade_date": "2026-05-21"
+    },
+    {
+      "benchmark_close": 4112.9,
+      "close": 63.358999999999995,
+      "trade_date": "2026-05-22"
+    },
+    {
+      "benchmark_close": 4152.57,
+      "close": 69.699,
+      "trade_date": "2026-05-25"
+    },
+    {
+      "benchmark_close": 4145.37,
+      "close": 75.309,
+      "trade_date": "2026-05-26"
+    },
+    {
+      "benchmark_close": 4093.73,
+      "close": 71.439,
+      "trade_date": "2026-05-27"
+    },
+    {
+      "benchmark_close": 4098.64,
+      "close": 69.3,
+      "trade_date": "2026-05-28"
+    },
+    {
+      "benchmark_close": 4068.57,
+      "close": 66.0,
+      "trade_date": "2026-05-29"
+    },
+    {
+      "benchmark_close": 4057.74,
+      "close": 61.39,
+      "trade_date": "2026-06-01"
+    },
+    {
+      "benchmark_close": 4075.1,
+      "close": 63.84,
+      "trade_date": "2026-06-02"
+    },
+    {
+      "benchmark_close": 4083.97,
+      "close": 70.22,
+      "trade_date": "2026-06-03"
+    },
+    {
+      "benchmark_close": 4057.78,
+      "close": 71.1,
+      "trade_date": "2026-06-04"
+    },
+    {
+      "benchmark_close": 4027.74,
+      "close": 66.84,
+      "trade_date": "2026-06-05"
+    },
+    {
+      "benchmark_close": 3959.34,
+      "close": 62.26,
+      "trade_date": "2026-06-08"
+    },
+    {
+      "benchmark_close": 4010.03,
+      "close": 64.43,
+      "trade_date": "2026-06-09"
+    },
+    {
+      "benchmark_close": 3993.23,
+      "close": 61.44,
+      "trade_date": "2026-06-10"
+    },
+    {
+      "benchmark_close": 3987.01,
+      "close": 60.09,
+      "trade_date": "2026-06-11"
+    },
+    {
+      "benchmark_close": 4031.51,
+      "close": 57.22,
+      "trade_date": "2026-06-12"
+    },
+    {
+      "benchmark_close": 4096.47,
+      "close": 61.54,
+      "trade_date": "2026-06-15"
+    },
+    {
+      "benchmark_close": 4091.89,
+      "close": 62.93,
+      "trade_date": "2026-06-16"
+    },
+    {
+      "benchmark_close": 4108.08,
+      "close": 67.22,
+      "trade_date": "2026-06-17"
+    },
+    {
+      "benchmark_close": 4090.48,
+      "close": 68.27,
+      "trade_date": "2026-06-18"
+    },
+    {
+      "benchmark_close": 4163.1,
+      "close": 71.25,
+      "trade_date": "2026-06-22"
+    },
+    {
+      "benchmark_close": 4106.25,
+      "close": 68.42,
+      "trade_date": "2026-06-23"
+    },
+    {
+      "benchmark_close": 4110.81,
+      "close": 74.64,
+      "trade_date": "2026-06-24"
+    },
+    {
+      "benchmark_close": 4120.28,
+      "close": 77.81,
+      "trade_date": "2026-06-25"
+    },
+    {
+      "benchmark_close": 4027.26,
+      "close": 71.6,
+      "trade_date": "2026-06-26"
+    },
+    {
+      "benchmark_close": 4073.9,
+      "close": 72.58,
+      "trade_date": "2026-06-29"
+    },
+    {
+      "benchmark_close": 4094.4,
+      "close": 75.87,
+      "trade_date": "2026-06-30"
+    },
+    {
+      "benchmark_close": 4112.45,
+      "close": 73.91,
+      "trade_date": "2026-07-01"
+    },
+    {
+      "benchmark_close": 4028.9,
+      "close": 67.37,
+      "trade_date": "2026-07-02"
+    },
+    {
+      "benchmark_close": 4043.64,
+      "close": 64.8,
+      "trade_date": "2026-07-03"
+    },
+    {
+      "benchmark_close": 4041.24,
+      "close": 66.18,
+      "trade_date": "2026-07-06"
+    },
+    {
+      "benchmark_close": 3990.24,
+      "close": 68.21,
+      "trade_date": "2026-07-07"
+    },
+    {
+      "benchmark_close": 3970.88,
+      "close": 65.61,
+      "trade_date": "2026-07-08"
+    },
+    {
+      "benchmark_close": 4036.59,
+      "close": 72.17,
+      "trade_date": "2026-07-09"
+    },
+    {
+      "benchmark_close": 3996.16,
+      "close": 70.95,
+      "trade_date": "2026-07-10"
+    },
+    {
+      "benchmark_close": 3913.79,
+      "close": 73.57,
+      "trade_date": "2026-07-13"
+    },
+    {
+      "benchmark_close": 3967.13,
+      "close": 77.87,
+      "trade_date": "2026-07-14"
+    },
+    {
+      "benchmark_close": 3955.58,
+      "close": 78.71,
+      "trade_date": "2026-07-15"
+    },
+    {
+      "benchmark_close": 3882.41,
+      "close": 75.95,
+      "trade_date": "2026-07-16"
+    },
+    {
+      "benchmark_close": 3764.15,
+      "close": 68.36,
+      "trade_date": "2026-07-17"
+    },
+    {
+      "benchmark_close": 3796.28,
+      "close": 63.0,
+      "trade_date": "2026-07-20"
+    },
+    {
+      "benchmark_close": 3864.37,
+      "close": 69.3,
+      "trade_date": "2026-07-21"
+    },
+    {
+      "benchmark_close": 3867.03,
+      "close": 74.9,
+      "trade_date": "2026-07-22"
+    },
+    {
+      "benchmark_close": 3876.78,
+      "close": 69.82,
+      "trade_date": "2026-07-23"
+    },
+    {
+      "benchmark_close": 3814.2,
+      "close": 76.64,
+      "trade_date": "2026-07-24"
+    },
+    {
+      "benchmark_close": 3858.25,
+      "close": 76.67,
+      "trade_date": "2026-07-27"
+    },
+    {
+      "benchmark_close": 3813.31,
+      "close": 69.0,
+      "trade_date": "2026-07-28"
+    }
+  ],
+  "macd_divergence": {
+    "adjustment_mode": "forward",
+    "algorithm": "macd_pivot_divergence",
+    "algorithm_version": "1.0.0",
+    "calculated_at": "2026-10-16T16:33:11.758335+00:00",
+    "confidence": 1.0,
+    "data_date": "2026-07-28",
+    "error": null,
+    "input_digest": "9f02f45c02d74539a0361ce63e6e945ca6721214e61eecc8c79feb53b6fa00c2",
+    "name": "macd_divergence",
+    "parameters": {
+      "fast": 12,
+      "lookback": 60,
+      "pivot_radius": 2,
+      "signal": 9,
+      "slow": 26
+    },
+    "status": "ok",
+    "values": {
+      "dif_pivot_new": 2.646477959383432,
+      "dif_pivot_previous": 3.5508477222472976,
+      "divergence": "bearish",
+      "pivot_high_count": 6,
+      "pivot_low_count": 7,
+      "price_pivot_new": 78.71,
+      "price_pivot_previous": 75.87
+    },
+    "window": 60
+  },
+  "overlay_cases": {
+    "confirmed_entry_no_position": {
+      "action_after": "open",
+      "action_before": "open",
+      "candidate": {
+        "action_type": "open",
+        "bearish_divergence": true,
+        "divergence_grade": "early_warning",
+        "macd_divergence_kind": "bearish",
+        "relative_strength_divergence_kind": "none",
+        "rsi_divergence_kind": "none"
+      },
+      "evidence_families": [
+        "momentum"
+      ],
+      "hard_veto": false,
+      "overlay": "divergence_warning",
+      "reason_codes": [
+        "bearish_divergence"
+      ],
+      "status": "downgrade"
+    },
+    "watch_only": {
+      "action_after": "no_action",
+      "action_before": "no_action",
+      "candidate": {
+        "bearish_divergence": true,
+        "classification": "watch_only",
+        "divergence_grade": "early_warning",
+        "macd_divergence_kind": "bearish",
+        "relative_strength_divergence_kind": "none",
+        "rsi_divergence_kind": "none"
+      },
+      "evidence_families": [
+        "momentum"
+      ],
+      "hard_veto": false,
+      "overlay": "divergence_warning",
+      "reason_codes": [
+        "bearish_divergence"
+      ],
+      "status": "downgrade"
+    }
+  },
+  "relative_strength": -2.1897318769333207,
+  "relative_strength_algorithm_version": "1.0.0",
+  "relative_strength_divergence": {
+    "adjustment_mode": "forward",
+    "algorithm": "relative_strength_pivot_divergence",
+    "algorithm_version": "1.0.0",
+    "calculated_at": "2026-10-16T16:33:11.758889+00:00",
+    "confidence": 1.0,
+    "data_date": "2026-07-28",
+    "error": null,
+    "input_digest": "548a9cc855acea5132cdd3c5e0032fd0c67fbb36cf8e3b9963cd6a122c23f883",
+    "name": "relative_strength_divergence",
+    "parameters": {
+      "lookback": 60,
+      "pivot_radius": 2
+    },
+    "status": "ok",
+    "values": {
+      "divergence": "none",
+      "indicator_pivot_new": null,
+      "indicator_pivot_previous": null,
+      "pivot_high_count": 6,
+      "pivot_low_count": 7,
+      "price_pivot_new": null,
+      "price_pivot_previous": null
+    },
+    "window": 60
+  },
+  "relative_strength_divergence_algorithm_version": "1.0.0",
+  "rs_window": 20,
+  "rsi14": 48.48740788370844,
+  "rsi_algorithm_version": "1.0.0",
+  "rsi_divergence": {
+    "adjustment_mode": "forward",
+    "algorithm": "rsi_pivot_divergence",
+    "algorithm_version": "1.0.0",
+    "calculated_at": "2026-10-16T16:33:11.758055+00:00",
+    "confidence": 1.0,
+    "data_date": "2026-07-28",
+    "error": null,
+    "input_digest": "b9653a87dc69c9bcc5065bdf09b0ec02184b2420b4caab33d6cafbfe287c588b",
+    "name": "rsi_divergence",
+    "parameters": {
+      "lookback": 60,
+      "pivot_radius": 2
+    },
+    "status": "ok",
+    "values": {
+      "divergence": "none",
+      "indicator_pivot_new": null,
+      "indicator_pivot_previous": null,
+      "pivot_high_count": 6,
+      "pivot_low_count": 7,
+      "price_pivot_new": null,
+      "price_pivot_previous": null
+    },
+    "window": 60
+  },
+  "rsi_divergence_algorithm_version": "1.0.0",
+  "rsi_period": 14,
+  "sample": "p2_2_divergence_scenario",
+  "scenario": "only_macd",
+  "source": "hithink",
+  "symbol": "002156.SZ"
+}

@@ -43,6 +43,10 @@ from panfeng.indicators.relative_strength_producer import (
 from panfeng.indicators.rsi import RSI_ALGORITHM_VERSION, rsi
 from panfeng.risk.overlay import apply_risk_overlay
 
+# Samples that carry all three divergence producers plus the production mapping
+# and the real overlay outcome (TODO 490 / 492).
+_SCENARIO_KINDS = {"p2_2_rsi_bearish_divergence", "p2_2_divergence_scenario"}
+
 EVIDENCE_DIR = (
     Path(__file__).resolve().parents[1]
     / "docs"
@@ -107,10 +111,10 @@ def _replay(payload: dict) -> dict[str, Any]:
             "relative_strength_indicator": indicator.to_dict(),
             "relative_strength_divergence": divergence.to_dict(),
         }
-    if payload["sample"] == "p2_2_rsi_bearish_divergence":
-        # TODO 490/492: the real isolated bearish RSI divergence.  All three
-        # producers are replayed so the "isolated" claim itself is re-derived,
-        # not trusted from the frozen metadata.
+    if payload["sample"] in _SCENARIO_KINDS:
+        # TODO 490/492: a real divergence scenario.  All three producers are
+        # replayed so the scenario classification itself is re-derived, not
+        # trusted from the frozen metadata.
         rsi_series = rsi(frame["close"], period=payload["rsi_period"])
         rs_series = relative_strength(
             frame["close"], frame["benchmark_close"], window=payload["rs_window"]
@@ -162,7 +166,7 @@ def test_frozen_p2_2_sample_replays_field_for_field(sample):
         _assert_result_matches(
             name, payload["rsi_divergence"], replayed["rsi_divergence"]
         )
-    elif payload["sample"] == "p2_2_rsi_bearish_divergence":
+    elif payload["sample"] in _SCENARIO_KINDS:
         assert replayed["rsi14"] == pytest.approx(payload["rsi14"]), name
         assert replayed["relative_strength"] == pytest.approx(
             payload["relative_strength"]
@@ -198,7 +202,7 @@ def test_frozen_p2_2_producer_versions_are_current(sample):
             payload["rsi_divergence_algorithm_version"]
             == RSI_DIVERGENCE_ALGORITHM_VERSION
         )
-    elif payload["sample"] == "p2_2_rsi_bearish_divergence":
+    elif payload["sample"] in _SCENARIO_KINDS:
         assert payload["rsi_algorithm_version"] == RSI_ALGORITHM_VERSION
         assert (
             payload["rsi_divergence_algorithm_version"]
@@ -239,17 +243,27 @@ def test_frozen_p2_2_divergence_is_a_fact_not_a_verdict(sample):
     assert "action" not in values and "verdict" not in values
 
 
-def _bearish_sample() -> dict:
-    for name, payload in _samples():
-        if payload["sample"] == "p2_2_rsi_bearish_divergence":
-            return payload
-    raise AssertionError("the isolated bearish RSI sample must be frozen")
+def _scenario_samples() -> list[tuple[str, dict]]:
+    """Every frozen divergence-scenario sample, keyed by its artifact name."""
+
+    found = [
+        (name, payload)
+        for name, payload in _samples()
+        if payload["sample"] in _SCENARIO_KINDS
+    ]
+    assert found, "at least one divergence scenario sample must be frozen"
+    return found
 
 
-def test_frozen_bearish_sample_is_an_isolated_single_soft_divergence():
-    # TODO 492 "only RSI" scenario: the replayed kinds (re-derived, not trusted)
-    # must show exactly one bearish family.
-    payload = _bearish_sample()
+def _scenario_ids() -> list[str]:
+    return [name for name, _ in _scenario_samples()]
+
+
+@pytest.mark.parametrize("sample", _scenario_samples(), ids=lambda item: item[0])
+def test_frozen_scenario_kinds_are_reproduced(sample):
+    # Every scenario sample must replay to the very kinds it claims. The
+    # classification is re-derived from the real slice, never trusted.
+    name, payload = sample
     replayed = _replay(payload)
     kinds = {
         "macd": replayed["macd_divergence"]["values"]["divergence"],
@@ -258,17 +272,39 @@ def test_frozen_bearish_sample_is_an_isolated_single_soft_divergence():
             "divergence"
         ],
     }
-    assert kinds == {"macd": "none", "rsi": "bearish", "relative_strength": "none"}
-    assert payload["divergence_kinds"] == kinds
+    assert payload["divergence_kinds"] == kinds, name
+    assert all(kind != "unknown" for kind in kinds.values()), name
+    assert any(kind == "bearish" for kind in kinds.values()), name
 
 
+def test_all_four_todo_492_scenarios_are_frozen():
+    # TODO 492: only-RSI (the 490 sample), only-relative-strength, only-MACD and
+    # the combination, each on its own real occurrence.
+    scenarios = set()
+    for _, payload in _scenario_samples():
+        kinds = payload["divergence_kinds"]
+        bearish = {name for name, kind in kinds.items() if kind == "bearish"}
+        if len(bearish) >= 2:
+            scenarios.add("combination")
+        elif len(bearish) == 1:
+            (only,) = bearish
+            scenarios.add(f"only_{only}")
+    assert scenarios == {
+        "only_rsi",
+        "only_relative_strength",
+        "only_macd",
+        "combination",
+    }, scenarios
+
+
+@pytest.mark.parametrize("name", _scenario_ids())
 @pytest.mark.parametrize("scenario", ["watch_only", "confirmed_entry_no_position"])
-def test_frozen_bearish_sample_overlay_only_downgrades_never_vetoes(scenario):
-    # TODO 490: the real overlay applied to the real mapped fields of a real
-    # bearish divergence must downgrade (attach a warning) and must never (a)
-    # veto, (b) create an action where none existed, or (c) destroy an existing
-    # entry action.  A fresh overlay run must reproduce the frozen outcome.
-    payload = _bearish_sample()
+def test_frozen_scenario_overlay_only_downgrades_never_vetoes(name, scenario):
+    # TODO 490/492: the real overlay applied to the real mapped fields must
+    # downgrade (attach a warning) and must never (a) veto, (b) create an action
+    # where none existed, or (c) destroy an existing entry action — whichever
+    # producer raised the divergence. A fresh overlay run must reproduce it.
+    payload = dict(_scenario_samples())[name]
     frozen = payload["overlay_cases"][scenario]
     assessment = apply_risk_overlay(frozen["candidate"])
 
