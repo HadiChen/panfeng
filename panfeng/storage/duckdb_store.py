@@ -1173,6 +1173,56 @@ class DuckDBStore:
         names = [item[0] for item in cursor.description]
         return dict(zip(names, rows[0]))
 
+    def read_minute_bars(
+        self, *, thscode: str, trade_date: str
+    ) -> tuple[str | None, "pd.DataFrame | None"]:
+        """One session's minute bars from the single provider that carries ``low``.
+
+        Returns ``(source, frame)``.  ``minute_bars`` can hold several providers
+        for the same minute and their coverage is not equal — ``tencent`` rows
+        carry no ``high``/``low`` at all — so this picks the provider with the
+        most low-carrying bars and returns only that provider's rows.  Mixing two
+        providers would both double-count every minute and hide the coverage gap,
+        which the intraday VWAP producer deliberately rejects.
+
+        Fail-closed for an auxiliary reading: an unreadable table yields
+        ``(None, None)`` rather than raising, because nothing that consumes these
+        readings is allowed to move a decision.
+        """
+
+        try:
+            counts = self.connection.execute(
+                """
+                SELECT source, COUNT(*) AS bars FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = CAST(? AS DATE)
+                  AND low IS NOT NULL
+                GROUP BY source
+                ORDER BY bars DESC, source ASC
+                """,
+                [thscode, trade_date],
+            ).fetchall()
+            if not counts:
+                return None, None
+            source = counts[0][0]
+            cursor = self.connection.execute(
+                """
+                SELECT timestamp, high, low, close, volume, turnover, source
+                FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = CAST(? AS DATE)
+                  AND source = ? AND low IS NOT NULL
+                ORDER BY timestamp
+                """,
+                [thscode, trade_date, source],
+            )
+            rows = cursor.fetchall()
+        except duckdb.Error:
+            return None, None
+        if not rows:
+            return None, None
+        names = [item[0] for item in cursor.description]
+        frame = pd.DataFrame(rows, columns=names)
+        return source, frame
+
     _CHIP_SOURCE_COLUMNS = (
         "thscode",
         "source",

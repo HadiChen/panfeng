@@ -33,6 +33,7 @@ from panfeng.indicators.divergence import (
     rsi_divergence,
 )
 from panfeng.indicators.features import relative_strength as _relative_strength_series
+from panfeng.indicators.intraday_vwap import intraday_vwap
 from panfeng.indicators.momentum import macd, macd_divergence
 from panfeng.indicators.protocol import IndicatorResult, IndicatorStatus
 from panfeng.indicators.relative_strength_producer import relative_strength_indicator
@@ -766,6 +767,11 @@ def build_signal_input(
                 history,
                 daily_provenance=(f"fact:{code}:{anchor_date.isoformat()}",),
             )
+            # 日内 VWAP（TODO 552）真实分钟线：单源读取，缺失时传 None，由
+            # _extended_indicator_fields 按约定只留状态不补读数。
+            _minute_source, minute_frame = store.read_minute_bars(
+                thscode=code, trade_date=anchor_date.isoformat()
+            )
             extended_fields = _extended_indicator_fields(
                 history,
                 code=code,
@@ -776,6 +782,7 @@ def build_signal_input(
                 benchmark_close=aligned_history["benchmark_close"]
                 if "benchmark_close" in aligned_history.columns
                 else None,
+                minute_bars=minute_frame,
             )
             close_value = _json_number(feature_row.get("close"))
             ma20_value = _json_number(feature_row.get("ma20"))
@@ -2536,6 +2543,7 @@ def _extended_indicator_fields(
     source: str,
     atr_window: int = 14,
     benchmark_close: pd.Series | None = None,
+    minute_bars: pd.DataFrame | None = None,
 ) -> dict[str, object]:
     """从真实 OHLCV 序列生产批次 9 的扩展指标，并摊平成 row 字段。
 
@@ -2607,6 +2615,43 @@ def _extended_indicator_fields(
     if vwap_result.status is IndicatorStatus.OK:
         fields["vwap_20"] = vwap_result.values["vwap"]
         fields["vwap_distance_pct"] = vwap_result.values["distance_pct"]
+
+    # --- 日内 VWAP（TODO 552）：绑定真实分钟线，只进 auxiliary_evidence ---
+    # 与上面的日线 vwap_20 是两回事：这是同一交易日的分钟线读数。它**只作为
+    # 报告/展示证据**，绝不进 _RISK_INPUT_FIELDS —— 决策链上的 vwap_lost /
+    # last_above_vwap 仍然只认经两源交叉校验的 probe 读数，单源分钟线无权移动
+    # 决策。数据不足时按既有约定不写读数键，只留状态。
+    if minute_bars is not None and not minute_bars.empty:
+        stamps = minute_bars["timestamp"].astype(str).str.replace(" ", "T", regex=False)
+        intraday_result = intraday_vwap(
+            timestamp=stamps,
+            high=minute_bars["high"],
+            low=minute_bars["low"],
+            close=minute_bars["close"],
+            volume=minute_bars["volume"],
+            turnover=minute_bars["turnover"]
+            if "turnover" in minute_bars.columns
+            else None,
+            source=minute_bars["source"] if "source" in minute_bars.columns else None,
+            data_date=data_date,
+            adjustment_mode=adjust,
+        )
+        _record("intraday_vwap", intraday_result)
+        if intraday_result.status is IndicatorStatus.OK:
+            fields["minute_vwap_day"] = intraday_result.values["day_vwap"]
+            fields["minute_vwap_window"] = intraday_result.values["window_vwap"]
+            fields["minute_vwap_basis"] = intraday_result.values["vwap_basis"]
+            fields["minute_vwap_left_low"] = intraday_result.values["left_low"]
+            fields["minute_vwap_tail_repaired"] = intraday_result.values[
+                "tail_repaired"
+            ]
+            fields["minute_vwap_last_above"] = intraday_result.values["last_above_vwap"]
+            fields["minute_vwap_bars"] = intraday_result.values["bar_count"]
+            fields["minute_vwap_source"] = intraday_result.values["sources"][0]
+        else:
+            fields["minute_vwap_status"] = "unavailable"
+    else:
+        fields["minute_vwap_status"] = "unavailable"
 
     # --- 背离：三类独立证据（MACD / RSI / 相对板块强度），分别保存，互不冒充 ---
     # 风险层与 T+1 早就在读 bearish_divergence / divergence_grade。这里把三类读数的

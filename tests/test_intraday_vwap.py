@@ -279,6 +279,33 @@ def test_frozen_session_records_the_divergent_guard():
     assert len(guard["sources"]) > 1
 
 
+MINUTE_VWAP_FIELDS = (
+    "minute_vwap_day",
+    "minute_vwap_window",
+    "minute_vwap_basis",
+    "minute_vwap_left_low",
+    "minute_vwap_tail_repaired",
+    "minute_vwap_last_above",
+    "minute_vwap_bars",
+    "minute_vwap_source",
+    "minute_vwap_status",
+)
+
+
+def test_minute_vwap_readings_are_auxiliary_and_never_risk_inputs():
+    # The safety invariant of the TODO 552 wiring: these readings come from a
+    # single-source minute slice that has not passed the probe's two-source
+    # cross-validation, so they may be displayed but must never move a decision.
+    from panfeng.automation.v2_pipeline import (
+        _AUXILIARY_EVIDENCE_FIELDS,
+        _RISK_INPUT_FIELDS,
+    )
+
+    for field in MINUTE_VWAP_FIELDS:
+        assert field in _AUXILIARY_EVIDENCE_FIELDS, field
+        assert field not in _RISK_INPUT_FIELDS, field
+
+
 def test_frozen_session_algorithm_version_is_current():
     assert (
         ARTIFACT["intraday_vwap_algorithm_version"] == INTRADAY_VWAP_ALGORITHM_VERSION
@@ -287,3 +314,61 @@ def test_frozen_session_algorithm_version_is_current():
         ARTIFACT["intraday_vwap"]["algorithm_version"]
         == INTRADAY_VWAP_ALGORITHM_VERSION
     )
+
+
+# --------------------------------------------------------------------------
+# production wiring (report-only auxiliary evidence)
+# --------------------------------------------------------------------------
+
+
+def _daily_history(days: int = 80) -> pd.DataFrame:
+    dates = pd.date_range(end=pd.Timestamp(DAY), periods=days, freq="D")
+    return pd.DataFrame(
+        {
+            "trade_date": [d.strftime("%Y-%m-%d") for d in dates],
+            "open": [10.0 + index * 0.01 for index in range(days)],
+            "high": [10.5 + index * 0.01 for index in range(days)],
+            "low": [9.5 + index * 0.01 for index in range(days)],
+            "close": [10.0 + index * 0.01 for index in range(days)],
+            "volume": [1000.0] * days,
+        }
+    )
+
+
+def test_extended_fields_carry_the_minute_readings_when_bars_exist():
+    from panfeng.automation.signal_input import _extended_indicator_fields
+
+    fields = _extended_indicator_fields(
+        _daily_history(),
+        code="002185.SZ",
+        data_date=DAY,
+        adjust="forward",
+        source="hithink",
+        minute_bars=_frame(_bars(60)),
+    )
+    # 60 bars, each 100 volume / 1000 turnover -> VWAP 10.0.
+    assert fields["minute_vwap_day"] == pytest.approx(10.0)
+    assert fields["minute_vwap_window"] == pytest.approx(10.0)
+    assert fields["minute_vwap_basis"] == "turnover"
+    assert fields["minute_vwap_left_low"] is True
+    assert fields["minute_vwap_last_above"] is True
+    assert fields["minute_vwap_bars"] == 60
+    # Readings present means no "unavailable" stamp: absence is never faked.
+    assert "minute_vwap_status" not in fields
+
+
+def test_extended_fields_stamp_unavailable_without_minute_bars():
+    from panfeng.automation.signal_input import _extended_indicator_fields
+
+    fields = _extended_indicator_fields(
+        _daily_history(),
+        code="002185.SZ",
+        data_date=DAY,
+        adjust="forward",
+        source="hithink",
+        minute_bars=None,
+    )
+    assert fields["minute_vwap_status"] == "unavailable"
+    for field in MINUTE_VWAP_FIELDS:
+        if field != "minute_vwap_status":
+            assert field not in fields, field

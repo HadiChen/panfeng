@@ -568,6 +568,19 @@ _AUXILIARY_EVIDENCE_FIELDS = (
     "anchored_vwap_kind",
     "anchored_vwap_date",
     "anchored_vwap_distance_pct",
+    # 日内 VWAP（TODO 552）：绑定真实分钟线的当日/窗口 VWAP、是否离开低点、
+    # 尾盘修复。只展示 —— 这些读数是单源分钟线，未过 probe 的两源交叉校验，
+    # 因此绝不能进 _RISK_INPUT_FIELDS；决策链上的 vwap_lost /
+    # last_above_vwap 仍只认交叉校验过的 probe 读数。
+    "minute_vwap_day",
+    "minute_vwap_window",
+    "minute_vwap_basis",
+    "minute_vwap_left_low",
+    "minute_vwap_tail_repaired",
+    "minute_vwap_last_above",
+    "minute_vwap_bars",
+    "minute_vwap_source",
+    "minute_vwap_status",
     # 筹码密集区（P2-3，algorithmic_estimate）
     "chip_status",
     "chip_dense_zone_low",
