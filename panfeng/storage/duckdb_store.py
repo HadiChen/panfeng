@@ -896,6 +896,11 @@ class DuckDBStore:
             / "migrations"
             / "017_operations_metrics.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "018_sector_memberships.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -1911,6 +1916,83 @@ class DuckDBStore:
                 }
             )
         return result
+
+    def write_sector_memberships(self, rows: Sequence[Mapping[str, Any]]) -> int:
+        """Persist sector memberships (batch 36); idempotent per (as_of, code, sector)."""
+
+        from panfeng.screening.sector_map import SectorMapBlockedError
+
+        written = 0
+
+        def _body() -> None:
+            nonlocal written
+            for row in rows:
+                if not isinstance(row, Mapping):
+                    raise SectorMapBlockedError(
+                        "sector membership rows must be objects"
+                    )
+                as_of = row.get("as_of_date")
+                thscode = str(row.get("thscode", "")).strip()
+                sector_type = str(row.get("sector_type", "")).strip()
+                sector_code = str(row.get("sector_code", "")).strip()
+                sector_name = row.get("sector_name")
+                source = str(row.get("source", "")).strip() or "hithink"
+                if not as_of or not thscode or not sector_type or not sector_code:
+                    raise SectorMapBlockedError(
+                        "sector membership requires as_of_date/thscode/sector_type/sector_code"
+                    )
+                existing = self.connection.execute(
+                    """SELECT sector_name, source FROM sector_memberships
+                       WHERE as_of_date = ? AND thscode = ? AND sector_type = ? AND sector_code = ?""",
+                    [as_of, thscode, sector_type, sector_code],
+                ).fetchone()
+                if existing is not None:
+                    if (existing[0] or None) != (sector_name or None) or existing[
+                        1
+                    ] != source:
+                        raise SectorMapBlockedError(
+                            f"immutable sector membership conflict: {as_of}/{thscode}/{sector_code}"
+                        )
+                    continue
+                self.connection.execute(
+                    """INSERT INTO sector_memberships
+                       (as_of_date, thscode, sector_type, sector_code, sector_name,
+                        source, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        as_of,
+                        thscode,
+                        sector_type,
+                        sector_code,
+                        sector_name,
+                        source,
+                        datetime.now(),
+                    ],
+                )
+                written += 1
+
+        _execute_transaction(self.connection, _body)
+        return written
+
+    def load_sector_memberships(
+        self, *, thscode: str, as_of_date: str
+    ) -> list[dict[str, Any]]:
+        rows = self.connection.execute(
+            """SELECT sector_type, sector_code, sector_name, source
+               FROM sector_memberships
+               WHERE thscode = ? AND as_of_date = ?
+               ORDER BY sector_type, sector_code""",
+            [thscode, as_of_date],
+        ).fetchall()
+        return [
+            {
+                "sector_type": row[0],
+                "sector_code": row[1],
+                "sector_name": row[2],
+                "source": row[3],
+            }
+            for row in rows
+        ]
 
     def index_daily_report(
         self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]

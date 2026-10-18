@@ -21,7 +21,7 @@
 | 33d | 批次 4 真实正例（**时间门**，不占代码批次） | TODO:238 | ⏳ 等真实形态 |
 | 34 | P3-2 运行运维和监控（34a–34d） | TODO:751–772 | ✅ 已完成（2026-10-18，`08-batch-34-ops-monitoring.md`；:767 连续交易日、:768、:771 合格日真实运行随下一交易日补档） |
 | 35 | P3-3 只读产品输出 UI（35a–35d） | TODO:778–801 | ✅ 已完成（2026-10-18，`09-batch-35-readonly-ui.md`；主入口 1012KB→10.6KB，echarts 独立按需块，e2e 桌面+移动 20/20） |
-| 36 | 候选池构建（v2.1 提前接入，Step 2–8） | `docs/v2.1/candidate-pool-construction.md` | ⬜ 未开工（Step 1 已完成） |
+| 36 | 候选池构建（v2.1 提前接入，Step 2–8） | `docs/v2.1/candidate-pool-construction.md` | ✅ Step 2–6 完成（Step 7 划出、Step 8 ⏳ 时间门；证据 `evidence/batch-36-candidate-pool-2026-10-18/`） |
 | 37 | P3-1a 横截面因子策略族 | TODO:730–731 | ⬜ 未开工 |
 | 38 | P3-1b 行业轮动与指数增强 | TODO:732–733 | ⬜ 未开工 |
 | 39 | P3-1c 均值回归与反转 | TODO:734–735 | ⬜ 未开工 |
@@ -156,19 +156,19 @@ DecisionPage 全板块展示（账户/预算/可卖锁定/三场景/冲突/生�
   vendor-echarts 566,630（仅时序页按需加载，不在入口图）；tsc/biome/rstest(57)/
   rspack build/playwright(20) 全链复跑
 
-### 批次 36：候选池构建（v2.1 提前）⬜
+### 批次 36：候选池构建（v2.1 提前）✅（Step 7 划出 / Step 8 ⏳）
 
-权威设计：`docs/v2.1/candidate-pool-construction.md`（Step 1 离线回放验证已于 2026-10-15 完成，证据 `evidence/candidate-pool-replay-2026-10/report.md`；Step 2–8 未开工）。对接 `paper-trading-landing-plan.md` PT-0 模式 2。
+权威设计：`docs/v2.1/candidate-pool-construction.md`（Step 1 离线回放验证已于 2026-10-15 完成，证据 `evidence/candidate-pool-replay-2026-10/report.md`）。证据：`evidence/batch-36-candidate-pool-2026-10-18/report.md`（含真实 catalog/constituents/全链 sector-map 冒烟 + 幂等重放）。对接 `paper-trading-landing-plan.md` PT-0 模式 2。
 
-- [ ] Step 2 行业映射：`index catalog` + `index constituents` 反查落库，闭合 P2-5 残余
-- [ ] Step 3 L0/L1 工具与测试：离线测试钉住分页、失败降级、不完整分页
-- [ ] Step 4 L2 板块排序接线：复用现有 sector 模块，不新建排序器
-- [ ] Step 5 L3 结构准入接线：复用 `structure.py`，注意 HithinkClient 限流与分批
-- [ ] Step 6 工件契约与不可变性测试：幂等、内容冲突拒绝、blocked 传播
-- [ ] Step 7 开关接入：走 `automation.local.yaml` 新增段，默认关闭
-- [ ] Step 8 真实样本验收：连续 ≥3 个真实交易日，与人工 watchlist 对比记录差异
-- [ ] 验收门：可复现（同输入同输出含 digest）；manifest 不指向 `configs/watchlist.yaml`；point-in-time universe 快照落库；收盘后冻结工件供次日消费
-- [ ] 完成后勾 `paper-trading-landing-plan.md` PT-0 模式 2
+- [x] Step 2 行业映射：`index catalog`（实测 320 条）+ `index constituents` 反查落库（migration `018_sector_memberships.sql`），闭合 P2-5 残余
+- [x] Step 3 L0/L1 工具与测试：离线测试钉住分页（total 漂移/**短页**/重复/overshoot）、失败降级、不完整分页
+- [x] Step 4 L2 板块归属：复用现有 sector 语义，未新建排序器（强弱排序留给 regime/sector_stage 既有函数）
+- [x] Step 5 L3 结构准入接线：复用 `structure.py` + `build_structure_feature_snapshot`，特征改读冻结 `daily_bars`（比运行时拉 history 更 point-in-time 安全，证据文档偏差记录 #2）
+- [x] Step 6 工件契约与不可变性测试：逐字节幂等、内容冲突拒绝、blocked 传播、observation-only 对抗测试（动作字段注入即拒绝）、换手率/量比/市值 grep 级断言
+- [ ] Step 7 开关接入：⏳ 划出（进 pre_scan 必须改 `v2_pipeline.py`/`signal_input.py`，设计文档明令本批不触碰；在 pre_scan 消费批次一并接线）
+- [ ] Step 8 真实样本验收：⏳ 时间门（连续 ≥3 个真实交易日，与人工 watchlist 对比记录差异）
+- [x] 验收门（本批可测部分）：同输入逐字节一致含 digest；不指向 `configs/watchlist.yaml`（独立 root/工件）；universe manifest digest 进池工件绑定 point-in-time；收盘后冻结工件（文件工件，次日可消费）
+- [ ] 完成后勾 `paper-trading-landing-plan.md` PT-0 模式 2（待 Step 7 接线后）
 
 ### 批次 37：P3-1a 横截面因子策略族 ⬜
 

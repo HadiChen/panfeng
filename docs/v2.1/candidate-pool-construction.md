@@ -1,12 +1,17 @@
 # 候选池构建（大盘选股）实施方案草案
 
-> **状态：设计草案。未排期、未实现、未占用批次号。**
-> 本文只做设计和边界定义，不表示任何能力已进入生产代码。开工前必须重新对照
+> **状态：Step 2–6 已实现（批次 36，2026-10-18）；Step 7 划出、Step 8 时间门。**
+> 开工前必须重新对照
 > `docs/v2/implementation-plan/end-to-end/` 下当前批次文档确认文件与批次号未被占用。
 >
 > **Step 1（离线回放验证）已于 2026-10-15 完成**，结论见
+> 下方第七节；**Step 2–6 已于 2026-10-18 随批次 36 完成**（`panfeng/screening/` 五模块 +
+> `tools/build_candidate_pool.py` + migration 018，证据
+> `docs/v2/implementation-plan/evidence/batch-36-candidate-pool-2026-10-18/report.md`）。
+> Step 7 划出（pre_scan 接线需改本设计明令不碰的 `v2_pipeline.py`/`signal_input.py`）、
+> Step 8 时间门。
 > [回放证据](evidence/candidate-pool-replay-2026-10/report.md)：历史回放可行、全市场横截面可得、
-> 池规模可收敛。Step 2 及以后仍未开工，代码侧依旧为零。
+> 池规模可收敛。
 
 ## 一、定位与来处
 
@@ -149,16 +154,26 @@ status: complete | partial | blocked
       回放 2026-10-13/10-14 两个真实交易日，三池数字与存量真实工件逐日一致（39/11/24、70/10/19）；
       全市场快照 6 页取完 5580 只、无重复无缺失；快照价与库内收盘价 8/8 一致（收盘后生成成立）；
       池规模实测 39~113 只，**30/50/80 三档均可达**。未改任何生产代码。
-- [ ] **Step 2 建立行业映射**：`index catalog` + `index constituents` 反查落库，闭合 P2-5 残余。
-- [ ] **Step 3 L0/L1 工具与测试**：注入 runner 的离线测试钉住分页、失败降级、不完整分页
-      fail-closed（参照 `tests/test_sentiment_snapshot.py` 的写法）。
-      **必须含分页完整性断言：返回条数 < size 才停止翻页**（回放只验证了单页，极端行情日未验证）。
-- [ ] **Step 4 L2 板块排序接线**：复用现有 sector 模块，不新建排序器。
-- [ ] **Step 5 L3 结构准入接线**：复用 `structure.py`，注意 `HithinkClient` 限流与分批。
-- [ ] **Step 6 工件契约与不可变性测试**：幂等、内容冲突拒绝、blocked 传播。
-- [ ] **Step 7 开关接入**：走 `automation.local.yaml` 新增段，**默认关闭**；
+- [x] **Step 2 建立行业映射**（**已完成 2026-10-18 批次 36**）：`index catalog` + `index constituents` 反查落库
+      （migration `018_sector_memberships.sql`，设计预写的 `016_candidate_pools` 未采用——池工件为文件工件，
+      落库的是反查表），闭合 P2-5 残余。真实冒烟：catalog 320 条 / constituents 29 条 / 全链 2 指数 39 membership
+      落库 + 工件 + 幂等重放（`evidence/batch-36-candidate-pool-2026-10-18/report.md`）。
+- [x] **Step 3 L0/L1 工具与测试**（**已完成 2026-10-18 批次 36**）：注入 runner 的离线测试（`tests/test_candidate_pool.py`）
+      钉住分页完整性：total 漂移、**短页提前拦截**（返回条数 < size 且未达 total 即 blocked，不只依赖停止条件）、
+      重复 thscode、overshoot；失败降级与不完整分页 fail-closed。
+- [x] **Step 4 L2 板块归属接线**（**已完成 2026-10-18 批次 36**）：映射层落库 + 池成员携带板块归属；
+      板块强弱排序复用 regime/sector_stage 既有函数，未新建排序器。
+- [x] **Step 5 L3 结构准入接线**（**已完成 2026-10-18 批次 36**）：复用 `structure.py` +
+      `build_structure_feature_snapshot`；特征输入改读**冻结 `daily_bars`**（设计原文为逐只拉 market history——
+      库内前复权 bar 已带 provenance，更 point-in-time 安全且不受限流影响，偏差已记录于证据文档）。
+      `unknown`/样本不足不进池，显式 `insufficient_history`。
+- [x] **Step 6 工件契约与不可变性测试**（**已完成 2026-10-18 批次 36**）：同 as_of 逐字节幂等、内容冲突拒绝、
+      blocked 传播（sector_map 缺失 → 整体 blocked 零成员）、observation-only 对抗测试（买点/仓位/止损/动作字段
+      注入即拒绝）、换手率/量比/市值 grep 级断言。
+- [ ] **Step 7 开关接入**（⏳ **批次 36 划出**：进 pre_scan 必须改 `v2_pipeline.py`/`signal_input.py`，
+      本批明令不触碰；在 pre_scan 消费批次一并接线）：走 `automation.local.yaml` 新增段，**默认关闭**；
       池只作为**附加观察池**进 pre_scan，不自动生成 action，不替换 watchlist。
-- [ ] **Step 8 真实样本验收**：连续 ≥3 个真实交易日，与人工 watchlist 对比并记录差异原因。
+- [ ] **Step 8 真实样本验收**（⏳ 时间门）：连续 ≥3 个真实交易日，与人工 watchlist 对比并记录差异原因。
 
 **Files（草案，开工前必须复核未与当前批次冲突）：**
 
