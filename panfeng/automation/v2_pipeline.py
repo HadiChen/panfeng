@@ -1459,6 +1459,12 @@ def _size_candidate(
         # confirm - the reclaim has one fewer piece of structure behind it.
         by_risk = by_risk / Decimal(2)
         candidate["position_scale"] = "trend_reclaim_half"
+    elif candidate.get("setup_type") == "breakout_follow":
+        # TODO 224: a breakout follow is a probe into extension, not a
+        # pullback with structure beneath it -- it sizes at half the planned
+        # risk position, the same "wrong cheaply" discipline as the reclaim.
+        by_risk = by_risk / Decimal(2)
+        candidate["position_scale"] = "breakout_follow_half"
     # 含费可负担（与预算层同一费率口径，见 BudgetPolicy/buy_cost）：
     # 现金先扣最低门槛，再按费率+滑点价折算。默认零时与裸价公式逐字节一致。
     effective_price = Decimal(str(price)) * (1 + buy_fee_rate + slippage_rate)

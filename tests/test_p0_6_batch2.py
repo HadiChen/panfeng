@@ -168,8 +168,12 @@ def test_trend_reclaim_supporting_conditions_record_not_gate():
             "ma5": 100.0,
             "ma20": 98.0,
             "ma5_slope_pct_5d": 0.30,
+            "ma10_slope_pct_5d": 0.15,
             "ma20_slope_pct_5d": 0.20,
             "ma60_slope_pct_5d": -0.05,
+            # anchored VWAP within 3% of MA60 (101.0) - the reclaim is not
+            # chasing extended price (TODO 220).
+            "vwap_20": 100.0,
             "intraday_vwap": 102.0,
             "last_above_intraday_vwap": True,
             "new_low_15m": False,
@@ -338,3 +342,19 @@ def test_trend_reclaim_sizes_below_pullback_confirm():
     )
     assert pullback["desired_quantity"] == 1000
     assert "position_scale" not in pullback
+
+
+def test_breakout_follow_sizes_at_half_the_planned_risk_position():
+    # TODO 224: a breakout follow is a probe into extension and sizes at half
+    # the planned risk position, mirroring the reclaim discipline.
+    breakout = {
+        "classification": "confirmed_entry",
+        "setup_type": "breakout_follow",
+        "current_price": 10.0,
+        "invalidation_price": 7.0,
+    }
+    _size_candidate(
+        breakout, risk_budget=Decimal("3000"), available_cash=Decimal("100000")
+    )
+    assert breakout["desired_quantity"] == 500
+    assert breakout["position_scale"] == "breakout_follow_half"

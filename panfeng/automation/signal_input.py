@@ -962,6 +962,9 @@ def build_signal_input(
                     "ma5_slope_pct_5d": _feature_value(
                         structure_snapshot, "ma5_slope_pct_5d"
                     ),
+                    "ma10_slope_pct_5d": _feature_value(
+                        structure_snapshot, "ma10_slope_pct_5d"
+                    ),
                     "ma20_slope_pct_5d": _feature_value(
                         structure_snapshot, "ma20_slope_pct_5d"
                     ),
@@ -1082,6 +1085,9 @@ def build_signal_input(
                     "ma60": _snapshot_number(latest_row.get("ma60")),
                     "ma5_slope_pct_5d": _snapshot_number(
                         latest_row.get("ma5_slope_pct_5d")
+                    ),
+                    "ma10_slope_pct_5d": _snapshot_number(
+                        latest_row.get("ma10_slope_pct_5d")
                     ),
                     "ma20_slope_pct_5d": _snapshot_number(
                         latest_row.get("ma20_slope_pct_5d")

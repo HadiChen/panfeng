@@ -186,7 +186,11 @@ def test_trend_reclaim_and_breakout_need_market_sector_and_intraday_confirmation
             "market_context_direction": "tailwind",
             "sector_sync": True,
             "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": 0.1,
             "ma20_slope_pct_5d": 0.2,
+            # anchored VWAP sits within 3% of MA60 (95.0): reclaiming into a
+            # level the longer-horizon money already paid.
+            "vwap_20": 96.0,
             "intraday_vwap": 100.0,
             "trigger_price": 110.0,
         },
@@ -209,6 +213,229 @@ def test_trend_reclaim_and_breakout_need_market_sector_and_intraday_confirmation
         t1_context={"sellable_quantity": 0},
     )
     assert breakout.status == "signal"
+
+
+def test_trend_reclaim_requires_ma10_turn_up_and_fails_on_falling_medium_average():
+    result = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "market_context_direction": "tailwind",
+            "sector_sync": True,
+            "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": -0.3,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 96.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert result.status == "reject"
+    assert "condition_failed:ma10_turn_up" in result.reason_codes
+
+
+def test_trend_reclaim_price_at_ma60_allows_shallow_pullback_only():
+    # Within 2% below MA60 the reclaim still reads as "回踩确认".
+    shallow = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "close": 93.5,
+            "market_context_direction": "tailwind",
+            "sector_sync": True,
+            "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 95.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert shallow.status == "signal"
+    # A deep fall below MA60 is not a confirmed reclaim.
+    deep = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "close": 90.0,
+            "market_context_direction": "tailwind",
+            "sector_sync": True,
+            "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 95.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert deep.status == "reject"
+    assert "condition_failed:price_at_ma60" in deep.reason_codes
+
+
+def test_trend_reclaim_vwap_must_sit_near_ma60():
+    near = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "market_context_direction": "tailwind",
+            "sector_sync": True,
+            "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 96.5,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert near.status == "signal"
+    # A far-away anchored VWAP means the "reclaim" is chasing extended price.
+    far = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "market_context_direction": "tailwind",
+            "sector_sync": True,
+            "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 103.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert far.status == "reject"
+    assert "condition_failed:vwap_near_anchor" in far.reason_codes
+    # Missing anchored VWAP is unknown, not failed: watch, never reject.
+    blind = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "market_context_direction": "tailwind",
+            "sector_sync": True,
+            "ma5_slope_pct_5d": 0.2,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert blind.status == "watch"
+
+
+def test_reversal_starter_supporting_conditions_cannot_veto_or_rescue():
+    # Supporting evidence weak (no divergence, sector not confirming): the
+    # required gates still decide.  The supporting block must not flip a
+    # signal into anything else.  (The prelaunch confirmation gate at
+    # required=True is TODO 185 semantics and deliberately untouched -- the
+    # fixture's positive histogram keeps that gate fed while the helpers
+    # under test stay weak.)
+    weak = evaluate_setup(
+        SetupType.REVERSAL_STARTER,
+        _features() | {"sector_sync": False, "bullish_divergence": False},
+        t1_context={"sellable_quantity": 500},
+    )
+    assert weak.status == "signal"
+    names = {item["name"] for item in weak.conditions}
+    assert "macd_improve_or_divergence" in names
+    assert "sector_repair_or_leader" in names
+    states = {item["name"]: item["state"] for item in weak.conditions}
+    assert states["sector_repair_or_leader"] == "failed"
+
+    # Strong supporting evidence also cannot rescue a failed required gate.
+    rescued = evaluate_setup(
+        SetupType.REVERSAL_STARTER,
+        _features()
+        | {
+            "structure_stage": "compression_turn",
+            "ma5_slope_pct_5d": -1.0,
+            "bullish_divergence": True,
+            "sector_sync": True,
+        },
+        t1_context={"sellable_quantity": 500},
+    )
+    assert rescued.status == "reject"
+
+
+def test_reversal_starter_supporting_reads_macd_improvement_and_divergence():
+    improving = evaluate_setup(
+        SetupType.REVERSAL_STARTER,
+        _features() | {"macd_histogram": -0.1, "macd_histogram_prev": -0.4},
+        t1_context={"sellable_quantity": 500},
+    )
+    by_name = {item["name"]: item["state"] for item in improving.conditions}
+    assert by_name["macd_improve_or_divergence"] == "passed"
+    diverged = evaluate_setup(
+        SetupType.REVERSAL_STARTER,
+        _features() | {"bullish_divergence": True},
+        t1_context={"sellable_quantity": 500},
+    )
+    by_name = {item["name"]: item["state"] for item in diverged.conditions}
+    assert by_name["macd_improve_or_divergence"] == "passed"
+
+
+def test_breakout_follow_supporting_conditions_and_vetoes():
+    base = _features() | {
+        "structure_stage": "trend_extension",
+        "close": 111.0,
+        "prior_high_20": 110.0,
+        "volume_ratio_5": 1.4,
+        "market_context_direction": "tailwind",
+        "sector_sync": True,
+        "trigger_price": 110.0,
+    }
+    clean = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW, base, t1_context={"sellable_quantity": 0}
+    )
+    assert clean.status == "signal"
+
+    # Helpers: positive relative strength passes, missing stays unknown.
+    strong = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW,
+        base | {"relative_strength": 1.2},
+        t1_context={"sellable_quantity": 0},
+    )
+    by_name = {item["name"]: item["state"] for item in strong.conditions}
+    assert by_name["relative_strength_positive"] == "passed"
+    shallow = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW,
+        base | {"close": 111.5},
+        t1_context={"sellable_quantity": 0},
+    )
+    by_name = {item["name"]: item["state"] for item in shallow.conditions}
+    assert by_name["shallow_pullback_after_breakout"] == "passed"
+
+    # Veto: heavy volume stalling back below the broken level.
+    faded = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW,
+        base | {"close": 109.0, "volume_ratio_5": 2.2},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert faded.status == "reject"
+    assert "veto:failed_breakout" in faded.reason_codes
+
+    # Veto: retreating sector.
+    retreat = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW,
+        base | {"sector_stage": "retreat"},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert retreat.status == "reject"
+    assert "veto:sector_retreat" in retreat.reason_codes
+
+    # Veto: the explicit strong-risk channel.
+    risked = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW,
+        base | {"risk_veto": True},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert risked.status == "reject"
+    assert "veto:risk_veto" in risked.reason_codes
 
 
 def test_temporary_exit_watch_requires_short_term_weakness_but_not_entry_levels():

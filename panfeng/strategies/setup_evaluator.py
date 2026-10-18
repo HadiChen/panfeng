@@ -74,6 +74,11 @@ SETUP_SPECS = {
             "macd_histogram",
             "macd_histogram_prev",
             "volume_ratio_5",
+            # TODO 213 remaining helpers: MACD improving near the zero axis or
+            # a bullish divergence, and the sector repairing (or a core symbol
+            # confirming first -- carried by the sector_sync probe semantics).
+            "macd_improve_or_divergence",
+            "sector_repair_or_leader",
         ),
         ("risk_veto", "sector_retreat", "price_below_invalidation"),
     ),
@@ -117,6 +122,7 @@ SETUP_SPECS = {
             "intraday_vwap",
             "market_context_direction",
             "ma5_slope_pct_5d",
+            "ma10_slope_pct_5d",
             "ma20_slope_pct_5d",
             "ma60_slope_pct_5d",
             "new_low_15m",
@@ -137,7 +143,15 @@ SETUP_SPECS = {
             "sector_sync",
             "invalidation_price",
         ),
-        ("relative_strength", "probe_validation", "volume_price_state"),
+        (
+            "relative_strength",
+            "probe_validation",
+            "volume_price_state",
+            # TODO 223 helpers: relative strength positive and a shallow
+            # pullback above the breakout level after the break.
+            "relative_strength_positive",
+            "shallow_pullback_after_breakout",
+        ),
         ("failed_breakout", "sector_retreat", "risk_veto"),
     ),
     SetupType.TEMPORARY_EXIT_WATCH: SetupSpec(
@@ -322,6 +336,26 @@ def evaluate_setup(
             # 放量跌破 MA20: heavy volume through the medium average ends the
             # setup regardless of what the intraday windows did after.
             reasons.append("veto:volume_break_ma20")
+    if resolved is SetupType.BREAKOUT_FOLLOW:
+        # TODO 224 vetoes: a high-position false break (heavy volume that
+        # stalls and falls back through the level), a retreating sector, and
+        # the explicit strong-risk channel.
+        breakout_prior = _number(features.get("prior_high_20"))
+        breakout_volume = _number(features.get("volume_ratio_5"))
+        if features.get("sector_stage") == "retreat":
+            reasons.append("veto:sector_retreat")
+        if features.get("risk_veto") is True:
+            reasons.append("veto:risk_veto")
+        if (
+            close is not None
+            and breakout_prior is not None
+            and close <= breakout_prior
+            and breakout_volume is not None
+            and breakout_volume >= 1.0
+        ):
+            # Heavy volume into a close back below the broken level: the
+            # breakout failed, this is a rejection rather than a watch.
+            reasons.append("veto:failed_breakout")
     if invalidation is None and resolved is not SetupType.WATCH_OR_REJECT:
         reasons.append("invalidation_missing")
     status = (
@@ -581,6 +615,38 @@ def _evaluate_semantics(
                 improvement,
                 required=True,
             )
+        # Supporting (TODO 213 remainder): MACD improving near the zero axis or
+        # a bullish divergence, and the sector repairing / a core symbol
+        # confirming first.  None of these can substitute for a required gate
+        # and none vetoes on its own; missing evidence stays unknown.
+        hist_any = _number(features.get("macd_histogram"))
+        hist_prev_any = _number(features.get("macd_histogram_prev"))
+        macd_improving = (
+            None
+            if hist_any is None
+            else hist_any > 0.0
+            or (hist_prev_any is not None and hist_any > hist_prev_any)
+        )
+        divergence = features.get("bullish_divergence")
+        check(
+            "macd_improve_or_divergence",
+            (True if divergence is True else macd_improving)
+            if divergence is not None or macd_improving is not None
+            else None,
+            required=False,
+        )
+        check(
+            # "板块修复或核心股先行": the row's sector gate carries the
+            # same-window core-probe semantics (sector_sync=True requires at
+            # least one validated core-symbol probe), so it is the evidence
+            # this helper reads; a finer "leader fired first" reading has no
+            # row-level producer yet and is declared, not invented.
+            "sector_repair_or_leader",
+            features.get("sector_sync") is True
+            if features.get("sector_sync") is not None
+            else None,
+            required=False,
+        )
     elif setup is SetupType.MA_PULLBACK_CONFIRM:
         ma10 = _number(features.get("ma10"))
         volume_ratio = _number(features.get("volume_ratio_5"))
@@ -747,6 +813,7 @@ def _evaluate_semantics(
             required=False,
         )
     elif setup is SetupType.TREND_RECLAIM_VWAP:
+        slope10 = _number(features.get("ma10_slope_pct_5d"))
         check(
             "trend_structure",
             stage in {"trend_reclaim", "trend_extension"}
@@ -760,8 +827,30 @@ def _evaluate_semantics(
             required=True,
         )
         check(
+            # TODO 220: the medium average must be turning up too -- the
+            # reclaim cannot rest on the fast pair alone.
+            "ma10_turn_up",
+            None if slope10 is None else slope10 > 0,
+            required=True,
+        )
+        check(
+            # TODO 220: "站上或回踩确认 MA60" -- holding above, or back within
+            # 2% of it while the reclaim is in progress.  A deep fall below
+            # the average is not a confirmed reclaim.
             "price_at_ma60",
-            None if close is None or ma60 is None else close >= ma60,
+            None if close is None or ma60 is None else close >= ma60 * 0.98,
+            required=True,
+        )
+        anchored = _number(features.get("vwap_20"))
+        check(
+            # TODO 220: "VWAP 与 MA60/平台/突破位接近" -- the anchored VWAP
+            # (20-day) sitting within 3% of MA60 says price is reclaiming
+            # into a level the longer-horizon money already paid; a far-away
+            # VWAP means the "reclaim" is chasing.
+            "vwap_near_anchor",
+            None
+            if anchored is None or ma60 is None or ma60 <= 0
+            else abs(anchored / ma60 - 1.0) <= 0.03,
             required=True,
         )
         check(
@@ -784,6 +873,11 @@ def _evaluate_semantics(
             required=True,
         )
         check(
+            # Sector + at-least-one-core-symbol confirmation: the producer
+            # (evaluate_sector_sync) only returns synchronized when a
+            # validated sector probe AND at least one validated core-symbol
+            # probe agree, so this one boolean carries the TODO's "板块指数
+            # 和至少一只核心股同步修复".
             "sector_sync",
             features.get("sector_sync")
             if isinstance(features.get("sector_sync"), bool)
@@ -794,7 +888,6 @@ def _evaluate_semantics(
         # These refine the entry, they cannot rescue a failed required gate.
         reclaim_volume = _number(features.get("volume_ratio_5"))
         reclaim_hist = _number(features.get("macd_histogram"))
-        anchored = _number(features.get("vwap_20"))
         check(
             "volume_healthy",
             None if reclaim_volume is None else 0.8 <= reclaim_volume <= 3.0,
@@ -813,12 +906,16 @@ def _evaluate_semantics(
     elif setup is SetupType.BREAKOUT_FOLLOW:
         prior = _number(features.get("prior_high_20"))
         volume = _number(features.get("volume_ratio_5"))
+        strength = _number(features.get("relative_strength"))
         check(
             "trend_extension_structure",
             stage == "trend_extension" if stage is not None else None,
             required=True,
         )
         check(
+            # TODO 222 "突破后不快速回落": price still holding above the
+            # broken level.  A close back below it is the fast fade, and the
+            # veto below turns the heavy-volume version into an explicit one.
             "breakout_holds",
             None if close is None or prior is None else close > prior,
             required=True,
@@ -844,6 +941,19 @@ def _evaluate_semantics(
             if isinstance(features.get("sector_sync"), bool)
             else None,
             required=True,
+        )
+        # Supporting (TODO 223): relative strength positive (the row carries
+        # no previous-day strength, so "improving" is proxied, declared as
+        # such) and the pullback after the break staying shallow.
+        check(
+            "relative_strength_positive",
+            None if strength is None else strength > 0.0,
+            required=False,
+        )
+        check(
+            "shallow_pullback_after_breakout",
+            None if close is None or prior is None else prior < close <= prior * 1.06,
+            required=False,
         )
         check(
             "not_overextended",

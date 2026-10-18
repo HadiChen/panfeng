@@ -106,8 +106,11 @@ def test_trend_reclaim_sector_sync_is_required_confirmation():
         "ma60": 105.0,
         "structure_stage": "trend_reclaim",
         "ma5_slope_pct_5d": 0.2,
+        # 批次 33 起 MA10 上拐与"锚定 VWAP 贴近 MA60"是必需确认（TODO 220）。
+        "ma10_slope_pct_5d": 0.1,
         "ma20_slope_pct_5d": 0.2,
         "ma60_slope_pct_5d": -0.05,
+        "vwap_20": 106.0,
         "intraday_vwap": 100.0,
         "last_above_intraday_vwap": True,
         "new_low_15m": False,

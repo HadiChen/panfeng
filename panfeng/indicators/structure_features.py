@@ -160,7 +160,9 @@ def build_structure_feature_snapshot(
         return snapshot
     close = pd.to_numeric(frame["close"], errors="coerce")
     moving = moving_averages(close, windows=(5, 10, 20, 60))
-    slopes = moving_average_slopes(moving, columns=("ma5", "ma20", "ma60"), lookback=5)
+    slopes = moving_average_slopes(
+        moving, columns=("ma5", "ma10", "ma20", "ma60"), lookback=5
+    )
     distances = distance_from_moving_averages(close, windows=(5, 20, 60))
     combined = pd.concat(
         [pd.DataFrame({"close": close}), moving, slopes, distances],
@@ -178,6 +180,7 @@ def build_structure_feature_snapshot(
         "ma20": _fact(latest["ma20"], daily_refs),
         "ma60": _fact(latest["ma60"], daily_refs),
         "ma5_slope_pct_5d": _fact(latest["ma5_slope_pct_5d"], daily_refs),
+        "ma10_slope_pct_5d": _fact(latest["ma10_slope_pct_5d"], daily_refs),
         "ma20_slope_pct_5d": _fact(latest["ma20_slope_pct_5d"], daily_refs),
         "ma60_slope_pct_5d": _fact(latest["ma60_slope_pct_5d"], daily_refs),
         "ma_convergence_score": _fact(latest["ma_convergence_score"], daily_refs),
@@ -278,6 +281,7 @@ def _unknown_daily_snapshot(provenance: tuple[str, ...]) -> dict[str, FeatureFac
         "ma20": unknown,
         "ma60": unknown,
         "ma5_slope_pct_5d": unknown,
+        "ma10_slope_pct_5d": unknown,
         "ma20_slope_pct_5d": unknown,
         "ma60_slope_pct_5d": unknown,
         "ma_convergence_score": unknown,

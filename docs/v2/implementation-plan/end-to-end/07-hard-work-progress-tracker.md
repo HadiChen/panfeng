@@ -17,7 +17,7 @@
 |---|---|---|---|
 | 0 | 工作区收口：提交未完成的 paper execution 加固 | —（git 工作区） | ✅ 已完成（2026-10-18：加固由并行 review 提交 `b827b88`，191 paper 测试全绿；walk-forward 证据 `877c608`；本 tracker `6d0c57b`） |
 | 32 | P0-2 DTO 单点化 / v1 单向适配器 | TODO:98 | ✅ 已完成（2026-10-18，详见下文批次 32 节） |
-| 33 | P0-6 策略条件补齐（33a/33b/33c） | TODO:213, 220, 222–224 | ⬜ 未开工 |
+| 33 | P0-6 策略条件补齐（33a/33b/33c） | TODO:213, 220, 222–224 | ✅ 已完成（2026-10-18，详见下文批次 33 节） |
 | 33d | 批次 4 真实正例（**时间门**，不占代码批次） | TODO:238 | ⏳ 等真实形态 |
 | 34 | P3-2 运行运维和监控（34a–34d） | TODO:751–772 | ⬜ 未开工 |
 | 35 | P3-3 只读产品输出 UI（35a–35d） | TODO:778–801 | ⬜ 未开工 |
@@ -52,26 +52,28 @@
 - [x] TODO:98 已勾
 - **划出项（后续批次）**：risk/overlay 与 v2_pipeline 候选 dict 的 typed 化、v2_decision 对 rows 的键级投影 typed 化、`invalidation/invalidation_price` 双键收敛——属决策链大工程，独立排批
 
-### 批次 33：P0-6 策略条件补齐 ⬜
+### 批次 33：P0-6 策略条件补齐 ✅（2026-10-18）
 
-**33a `reversal_starter` 辅助条件补齐**（TODO:213，部分完成）
-- [ ] 前置：MACD 事实字段（前日直方图/前日对比）进候选行——当前 `macd_momentum_positive` 是单日代理，"改善/底背离"需要前日值
-- [ ] 辅助接入：MACD 零轴附近改善或底背离
-- [ ] 辅助接入：板块修复或核心股先行转强
-- [ ] 辅助缺失不替代必需、不单独否决（沿用既有测试模式钉住）
+**33a `reversal_starter` 辅助条件补齐**（TODO:213）
+- [x] `macd_improve_or_divergence` 辅助：柱体 >0 或较前日放大（`macd_histogram_prev` 已由 signal_input 摊平）或 `bullish_divergence`；required=False
+- [x] `sector_repair_or_leader` 辅助：以 `sector_sync` 读取（其 synchronized 判定已含"至少一个验证过的核心股探针"语义；更细粒度已声明不编造）
+- [x] 辅助缺失不否决、强辅助不拯救必需门（双向测试钉住）
 
 **33b `trend_reclaim_vwap` 必需条件补齐**（TODO:220）
-- [ ] MA5/MA10/MA20 上拐、站上或回踩确认 MA60
-- [ ] VWAP 与 MA60/平台/突破位接近、回踩后站回 VWAP
-- [ ] 15/30 分钟不创新低、板块指数和至少一只核心股同步修复
+- [x] 新增 `ma10_slope_pct_5d` 事实（structure_features slopes + signal_input 两条投影）+ `ma10_turn_up` 必需
+- [x] `price_at_ma60` 扩展"站上或回踩确认"（close ≥ MA60×0.98）
+- [x] `vwap_near_anchor` 必需：锚定 VWAP 与 MA60 偏差 ≤3%，缺失 unknown→watch
+- [x] "板块+核心股同步"由 sector_sync 必需承担（生产者语义已核）
 
 **33c `breakout_follow` 整组**（TODO:222–224）
-- [ ] 必需条件：市场/板块容错率高、突破后不快速回落、放量未透支、分时站上 VWAP、板块+核心股同步
-- [ ] 辅助条件：相对强度提升、突破后浅回踩、量能未明显透支；不机械要求完整 30 分钟回踩
-- [ ] 否决条件：高位假突破、放量滞涨后跌回突破位、强风险覆盖；只能小仓试错
-- [ ] `route_setup` 路由接入 + 注册表 ACTIVE + 小仓上限（照 `ma_pullback_confirm`/`ma20_support_reclaim` 既有路数）
+- [x] 必需五项核验已在生产语义（tailwind/sector_sync/vwap/breakout_holds/volume_confirms）
+- [x] 辅助：`relative_strength_positive`（声明代理）、`shallow_pullback_after_breakout`（≤6%）、`not_overextended`（既有）
+- [x] 否决显式化：`veto:failed_breakout`（放量滞涨跌回突破位）、`veto:sector_retreat`、`veto:risk_veto`
+- [x] 小仓试错：`_size_candidate` 对 breakout_follow 风险仓除 2（`breakout_follow_half`）
 
-**批次验收共同要求**：红灯→绿灯；逐条件测试钉住；辅助全弱不翻转 signal；真实数据样例过链。
+- [x] 守卫：test_setup_evaluator.py +7 条、test_p0_6_batch2.py +1 条、夹具更新 2 处（fail-closed 生效的证据：缺新必需证据的旧行从 signal 降为 watch）
+- [x] TODO:213/220/222/223/224 已勾；全量 pytest 2985 通过；ruff/mypy 干净
+- 33d 批次 4 真实正例仍为时间门（等真实形态），不随本批关闭
 
 **33d 批次 4 真实正例**（TODO:238）⏳ 时间门
 - [ ] 等待真实成立的 setup（ma_pullback_confirm / ma20_support_reclaim / trend_reclaim_vwap / breakout_follow 任一），用完整收盘工件验证并保存 `executable=false` 不变量
