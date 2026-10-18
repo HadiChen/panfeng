@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from panfeng.data.source_status import source_gate_from_dict, source_gate_to_dict
+from panfeng.reports.artifact_header import build_artifact_header
 from panfeng.reports.signal_candidate import SIGNAL_ACTION_TYPES
 from panfeng.reports.snapshot import ReportSnapshot
 
@@ -25,6 +26,8 @@ def build_daily_report(
     *,
     report_id: str,
     session: str,
+    run_id: str | None = None,
+    upstream: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     if not isinstance(snapshot, ReportSnapshot):
         raise ValueError("snapshot must be a ReportSnapshot")
@@ -67,6 +70,18 @@ def build_daily_report(
             ),
             "warnings": [],
         }
+    )
+    # 公共头（P3-2 / TODO:761）：schema_version/run_id/上游/算法版本/created_at/
+    # 状态/错误。run_id 缺省取 report_id（v1 报告路径中两者同为该次运行身份）。
+    report["artifact_header"] = build_artifact_header(
+        schema_version=report["schema_version"],
+        run_id=run_id or report_id,
+        upstream=upstream,
+        created_at=datetime.fromisoformat(
+            _validated_generated_at(snapshot.generated_at).replace("Z", "+00:00")
+        ),
+        status=decision_status,
+        errors=tuple(report.get("warnings", ())),
     )
     return report
 

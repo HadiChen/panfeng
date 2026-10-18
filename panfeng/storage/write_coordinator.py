@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import socket
 import tempfile
 import time
 import uuid
@@ -29,20 +30,28 @@ class WriterLease:
     lock_path: Path
     started_at: datetime
     token: str
+    target_task: str = ""
+    recovered_from: str | None = None
+    """非 None 表示本次获取接管了一个已死亡持有者的陈旧锁（值为原持有者 owner）。"""
 
 
 def _lock_path(database: Path) -> Path:
     return database.resolve().with_name(f"{database.name}.writer.lock.json")
 
 
-def _lease_payload(database: Path, owner: str, token: str) -> dict[str, str]:
-    return {
+def _lease_payload(
+    database: Path, owner: str, token: str, *, target_task: str
+) -> dict[str, str]:
+    payload = {
         "owner": owner,
         "database": str(database.resolve()),
         "started_at": datetime.now(UTC).isoformat(),
         "pid": str(os.getpid()),
         "token": token,
     }
+    if target_task:
+        payload["target_task"] = target_task
+    return payload
 
 
 def _read_payload(lock_path: Path) -> dict[str, str] | None:
@@ -55,11 +64,38 @@ def _read_payload(lock_path: Path) -> dict[str, str] | None:
     return {str(key): str(value) for key, value in payload.items()}
 
 
+def _stale_holder(lock_path: Path) -> str | None:
+    """Return the dead holder's owner name, or None if lock looks alive."""
+    payload = _read_payload(lock_path)
+    if payload is None:
+        return None
+    if payload.get("hostname") and payload.get("hostname") != socket.gethostname():
+        return None
+    try:
+        pid = int(payload.get("pid", ""))
+    except ValueError:
+        return None
+    if pid <= 0 or _pid_is_alive(pid):
+        return None
+    return payload.get("owner") or "unknown"
+
+
+def _pid_is_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 @contextmanager
 def writer_lease(
     database: str | Path,
     *,
     owner: str,
+    target_task: str = "",
     timeout_seconds: float = 1.0,
     poll_interval_seconds: float = 0.05,
 ):
@@ -68,10 +104,23 @@ def writer_lease(
     lock_path = _lock_path(path)
     token = uuid.uuid4().hex
     started = time.monotonic()
+    recovered_from: str | None = None
     while True:
         try:
             descriptor = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
+            # 陈旧锁恢复（P3-2 / TODO:765「失败后锁可恢复」）：持有者进程已死
+            # （同主机）时安全接管，避免崩溃残留锁把后续任务永久堵死。
+            if recovered_from is None:
+                stale_owner = _stale_holder(lock_path)
+                if stale_owner is not None:
+                    try:
+                        lock_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    else:
+                        recovered_from = stale_owner
+                        continue
             if time.monotonic() - started >= timeout_seconds:
                 payload = _read_payload(lock_path) or {}
                 holder = payload.get("owner", "unknown")
@@ -82,7 +131,7 @@ def writer_lease(
             time.sleep(poll_interval_seconds)
             continue
         try:
-            payload = _lease_payload(path, owner, token)
+            payload = _lease_payload(path, owner, token, target_task=target_task)
             os.write(
                 descriptor,
                 json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
@@ -96,6 +145,8 @@ def writer_lease(
         lock_path=lock_path,
         started_at=datetime.fromisoformat(payload["started_at"]),
         token=token,
+        target_task=payload.get("target_task", ""),
+        recovered_from=recovered_from,
     )
     try:
         yield lease

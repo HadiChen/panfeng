@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timezone
 import hashlib
 import json
@@ -891,6 +891,11 @@ class DuckDBStore:
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "016_position_profiles.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "017_operations_metrics.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -1756,6 +1761,156 @@ class DuckDBStore:
             )
 
         _execute_transaction(self.connection, _body)
+
+    def write_operations_metrics(
+        self, rows: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Persist operations metric rows (P3-2 / TODO:754).
+
+        Identity is ``(trade_date, session, metric_key, run_id)``.  Replaying
+        the same key with the same value and detail is an idempotent no-op;
+        the same key with different content raises (history is never
+        overwritten).  Returns the rows that were actually inserted.
+        """
+
+        prepared: list[tuple[Any, ...]] = []
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise ValueError("operations metric rows must be mappings")
+            trade_date = str(row.get("trade_date", "")).strip()
+            session = str(row.get("session", "")).strip()
+            metric_key = str(row.get("metric_key", "")).strip()
+            run_id = str(row.get("run_id", "")).strip()
+            if not trade_date or not session or not metric_key or not run_id:
+                raise ValueError(
+                    "operations metrics require trade_date, session, metric_key, run_id"
+                )
+            metric_value = row.get("metric_value")
+            if metric_value is not None:
+                if isinstance(metric_value, bool):
+                    raise ValueError("operations metric values must be numeric or null")
+                metric_value = float(metric_value)
+                if metric_value != metric_value or metric_value in {
+                    float("inf"),
+                    float("-inf"),
+                }:
+                    raise ValueError("operations metric values must be finite")
+            detail = row.get("detail", {})
+            if not isinstance(detail, Mapping):
+                raise ValueError("operations metric detail must be an object")
+            detail_json = json.dumps(
+                detail, ensure_ascii=False, sort_keys=True, allow_nan=False
+            )
+            created_at = row.get("created_at")
+            if created_at is None:
+                created_at = datetime.now(timezone.utc)
+            if not isinstance(created_at, datetime):
+                raise ValueError("operations metrics created_at must be a datetime")
+            if created_at.tzinfo is None or created_at.utcoffset() is None:
+                raise ValueError("operations metrics created_at must be timezone-aware")
+            prepared.append(
+                (
+                    trade_date,
+                    session,
+                    metric_key,
+                    metric_value,
+                    detail_json,
+                    run_id,
+                    _naive_utc(created_at),
+                )
+            )
+
+        inserted: list[dict[str, Any]] = []
+
+        def _body() -> None:
+            for values in prepared:
+                existing = self.connection.execute(
+                    """SELECT metric_value, detail_json FROM operations_metrics
+                       WHERE trade_date = ? AND session = ? AND metric_key = ? AND run_id = ?""",
+                    [values[0], values[1], values[2], values[5]],
+                ).fetchone()
+                if existing is not None:
+                    existing_value = existing[0]
+                    existing_detail = str(existing[1])
+                    same_value = (existing_value is None and values[3] is None) or (
+                        existing_value is not None
+                        and values[3] is not None
+                        and float(existing_value) == values[3]
+                    )
+                    if not same_value or existing_detail != values[4]:
+                        raise ValueError(
+                            "immutable operations metrics conflict: "
+                            f"{values[0]}/{values[1]}/{values[2]}/{values[5]}"
+                        )
+                    continue
+                self.connection.execute(
+                    """INSERT INTO operations_metrics
+                       (trade_date, session, metric_key, metric_value, detail_json,
+                        run_id, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    list(values),
+                )
+                inserted.append(
+                    {
+                        "trade_date": values[0],
+                        "session": values[1],
+                        "metric_key": values[2],
+                        "metric_value": values[3],
+                        "detail": json.loads(values[4]),
+                        "run_id": values[5],
+                    }
+                )
+
+        _execute_transaction(self.connection, _body)
+        return inserted
+
+    def load_operations_metrics(
+        self,
+        *,
+        trade_date: str | None = None,
+        session: str | None = None,
+        metric_key: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if trade_date is not None:
+            clauses.append("trade_date = ?")
+            params.append(trade_date)
+        if session is not None:
+            clauses.append("session = ?")
+            params.append(session)
+        if metric_key is not None:
+            clauses.append("metric_key = ?")
+            params.append(metric_key)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self.connection.execute(
+            f"""SELECT trade_date, session, metric_key, metric_value, detail_json,
+                       run_id, created_at
+                FROM operations_metrics {where}
+                ORDER BY trade_date, session, metric_key, run_id""",
+            params,
+        ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                detail = json.loads(str(row[4]))
+            except json.JSONDecodeError:
+                detail = {"_raw": str(row[4])}
+            created_at = row[6]
+            result.append(
+                {
+                    "trade_date": row[0],
+                    "session": row[1],
+                    "metric_key": row[2],
+                    "metric_value": row[3],
+                    "detail": detail,
+                    "run_id": row[5],
+                    "created_at": created_at.isoformat()
+                    if isinstance(created_at, datetime)
+                    else str(created_at),
+                }
+            )
+        return result
 
     def index_daily_report(
         self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]

@@ -221,8 +221,23 @@ def test_root_contract_and_finite_json():
         "final_actions",
         "review",
         "warnings",
+        "artifact_header",
     }
     assert report["schema_version"] == 1
+    # P3-2 / TODO:761: 每个新日报工件必须带完整公共头
+    header = report["artifact_header"]
+    assert header["run_id"] == REPORT_ID
+    assert header["schema_version"] == 1
+    assert header["status"] == report["decision_status"]
+    assert set(header) == {
+        "schema_version",
+        "run_id",
+        "upstream",
+        "algorithm_version",
+        "created_at",
+        "status",
+        "errors",
+    }
     assert report["report_type"] == "daily_decision_report"
     assert report["research_only"] is True
     assert report["offline"] is True

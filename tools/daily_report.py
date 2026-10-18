@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -57,6 +59,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="UTC timestamp override",
     )
     parser.add_argument("--report-id", default=None, help="explicit report identifier")
+    parser.add_argument(
+        "--run-id",
+        dest="run_id",
+        default=None,
+        help="heartbeat run identifier for the artifact header (TODO:761)",
+    )
     return parser.parse_args(argv)
 
 
@@ -118,7 +126,15 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
                 probe_paths=probe_paths,
             )
         snapshot_payload = snapshot.to_dict()
-        report = build_daily_report(snapshot, report_id=report_id, session=args.session)
+        report = build_daily_report(
+            snapshot,
+            report_id=report_id,
+            session=args.session,
+            run_id=args.run_id or os.environ.get("PANFENG_RUN_ID") or None,
+            upstream=_upstream_descriptors(
+                project_root, signal_path=signal_path, probe_paths=probe_paths
+            ),
+        )
         markdown = render_daily_markdown(report)
         bundle = write_daily_bundle(run_dir, snapshot_payload, report, markdown)
         run_row = {
@@ -176,6 +192,28 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+
+def _upstream_descriptors(
+    project_root: Path,
+    *,
+    signal_path: Path | None,
+    probe_paths: tuple[Path, ...],
+) -> list[dict[str, str]]:
+    """Upstream artifact paths + digests for the artifact header (TODO:761)."""
+
+    descriptors: list[dict[str, str]] = []
+    for path in (signal_path, *probe_paths):
+        if path is None or not path.is_file():
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        descriptors.append(
+            {
+                "path": project_relative_path(path, project_root=project_root),
+                "sha256": f"sha256:{digest}",
+            }
+        )
+    return descriptors
 
 
 def _signal_rows(
