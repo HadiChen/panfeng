@@ -27,7 +27,7 @@
 | 39 | P3-1c 均值回归与反转 | TODO:734–735 | ✅ 已完成（2026-10-18，`13-batch-39-mean-reversion.md`；REVERSAL_STARTER 加三条件，回测策略 candidate + 4 段 walk-forward 证据） |
 | 40 | P3-1d 事件、竞价和日内策略 | TODO:736–737 | ✅ 已完成（2026-10-18，`14-batch-40-event-intraday.md`；竞价 data-gated 缺口显式，95 事件计划 + 分钟级独立验证真实冒烟，重放逐字节一致） |
 | 41 | P3-1e 机器学习策略族 | TODO:738–739 | ✅ 已完成（2026-10-18，`15-batch-41-machine-learning.md`；真实数据 **未启用**（波动率特征 PSI 0.59 卡 feature_stability 门），保持 candidate 不进决策链） |
-| 42 | P3-4 系统级独立复审和最终验收 | TODO:807–820 | ⬜ 未开工 |
+| 42 | P3-4 系统级独立复审和最终验收 | TODO:807–820 | ✅ 已完成（2026-10-18，`16-batch-42-final-review.md`；诚实结论：**不宣称 v2 Full Ready**，P2/P3 八项未完成显式标记） |
 
 **依赖链**：0 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42（串行推进；
 36 依赖 34 的"收盘后冻结工件"约束落地；42 必须最后）。
@@ -223,14 +223,15 @@ TODO:738–739。真正结论 = **未启用**（fail-closed），model 保持 ca
 - [ ] 未完成独立验证和生命周期晋级的策略保持 disabled / candidate / research_only
 - [ ] 任何策略不越过组合、持仓和执行层直接生成账户动作
 
-### 批次 42：P3-4 系统级独立复审和最终验收 ⬜（必须最后）
+### 批次 42：P3-4 系统级独立复审和最终验收 ✅（2026-10-18，必须最后）
 
-TODO:807–820。已勾 2 条（:810 真实数据验收记录、:811 文档状态更新规则）。
+TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-review-2026-10-18/report.md`。
+**诚实结论：不宣称 `v2 Full Ready`。**
 
-- [ ] 每阶段独立规格复核 + 独立代码质量复核；修复后重新复核（:807）
-- [ ] 真实心跳任务系统集成测试，不只依赖独立模块和测试夹具（:808）
-- [ ] 临时最小复现实验覆盖二十项缺口和全部 P0/P1 硬业务语义（:809）
-- [ ] 最终验收：真实链路完整通过（:815）、至少一个真实可执行候选 + 真实无动作/阻断样本（:816）、每个动作可答七问（:817）、全量测试/静态检查/构建/真实数据测试通过且无已知 P0/P1 缺陷（:818）、P2/P3 扩展未完成不得冒充 Full Ready（:819）、最终独立审查给出"已按文档实现"与"可用于本机真实盯盘与持仓决策"结论（:820）
+- [x] :807 独立规格复核 + 代码质量复核（`tools/final_review.py` → `spec-code-review-*.json`）：生产链 16 段逐段「实现模块 / 规格文档 / 真实证据工件 + SHA-256」三项齐全、**偏差 0**；代码质量复核是实测（`ruff check panfeng tools` exit 0、`mypy contracts/portfolio/risk/ml/screening` exit 0、全量 pytest 3160 passed）
+- [x] :808 真实心跳系统集成：真实 `tools/heartbeat.py` 入口 `--session offline --refresh none` 跑通（休市日合法、不碰实时数据）→ `status=completed`、8 候选全 `watch_or_reject`、`final_actions=[]`、来源追溯完整（source gate + raw sha256 + 两个 manifest digest）；记录含命令/HEAD/工件/SHA-256。**真实交易日盘中/收盘轮仍 ⏳ 时间门控**
+- [x] :809 二十项缺口最小复现：`tests/test_min_repro_gaps.py` **25 项全绿**，逐项走生产代码路径（含 AST 级 v1 旁路检查、真实工件 schema 检查、LotLedger 批次归属、预算/契约枚举识别、decision_report 冻结工具性质）
+- [x] :815 链路 16 段证据齐全；:816 记 `time_gated`（本次给出真实**无动作**样本，真实**可执行候选**待真实交易日）；:817 七问对最新真实报告核对 **7/7 齐备**；:818 pytest/ruff/mypy 实测通过（前端构建批次 35 已验证）；:819 `full_ready_claim=false` + **8 项未完成 P2/P3** 逐项标记 research_only/candidate/not_implemented/time_gated；:820 两段式结论 = 盯盘（research-only）可用，**自动化持仓决策暂不宣称**
 
 ---
 

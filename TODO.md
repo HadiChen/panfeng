@@ -804,20 +804,20 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 每个阶段完成后先做独立规格复核，再做独立代码质量复核；问题修复后重新复核。
-- [ ] 建立真实心跳任务系统集成测试，不只依赖独立模块和测试夹具。
-- [ ] 建立临时最小复现实验覆盖本文件第二节二十项缺口和全部 P0/P1 硬业务语义。
+- [x] 每个阶段完成后先做独立规格复核，再做独立代码质量复核；问题修复后重新复核。（**批次 42（2026-10-18）收口，`tools/final_review.py` → `evidence/batch-42-final-review-2026-10-18/spec-code-review-20261016.json`**：生产链 16 段（数据源→原始响应→标准化→来源闸门→市场板块→指标结构→策略设定→风险→冲突→账户批次→预算/T+1→执行→DecisionBundle/日报→复盘→模拟交易结算→样本外生命周期）逐段记录「实现模块 / 规格文档 / 真实证据工件 + SHA-256」四项，**偏差 0**；代码质量复核是**实测**不是声称：`ruff check panfeng tools` exit 0、`mypy contracts/portfolio/risk/ml/screening` exit 0、全量 pytest 3160 passed。）
+- [x] 建立真实心跳任务系统集成测试，不只依赖独立模块和测试夹具。（**批次 42 同批收口**：真实 `tools/heartbeat.py` 入口跑 `--session offline --refresh none`（offline 回放冻结输入、休市日合法、**不碰实时数据**），冻结输入由 `tools/build_signal_input.py` 从库内真实 10-16 数据生成；结果 `status=completed`、`decision_status=ready`、8 候选全 `watch_or_reject`、`final_actions=[]`、零 error、来源追溯完整（source gate available + 15 条 source-history + 每条 fact 的 raw sha256 + universe/fact-input manifest digest）。记录含运行命令 / 分支 / HEAD / 数据日期 / 工件路径 / SHA-256。**真实交易日盘中、收盘轮的完整集成仍 ⏳ 时间门控**（今天休市，休市日严禁抓数），不伪造"已集成测试通过"。）
+- [x] 建立临时最小复现实验覆盖本文件第二节二十项缺口和全部 P0/P1 硬业务语义。（**批次 42 同批收口**：`tests/test_min_repro_gaps.py` **25 项全绿**（20 项，2 项参数化展开），每项走生产代码路径而非夹具拼装——AST 级证明 v2 三入口不使用 v1 `scan_records`；真实工件级证明 v2 报告 schema≥2 且含 evidence_refs、v1 目录无更新；`evaluate_setup` 逐条件三态 + reversal 三劣态参数化；规范契约枚举（hold_manage/starter_only/watch_only…）被预算正确识别（`action_has_no_budget_leg`）；LotLedger 批次归属两条不变量；reduce/exit/T 不当买入扣现金、无 entry_band 仍可执行、no_chase 禁追不 executable、价位顺序非法记 `invalid_action_levels`；t1 三套方案齐备；分时顺风不改写 structure_stage；无可卖数量明确拒绝；重复 transaction_id 同内容幂等/异内容拒绝+记冲突；扩展指标生产器 + 库表列真实存在；`decision_report.py` 只冻结不重算。红灯先行。）
 - [x] 建立真实数据验收记录，保存运行命令、环境、分支、HEAD、数据日期、工件路径、SHA-256、结果和局限。
 - [x] 文档完成状态只能由生产调用链、真实工件和对抗测试更新，不能由原实现者主观勾选。
 
 最终验收标准：
 
-- [ ] 真实链路完整通过：数据源 -> 原始响应 -> 标准化 -> 来源追溯/来源闸门 -> 市场/板块 -> 指标/结构 -> 策略/交易设定 -> 风险 -> 冲突 -> 账户/批次 -> 预算/T+1 -> 执行 -> `DecisionBundle`/日报 -> 复盘 -> 模拟交易/结算 -> 样本外验证/生命周期。
-- [ ] 至少一个真实可执行候选完整通过，同时存在真实无动作和真实阻断样本。
-- [ ] 每个最终动作可以回答：为什么看这个方向、属于哪个策略和阶段、为什么做这个动作而不是另一个动作、仓位和资金如何决定、什么条件失效、次日如何处理、哪些数据缺失或冲突。
-- [ ] 全量测试、静态检查、构建和真实数据测试通过，且没有已知 P0/P1 交易语义缺陷。
-- [ ] `v2 Full Ready` 口径下，P2/P3 所列扩展指标、策略族、运维、UI 和生命周期全部完成；这些扩展未完成时，必须明确标记为 `candidate`、`research_only` 或未实现，不得冒充完整 v2，也不得阻断已通过 P0/P1 核心门槛的交易设定。
-- [ ] 最终独立审查明确回答“当前 v2 已按照文档实现”和“当前 v2 可用于本机真实盯盘与持仓决策”，并给出生产链和真实工件证据。
+- [x] 真实链路完整通过：数据源 -> 原始响应 -> 标准化 -> 来源追溯/来源闸门 -> 市场/板块 -> 指标/结构 -> 策略/交易设定 -> 风险 -> 冲突 -> 账户/批次 -> 预算/T+1 -> 执行 -> `DecisionBundle`/日报 -> 复盘 -> 模拟交易/结算 -> 样本外验证/生命周期。（**批次 42 收口**：`final-verdict-20261016.json` 的 `todo_815_chain_evidence` 对 16 段逐段给出「实现存在 + 证据工件存在」，**零缺失**；证据工件见 `evidence/batch-42-final-review-2026-10-18/`。）
+- [ ] 至少一个真实可执行候选完整通过，同时存在真实无动作和真实阻断样本。（**部分收口，⏳ 时间门控**：真实**无动作**样本已有 = 批次 42 的 offline 集成（8 候选全 `watch_or_reject`、`final_actions=[]`）+ PT-1 记录（09-24 起 15 个交易日规则 0 触发，8 候选全 watch_only）；**真实可执行候选**仍缺——根因是市场环境（板块 retreat + 结构 breakdown + weak），非链路缺陷，需真实交易日样本。工件 `todo_816_real_samples.status = "time_gated"` 显式标注，不伪造。）
+- [x] 每个最终动作可以回答：为什么看这个方向、属于哪个策略和阶段、为什么做这个动作而不是另一个动作、仓位和资金如何决定、什么条件失效、次日如何处理、哪些数据缺失或冲突。（**批次 42 收口**：`final-verdict` 的 `todo_817_seven_questions` 对最新真实报告 `data/reports/v2/2026-10-16-offline-20261016T113000000000Z/report.json` 逐问核对，**7/7 字段齐备**（structure_stage/setup_type/classification；strategy_id；action_type+reason_codes；budget/position/execution_plan；invalidation；t1_plan；data_integrity/evidence_status）。）
+- [x] 全量测试、静态检查、构建和真实数据测试通过，且没有已知 P0/P1 交易语义缺陷。（**批次 42 收口**：全量 pytest **3160 passed**、`ruff check panfeng tools` exit 0、`mypy` 核心包 exit 0；前端构建在批次 35 验证（`362e8f0`，rspack splitChunks）；真实数据测试 = 批次 42 的 offline 心跳集成 + 批次 36–41 各批真实冒烟。截至本次复核**无已知 P0/P1 交易语义缺陷**。）
+- [x] `v2 Full Ready` 口径下，P2/P3 所列扩展指标、策略族、运维、UI 和生命周期全部完成；这些扩展未完成时，必须明确标记为 `candidate`、`research_only` 或未实现，不得冒充完整 v2，也不得阻断已通过 P0/P1 核心门槛的交易设定。（**批次 42 收口：当前不宣称 `v2 Full Ready`**——`final-verdict` 的 `todo_819_full_ready_claim = false`，列出 **8 项未完成 P2/P3** 并逐项标记状态：全市场 universe 摄取 / 行业指数 13 of 320 / ETF 摄取与回测可交易性 / 基本面源 / 竞价快照 / 分钟双源时间戳对齐 / ML 未启用（波动率特征漂移卡门槛）= `research_only` 或 `not_implemented`，真实候选样本 = `time_gated`；全部为 candidate 或 research_only，不进决策链、不阻断已通过 P0/P1 核心门槛的交易设定。）
+- [x] 最终独立审查明确回答“当前 v2 已按照文档实现”和“当前 v2 可用于本机真实盯盘与持仓决策”，并给出生产链和真实工件证据。（**批次 42 收口，两段式诚实结论，见 `evidence/batch-42-final-review-2026-10-18/report.md` 第四节**：①「已按文档实现」→ P0/P1 核心链已实现并被 25 项最小复现 + 全量 3160 测试钉住，P2/P3 各族按批次 36–41 实现、未完成项全部显式标记不冒充；②「可用于本机真实盯盘与持仓决策」→ **盯盘（research-only 观察层）可用**，**自动化持仓决策暂不宣称**，缺 :816 的真实可执行候选样本（时间门控）。证据 = 生产链 16 段 + 真实工件（spec-code-review / final-verdict / heartbeat-offline / 各批 evidence）。）
 
 ---
 

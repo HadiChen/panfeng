@@ -1,0 +1,32 @@
+{
+  "artefacts": [
+    {
+      "bytes": 28513,
+      "path": "docs/v2/implementation-plan/evidence/batch-42-final-review-2026-10-18/heartbeat-offline.json",
+      "sha256": "e0157685febcace059a5d1ad7cdc03bc410d788a320855bebb717850a33ae514"
+    },
+    {
+      "bytes": 428610,
+      "path": "data/reports/v2/2026-10-16-offline-20261016T113000000000Z/report.json",
+      "sha256": "189de4a9389890f4bbe1ef44f3c563795ccae90769dbc5586529b6fb69e8d266"
+    },
+    {
+      "bytes": 210184,
+      "path": "data/reports/automation/2026-10-16/2026-10-16-offline-20261016T113000000000Z/signal-input-final.json",
+      "sha256": "5e9104454701aed80d9c4111cae7d06d53a0817a0b44af2019e187a49c1ec69e"
+    }
+  ],
+  "branch": "codex/v2-implementation",
+  "candidate_classifications": "all watch_or_reject",
+  "candidates": 8,
+  "command": "python tools/heartbeat.py --date 2026-10-16 --session offline --refresh none --run-id 2026-10-16-offline-20261016T113000000000Z --format json --generated-at 2026-10-16T11:30:00+00:00",
+  "data_date": "2026-10-16",
+  "decision_status": "ready",
+  "final_actions": 0,
+  "git_head": "560baf7ccf17c81af652c71b3ae7dbb8745a8a77",
+  "kind": "heartbeat_system_integration",
+  "note": "offline replays frozen inputs and never fetches live data, so it is legal on a closed day; a real intraday/close round on a trading day remains time-gated",
+  "session": "offline",
+  "status": "completed",
+  "todo": 808
+}
