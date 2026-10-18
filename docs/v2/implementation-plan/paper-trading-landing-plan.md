@@ -200,10 +200,18 @@
     必然已前进（昨天的成交在里面），照 same-day 口径核对必然 mismatch，会把重放误判成
     `signal_without_order`。其计划仍由委托/成交结果正常对账——重放轮的委托在撮合层以
     `already_filled` 拒绝，幂等由内容寻址 id + 拒单保证，而不是靠跳过建单。
-  - 测试 31 条（pnl 10 / reconcile 12 / round 9），变异 18/18 全杀、0 存活（含：FIFO→LIFO、
+  - 测试 31+1 条（pnl 10 / reconcile 13 / round 9），变异 18/18 全杀、0 存活（含：FIFO→LIFO、
     费用分摊漂移、卖费漏计、桶泄漏、超卖截断、胜率虚高、四类 violation 弱化、容差放宽、
     consistent 硬编码、next_open→close、陈旧 bar 放行、mismatch 不拦截、买单风险归零、
     跌破止损静默、重放保护禁用）。
+- **接线（2026-10-18）**：收盘 automation「模拟交易每日推进 17:30」prompt 追加第 4 步
+  `tools/paper_round.py --date <当天>`（heartbeat 决策完成后串行执行），报告要求
+  violations>0 必须原样列出。
+- **真实演练首秀（2026-10-16 报告，8 个 no_action、0 成交）**：对账机制抓到第一个真实发现——
+  `paper-account-001` 账户行还是 09-22 旧口径 `cash_reserved=0`，而决策口径已收口为
+  `hard_risk_cash_reserve=10000`，intraday 报告被 state_mismatch 正确拦截。
+  **待老大拍板**：把账本行的 cash_reserved 重述到 10000（一次性口径修正，走 repository.save
+  全量重述，不动其他字段），之后该 mismatch 自然消失。
 
 ---
 
