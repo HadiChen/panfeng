@@ -131,6 +131,40 @@
 - **任务**：接通账户写回：成交后更新现金、生成 `position_lots`（account_id=paper-account-001）、记录 `lot_consumptions`（卖出摊销）。下单前风控闸门联动：`risk_budget=2000`（单笔最大亏损额）进 sizing、`cash_reserved` 预留、最大持仓数、`position_cash_pct`。
 - **验收标准**：一次完整"买→持有→卖"后，模拟账户 cash/持仓/成交流水与撮合结果逐笔一致；超预算/超持仓上限的委托被风控层拒单。真实账户（`real-ths-account-001`）数据**不受影响、不被写入**。
 - **依赖**：PT-3。
+- **状态**：✅ 已完成（2026-10-17）。新增 `panfeng/execution/settlement.py`，测试
+  `tests/test_paper_settlement.py`（35 条，16 组变异全部被杀、0 存活）。
+  要点：
+  - **不新造记账**：`LotLedger` 是 lots / T+1 / 消耗 / 现金的唯一权威，本模块只负责把成交交给它、
+    再把它说的落盘。`cash_available` 取账本自己的 `cash_balance`（importer 会拿这一列对账，
+    从别处取值就是对不上账）。
+  - **真实账户零污染是证明出来的，不是"应该"的**：`apply_settlement` 在写前/写后各数一次
+    `holding_accounts` 里**所有其他账户**在四张表（`holding_accounts`、`portfolio_transactions`、
+    `position_lots`、`lot_consumptions`）的行数，不等即抛错；`holding_accounts` 也在内，
+    因为"账户行消失了"和"多出一个 lot"一样是污染。另有一条测试**故意**让写库碰到真实账户
+    （monkeypatch `PortfolioRepository.save` 删掉一行），确认这道闸真的会响——
+    没见过它响的闸门不能信。
+  - **钱是两边算、对过才写的**：`fill.cash_impact`（`buy_cost` / `sell_proceeds`，总额取整一次）
+    和账本的 `price×quantity ± 单独取整的 fee` 是两条取整路径，允许**每笔一分**的差；
+    超出即 `cash does not reconcile`，一分钱都不写。差额 `cash_drift` 落在回执上，不藏着。
+    有专门的用例让这个差额**不为零**（10.37×500×1.001 = 5190.185），否则夹具两条路径碰巧相等、
+    对账形同虚设。
+  - **重放不重复收钱**：已入账的成交（`fill_id` 已在历史中）不计进现金对账——否则重跑一轮
+    就把同一笔买记两次，表现为"对不上账"。这是变异测试抓出的第一个真 bug。
+  - **卖单不冒领开仓动作**：账本把 `source_action_id` 读成"**开这个 lot 的动作**"
+    （T 的卖腿要消费自己买腿开的 lot）。卖单若盖上自己的 `order_id` 就永远匹配不到 lot，
+    每笔卖出都会被拒，而且拒的理由是错的。故买单携带 `order_id`、卖单留 `None`，
+    按 role + strategy 先进先出消耗；卖单自身的来路留在 fill 上，PT-5 从那里读。
+    这是变异测试抓出的第二个真 bug。
+  - **已承担的风险不许猜**：`used_risk_budget = Σ 持仓量 × risk_per_share`，`risk_per_share`
+    是入参（止损距离），持仓缺它就 `SettlementError`——读成 0 等于把整份预算白送给下一轮；
+    持仓平掉后归零。缺市值价同理拒绝。
+  - **快照不许倒退**：`snapshot_at` 早于库里的账户快照即拒（重述会把现金/版本改回旧状态，
+    下一轮再覆盖也不自知）。重复落同一批成交在**钱和 lot**上幂等（账本按 `transaction_id` 判重，
+    `new_transactions` 为 0）；`version` 是"重述次数"计数器、每次 +1，这是刻意声明的语义。
+  - 回执 `SettlementReceipt` 带 `new_transactions`（本次真正入账几笔，取写前/写后行数差）、
+    `untouched_accounts`（其他账户的行数证据）与 `cash_drift`，可直接 JSON 落盘。
+  - 入口 `settle_into_store()`：历史从库里读（`PortfolioRepository.save` 拒绝不完整历史，
+    唯一完整的历史就是库里那份），调用方只给成交 + 市值价 + 每股止损距离 + 快照时刻。
 
 ### PT-5 调度执行轮 + 盈亏对账
 
