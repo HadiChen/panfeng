@@ -489,10 +489,12 @@ def test_backtest_config_rejects_invalid_allowed_market_regimes(
 
 
 def test_strategy_registry_exposes_expected_phase5_rules():
+    # 批次 39（TODO 734）：新增 mean_reversion_repair（均值回归修复）。
     assert set(BACKTEST_STRATEGIES) == {
         "ma5_pullback_right_side",
         "trend_breakout_pullback",
         "sector_prelaunch_starter",
+        "mean_reversion_repair",
     }
 
 

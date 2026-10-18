@@ -59,6 +59,7 @@ SETUP_SPECS = {
         SetupType.REVERSAL_STARTER,
         (
             "close",
+            "ma5",
             "ma20",
             "structure_stage",
             "ma5_slope_pct_5d",
@@ -316,6 +317,22 @@ def evaluate_setup(
         and features.get("sector_stage") == "retreat"
     ):
         reasons.append("veto:sector_retreat")
+    if resolved is SetupType.REVERSAL_STARTER:
+        # 批次 39（TODO 735）：持续创新低不接刀——20 日收盘低点仍在下移**且**
+        # 昨收就在该下移低点之下/持平（连续新低 regime）。与失效位破位互补：
+        # price_below_invalidation 管"当日破位离场"，本 veto 管"下移通道里
+        # 压根不进场"；今日反弹站上 MA5 也救不了下移中的低点。
+        _invalidation = _number(features.get("invalidation_price"))
+        _invalidation_prev = _number(features.get("invalidation_price_prev"))
+        _prev_close = _number(features.get("previous_close"))
+        if (
+            _invalidation is not None
+            and _invalidation_prev is not None
+            and _prev_close is not None
+            and _invalidation < _invalidation_prev
+            and _prev_close <= _invalidation_prev
+        ):
+            reasons.append("veto:persistent_new_lows")
     if resolved in {SetupType.MA_PULLBACK_CONFIRM, SetupType.MA20_SUPPORT_RECLAIM}:
         # TODO 214/215 vetoes, shared by both pullback setups.
         volume_ratio = _number(features.get("volume_ratio_5"))
@@ -578,6 +595,40 @@ def _evaluate_semantics(
             else not (new_low_15m is True or new_low_30m is True),
             required=False,
         )
+        # 批次 39（TODO 734）：止跌证据是 required——"只在止跌证据出现时输出"。
+        # 两条独立证据取"或"：① 收盘站回 MA5（**收盘口径**，盘中触线不算——
+        # close == ma5 不成立）；② 20 日收盘低点不再下移且价格在其上方
+        # （invalidation_price 即 low_20，前日值由 signal_input 摊平）。两者都
+        # 可测且都不成立 → failed → reject；任一缺证据 → unknown → watch。
+        invalidation_value = _number(features.get("invalidation_price"))
+        invalidation_prev = _number(features.get("invalidation_price_prev"))
+        reclaim = None if (close is None or ma5 is None) else close > ma5
+        floor_holding = (
+            None
+            if (
+                close is None or invalidation_value is None or invalidation_prev is None
+            )
+            else (
+                invalidation_value >= invalidation_prev and close > invalidation_value
+            )
+        )
+        if reclaim is True or floor_holding is True:
+            stop_decline: bool | None = True
+        elif reclaim is False and floor_holding is False:
+            stop_decline = False
+        else:
+            stop_decline = None
+        check("stop_decline_evidence", stop_decline, required=True)
+        # Supporting（TODO 734）：RSI14 触底回升——前值 <35 且当前更高。缺
+        # RSI = unknown，不 fail-open；supporting 永不单独否决。
+        rsi14_value = _number(features.get("rsi14"))
+        rsi14_prev = _number(features.get("rsi14_prev"))
+        rsi_bottom_turn = (
+            None
+            if rsi14_value is None or rsi14_prev is None
+            else (rsi14_prev < 35.0 and rsi14_value > rsi14_prev)
+        )
+        check("rsi_bottom_turn", rsi_bottom_turn, required=False)
         if stage == "compression_turn":
             # P2-4 VCP：只作为 compression_turn 的辅助确认（required=False）。
             # 线索数达到阈值才给 passed；字段缺失（预热不足→unknown）时是

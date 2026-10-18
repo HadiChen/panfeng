@@ -221,7 +221,11 @@ SETUP_DEFINITIONS: tuple[StrategyDefinition, ...] = tuple(
 
 def default_registry() -> StrategyRegistry:
     return StrategyRegistry(
-        V1_DEFINITIONS + V2_DEFINITIONS + SETUP_DEFINITIONS + RESEARCH_DEFINITIONS
+        V1_DEFINITIONS
+        + V2_DEFINITIONS
+        + SETUP_DEFINITIONS
+        + RESEARCH_DEFINITIONS
+        + (MEAN_REVERSION_REPAIR_DEFINITION,)
     )
 
 
@@ -271,4 +275,33 @@ SECTOR_ROTATION_DEFINITION = StrategyDefinition(
 RESEARCH_DEFINITIONS: tuple[StrategyDefinition, ...] = (
     FACTOR_RANK_DEFINITION,
     SECTOR_ROTATION_DEFINITION,
+)
+
+#: Batch 39 (P3-1c): mean-reversion repair backtest strategy.  The production
+#: decision chain keeps routing reversal rows through REVERSAL_STARTER (active);
+#: this definition mirrors the backtest-only mean_reversion_repair rules and
+#: stays ``candidate`` until it accumulates its own OOS/paper evidence chain.
+MEAN_REVERSION_REPAIR_DEFINITION = StrategyDefinition(
+    strategy_id="mean_reversion_repair",
+    strategy_version="1.0.0",
+    family="mean_reversion",
+    applicable_market_regimes=("trend", "range", "weak"),
+    input_requirements=(
+        FieldRequirement("ma60_slope_decelerating", "required"),
+        FieldRequirement("stop_decline_reclaim_ma5", "required"),
+        FieldRequirement("rsi14", "required"),
+        FieldRequirement("low_20", "required"),
+        FieldRequirement("sector_retreat", "veto"),
+    ),
+    output_contract=_COMMON_OUTPUT,
+    candidate_rules=(
+        "entry: ma60 5d slope decelerating + close reclaims ma5 from below",
+        "entry: rsi14 prev < 35 and turning up; close above 20d closing low",
+        "exit: close < ma20 or close < entry-time 20d closing low",
+        "small position by policy (position_cash_pct=0.1); sector veto lives",
+        "in the production REVERSAL_STARTER spec (backtest feed has no sector)",
+    ),
+    invalidation_policy=("invalidation_price", "ma20_break"),
+    validation_status=ValidationStatus.BACKTESTED.value,
+    evidence_basis="backtest_walk_forward",
 )

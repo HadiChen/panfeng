@@ -40,6 +40,7 @@ from panfeng.backtesting.feeds import (
 from panfeng.backtesting.reports import render_backtest_markdown
 from panfeng.backtesting.strategies import (
     MA5PullbackRightSideStrategy,
+    MeanReversionRepairStrategy,
     SectorPrelaunchStarterStrategy,
     TrendBreakoutPullbackStrategy,
 )
@@ -98,6 +99,7 @@ class SensitivityVariant:
 
 BACKTEST_STRATEGIES = {
     "ma5_pullback_right_side": MA5PullbackRightSideStrategy,
+    "mean_reversion_repair": MeanReversionRepairStrategy,
     "trend_breakout_pullback": TrendBreakoutPullbackStrategy,
     "sector_prelaunch_starter": SectorPrelaunchStarterStrategy,
 }

@@ -1,0 +1,1056 @@
+{
+  "strategy": "mean_reversion_repair",
+  "strategy_version": "1.0.0",
+  "strategy_code": {
+    "module": "panfeng/backtesting/strategies/mean_reversion_repair.py",
+    "sha256": "d995db71349bf16879f5dfde8908c574a18bc9d41d878ccee7a45b1b7fe5b8cd"
+  },
+  "benchmark_symbol": "000001.SH",
+  "tradable_symbols": [
+    "000426.SZ",
+    "000603.SZ",
+    "002156.SZ",
+    "002185.SZ",
+    "002837.SZ",
+    "600183.SH",
+    "600584.SH",
+    "601899.SH"
+  ],
+  "groups_by_symbol": {
+    "000426.SZ": "metals",
+    "000603.SZ": "metals",
+    "002156.SZ": "technology_holdings",
+    "002185.SZ": "technology_holdings",
+    "002837.SZ": "communication_liquid_cooling",
+    "600183.SH": "technology_holdings",
+    "600584.SH": "technology_holdings",
+    "601899.SH": "metals"
+  },
+  "selection": {
+    "symbols": [],
+    "watchlist_groups": [
+      "metals",
+      "technology_holdings",
+      "communication_liquid_cooling"
+    ]
+  },
+  "mode": "walk_forward",
+  "segments": [
+    {
+      "schema_version": 2,
+      "research_only": true,
+      "strategy": "mean_reversion_repair",
+      "strategy_params": {
+        "position_cash_pct": 0.1,
+        "max_positions": 3,
+        "warmup_bars": 60,
+        "trading_start": "2023-07-10",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ],
+        "limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "commission_rate": 0.0003,
+        "minimum_commission": 5.0,
+        "stamp_tax_rate": 0.001,
+        "slippage_perc": 0.001
+      },
+      "data": {
+        "start": "2023-04-10",
+        "end": "2024-04-03",
+        "source": "hithink",
+        "adjust": "forward"
+      },
+      "summary": {
+        "start_cash": 100000.0,
+        "end_cash": 99930.2528040335,
+        "end_value": 99930.2528040335,
+        "total_return_pct": -0.06974719596649637,
+        "open_position_count": 0
+      },
+      "performance": {
+        "trade_count": 3,
+        "win_rate_pct": 66.66666666666666,
+        "net_pnl": -69.74719596648957,
+        "average_net_pnl": -23.24906532216319,
+        "profit_factor": 0.6197617368348305,
+        "max_consecutive_losses": 1,
+        "average_holding_days": 4.666666666666667,
+        "average_mfe_pct": 3.0745284392960976,
+        "average_mae_pct": -1.4012605230772042,
+        "max_drawdown_pct": 0.25568948138054287,
+        "worst_period": {
+          "peak_date": "2023-11-15",
+          "trough_date": "2023-11-23",
+          "recovery_date": null
+        },
+        "turnover_ratio": 0.5744153923147366
+      },
+      "annual": {
+        "2023": {
+          "trade_count": 2,
+          "win_rate_pct": 50.0,
+          "net_pnl": -125.87238956649108,
+          "average_net_pnl": -62.93619478324554,
+          "profit_factor": 0.31378605080830047,
+          "return_pct": 0.06323001043349041
+        },
+        "2024": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 56.12519360000151,
+          "average_net_pnl": 56.12519360000151,
+          "profit_factor": null,
+          "return_pct": -0.13289317802966938
+        }
+      },
+      "by_symbol": {
+        "000426.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "000603.SZ": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 57.557850688400016,
+          "average_net_pnl": 57.557850688400016,
+          "profit_factor": null
+        },
+        "002156.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "002185.SZ": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 56.12519360000151,
+          "average_net_pnl": 56.12519360000151,
+          "profit_factor": null
+        },
+        "002837.SZ": {
+          "trade_count": 1,
+          "win_rate_pct": 0.0,
+          "net_pnl": -183.4302402548911,
+          "average_net_pnl": -183.4302402548911,
+          "profit_factor": 0.0
+        },
+        "600183.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600584.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "601899.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "by_group": {
+        "communication_liquid_cooling": {
+          "trade_count": 1,
+          "win_rate_pct": 0.0,
+          "net_pnl": -183.4302402548911,
+          "average_net_pnl": -183.4302402548911,
+          "profit_factor": 0.0
+        },
+        "metals": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 57.557850688400016,
+          "average_net_pnl": 57.557850688400016,
+          "profit_factor": null
+        },
+        "technology_holdings": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 56.12519360000151,
+          "average_net_pnl": 56.12519360000151,
+          "profit_factor": null
+        }
+      },
+      "by_regime": {
+        "range": {
+          "trade_count": 3,
+          "win_rate_pct": 66.66666666666666,
+          "net_pnl": -69.74719596648957,
+          "average_net_pnl": -23.24906532216319,
+          "profit_factor": 0.6197617368348305
+        },
+        "trend": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "weak": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "orders": {
+        "rejected_count": 0,
+        "rejected_reasons": {}
+      },
+      "assumptions": {
+        "t_plus_one": true,
+        "round_lot_shares": 100,
+        "next_bar_open_execution": true,
+        "minimum_commission": true,
+        "sell_only_stamp_tax": true,
+        "slippage": true,
+        "zero_volume_rejection": true,
+        "sealed_limit_rejection": true,
+        "default_limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "slippage_perc": 0.001,
+        "benchmark_symbol": "000001.SH",
+        "tradable_symbols": [
+          "000426.SZ",
+          "000603.SZ",
+          "002156.SZ",
+          "002185.SZ",
+          "002837.SZ",
+          "600183.SH",
+          "600584.SH",
+          "601899.SH"
+        ],
+        "trading_start": "2023-07-10",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ]
+      },
+      "data_limitations": [
+        "ST metadata is unavailable, so ST-specific filtering and limits are not claimed.",
+        "The default 10% price-limit rule is a conservative proxy unless a symbol override is supplied.",
+        "Daily bar execution is a proxy and cannot prove intraday signal or fill quality.",
+        "This is research-only output and has no live broker or order-submission path.",
+        "Only stock symbols loaded from daily_bars with source=hithink and adjust=forward are tradable.",
+        "The Shanghai Composite benchmark (000001.SH) is read-only market context from index_daily_bars.",
+        "Warmup and training bars are included for indicators, but orders before trading_start are blocked."
+      ],
+      "strategy_version": "1.0.0",
+      "benchmark_symbol": "000001.SH",
+      "tradable_symbols": [
+        "000426.SZ",
+        "000603.SZ",
+        "002156.SZ",
+        "002185.SZ",
+        "002837.SZ",
+        "600183.SH",
+        "600584.SH",
+        "601899.SH"
+      ],
+      "groups_by_symbol": {
+        "000426.SZ": "metals",
+        "000603.SZ": "metals",
+        "002156.SZ": "technology_holdings",
+        "002185.SZ": "technology_holdings",
+        "002837.SZ": "communication_liquid_cooling",
+        "600183.SH": "technology_holdings",
+        "600584.SH": "technology_holdings",
+        "601899.SH": "metals"
+      },
+      "segment": {
+        "label": "walk_forward_1",
+        "data_start": "2023-04-10",
+        "data_end": "2024-04-03",
+        "trading_start": "2023-07-10",
+        "train_start": "2022-01-04",
+        "train_end": "2023-07-07",
+        "test_start": "2023-07-10",
+        "test_end": "2024-04-03"
+      },
+      "strategy_code": {
+        "module": "panfeng/backtesting/strategies/mean_reversion_repair.py",
+        "sha256": "d995db71349bf16879f5dfde8908c574a18bc9d41d878ccee7a45b1b7fe5b8cd"
+      },
+      "label": "walk_forward_1"
+    },
+    {
+      "schema_version": 2,
+      "research_only": true,
+      "strategy": "mean_reversion_repair",
+      "strategy_params": {
+        "position_cash_pct": 0.1,
+        "max_positions": 3,
+        "warmup_bars": 60,
+        "trading_start": "2024-04-08",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ],
+        "limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "commission_rate": 0.0003,
+        "minimum_commission": 5.0,
+        "stamp_tax_rate": 0.001,
+        "slippage_perc": 0.001
+      },
+      "data": {
+        "start": "2023-12-26",
+        "end": "2024-12-30",
+        "source": "hithink",
+        "adjust": "forward"
+      },
+      "summary": {
+        "start_cash": 100000.0,
+        "end_cash": 105028.7068922,
+        "end_value": 105028.7068922,
+        "total_return_pct": 5.028706892200008,
+        "open_position_count": 0
+      },
+      "performance": {
+        "trade_count": 3,
+        "win_rate_pct": 33.33333333333333,
+        "net_pnl": 5028.7068922000035,
+        "average_net_pnl": 1676.2356307333346,
+        "profit_factor": 26.49964984643032,
+        "max_consecutive_losses": 2,
+        "average_holding_days": 21.0,
+        "average_mfe_pct": 33.63993189685312,
+        "average_mae_pct": -1.7362981105304318,
+        "max_drawdown_pct": 3.32700682246211,
+        "worst_period": {
+          "peak_date": "2024-11-11",
+          "trough_date": "2024-11-25",
+          "recovery_date": null
+        },
+        "turnover_ratio": 0.5418591015917998
+      },
+      "annual": {
+        "2023": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0,
+          "average_net_pnl": 0.0,
+          "profit_factor": null,
+          "return_pct": 0.0
+        },
+        "2024": {
+          "trade_count": 3,
+          "win_rate_pct": 33.33333333333333,
+          "net_pnl": 5028.7068922000035,
+          "average_net_pnl": 1676.2356307333346,
+          "profit_factor": 26.49964984643032,
+          "return_pct": 5.028706892200008
+        }
+      },
+      "by_symbol": {
+        "000426.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "000603.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "002156.SZ": {
+          "trade_count": 2,
+          "win_rate_pct": 50.0,
+          "net_pnl": 5171.731448800003,
+          "average_net_pnl": 2585.8657244000015,
+          "profit_factor": 96.4504944481654
+        },
+        "002185.SZ": {
+          "trade_count": 1,
+          "win_rate_pct": 0.0,
+          "net_pnl": -143.0245565999994,
+          "average_net_pnl": -143.0245565999994,
+          "profit_factor": 0.0
+        },
+        "002837.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600183.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600584.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "601899.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "by_group": {
+        "communication_liquid_cooling": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "metals": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "technology_holdings": {
+          "trade_count": 3,
+          "win_rate_pct": 33.33333333333333,
+          "net_pnl": 5028.7068922000035,
+          "average_net_pnl": 1676.2356307333346,
+          "profit_factor": 26.49964984643032
+        }
+      },
+      "by_regime": {
+        "range": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 5225.913792000001,
+          "average_net_pnl": 5225.913792000001,
+          "profit_factor": null
+        },
+        "trend": {
+          "trade_count": 2,
+          "win_rate_pct": 0.0,
+          "net_pnl": -197.20689979999742,
+          "average_net_pnl": -98.60344989999871,
+          "profit_factor": 0.0
+        },
+        "weak": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "orders": {
+        "rejected_count": 0,
+        "rejected_reasons": {}
+      },
+      "assumptions": {
+        "t_plus_one": true,
+        "round_lot_shares": 100,
+        "next_bar_open_execution": true,
+        "minimum_commission": true,
+        "sell_only_stamp_tax": true,
+        "slippage": true,
+        "zero_volume_rejection": true,
+        "sealed_limit_rejection": true,
+        "default_limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "slippage_perc": 0.001,
+        "benchmark_symbol": "000001.SH",
+        "tradable_symbols": [
+          "000426.SZ",
+          "000603.SZ",
+          "002156.SZ",
+          "002185.SZ",
+          "002837.SZ",
+          "600183.SH",
+          "600584.SH",
+          "601899.SH"
+        ],
+        "trading_start": "2024-04-08",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ]
+      },
+      "data_limitations": [
+        "ST metadata is unavailable, so ST-specific filtering and limits are not claimed.",
+        "The default 10% price-limit rule is a conservative proxy unless a symbol override is supplied.",
+        "Daily bar execution is a proxy and cannot prove intraday signal or fill quality.",
+        "This is research-only output and has no live broker or order-submission path.",
+        "Only stock symbols loaded from daily_bars with source=hithink and adjust=forward are tradable.",
+        "The Shanghai Composite benchmark (000001.SH) is read-only market context from index_daily_bars.",
+        "Warmup and training bars are included for indicators, but orders before trading_start are blocked."
+      ],
+      "strategy_version": "1.0.0",
+      "benchmark_symbol": "000001.SH",
+      "tradable_symbols": [
+        "000426.SZ",
+        "000603.SZ",
+        "002156.SZ",
+        "002185.SZ",
+        "002837.SZ",
+        "600183.SH",
+        "600584.SH",
+        "601899.SH"
+      ],
+      "groups_by_symbol": {
+        "000426.SZ": "metals",
+        "000603.SZ": "metals",
+        "002156.SZ": "technology_holdings",
+        "002185.SZ": "technology_holdings",
+        "002837.SZ": "communication_liquid_cooling",
+        "600183.SH": "technology_holdings",
+        "600584.SH": "technology_holdings",
+        "601899.SH": "metals"
+      },
+      "segment": {
+        "label": "walk_forward_2",
+        "data_start": "2023-12-26",
+        "data_end": "2024-12-30",
+        "trading_start": "2024-04-08",
+        "train_start": "2022-09-29",
+        "train_end": "2024-04-03",
+        "test_start": "2024-04-08",
+        "test_end": "2024-12-30"
+      },
+      "strategy_code": {
+        "module": "panfeng/backtesting/strategies/mean_reversion_repair.py",
+        "sha256": "d995db71349bf16879f5dfde8908c574a18bc9d41d878ccee7a45b1b7fe5b8cd"
+      },
+      "label": "walk_forward_2"
+    },
+    {
+      "schema_version": 2,
+      "research_only": true,
+      "strategy": "mean_reversion_repair",
+      "strategy_params": {
+        "position_cash_pct": 0.1,
+        "max_positions": 3,
+        "warmup_bars": 60,
+        "trading_start": "2024-12-31",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ],
+        "limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "commission_rate": 0.0003,
+        "minimum_commission": 5.0,
+        "stamp_tax_rate": 0.001,
+        "slippage_perc": 0.001
+      },
+      "data": {
+        "start": "2024-09-19",
+        "end": "2025-09-24",
+        "source": "hithink",
+        "adjust": "forward"
+      },
+      "summary": {
+        "start_cash": 100000.0,
+        "end_cash": 99798.58013280002,
+        "end_value": 99798.58013280002,
+        "total_return_pct": -0.20141986719998117,
+        "open_position_count": 0
+      },
+      "performance": {
+        "trade_count": 7,
+        "win_rate_pct": 28.57142857142857,
+        "net_pnl": -201.41986720000173,
+        "average_net_pnl": -28.77426674285739,
+        "profit_factor": 0.8002107174250982,
+        "max_consecutive_losses": 5,
+        "average_holding_days": 2.5714285714285716,
+        "average_mfe_pct": 1.307438481660642,
+        "average_mae_pct": -1.3758119934285598,
+        "max_drawdown_pct": 0.779708546710131,
+        "worst_period": {
+          "peak_date": "2025-04-14",
+          "trough_date": "2025-06-03",
+          "recovery_date": null
+        },
+        "turnover_ratio": 1.3026143070951544
+      },
+      "annual": {
+        "2024": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0,
+          "average_net_pnl": 0.0,
+          "profit_factor": null,
+          "return_pct": 0.0
+        },
+        "2025": {
+          "trade_count": 7,
+          "win_rate_pct": 28.57142857142857,
+          "net_pnl": -201.41986720000173,
+          "average_net_pnl": -28.77426674285739,
+          "profit_factor": 0.8002107174250982,
+          "return_pct": -0.20141986719998117
+        }
+      },
+      "by_symbol": {
+        "000426.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "000603.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "002156.SZ": {
+          "trade_count": 2,
+          "win_rate_pct": 0.0,
+          "net_pnl": -318.07797779999925,
+          "average_net_pnl": -159.03898889999962,
+          "profit_factor": 0.0
+        },
+        "002185.SZ": {
+          "trade_count": 3,
+          "win_rate_pct": 33.33333333333333,
+          "net_pnl": -384.3086594000032,
+          "average_net_pnl": -128.10288646666774,
+          "profit_factor": 0.2299088332875279
+        },
+        "002837.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600183.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600584.SH": {
+          "trade_count": 2,
+          "win_rate_pct": 50.0,
+          "net_pnl": 500.9667700000008,
+          "average_net_pnl": 250.4833850000004,
+          "profit_factor": 3.6223069744775267
+        },
+        "601899.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "by_group": {
+        "communication_liquid_cooling": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "metals": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "technology_holdings": {
+          "trade_count": 7,
+          "win_rate_pct": 28.57142857142857,
+          "net_pnl": -201.41986720000173,
+          "average_net_pnl": -28.77426674285739,
+          "profit_factor": 0.8002107174250982
+        }
+      },
+      "by_regime": {
+        "range": {
+          "trade_count": 3,
+          "win_rate_pct": 33.33333333333333,
+          "net_pnl": 453.53348520000037,
+          "average_net_pnl": 151.17782840000012,
+          "profit_factor": 2.9018171457537396
+        },
+        "trend": {
+          "trade_count": 4,
+          "win_rate_pct": 25.0,
+          "net_pnl": -654.953352400002,
+          "average_net_pnl": -163.7383381000005,
+          "profit_factor": 0.14906617388855695
+        },
+        "weak": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "orders": {
+        "rejected_count": 0,
+        "rejected_reasons": {}
+      },
+      "assumptions": {
+        "t_plus_one": true,
+        "round_lot_shares": 100,
+        "next_bar_open_execution": true,
+        "minimum_commission": true,
+        "sell_only_stamp_tax": true,
+        "slippage": true,
+        "zero_volume_rejection": true,
+        "sealed_limit_rejection": true,
+        "default_limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "slippage_perc": 0.001,
+        "benchmark_symbol": "000001.SH",
+        "tradable_symbols": [
+          "000426.SZ",
+          "000603.SZ",
+          "002156.SZ",
+          "002185.SZ",
+          "002837.SZ",
+          "600183.SH",
+          "600584.SH",
+          "601899.SH"
+        ],
+        "trading_start": "2024-12-31",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ]
+      },
+      "data_limitations": [
+        "ST metadata is unavailable, so ST-specific filtering and limits are not claimed.",
+        "The default 10% price-limit rule is a conservative proxy unless a symbol override is supplied.",
+        "Daily bar execution is a proxy and cannot prove intraday signal or fill quality.",
+        "This is research-only output and has no live broker or order-submission path.",
+        "Only stock symbols loaded from daily_bars with source=hithink and adjust=forward are tradable.",
+        "The Shanghai Composite benchmark (000001.SH) is read-only market context from index_daily_bars.",
+        "Warmup and training bars are included for indicators, but orders before trading_start are blocked."
+      ],
+      "strategy_version": "1.0.0",
+      "benchmark_symbol": "000001.SH",
+      "tradable_symbols": [
+        "000426.SZ",
+        "000603.SZ",
+        "002156.SZ",
+        "002185.SZ",
+        "002837.SZ",
+        "600183.SH",
+        "600584.SH",
+        "601899.SH"
+      ],
+      "groups_by_symbol": {
+        "000426.SZ": "metals",
+        "000603.SZ": "metals",
+        "002156.SZ": "technology_holdings",
+        "002185.SZ": "technology_holdings",
+        "002837.SZ": "communication_liquid_cooling",
+        "600183.SH": "technology_holdings",
+        "600584.SH": "technology_holdings",
+        "601899.SH": "metals"
+      },
+      "segment": {
+        "label": "walk_forward_3",
+        "data_start": "2024-09-19",
+        "data_end": "2025-09-24",
+        "trading_start": "2024-12-31",
+        "train_start": "2023-07-03",
+        "train_end": "2024-12-30",
+        "test_start": "2024-12-31",
+        "test_end": "2025-09-24"
+      },
+      "strategy_code": {
+        "module": "panfeng/backtesting/strategies/mean_reversion_repair.py",
+        "sha256": "d995db71349bf16879f5dfde8908c574a18bc9d41d878ccee7a45b1b7fe5b8cd"
+      },
+      "label": "walk_forward_3"
+    },
+    {
+      "schema_version": 2,
+      "research_only": true,
+      "strategy": "mean_reversion_repair",
+      "strategy_params": {
+        "position_cash_pct": 0.1,
+        "max_positions": 3,
+        "warmup_bars": 60,
+        "trading_start": "2025-09-25",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ],
+        "limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "commission_rate": 0.0003,
+        "minimum_commission": 5.0,
+        "stamp_tax_rate": 0.001,
+        "slippage_perc": 0.001
+      },
+      "data": {
+        "start": "2025-07-03",
+        "end": "2026-06-30",
+        "source": "hithink",
+        "adjust": "forward"
+      },
+      "summary": {
+        "start_cash": 100000.0,
+        "end_cash": 99109.6396694,
+        "end_value": 99109.6396694,
+        "total_return_pct": -0.8903603306000041,
+        "open_position_count": 0
+      },
+      "performance": {
+        "trade_count": 3,
+        "win_rate_pct": 33.33333333333333,
+        "net_pnl": -890.3603305999958,
+        "average_net_pnl": -296.78677686666526,
+        "profit_factor": 0.19578040907297875,
+        "max_consecutive_losses": 2,
+        "average_holding_days": 3.0,
+        "average_mfe_pct": 2.4733587153151917,
+        "average_mae_pct": -2.5088264015377226,
+        "max_drawdown_pct": 1.3958884632795772,
+        "worst_period": {
+          "peak_date": "2026-06-15",
+          "trough_date": "2026-06-22",
+          "recovery_date": null
+        },
+        "turnover_ratio": 0.5534775439788696
+      },
+      "annual": {
+        "2025": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0,
+          "average_net_pnl": 0.0,
+          "profit_factor": null,
+          "return_pct": 0.0
+        },
+        "2026": {
+          "trade_count": 3,
+          "win_rate_pct": 33.33333333333333,
+          "net_pnl": -890.3603305999958,
+          "average_net_pnl": -296.78677686666526,
+          "profit_factor": 0.19578040907297875,
+          "return_pct": -0.8903603306000041
+        }
+      },
+      "by_symbol": {
+        "000426.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "000603.SZ": {
+          "trade_count": 1,
+          "win_rate_pct": 0.0,
+          "net_pnl": -684.1275039999985,
+          "average_net_pnl": -684.1275039999985,
+          "profit_factor": 0.0
+        },
+        "002156.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "002185.SZ": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 216.75063840000132,
+          "average_net_pnl": 216.75063840000132,
+          "profit_factor": null
+        },
+        "002837.SZ": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600183.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "600584.SH": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "601899.SH": {
+          "trade_count": 1,
+          "win_rate_pct": 0.0,
+          "net_pnl": -422.98346499999866,
+          "average_net_pnl": -422.98346499999866,
+          "profit_factor": 0.0
+        }
+      },
+      "by_group": {
+        "communication_liquid_cooling": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "metals": {
+          "trade_count": 2,
+          "win_rate_pct": 0.0,
+          "net_pnl": -1107.110968999997,
+          "average_net_pnl": -553.5554844999986,
+          "profit_factor": 0.0
+        },
+        "technology_holdings": {
+          "trade_count": 1,
+          "win_rate_pct": 100.0,
+          "net_pnl": 216.75063840000132,
+          "average_net_pnl": 216.75063840000132,
+          "profit_factor": null
+        }
+      },
+      "by_regime": {
+        "range": {
+          "trade_count": 3,
+          "win_rate_pct": 33.33333333333333,
+          "net_pnl": -890.3603305999958,
+          "average_net_pnl": -296.78677686666526,
+          "profit_factor": 0.19578040907297875
+        },
+        "trend": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        },
+        "weak": {
+          "trade_count": 0,
+          "win_rate_pct": 0.0,
+          "net_pnl": 0.0,
+          "average_net_pnl": 0.0
+        }
+      },
+      "orders": {
+        "rejected_count": 0,
+        "rejected_reasons": {}
+      },
+      "assumptions": {
+        "t_plus_one": true,
+        "round_lot_shares": 100,
+        "next_bar_open_execution": true,
+        "minimum_commission": true,
+        "sell_only_stamp_tax": true,
+        "slippage": true,
+        "zero_volume_rejection": true,
+        "sealed_limit_rejection": true,
+        "default_limit_pct": 0.1,
+        "symbol_limit_pcts": {},
+        "slippage_perc": 0.001,
+        "benchmark_symbol": "000001.SH",
+        "tradable_symbols": [
+          "000426.SZ",
+          "000603.SZ",
+          "002156.SZ",
+          "002185.SZ",
+          "002837.SZ",
+          "600183.SH",
+          "600584.SH",
+          "601899.SH"
+        ],
+        "trading_start": "2025-09-25",
+        "allowed_market_regimes": [
+          "trend",
+          "range"
+        ]
+      },
+      "data_limitations": [
+        "ST metadata is unavailable, so ST-specific filtering and limits are not claimed.",
+        "The default 10% price-limit rule is a conservative proxy unless a symbol override is supplied.",
+        "Daily bar execution is a proxy and cannot prove intraday signal or fill quality.",
+        "This is research-only output and has no live broker or order-submission path.",
+        "Only stock symbols loaded from daily_bars with source=hithink and adjust=forward are tradable.",
+        "The Shanghai Composite benchmark (000001.SH) is read-only market context from index_daily_bars.",
+        "Warmup and training bars are included for indicators, but orders before trading_start are blocked."
+      ],
+      "strategy_version": "1.0.0",
+      "benchmark_symbol": "000001.SH",
+      "tradable_symbols": [
+        "000426.SZ",
+        "000603.SZ",
+        "002156.SZ",
+        "002185.SZ",
+        "002837.SZ",
+        "600183.SH",
+        "600584.SH",
+        "601899.SH"
+      ],
+      "groups_by_symbol": {
+        "000426.SZ": "metals",
+        "000603.SZ": "metals",
+        "002156.SZ": "technology_holdings",
+        "002185.SZ": "technology_holdings",
+        "002837.SZ": "communication_liquid_cooling",
+        "600183.SH": "technology_holdings",
+        "600584.SH": "technology_holdings",
+        "601899.SH": "metals"
+      },
+      "segment": {
+        "label": "walk_forward_4",
+        "data_start": "2025-07-03",
+        "data_end": "2026-06-30",
+        "trading_start": "2025-09-25",
+        "train_start": "2024-03-28",
+        "train_end": "2025-09-24",
+        "test_start": "2025-09-25",
+        "test_end": "2026-06-30"
+      },
+      "strategy_code": {
+        "module": "panfeng/backtesting/strategies/mean_reversion_repair.py",
+        "sha256": "d995db71349bf16879f5dfde8908c574a18bc9d41d878ccee7a45b1b7fe5b8cd"
+      },
+      "label": "walk_forward_4"
+    }
+  ],
+  "aggregate": {
+    "trade_count": 16,
+    "rejected_count": 0,
+    "segments": [
+      {
+        "label": "walk_forward_1",
+        "trade_count": 3,
+        "win_rate_pct": 66.66666666666666,
+        "total_return_pct": -0.06974719596649637,
+        "max_drawdown_pct": 0.25568948138054287
+      },
+      {
+        "label": "walk_forward_2",
+        "trade_count": 3,
+        "win_rate_pct": 33.33333333333333,
+        "total_return_pct": 5.028706892200008,
+        "max_drawdown_pct": 3.32700682246211
+      },
+      {
+        "label": "walk_forward_3",
+        "trade_count": 7,
+        "win_rate_pct": 28.57142857142857,
+        "total_return_pct": -0.20141986719998117,
+        "max_drawdown_pct": 0.779708546710131
+      },
+      {
+        "label": "walk_forward_4",
+        "trade_count": 3,
+        "win_rate_pct": 33.33333333333333,
+        "total_return_pct": -0.8903603306000041,
+        "max_drawdown_pct": 1.3958884632795772
+      }
+    ]
+  },
+  "schema_version": 2,
+  "research_only": true
+}

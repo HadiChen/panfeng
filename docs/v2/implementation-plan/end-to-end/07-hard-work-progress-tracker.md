@@ -24,7 +24,7 @@
 | 36 | 候选池构建（v2.1 提前接入，Step 2–8） | `docs/v2.1/candidate-pool-construction.md` | ✅ Step 2–6 完成（Step 7 划出、Step 8 ⏳ 时间门；证据 `evidence/batch-36-candidate-pool-2026-10-18/`） |
 | 37 | P3-1a 横截面因子策略族 | TODO:730–731 | ✅ 已完成（2026-10-18，`11-batch-37-cross-section-factors.md`；质量/成长/估值 data-gated 缺口显式，21 只真实截面+OOS IC 冒烟） |
 | 38 | P3-1b 行业轮动与指数增强 | TODO:732–733 | ✅ 已完成（2026-10-18，`12-batch-38-sector-rotation.md`；ETF/指数回测引擎扩展划出，覆盖缺口工件级披露） |
-| 39 | P3-1c 均值回归与反转 | TODO:734–735 | ⬜ 未开工 |
+| 39 | P3-1c 均值回归与反转 | TODO:734–735 | ✅ 已完成（2026-10-18，`13-batch-39-mean-reversion.md`；REVERSAL_STARTER 加三条件，回测策略 candidate + 4 段 walk-forward 证据） |
 | 40 | P3-1d 事件、竞价和日内策略 | TODO:736–737 | ⬜ 未开工 |
 | 41 | P3-1e 机器学习策略族 | TODO:738–739 | ⬜ 未开工 |
 | 42 | P3-4 系统级独立复审和最终验收 | TODO:807–820 | ⬜ 未开工 |
@@ -191,12 +191,13 @@ TODO:732–733。证据：`evidence/batch-38-sector-strength-2026-10-18/report.m
 - [x] 工件 observation-only + 逐字节幂等 + 冲突拒绝；换手率/量比/市值 grep 级零出现
 - [x] 真实冒烟：2026-10-16 全 12 指数 rank（全部 retreat 与市场实况一致）、基准 risk_off、95 家涨停梯队 11 连板、重放幂等
 
-### 批次 39：P3-1c 均值回归与反转 ⬜
+### 批次 39：P3-1c 均值回归与反转 ✅（模拟交易工件随 PT 链持续攒）
 
-TODO:734–735。
+TODO:734–735。证据：`evidence/batch-39-mean-reversion-2026-10-18/report.md`。
 
-- [ ] 只在下跌动能衰减、止跌证据出现且失效位清晰时输出小仓修复候选
-- [ ] 不把触线当支撑；持续创新低和板块弱势时不接刀
+- [x] `stop_decline_evidence` required 条件（收盘站回 MA5 或 20 日收盘低点不再下移且价格在其上；**触线不算**，close==MA5 不成立）、`rsi_bottom_turn` supporting（前值<35 且回升；缺 RSI=unknown 不 fail-open）、`persistent_new_lows` veto（低点仍下移 + 昨收在其下 → 不接刀，与失效位破位互补）
+- [x] REVERSAL_STARTER 保持 active；红灯先行（贴线 reject / 缺前值 watch / veto 三态各有测试钉死）；板块弱势 veto（sector_retreat）不弱化；spec required 增 ma5
+- [x] `backtesting/strategies/mean_reversion_repair.py` + BACKTEST_STRATEGIES 注册 + registry candidate 定义；真实 walk-forward（4 段 OOS、16 笔、回撤全 <3.4%）：**诚实结论 = 16 笔样本不足以宣称 alpha，保持 candidate 不晋 active**（板块条件在生产 spec 侧，回测 feed 无板块数据不伪造）
 
 ### 批次 40：P3-1d 事件、竞价和日内策略 ⬜
 

@@ -762,6 +762,14 @@ def build_signal_input(
                 .rolling(20, min_periods=20)
                 .max()
             )
+            # 批次 39（TODO 734/735）：前日 20 日收盘低点——"低点不再下移"与
+            # "持续创新低"两个判据的点时序输入（与 prior_high_20 同款 shift 口径）。
+            features["low_20_prev"] = (
+                pd.to_numeric(features["close"], errors="coerce")
+                .shift(1)
+                .rolling(20, min_periods=20)
+                .min()
+            )
             feature_row = _exact_feature_row(features, anchor_date, code)
             structure_snapshot = build_structure_feature_snapshot(
                 history,
@@ -1015,6 +1023,21 @@ def build_signal_input(
                         _snapshot_number(previous_snapshot.get("ma60_slope_pct_5d"))
                         if previous_snapshot
                         else None
+                    ),
+                    # 批次 39（TODO 734/735）输入：前日 MA5 / RSI14（快照持久化
+                    # 值，point-in-time 安全）与前日 20 日收盘低点。
+                    "ma5_prev": (
+                        _snapshot_number(previous_snapshot.get("ma5"))
+                        if previous_snapshot
+                        else None
+                    ),
+                    "rsi14_prev": (
+                        _snapshot_number(previous_snapshot.get("rsi14"))
+                        if previous_snapshot
+                        else None
+                    ),
+                    "invalidation_price_prev": _json_number(
+                        feature_row.get("low_20_prev")
                     ),
                     "gates": {
                         "daily": daily_gate,
