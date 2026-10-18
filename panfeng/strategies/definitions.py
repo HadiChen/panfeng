@@ -225,7 +225,11 @@ def default_registry() -> StrategyRegistry:
         + V2_DEFINITIONS
         + SETUP_DEFINITIONS
         + RESEARCH_DEFINITIONS
-        + (MEAN_REVERSION_REPAIR_DEFINITION, EVENT_INTRADAY_PLAN_DEFINITION)
+        + (
+            MEAN_REVERSION_REPAIR_DEFINITION,
+            EVENT_INTRADAY_PLAN_DEFINITION,
+            ML_PROBABILITY_RANK_DEFINITION,
+        )
     )
 
 
@@ -339,4 +343,36 @@ EVENT_INTRADAY_PLAN_DEFINITION = StrategyDefinition(
     ),
     validation_status=ValidationStatus.UNVALIDATED.value,
     evidence_basis="intraday_independent_validation",
+)
+
+#: Batch 41 (P3-1e): machine-learning probability/rank family (TODO:738-739).
+#: Enabled only after the four readiness gates pass (stable features, clear
+#: labels, purged/embargoed time split, enough samples); until then it stays a
+#: research-only candidate.  Outputs probability / rank / risk estimate and
+#: declares that structure, budget, position and execution constraints remain
+#: downstream.
+ML_PROBABILITY_RANK_DEFINITION = StrategyDefinition(
+    strategy_id="ml_probability_rank",
+    strategy_version="1.0.0",
+    family="machine_learning",
+    applicable_market_regimes=("trend", "range", "weak"),
+    input_requirements=(
+        FieldRequirement("stable_feature_panel", "required"),
+        FieldRequirement("clear_label", "required"),
+        FieldRequirement("purged_time_split", "required"),
+        FieldRequirement("lookahead_check", "veto"),
+        FieldRequirement("feature_drift_check", "veto"),
+    ),
+    output_contract=OutputContract(
+        ("probability", "rank", "risk_estimate", "reason_codes")
+    ),
+    candidate_rules=(
+        "enabled only when all four readiness gates pass (fail-closed)",
+        "no sklearn/scipy: dependency-free logistic baseline, auditable",
+        "probability clipped to [0.01, 0.99]; extreme share disclosed",
+        "structure invalidation / budget / position / execution stay downstream",
+        "artifact is research-only; never generates account actions",
+    ),
+    validation_status=ValidationStatus.UNVALIDATED.value,
+    evidence_basis="ml_readiness_gate",
 )

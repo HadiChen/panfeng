@@ -26,7 +26,7 @@
 | 38 | P3-1b 行业轮动与指数增强 | TODO:732–733 | ✅ 已完成（2026-10-18，`12-batch-38-sector-rotation.md`；ETF/指数回测引擎扩展划出，覆盖缺口工件级披露） |
 | 39 | P3-1c 均值回归与反转 | TODO:734–735 | ✅ 已完成（2026-10-18，`13-batch-39-mean-reversion.md`；REVERSAL_STARTER 加三条件，回测策略 candidate + 4 段 walk-forward 证据） |
 | 40 | P3-1d 事件、竞价和日内策略 | TODO:736–737 | ✅ 已完成（2026-10-18，`14-batch-40-event-intraday.md`；竞价 data-gated 缺口显式，95 事件计划 + 分钟级独立验证真实冒烟，重放逐字节一致） |
-| 41 | P3-1e 机器学习策略族 | TODO:738–739 | ⬜ 未开工 |
+| 41 | P3-1e 机器学习策略族 | TODO:738–739 | ✅ 已完成（2026-10-18，`15-batch-41-machine-learning.md`；真实数据 **未启用**（波动率特征 PSI 0.59 卡 feature_stability 门），保持 candidate 不进决策链） |
 | 42 | P3-4 系统级独立复审和最终验收 | TODO:807–820 | ⬜ 未开工 |
 
 **依赖链**：0 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42（串行推进；
@@ -208,12 +208,15 @@ TODO:736–737。证据：`evidence/batch-40-event-intraday-2026-10-18/report.md
 - [x] 数据门控与覆盖现实（不伪造）：竞价 = `auction_data_gap` 落工件；涨停池 ∩ 分钟标的 = 空 → 95/95 事件 `minute_validation: unavailable`；daily_bars 不覆盖全市场涨停标的 → reference_missing 显式状态
 - [x] 真实冒烟 2026-10-16：95 事件零拒绝 + 双工件重放逐字节一致；`tests/test_event_intraday.py` 10 + `tests/test_intraday_validation.py` 8，红灯先行
 
-### 批次 41：P3-1e 机器学习策略族 ⬜
+### 批次 41：P3-1e 机器学习策略族 ✅（2026-10-18）
 
-TODO:738–739。门槛最高，最后做。
+TODO:738–739。真正结论 = **未启用**（fail-closed），model 保持 candidate。
+证据：`evidence/batch-41-ml-2026-10-18/report.md`。
 
-- [ ] 稳定特征、清晰标签、严格时间切分和足够样本后才启用；输出概率、排名和风险估计
-- [ ] 检查未来函数、过拟合、特征漂移、风格变化和极端输出；不绕过结构失效、预算、持仓和执行约束
+- [x] 启用门槛四道（`panfeng/ml/readiness.py`）：特征稳定性 PSI + 缺失率 / 标签清晰度（正例率 34.2%、对齐违规 0）/ 时间切分（walk-forward 3 折 + purge 5 + embargo 1）/ 样本量（每折 train ≥2264、正例 ≥627）。真实结果：样本与标签与切分全过，**卡 feature_stability**（`vol_20d` PSI 0.589、`atr_pct_20` PSI 0.588）→ ready=false → 不启用（诊断层剔除两特征后二次判定 ready=true，明确标注"不构成启用依据"）
+- [x] TODO:739 四类检查（`panfeng/ml/validation.py`）：未来函数（前缀黑名单 + 标签实现日对齐，真实零违规、注入必被点名）、过拟合（in/OOS gap + 标签置换对照，确定性轮转保证可重放）、特征漂移（自实现 PSI）、风格变化（regime 分解，不可算记 unavailable）、极端输出（概率裁剪 [0.01,0.99] + 极端占比）
+- [x] 不引依赖：自实现 L2 逻辑回归（numpy 向量化，标准化只取训练折）；不绕约束：工件只含 probability/rank/risk_estimate + `constraint_boundaries` 四约束全 downstream，动作字段注入即拒；registry `ml_probability_rank` candidate 永不 eligible
+- [x] `tests/test_ml_readiness.py` 13 项红灯先行（含健康平稳面板过闸正对照、趋势漂移不过闸反对照）
 
 **批次 37–41 共同验收（TODO:743–745，每族逐项勾）**：
 - [ ] 每族至少一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件
