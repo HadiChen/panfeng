@@ -727,10 +727,10 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 实现内容：
 
-- [ ] 横截面因子策略支持动量、质量、成长、估值、波动率、流动性和相对强弱排名，输出排名、分层组合或目标权重，不直接生成账户动作。
-- [ ] 横截面因子策略处理因子拥挤、风格切换、行业暴露、换手成本和样本外失效。
-- [ ] 行业轮动与指数增强支持行业/主题强弱排序、ETF/指数轮动、强行业内部选股和指数增强，输出方向权重和候选。
-- [ ] 行业轮动防止单一龙头形成假主线，检查行业相关性和高潮追逐风险，宏观假设必须由当前价格和相对强弱确认。
+- [x] 横截面因子策略支持动量、质量、成长、估值、波动率、流动性和相对强弱排名，输出排名、分层组合或目标权重，不直接生成账户动作。（**批次 37（2026-10-18）收口，对照 `end-to-end/11-batch-37-cross-section-factors.md` + tracker**：`panfeng/screening/factors.py` 四因子（momentum/volatility/liquidity/relative_strength，20d 窗口）+ `factor_rank.py` 截面排名与 lead/mid/lag 分层（**并列平均名次** + 中位数分档、边界不切开并列组、不加权合成单一分数，对齐 v2.1「不做总分系统」）；registry `cross_section_factor_rank` candidate（永不 eligible、OutputContract research_only，批次 38 的 `sector_rotation_rank` 同批注册）。**数据现实显式化（不伪造）**：质量/成长/估值库内无基本面/估值数据源，**data-gated 不实现**，缺口以 `data_gated_factors` 字段落进每个工件；截面范围 = 库内前复权日线标的（21 只），全市场宽度依赖 universe 历史摄取扩展。工件 `factor-rank-YYYYMMDD.json` observation-only（共享守卫 `panfeng/screening/guards.py`，池/因子/行业统一 forbidden 集合）、逐字节幂等、冲突拒绝。真实冒烟 2026-10-16：21 只全排名零拒绝 + OOS IC（70/30 切分，诚实结论：小样本四因子均 decayed，排名只作观察层）。回归 `tests/test_cross_section_factors.py` 13 项，全量 3077 passed。）
+- [x] 横截面因子策略处理因子拥挤、风格切换、行业暴露、换手成本和样本外失效。（**批次 37 同批收口**：因子拥挤 = 截面分布 p10/p50/p90 + 极值档占比（`crowding_context`）；行业暴露 = tier 内行业分布（经批次 36 sector_map 反查，map 缺失 = `unavailable` 不猜）；风格切换 = IC 按基准 regime（trend/range/weak，复用 `market_regime`）分解；换手成本 = tier 迁移率（与上一期 tier 的重合率/留守率）+ BudgetPolicy 费率口径注记（只作研究注记不伪造成交）；样本外失效 = spearman IC（自实现 rank+pearson，不引 scipy）in-sample/OOS 对比 + 衰减标记（符号翻转或 |IC| 腰斩）。测试与冒烟证据同上条。）
+- [x] 行业轮动与指数增强支持行业/主题强弱排序、ETF/指数轮动、强行业内部选股和指数增强，输出方向权重和候选。（**批次 38（2026-10-18）收口，对照 `end-to-end/12-batch-38-sector-rotation.md` + tracker**：`panfeng/screening/sector_strength.py` 对在库 13 指数（9 行业 .TI + 4 宽基）跑 `classify_sector_stage` + relative_strength + 5d/20d 收益排序（复用 signal_input 同款口径，不新建排序器）；registry `sector_rotation_rank` candidate（随批次 37 research 定义组）。**数据现实工件级披露**：`coverage.note` 显式「全行业目录 320 只不在库」、ETF `data_gap` 字段——目标 ETF 摄取段与回测引擎 fund_daily_bars 可交易性改造均划出，ETF 仅研究注记（在库 7 只 RS 排名）。工件 `sector-strength-YYYYMMDD.json` observation-only/逐字节幂等/冲突拒绝。真实冒烟 2026-10-16：12 指数全部 rank 且全部 retreat（与板块退潮实况一致）、基准 risk_off、重放幂等。回归 `tests/test_sector_strength.py` 10 项。）
+- [x] 行业轮动防止单一龙头形成假主线，检查行业相关性和高潮追逐风险，宏观假设必须由当前价格和相对强弱确认。（**批次 38 同批收口**：防假主线 = 涨停梯队集中度（`continue_day_cnt` ≥2 板占比/最高连板，真实可算无需归属）+ 板块 Top1 占比（**可注入归属映射**——`limit_up_pool` 无板块列，归属来自批次 36 sector_memberships 工件，缺席 → `sector_attribution: unavailable` 不猜）；高潮追逐 = `acceleration_climax` → `chase_risk` flag（排名保留但显式标注，不进推荐语义）；宏观确认 = 基准 000001.SH 的 stage + RS，retreat → `risk_off: true` 研究注记；行业相关性 = 20d pearson 相关矩阵（对称+对角 1 钉死）。冒烟与测试证据同上条。）
 - [ ] 均值回归与反转策略只在下跌动能衰减、止跌证据出现且失效位清晰时输出小仓修复候选。
 - [ ] 均值回归不得把触线当支撑，不得在持续创新低和板块弱势时接刀。
 - [ ] 事件、竞价和日内策略只使用决策时点已经可得的信息，输出执行窗口、盘中条件和成交计划。

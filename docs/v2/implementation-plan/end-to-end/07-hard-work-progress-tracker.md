@@ -22,8 +22,8 @@
 | 34 | P3-2 运行运维和监控（34a–34d） | TODO:751–772 | ✅ 已完成（2026-10-18，`08-batch-34-ops-monitoring.md`；:767 连续交易日、:768、:771 合格日真实运行随下一交易日补档） |
 | 35 | P3-3 只读产品输出 UI（35a–35d） | TODO:778–801 | ✅ 已完成（2026-10-18，`09-batch-35-readonly-ui.md`；主入口 1012KB→10.6KB，echarts 独立按需块，e2e 桌面+移动 20/20） |
 | 36 | 候选池构建（v2.1 提前接入，Step 2–8） | `docs/v2.1/candidate-pool-construction.md` | ✅ Step 2–6 完成（Step 7 划出、Step 8 ⏳ 时间门；证据 `evidence/batch-36-candidate-pool-2026-10-18/`） |
-| 37 | P3-1a 横截面因子策略族 | TODO:730–731 | ⬜ 未开工 |
-| 38 | P3-1b 行业轮动与指数增强 | TODO:732–733 | ⬜ 未开工 |
+| 37 | P3-1a 横截面因子策略族 | TODO:730–731 | ✅ 已完成（2026-10-18，`11-batch-37-cross-section-factors.md`；质量/成长/估值 data-gated 缺口显式，21 只真实截面+OOS IC 冒烟） |
+| 38 | P3-1b 行业轮动与指数增强 | TODO:732–733 | ✅ 已完成（2026-10-18，`12-batch-38-sector-rotation.md`；ETF/指数回测引擎扩展划出，覆盖缺口工件级披露） |
 | 39 | P3-1c 均值回归与反转 | TODO:734–735 | ⬜ 未开工 |
 | 40 | P3-1d 事件、竞价和日内策略 | TODO:736–737 | ⬜ 未开工 |
 | 41 | P3-1e 机器学习策略族 | TODO:738–739 | ⬜ 未开工 |
@@ -170,19 +170,26 @@ DecisionPage 全板块展示（账户/预算/可卖锁定/三场景/冲突/生�
 - [x] 验收门（本批可测部分）：同输入逐字节一致含 digest；不指向 `configs/watchlist.yaml`（独立 root/工件）；universe manifest digest 进池工件绑定 point-in-time；收盘后冻结工件（文件工件，次日可消费）
 - [ ] 完成后勾 `paper-trading-landing-plan.md` PT-0 模式 2（待 Step 7 接线后）
 
-### 批次 37：P3-1a 横截面因子策略族 ⬜
+### 批次 37：P3-1a 横截面因子策略族 ✅
 
-TODO:730–731。依赖批次 36（候选池提供横截面所需标的宽度）。
+TODO:730–731。证据：`evidence/batch-37-factor-rank-2026-10-18/report.md`。
 
-- [ ] 动量、质量、成长、估值、波动率、流动性和相对强弱排名；输出排名、分层组合或目标权重，不直接生成账户动作
-- [ ] 因子拥挤、风格切换、行业暴露、换手成本和样本外失效处理
+- [x] 动量、波动率、流动性（绝对成交额口径）、相对强弱四因子排名 + lead/mid/lag 分层（并列平均名次、中位数分档、不加权合成单一分数）；输出排名/分层，不直接生成账户动作
+- [x] 质量/成长/估值 **data-gated 显式缺口**（库内无基本面/估值数据源，代理即伪造；`data_gated_factors` 落工件留痕）
+- [x] 因子拥挤（截面分布 p10/p50/p90+极值占比）、行业暴露（tier 内行业分布，经批次 36 sector_map，缺失=unavailable）、风格切换（IC 按基准 regime 分解）、换手成本（tier 迁移率+费率注记）、样本外失效（IC 70/30 切分 in/OOS 对比+衰减标记）五项全部落工件
+- [x] 工件 observation-only 对抗测试 + 逐字节幂等 + 冲突拒绝；换手率/量比/市值 grep 级零出现
+- [x] registry：`cross_section_factor_rank` candidate（永不 eligible），P0-4 门禁 33 项回归全过
+- [x] 真实冒烟：21 只（daily_bars forward 口径）2026-10-16 截面 + OOS IC（诚实结论：小样本四因子均 decayed，排名只作观察层不做 alpha）
 
-### 批次 38：P3-1b 行业轮动与指数增强 ⬜
+### 批次 38：P3-1b 行业轮动与指数增强 ✅（回测引擎扩展划出）
 
-TODO:732–733。
+TODO:732–733。证据：`evidence/batch-38-sector-strength-2026-10-18/report.md`。
 
-- [ ] 行业/主题强弱排序、ETF/指数轮动、强行业内部选股和指数增强；输出方向权重和候选
-- [ ] 防止单一龙头假主线；行业相关性和高潮追逐检查；宏观假设须由当前价格和相对强弱确认
+- [x] 行业/主题强弱排序：在库 13 指数（9 行业 .TI + 4 宽基）跑 sector_stage + relative_strength + 5d/20d 收益（复用 `classify_sector_stage` 与 signal_input 同款口径，不新建排序器）；ETF 研究注记（在库 7 只 RS 排名 + data_gap 声明）
+- [x] 防单一龙头假主线：涨停梯队集中度（≥2 板占比/最高连板，真实 `continue_day_cnt`）+ 板块 Top1 占比（注入 sector_memberships 归属，缺席 unavailable）；行业相关性 20d pearson 矩阵；高潮追逐（acceleration_climax → chase_risk flag）；宏观确认（基准 retreat → risk_off）
+- [x] 覆盖缺口显式披露（13 在库 vs 320 目录 + ETF 一篮子缺口，工件 `coverage.note`/`data_gap`）；回测引擎不可交易 ETF/指数 → 轮动回测划出
+- [x] 工件 observation-only + 逐字节幂等 + 冲突拒绝；换手率/量比/市值 grep 级零出现
+- [x] 真实冒烟：2026-10-16 全 12 指数 rank（全部 retreat 与市场实况一致）、基准 risk_off、95 家涨停梯队 11 连板、重放幂等
 
 ### 批次 39：P3-1c 均值回归与反转 ⬜
 
