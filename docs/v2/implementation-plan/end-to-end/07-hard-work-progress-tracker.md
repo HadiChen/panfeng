@@ -25,7 +25,7 @@
 | 37 | P3-1a 横截面因子策略族 | TODO:730–731 | ✅ 已完成（2026-10-18，`11-batch-37-cross-section-factors.md`；质量/成长/估值 data-gated 缺口显式，21 只真实截面+OOS IC 冒烟） |
 | 38 | P3-1b 行业轮动与指数增强 | TODO:732–733 | ✅ 已完成（2026-10-18，`12-batch-38-sector-rotation.md`；ETF/指数回测引擎扩展划出，覆盖缺口工件级披露） |
 | 39 | P3-1c 均值回归与反转 | TODO:734–735 | ✅ 已完成（2026-10-18，`13-batch-39-mean-reversion.md`；REVERSAL_STARTER 加三条件，回测策略 candidate + 4 段 walk-forward 证据） |
-| 40 | P3-1d 事件、竞价和日内策略 | TODO:736–737 | ⬜ 未开工 |
+| 40 | P3-1d 事件、竞价和日内策略 | TODO:736–737 | ✅ 已完成（2026-10-18，`14-batch-40-event-intraday.md`；竞价 data-gated 缺口显式，95 事件计划 + 分钟级独立验证真实冒烟，重放逐字节一致） |
 | 41 | P3-1e 机器学习策略族 | TODO:738–739 | ⬜ 未开工 |
 | 42 | P3-4 系统级独立复审和最终验收 | TODO:807–820 | ⬜ 未开工 |
 
@@ -199,12 +199,14 @@ TODO:734–735。证据：`evidence/batch-39-mean-reversion-2026-10-18/report.md
 - [x] REVERSAL_STARTER 保持 active；红灯先行（贴线 reject / 缺前值 watch / veto 三态各有测试钉死）；板块弱势 veto（sector_retreat）不弱化；spec required 增 ma5
 - [x] `backtesting/strategies/mean_reversion_repair.py` + BACKTEST_STRATEGIES 注册 + registry candidate 定义；真实 walk-forward（4 段 OOS、16 笔、回撤全 <3.4%）：**诚实结论 = 16 笔样本不足以宣称 alpha，保持 candidate 不晋 active**（板块条件在生产 spec 侧，回测 feed 无板块数据不伪造）
 
-### 批次 40：P3-1d 事件、竞价和日内策略 ⬜
+### 批次 40：P3-1d 事件、竞价和日内策略 ✅（2026-10-18）
 
-TODO:736–737。
+TODO:736–737。证据：`evidence/batch-40-event-intraday-2026-10-18/report.md`。
 
-- [ ] 只用决策时点已可得信息；输出执行窗口、盘中条件和成交计划
-- [ ] 独立验证分钟数据、成交假设、滑点和 T+1，不沿用日线策略验证结论
+- [x] 决策时点纪律 fail-closed：事件行 ingested_at > generated_at → `future_event_row` 拒绝；`panfeng/screening/event_intraday.py` 三件套（execution_window/intraday_conditions/fill_plan），价格带上限 = 涨停价不追，untradable 走 refuse_untradable；registry `event_intraday_plan` candidate 永不 eligible
+- [x] 独立验证（`panfeng/screening/intraday_validation.py`，TODO:737）：完整性（240 口径/午休/缺口）、双源一致（tencent open/high/low 全 NULL 实锤，字段级可比 bar 数披露，745 close 不一致集中早盘 = 时间戳语义错位，披露不静默取边）、成交假设分钟级重测（akshare 训练日 p50=0.82bps/p90=7.29bps）、滑点带（p50=20.14bps/p90=50bps）、T+1 独立检查器；holdout 时间切分（train 10-12~15 / holdout 10-16），5 日样本不宣称显著
+- [x] 数据门控与覆盖现实（不伪造）：竞价 = `auction_data_gap` 落工件；涨停池 ∩ 分钟标的 = 空 → 95/95 事件 `minute_validation: unavailable`；daily_bars 不覆盖全市场涨停标的 → reference_missing 显式状态
+- [x] 真实冒烟 2026-10-16：95 事件零拒绝 + 双工件重放逐字节一致；`tests/test_event_intraday.py` 10 + `tests/test_intraday_validation.py` 8，红灯先行
 
 ### 批次 41：P3-1e 机器学习策略族 ⬜
 

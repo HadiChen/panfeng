@@ -1,0 +1,404 @@
+{
+  "as_of_date": "2026-10-16",
+  "completeness": {
+    "bars_per_day": {
+      "akshare": {
+        "bars_per_symbol": {
+          "000426.SZ": 238,
+          "000603.SZ": 238,
+          "002156.SZ": 238,
+          "002185.SZ": 238,
+          "002837.SZ": 238,
+          "159511.SZ": 190,
+          "159516.SZ": 238,
+          "159652.SZ": 237,
+          "300499.SZ": 238,
+          "301018.SZ": 238,
+          "600183.SH": 238,
+          "600584.SH": 238
+        },
+        "symbols": 48
+      },
+      "tencent": {
+        "bars_per_symbol": {
+          "000426.SZ": 242,
+          "000603.SZ": 242,
+          "002156.SZ": 242,
+          "002185.SZ": 242,
+          "002837.SZ": 242,
+          "159511.SZ": 242,
+          "159516.SZ": 242,
+          "159652.SZ": 242,
+          "300499.SZ": 242,
+          "301018.SZ": 242,
+          "600183.SH": 242,
+          "600584.SH": 242
+        },
+        "symbols": 48
+      }
+    },
+    "expected_bars_per_day": 240,
+    "gap_total": 139,
+    "gaps": [
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T14:57:00",
+        "missing_minutes": 2,
+        "source": "akshare",
+        "thscode": "000426.SZ",
+        "to": "2026-10-12T15:00:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T14:57:00",
+        "missing_minutes": 2,
+        "source": "akshare",
+        "thscode": "000603.SZ",
+        "to": "2026-10-12T15:00:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T14:57:00",
+        "missing_minutes": 2,
+        "source": "akshare",
+        "thscode": "002156.SZ",
+        "to": "2026-10-12T15:00:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T14:57:00",
+        "missing_minutes": 2,
+        "source": "akshare",
+        "thscode": "002185.SZ",
+        "to": "2026-10-12T15:00:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T14:57:00",
+        "missing_minutes": 2,
+        "source": "akshare",
+        "thscode": "002837.SZ",
+        "to": "2026-10-12T15:00:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T09:41:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T09:43:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T09:46:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T09:48:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:00:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:02:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:16:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:18:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:33:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:35:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:37:00",
+        "missing_minutes": 4,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:42:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:42:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:44:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:47:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:49:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:51:00",
+        "missing_minutes": 3,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:55:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T10:56:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T10:58:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T11:02:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T11:04:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T11:06:00",
+        "missing_minutes": 3,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T11:10:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T11:16:00",
+        "missing_minutes": 4,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T11:21:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T11:21:00",
+        "missing_minutes": 7,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T11:29:00"
+      },
+      {
+        "date": "2026-10-12",
+        "from": "2026-10-12T11:29:00",
+        "missing_minutes": 1,
+        "source": "akshare",
+        "thscode": "159511.SZ",
+        "to": "2026-10-12T13:01:00"
+      }
+    ],
+    "lunch_break_violations": 0
+  },
+  "cross_source": {
+    "compared_bars": 11292,
+    "field_comparable_bars": {
+      "close": 11292,
+      "high": 0,
+      "low": 0,
+      "open": 0
+    },
+    "inconsistencies": [
+      {
+        "field": "close",
+        "thscode": "000603.SZ",
+        "timestamp": "2026-10-12T09:31:00",
+        "value_a": 30.92,
+        "value_b": 30.98
+      },
+      {
+        "field": "close",
+        "thscode": "002837.SZ",
+        "timestamp": "2026-10-12T09:31:00",
+        "value_a": 50.4,
+        "value_b": 50.34
+      },
+      {
+        "field": "close",
+        "thscode": "159516.SZ",
+        "timestamp": "2026-10-12T09:31:00",
+        "value_a": 0.612,
+        "value_b": 0.613
+      },
+      {
+        "field": "close",
+        "thscode": "159652.SZ",
+        "timestamp": "2026-10-12T09:31:00",
+        "value_a": 1.488,
+        "value_b": 1.49
+      },
+      {
+        "field": "close",
+        "thscode": "301018.SZ",
+        "timestamp": "2026-10-12T09:31:00",
+        "value_a": 81.28,
+        "value_b": 81.19
+      },
+      {
+        "field": "close",
+        "thscode": "002837.SZ",
+        "timestamp": "2026-10-12T09:32:00",
+        "value_a": 50.33,
+        "value_b": 50.25
+      },
+      {
+        "field": "close",
+        "thscode": "301018.SZ",
+        "timestamp": "2026-10-12T09:32:00",
+        "value_a": 82.11,
+        "value_b": 82.0
+      },
+      {
+        "field": "close",
+        "thscode": "600183.SH",
+        "timestamp": "2026-10-12T09:32:00",
+        "value_a": 122.11,
+        "value_b": 121.93
+      },
+      {
+        "field": "close",
+        "thscode": "600584.SH",
+        "timestamp": "2026-10-12T09:32:00",
+        "value_a": 61.49,
+        "value_b": 61.4
+      },
+      {
+        "field": "close",
+        "thscode": "000603.SZ",
+        "timestamp": "2026-10-12T09:34:00",
+        "value_a": 30.7,
+        "value_b": 30.82
+      },
+      {
+        "field": "close",
+        "thscode": "000603.SZ",
+        "timestamp": "2026-10-12T09:35:00",
+        "value_a": 30.53,
+        "value_b": 30.57
+      },
+      {
+        "field": "close",
+        "thscode": "002837.SZ",
+        "timestamp": "2026-10-12T09:35:00",
+        "value_a": 50.64,
+        "value_b": 50.7
+      },
+      {
+        "field": "close",
+        "thscode": "300499.SZ",
+        "timestamp": "2026-10-12T09:35:00",
+        "value_a": 28.29,
+        "value_b": 28.24
+      },
+      {
+        "field": "close",
+        "thscode": "000426.SZ",
+        "timestamp": "2026-10-12T09:36:00",
+        "value_a": 31.52,
+        "value_b": 31.56
+      },
+      {
+        "field": "close",
+        "thscode": "000603.SZ",
+        "timestamp": "2026-10-12T09:36:00",
+        "value_a": 30.5,
+        "value_b": 30.54
+      },
+      {
+        "field": "close",
+        "thscode": "000426.SZ",
+        "timestamp": "2026-10-12T09:37:00",
+        "value_a": 31.46,
+        "value_b": 31.5
+      },
+      {
+        "field": "close",
+        "thscode": "000603.SZ",
+        "timestamp": "2026-10-12T09:38:00",
+        "value_a": 30.56,
+        "value_b": 30.6
+      },
+      {
+        "field": "close",
+        "thscode": "159516.SZ",
+        "timestamp": "2026-10-12T09:38:00",
+        "value_a": 0.62,
+        "value_b": 0.621
+      },
+      {
+        "field": "close",
+        "thscode": "300499.SZ",
+        "timestamp": "2026-10-12T09:40:00",
+        "value_a": 28.27,
+        "value_b": 28.22
+      },
+      {
+        "field": "close",
+        "thscode": "600183.SH",
+        "timestamp": "2026-10-12T09:40:00",
+        "value_a": 124.8,
+        "value_b": 124.53
+      }
+    ],
+    "inconsistency_total": 745,
+    "sources": [
+      "akshare",
+      "tencent"
+    ],
+    "status": "available",
+    "tolerance": 0.001
+  },
+  "days_total": 5,
+  "fill_assumption": {
+    "basis": "next_bar_open vs signal_bar_close (bps of signal close)",
+    "independent_of_daily_validation": true,
+    "max_bps": 54.84,
+    "n": 11244,
+    "p50_bps": 0.82,
+    "p90_bps": 7.29
+  },
+  "generated_at": "2026-10-16T19:30:00+00:00",
+  "holdout_coverage": {
+    "2026-10-16": 5758
+  },
+  "holdout_days": [
+    "2026-10-16"
+  ],
+  "holdout_note": "statistics use training days only; holdout is coverage-checked; 5 days of minute data supports no significance claims",
+  "offline": true,
+  "research_only": true,
+  "run_id": "intraday-validation-20261016",
+  "schema_version": 1,
+  "slippage_band": {
+    "basis": "bar (high-low)/close, bps",
+    "independent_of_daily_validation": true,
+    "max_bps": 276.17,
+    "n": 11292,
+    "p50_bps": 20.14,
+    "p90_bps": 50.0
+  },
+  "sources": [
+    "akshare",
+    "tencent"
+  ],
+  "symbols": 12,
+  "train_days": [
+    "2026-10-12",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-15"
+  ]
+}

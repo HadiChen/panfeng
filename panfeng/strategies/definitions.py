@@ -225,7 +225,7 @@ def default_registry() -> StrategyRegistry:
         + V2_DEFINITIONS
         + SETUP_DEFINITIONS
         + RESEARCH_DEFINITIONS
-        + (MEAN_REVERSION_REPAIR_DEFINITION,)
+        + (MEAN_REVERSION_REPAIR_DEFINITION, EVENT_INTRADAY_PLAN_DEFINITION)
     )
 
 
@@ -304,4 +304,39 @@ MEAN_REVERSION_REPAIR_DEFINITION = StrategyDefinition(
     invalidation_policy=("invalidation_price", "ma20_break"),
     validation_status=ValidationStatus.BACKTESTED.value,
     evidence_basis="backtest_walk_forward",
+)
+
+#: Batch 40 (P3-1d): event / auction / intraday plan (TODO:736-737).  Builds
+#: the T+1 execution plan for limit-up events from decision-time-available
+#: evidence only; the auction dimension is data-gated (no snapshot source).
+#: Minute-level validation (completeness / cross-source / fill / slippage /
+#: T+1) is independent of daily-bar conclusions.  Research-only, never
+#: eligible.
+EVENT_INTRADAY_PLAN_DEFINITION = StrategyDefinition(
+    strategy_id="event_intraday_plan",
+    strategy_version="1.0.0",
+    family="event_intraday",
+    applicable_market_regimes=("trend", "range", "weak"),
+    input_requirements=(
+        FieldRequirement("limit_up_pool_events", "required"),
+        FieldRequirement("minute_bars", "supporting"),
+    ),
+    output_contract=OutputContract(
+        (
+            "event_evidence",
+            "execution_window",
+            "intraday_conditions",
+            "fill_plan",
+            "reason_codes",
+        )
+    ),
+    candidate_rules=(
+        "decision-time discipline: event rows ingested after generated_at are",
+        "rejected fail-closed; auction is data-gated, never predicted",
+        "price ceiling = limit-up price (no chasing); fill basis next_open",
+        "untradable events refuse via refuse_untradable, never self-computed",
+        "minute validation is independent of daily-bar validation conclusions",
+    ),
+    validation_status=ValidationStatus.UNVALIDATED.value,
+    evidence_basis="intraday_independent_validation",
 )
