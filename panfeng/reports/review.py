@@ -8,6 +8,7 @@ import math
 from typing import Any
 
 from panfeng.reports.signal_candidate import NON_ACTIONABLE_SIGNAL_CLASSIFICATIONS
+from panfeng.data.facts import ASSET_TYPES
 
 REVIEW_RESULTS = frozenset(
     {
@@ -49,7 +50,8 @@ NON_ACTIONABLE_CLASSIFICATIONS = NON_ACTIONABLE_SIGNAL_CLASSIFICATIONS
 SOURCE_BLOCKING_CODES = frozenset(
     {"daily_source_blocked", "intraday_confirmation_missing"}
 )
-FIXED_WATCHLIST_ASSET_TYPES = frozenset({"stock", "etf", "index", "sector_index"})
+# P0-2: was a literal copy of data.facts.ASSET_TYPES.
+FIXED_WATCHLIST_ASSET_TYPES = frozenset(ASSET_TYPES)
 
 
 def build_signal_review(

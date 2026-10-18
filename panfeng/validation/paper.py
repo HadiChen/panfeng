@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import math
 from typing import Mapping, Sequence
+from panfeng.contracts import Side
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def record_paper_order(
         raise ValueError("signal_at must be timezone-aware")
     if not isinstance(symbol, str) or not symbol.strip():
         raise ValueError("symbol must be a non-empty string")
-    if side not in {"buy", "sell"}:
+    if side not in frozenset(Side):
         raise ValueError("side must be buy or sell")
     if (
         not isinstance(quantity, int)

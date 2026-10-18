@@ -13,6 +13,8 @@ import math
 from types import SimpleNamespace
 from typing import Any, Iterable, Sequence
 
+from panfeng.contracts import MarketRegime
+
 import backtrader as bt
 import pandas as pd
 
@@ -100,7 +102,7 @@ BACKTEST_STRATEGIES = {
     "sector_prelaunch_starter": SectorPrelaunchStarterStrategy,
 }
 
-_KNOWN_MARKET_REGIMES = frozenset({"trend", "range", "weak"})
+_KNOWN_MARKET_REGIMES = frozenset(MarketRegime)  # P0-2: was a literal copy
 
 
 @dataclass(frozen=True)

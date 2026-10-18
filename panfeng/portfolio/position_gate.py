@@ -43,7 +43,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, TypeGuard
 
-from panfeng.contracts import ActionType, Classification
+from panfeng.contracts import ActionType, Classification, canonical_holding_horizon
 from panfeng.portfolio.ledger import Position, canonical_position_role
 
 from .position_state import (
@@ -123,12 +123,12 @@ def held_horizon(position: Position, *, default: str) -> str:
     }
     if not horizons:
         return default
-    # cycle_position is the long-horizon value; long_position is the alias the
-    # state machine also accepts.
-    for candidate in ("cycle_position", "long_position"):
-        if candidate in horizons:
-            return candidate
-    return default if default in horizons else sorted(horizons)[0]
+    # P0-2: normalise through the single contracts alias map; the returned
+    # value is canonical ("long_position" was previously returned verbatim).
+    normalized = {canonical_holding_horizon(value) for value in horizons}
+    if "cycle_position" in normalized:
+        return "cycle_position"
+    return default if default in normalized else sorted(normalized)[0]
 
 
 def build_state_input(

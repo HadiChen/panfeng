@@ -15,6 +15,10 @@ from types import MappingProxyType
 import pandas as pd
 
 from panfeng.config import load_watchlist
+from panfeng.contracts import (
+    CandidateClassification,
+    EvidenceStatus,
+)
 from panfeng.reports.signal_candidate import SignalScanCandidate
 from panfeng.data.source_status import (
     source_gate_from_dict,
@@ -135,9 +139,11 @@ PROBE_SOURCE_KEYS = frozenset(
     }
 )
 PROBE_ERROR_SOURCE_KEYS = frozenset({"source", "error"})
-CLASSIFICATIONS = frozenset(
-    {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
-)
+# P0-2: was a literal re-declaration of contracts.CandidateClassification.
+CLASSIFICATIONS = frozenset(status.value for status in CandidateClassification)
+# v1-legacy vocabulary, kept verbatim for byte-compatible historical artifacts
+# (contracts deliberately has no counterpart; the semantic source is the
+# legacy mapping in reports/compat.py).
 ACTION_STRENGTHS = frozenset(
     {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
 )
@@ -152,8 +158,17 @@ SIGNAL_STAGES = frozenset(
         "unavailable",
     }
 )
+# P0-2: was a literal subset re-declaration of contracts.EvidenceStatus
+# (deliberately without diverged/unknown: a probe validation never reports
+# those -- diverged is a cross-source verdict, unknown means "not probed").
 PROBE_VALIDATION_STATUSES = frozenset(
-    {"available", "stale", "unavailable", "conflict", "single_source"}
+    {
+        EvidenceStatus.AVAILABLE,
+        EvidenceStatus.STALE,
+        EvidenceStatus.UNAVAILABLE,
+        EvidenceStatus.CONFLICT,
+        EvidenceStatus.SINGLE_SOURCE,
+    }
 )
 PROBE_SOURCES = frozenset({"tencent", "akshare"})
 LEGACY_PROBE_SOURCES = frozenset({"tencent", "eastmoney"})

@@ -149,6 +149,48 @@ class EvidenceStatus(StrEnum):
     UNKNOWN = "unknown"
 
 
+class Side(StrEnum):
+    """The single trade-direction vocabulary (P0-2: previously eight modules
+    each redefined {"buy", "sell"} as literals)."""
+
+    BUY = "buy"
+    SELL = "sell"
+
+
+class Session(StrEnum):
+    """The single run-session vocabulary.  The three trading sessions drive
+    the data pipeline; ``offline``/``review`` are automation-only modes that
+    bypass trading-day guards."""
+
+    PREOPEN = "preopen"
+    INTRADAY = "intraday"
+    CLOSE = "close"
+    OFFLINE = "offline"
+    REVIEW = "review"
+
+
+class MarketRegime(StrEnum):
+    """The single market-regime vocabulary (P0-2: previously three modules
+    each redefined {"trend", "range", "weak"})."""
+
+    TREND = "trend"
+    RANGE = "range"
+    WEAK = "weak"
+
+
+# Direction subsets of ActionType (P0-2: execution_plan, orders, anomaly and
+# paper_evidence each kept their own literal frozensets, and the three
+# "buy-side" copies disagreed on whether the T buy leg belongs).  Consumers
+# pick the subset they mean; membership has one definition here.
+BUY_DIRECTION_ACTIONS = frozenset(
+    {ActionType.OPEN, ActionType.ADD, ActionType.POSITIVE_T}
+)
+SELL_DIRECTION_ACTIONS = frozenset(
+    {ActionType.REDUCE, ActionType.EXIT, ActionType.INVERSE_T}
+)
+T_LEG_ACTIONS = frozenset({ActionType.POSITIVE_T, ActionType.INVERSE_T})
+
+
 _ALLOWED_ACTIONS = {
     Classification.STARTER_ONLY: frozenset({ActionType.OPEN}),
     Classification.CONFIRMED_ENTRY: frozenset({ActionType.OPEN, ActionType.ADD}),
@@ -362,6 +404,22 @@ def _coerce_enum(value: object, enum_type: type[EnumT], field_name: str) -> Enum
         return enum_type(value)
     except ValueError as exc:
         raise ValueError(f"{field_name} must be a valid {enum_type.__name__}") from exc
+
+
+# Public parsing surface (P0-2): these coercion helpers are consumed
+# cross-module (reports/compat.py, reports/decision_bundle.py,
+# regime/market_context.py used to import the underscore-privileged names).
+# The underscore spellings stay the internal style; these aliases are the
+# published API and the only names other modules may import.
+text_value = _text
+to_jsonable = _jsonable
+freeze_value = _freeze_value
+coerce_date = _coerce_date
+coerce_float = _coerce_float
+coerce_timestamp = _coerce_timestamp
+timestamp_text = _timestamp_text
+coerce_bool = _coerce_bool
+coerce_enum = _coerce_enum
 
 
 def validate_action_combination(actions: Sequence[ActionType | str]) -> ActionType:
@@ -1296,14 +1354,43 @@ class HoldingAccount:
         )
 
 
-_POSITION_LOT_ROLES = frozenset({"core", "trading"})
-_POSITION_LOT_HORIZONS = frozenset(
+# The single source of the position-role vocabulary.  The canonical values are
+# the long forms the ledger persists; the short forms are accepted aliases and
+# are normalised on entry (P0-2: previously "core"/"trading" lived here while
+# the ledger canonicalised to "core_position"/"trading_position" and
+# review_stats invented a third set -- three vocabularies for one concept).
+POSITION_LOT_ROLES = frozenset({"core_position", "trading_position"})
+POSITION_ROLE_ALIASES = {
+    "core": "core_position",
+    "trading": "trading_position",
+}
+
+POSITION_LOT_HORIZONS = frozenset(
     {"cycle_position", "swing_position", "tactical_position"}
 )
+# Historical alias that predates the canonical vocabulary; accepted on entry,
+# normalised to ``cycle_position`` (P0-2: position_state/position_gate used to
+# carry their own frozenset containing this out-of-vocabulary value).
+HORIZON_ALIASES = {
+    "long_position": "cycle_position",
+}
+
 _POSITION_LOT_STATUSES = frozenset({"open", "closed"})
 _POSITION_LOT_RECONCILIATION = frozenset(
     {"pending", "reconciled", "mismatch", "unknown"}
 )
+
+
+def canonical_position_role(value: object) -> str:
+    """Normalise any accepted role spelling to the canonical long form."""
+    role = _text(value, "role")
+    return POSITION_ROLE_ALIASES.get(role, role)
+
+
+def canonical_holding_horizon(value: object) -> str:
+    """Normalise any accepted horizon spelling to the canonical form."""
+    horizon = _text(value, "holding_horizon")
+    return HORIZON_ALIASES.get(horizon, horizon)
 
 
 @dataclass(frozen=True)
@@ -1337,7 +1424,7 @@ class PositionLot:
     price: float
     executed_at: datetime
     strategy_id: str
-    role: str  # "core" | "trading"
+    role: str  # canonical: "core_position" | "trading_position" ("core"/"trading" accepted as aliases)
     reconciliation_source: str
     reconciliation_status: str  # pending | reconciled | mismatch | unknown
     asset_type: str = "stock"
@@ -1374,9 +1461,15 @@ class PositionLot:
         object.__setattr__(
             self, "executed_at", _timestamp_value(self.executed_at, "executed_at")
         )
-        if self.role not in _POSITION_LOT_ROLES:
-            raise ValueError("role must be core or trading")
-        if self.holding_horizon not in _POSITION_LOT_HORIZONS:
+        if isinstance(self.role, str):
+            object.__setattr__(self, "role", canonical_position_role(self.role))
+        if self.role not in POSITION_LOT_ROLES:
+            raise ValueError("role must be core_position or trading_position")
+        if isinstance(self.holding_horizon, str):
+            object.__setattr__(
+                self, "holding_horizon", canonical_holding_horizon(self.holding_horizon)
+            )
+        if self.holding_horizon not in POSITION_LOT_HORIZONS:
             raise ValueError("unsupported holding_horizon")
         if self.status not in _POSITION_LOT_STATUSES:
             raise ValueError("lot status must be open or closed")
@@ -2161,6 +2254,7 @@ __all__ = [
     "ReviewRecord",
     "ActionPlan",
     "ActionType",
+    "BUY_DIRECTION_ACTIONS",
     "CANONICAL_OBJECT_TYPES",
     "CandidateClassification",
     "Classification",
@@ -2168,17 +2262,36 @@ __all__ = [
     "DecisionStatus",
     "EvidenceKind",
     "EvidenceStatus",
+    "HORIZON_ALIASES",
+    "MarketRegime",
+    "POSITION_LOT_HORIZONS",
+    "POSITION_LOT_ROLES",
+    "POSITION_ROLE_ALIASES",
     "RiskOverlay",
     "RiskAssessment",
     "RiskDecisionStatus",
+    "SELL_DIRECTION_ACTIONS",
+    "Session",
     "SetupType",
+    "Side",
     "SignalEvidence",
     "SourceGate",
     "HoldingAccount",
     "PositionLot",
     "StrategyCandidate",
     "StructureStage",
+    "T_LEG_ACTIONS",
     "UTC",
+    "canonical_holding_horizon",
+    "canonical_position_role",
+    "coerce_bool",
+    "coerce_date",
+    "coerce_enum",
+    "coerce_timestamp",
+    "freeze_value",
+    "text_value",
+    "timestamp_text",
+    "to_jsonable",
     "validate_action_combination",
     "action_plan_json_schema",
     "holding_account_json_schema",

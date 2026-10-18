@@ -14,6 +14,8 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from panfeng.contracts import MarketRegime
+
 from panfeng.data.source_status import SourceGateVerdict, observation_issue
 from panfeng.risk.levels import compute_risk_levels
 
@@ -44,7 +46,8 @@ REQUIRED_KEYS = (
     "market_regime",
     "sector_stage",
 )
-MARKET_STATES = {"trend", "range", "weak"}
+# P0-2: was a third literal copy of the market-regime vocabulary.
+MARKET_STATES = {regime.value for regime in MarketRegime}
 SECTOR_STAGES = {"pre_launch", "right_side_confirmed", "acceleration_climax", "retreat"}
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
 

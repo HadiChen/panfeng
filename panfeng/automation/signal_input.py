@@ -15,7 +15,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from panfeng.contracts import EvidenceStatus
+from panfeng.contracts import EvidenceStatus, Session
 from panfeng.contracts import SourceGate as CanonicalSourceGate
 from panfeng.data.source_status import (
     SourceGateVerdict,
@@ -1357,7 +1357,7 @@ def _preopen_anchor_date(
     return anchor
 
 
-_SINGLE_ANCHOR_SESSIONS = frozenset({"preopen", "close"})
+_SINGLE_ANCHOR_SESSIONS = frozenset({Session.PREOPEN, Session.CLOSE})  # P0-2
 
 
 def _fact_time_context(

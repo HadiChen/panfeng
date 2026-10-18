@@ -8,9 +8,9 @@ from datetime import datetime
 from panfeng.contracts import (
     EvidenceStatus,
     SourceGate,
-    _coerce_date,
-    _coerce_float,
-    _coerce_timestamp,
+    coerce_date,
+    coerce_float,
+    coerce_timestamp,
 )
 
 
@@ -43,15 +43,15 @@ def build_market_context(
 ) -> MarketContext:
     if not isinstance(source_gate, SourceGate):
         raise ValueError("source_gate must be a SourceGate")
-    trade_date_text = _coerce_date(trade_date, "trade_date")
-    as_of_value = _coerce_timestamp(as_of, "as_of")
+    trade_date_text = coerce_date(trade_date, "trade_date")
+    as_of_value = coerce_timestamp(as_of, "as_of")
     normalized_sector = (sector_stage or "unknown").strip() or "unknown"
     normalized_breadth = (breadth_state or "unknown").strip() or "unknown"
     sync_state = _normalize_core_symbol_sync(core_symbol_sync)
     relative_strength_value = (
         None
         if relative_strength is None
-        else _coerce_float(relative_strength, field_name="relative_strength")
+        else coerce_float(relative_strength, field_name="relative_strength")
     )
     reasons: list[str] = []
 

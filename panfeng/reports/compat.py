@@ -13,23 +13,23 @@ from panfeng.contracts import (
     CANONICAL_OBJECT_TYPES,
     Classification,
     DecisionStatus,
-    _coerce_bool,
-    _coerce_date,
-    _coerce_enum,
-    _coerce_timestamp,
-    _freeze_value,
-    _jsonable,
-    _text,
-    _timestamp_text,
+    coerce_bool,
+    coerce_date,
+    coerce_enum,
+    coerce_timestamp,
+    freeze_value,
+    text_value,
+    timestamp_text,
+    to_jsonable,
 )
 
 
 def _legacy_text(value: object, field_name: str) -> str:
-    return _text(value, field_name)
+    return text_value(value, field_name)
 
 
 def _copy_payload(value: Mapping[str, Any]) -> Any:
-    return _freeze_value(deepcopy(dict(value)))
+    return freeze_value(deepcopy(dict(value)))
 
 
 def _candidate_id(code: str, trade_date: str, index: int) -> str:
@@ -140,7 +140,7 @@ class AdaptedV1Candidate:
                 "classification": self.legacy_classification,
                 "action_strength": self.legacy_action_strength,
             },
-            "legacy_payload": _jsonable(self.legacy_payload),
+            "legacy_payload": to_jsonable(self.legacy_payload),
         }
 
 
@@ -169,7 +169,7 @@ class AdaptedV1FinalAction:
                 "action_type": self.legacy_action_type,
                 "classification": self.legacy_classification,
             },
-            "legacy_payload": _jsonable(self.legacy_payload),
+            "legacy_payload": to_jsonable(self.legacy_payload),
         }
         payload["classification"] = (
             None if self.classification is None else self.classification.value
@@ -193,13 +193,13 @@ class AdaptedV1Report:
         return {
             "report_id": self.report_id,
             "trade_date": self.trade_date,
-            "generated_at": _timestamp_text(self.generated_at),
+            "generated_at": timestamp_text(self.generated_at),
             "decision_status": self.decision_status.value,
             "research_only": self.research_only,
             "offline": self.offline,
             "candidates": [item.to_dict() for item in self.candidates],
             "final_actions": [item.to_dict() for item in self.final_actions],
-            "legacy_payload": _jsonable(self.legacy_payload),
+            "legacy_payload": to_jsonable(self.legacy_payload),
         }
 
 
@@ -213,7 +213,7 @@ def adapt_v1_candidate(
         raise ValueError("candidate must be an object")
     if isinstance(index, bool) or not isinstance(index, int) or index < 0:
         raise ValueError("index must be a non-negative integer")
-    trade_date_text = _coerce_date(trade_date, "trade_date")
+    trade_date_text = coerce_date(trade_date, "trade_date")
     code = _legacy_text(candidate.get("code"), "code")
     legacy_classification = _legacy_text(
         candidate.get("classification"), "classification"
@@ -247,7 +247,7 @@ def adapt_v1_final_action(
         raise ValueError("action must be an object")
     if isinstance(index, bool) or not isinstance(index, int) or index < 0:
         raise ValueError("index must be a non-negative integer")
-    trade_date_text = _coerce_date(trade_date, "trade_date")
+    trade_date_text = coerce_date(trade_date, "trade_date")
     code = _legacy_text(action.get("code"), "code")
     legacy_action_type = _legacy_text(action.get("action_type"), "action_type")
     legacy_classification = _legacy_text(action.get("classification"), "classification")
@@ -255,7 +255,7 @@ def adapt_v1_final_action(
         legacy_action_type=legacy_action_type,
         legacy_classification=legacy_classification,
     )
-    executable = _coerce_bool(action.get("executable", False), "executable")
+    executable = coerce_bool(action.get("executable", False), "executable")
     if action_type is ActionType.NO_ACTION and executable:
         raise ValueError("non-actionable legacy final action cannot be executable")
     return AdaptedV1FinalAction(
@@ -275,8 +275,8 @@ def adapt_v1_report(report: Mapping[str, Any]) -> AdaptedV1Report:
     if not isinstance(report, Mapping):
         raise ValueError("report must be an object")
     report_id = _legacy_text(report.get("report_id"), "report_id")
-    trade_date = _coerce_date(report.get("trade_date"), "trade_date")
-    generated_at = _coerce_timestamp(
+    trade_date = coerce_date(report.get("trade_date"), "trade_date")
+    generated_at = coerce_timestamp(
         datetime.fromisoformat(
             _legacy_text(report.get("generated_at"), "generated_at").replace(
                 "Z", "+00:00"
@@ -284,7 +284,7 @@ def adapt_v1_report(report: Mapping[str, Any]) -> AdaptedV1Report:
         ),
         "generated_at",
     )
-    decision_status = _coerce_enum(
+    decision_status = coerce_enum(
         report.get("decision_status"), DecisionStatus, "decision_status"
     )
     if report.get("research_only") is not True:

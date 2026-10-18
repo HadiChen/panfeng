@@ -25,10 +25,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+from panfeng.contracts import Side
 
 #: Actions the ledger may derive. Anything else is a caller typo, not a new
 #: kind of action.
-_DERIVABLE_ACTIONS = frozenset({"buy", "sell"})
+_DERIVABLE_ACTIONS = frozenset(Side)
 
 
 @dataclass(frozen=True)

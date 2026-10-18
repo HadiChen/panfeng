@@ -6,11 +6,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
+from panfeng.contracts import Session
 
 
 MARKET_TIMEZONE = "Asia/Shanghai"
 MARKET_TZ = ZoneInfo(MARKET_TIMEZONE)
-SESSIONS = frozenset({"preopen", "intraday", "close"})
+# P0-2: trading-session subset of contracts.Session (offline/review are
+# automation modes that never drive the data pipeline).
+SESSIONS = frozenset({Session.PREOPEN, Session.INTRADAY, Session.CLOSE})
 SESSION_WINDOWS = {
     "preopen": ((time(9, 15), time(9, 30)),),
     "intraday": ((time(9, 30), time(11, 30, 59)), (time(13, 0), time(15, 0, 59))),

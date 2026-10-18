@@ -6,23 +6,25 @@ from decimal import Decimal
 
 from panfeng.data.time_context import TradingCalendar
 from panfeng.portfolio.suspension import SuspensionCalendar
+from panfeng.contracts import (
+    POSITION_LOT_ROLES,
+    PositionLot,
+    Side,
+    canonical_position_role as _contract_canonical_role,
+)
 
 ROUND_LOT_SIZE = 100
-_POSITION_ROLE_ALIASES = {
-    "core": "core_position",
-    "core_position": "core_position",
-    "trading": "trading_position",
-    "trading_position": "trading_position",
-}
 
 
 def canonical_position_role(value: str) -> str:
+    """Strict wrapper over the contracts normaliser (the ledger refuses what
+    the vocabulary does not know, instead of passing it through)."""
     if not isinstance(value, str):
         raise ValueError("position role must be a string")
-    try:
-        return _POSITION_ROLE_ALIASES[value.strip()]
-    except KeyError as exc:
-        raise ValueError("unsupported position role") from exc
+    normalized = _contract_canonical_role(value)
+    if normalized not in POSITION_LOT_ROLES:
+        raise ValueError("unsupported position role")
+    return normalized
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,43 @@ class Lot:
 
     def sellability_at(self, at: datetime) -> str:
         return "sellable_position" if self.is_sellable_at(at) else "locked_today_buy"
+
+
+def lot_to_position_lot(
+    lot: Lot,
+    *,
+    symbol: str,
+    reconciliation_status: str = "reconciled",
+) -> PositionLot:
+    """Project the operational ledger lot onto the canonical contract entry.
+
+    One-way (ledger -> contracts), the direction contracts.py documents:
+    the ledger keeps ``Decimal`` money and its own persistence, the contract
+    DTO is the float-shaped canonical record.  ``symbol`` comes from the
+    position, not the lot (the ledger keys lots per symbol); the ledger's
+    replay is self-consistent by construction, so ``reconciliation_status``
+    defaults to ``reconciled`` and stays an explicit parameter for callers
+    that know better.
+    """
+    return PositionLot(
+        lot_id=lot.lot_id,
+        account_id=lot.account_id,
+        symbol=symbol,
+        quantity=lot.quantity,
+        price=float(lot.price),
+        executed_at=lot.executed_at,
+        strategy_id=lot.strategy_id,
+        role=lot.role,
+        reconciliation_source=lot.reconciliation_source,
+        reconciliation_status=reconciliation_status,
+        available_on=lot.available_on.isoformat() if lot.available_on else None,
+        opened_quantity=lot.opened_quantity or None,
+        holding_horizon=lot.holding_horizon,
+        status=lot.status,
+        transaction_id=lot.lot_id.removesuffix(":lot"),
+        source_action_id=lot.source_action_id,
+        cost_basis=float(lot.cost_basis),
+    )
 
 
 @dataclass(frozen=True)
@@ -238,7 +277,7 @@ class LotLedger:
             transaction.quantity <= 0
             or transaction.quantity % ROUND_LOT_SIZE != 0
             or transaction.price <= 0
-            or transaction.side not in {"buy", "sell"}
+            or transaction.side not in frozenset(Side)
         ):
             raise ValueError("invalid portfolio transaction")
         if transaction.executed_at.tzinfo is None:

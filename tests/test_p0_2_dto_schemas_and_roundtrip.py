@@ -374,8 +374,10 @@ def test_position_lot_counterexamples() -> None:
         PositionLot(**{**base, "quantity": 0})
     with pytest.raises(ValueError):  # quantity 必须整数
         PositionLot(**{**base, "quantity": 100.5})
-    with pytest.raises(ValueError):  # 非法 role
-        PositionLot(**{**base, "role": "core_position"})
+    with pytest.raises(
+        ValueError
+    ):  # 非法 role（批次 32 起词表为 ledger 长形式，"tactical" 是第三套词表的残留值）
+        PositionLot(**{**base, "role": "tactical"})
     with pytest.raises(ValueError):  # 非法对账状态
         PositionLot(**{**base, "reconciliation_status": "mismatched"})
     with pytest.raises(ValueError):  # 非法 status

@@ -9,6 +9,8 @@ from collections.abc import Iterable
 import math
 from typing import Any
 
+from panfeng.contracts import MarketRegime
+
 import backtrader as bt
 import pandas as pd
 
@@ -16,7 +18,7 @@ from panfeng.backtesting.brokers import ROUND_LOT_SIZE
 from panfeng.backtesting.feeds import BENCHMARK_SYMBOL, DEFAULT_WARMUP_BARS
 
 _EPSILON = 1e-9
-_KNOWN_MARKET_REGIMES = frozenset({"trend", "range", "weak"})
+_KNOWN_MARKET_REGIMES = frozenset(MarketRegime)  # P0-2: was a literal copy
 
 
 @dataclass(frozen=True)

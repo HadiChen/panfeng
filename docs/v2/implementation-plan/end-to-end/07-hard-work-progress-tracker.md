@@ -15,8 +15,8 @@
 
 | 批次 | 内容 | 对应原始条目 | 状态 |
 |---|---|---|---|
-| 0 | 工作区收口：提交未完成的 paper execution 加固 | —（git 工作区） | ⬜ 未开工 |
-| 32 | P0-2 DTO 单点化 / v1 单向适配器 | TODO:98 | ⬜ 未开工 |
+| 0 | 工作区收口：提交未完成的 paper execution 加固 | —（git 工作区） | ✅ 已完成（2026-10-18：加固由并行 review 提交 `b827b88`，191 paper 测试全绿；walk-forward 证据 `877c608`；本 tracker `6d0c57b`） |
+| 32 | P0-2 DTO 单点化 / v1 单向适配器 | TODO:98 | ✅ 已完成（2026-10-18，详见下文批次 32 节） |
 | 33 | P0-6 策略条件补齐（33a/33b/33c） | TODO:213, 220, 222–224 | ⬜ 未开工 |
 | 33d | 批次 4 真实正例（**时间门**，不占代码批次） | TODO:238 | ⏳ 等真实形态 |
 | 34 | P3-2 运行运维和监控（34a–34d） | TODO:751–772 | ⬜ 未开工 |
@@ -36,22 +36,21 @@
 
 ## 二、各批次范围与验收
 
-### 批次 0：工作区收口 ⬜
+### 批次 0：工作区收口 ✅（2026-10-18）
 
-- [ ] 审查当前未提交改动（12 文件，+802/−130：Fill 方向-符号校验、round.py 增强、tests +400 行、landing plan 更新）
-- [ ] 跑 paper 相关全量测试，红灯先修
-- [ ] 提交收口（干净 commit，遵守拆 commit 纪律）
+- [x] 未提交改动由并行独立 review 完成审查并提交（`b827b88`：8 个真实缺陷修复——同日批次滚动预留、T+1 按交易日重述、tradability 加载失败降级告警、多源日线按 ingested_at 定价等）
+- [x] paper 全量测试 191 条全绿 + 改动文件 ruff 干净
+- [x] walk-forward 2026-10-16 证据入库（`877c608`）、本 tracker 入库（`6d0c57b`）
 
-> 跨文件重构（批次 32）的前置红线：工作区必须干净。
+### 批次 32：P0-2 DTO 单点化 ✅（2026-10-18）
 
-### 批次 32：P0-2 DTO 单点化 ⬜
-
-TODO 原文（:98）：删除或显式适配重复 DTO、自由 Mapping、模块内字符串集合和近义枚举；v1 值只能通过单向适配器进入 v2。
-
-- [ ] 盘点重复 DTO / 自由 Mapping / 字符串集合 / 近义枚举清单（含证据）
-- [ ] 逐项删除或显式适配，v1 值仅经单向适配器进入 v2
-- [ ] 回归测试 + 变更文件 mypy/ruff + 真实工件验证
-- [ ] 勾 TODO:98
+- [x] 词表单点化：contracts 新增 `Side`/`Session`/`MarketRegime` + 方向子集三常量；role/horizon 词表收编（`POSITION_LOT_ROLES` canonical 长形式 + 归一化别名表成为唯一来源）；11 个模块的字面量重抄全部改为 contracts 派生（snapshot/duckdb_store/heartbeat/v2_pipeline/time_context/signal_input/source_status/backtesting×2/rules/review）
+- [x] 解析面公开化：9 个 coercer 公开别名导出，compat/decision_bundle/market_context 不再 import 私有名
+- [x] 显式适配：`portfolio/ledger.lot_to_position_lot()` 单向适配器（contracts docstring 预留项）
+- [x] 刻意保留（有记录）：v1 `SignalCandidate`、`SourceGateVerdict`、`CandidateTransition`/`StateTransition`、`PaperOrder` 双同名（改名随批次 35）
+- [x] 守卫 `tests/test_contract_vocabularies.py` 17 条；30+ 文件 ruff/mypy 干净；全量 pytest 2978 条通过
+- [x] TODO:98 已勾
+- **划出项（后续批次）**：risk/overlay 与 v2_pipeline 候选 dict 的 typed 化、v2_decision 对 rows 的键级投影 typed 化、`invalidation/invalidation_price` 双键收敛——属决策链大工程，独立排批
 
 ### 批次 33：P0-6 策略条件补齐 ⬜
 

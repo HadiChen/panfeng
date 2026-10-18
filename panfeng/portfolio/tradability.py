@@ -19,7 +19,11 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from panfeng.contracts import ActionType
+from panfeng.contracts import (
+    BUY_DIRECTION_ACTIONS,
+    ActionType,
+    SELL_DIRECTION_ACTIONS,
+)
 
 
 @dataclass(frozen=True)
@@ -51,8 +55,8 @@ _ORDER_PLACING = frozenset(
     }
 )
 
-_BUY_ACTIONS = frozenset({ActionType.OPEN, ActionType.ADD, ActionType.POSITIVE_T})
-_SELL_ACTIONS = frozenset({ActionType.REDUCE, ActionType.EXIT, ActionType.INVERSE_T})
+_BUY_ACTIONS = BUY_DIRECTION_ACTIONS
+_SELL_ACTIONS = SELL_DIRECTION_ACTIONS
 
 
 def refuse_untradable(

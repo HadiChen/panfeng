@@ -7,7 +7,13 @@ from dataclasses import dataclass
 import math
 from typing import Any
 
-from panfeng.contracts import ActionPlan, ActionType, EvidenceStatus
+from panfeng.contracts import (
+    BUY_DIRECTION_ACTIONS,
+    ActionPlan,
+    ActionType,
+    EvidenceStatus,
+    SELL_DIRECTION_ACTIONS,
+)
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.t1 import NextDayScenarios, TActionPlan
 
@@ -22,8 +28,9 @@ _ALLOWED_NEXT_DAY_PLANS = frozenset({"high_open", "flat_open", "low_open"})
 # buy leg even though its classification sounds like managing a holding, and
 # ``temporary_exit_watch`` is a sell-side posture that no longer places an
 # order itself.
-_BUY_ACTIONS = frozenset({"open", "add", "positive_t"})
-_SELL_ACTIONS = frozenset({"reduce", "exit", "inverse_t"})
+# P0-2: direction subsets now come from contracts (was a literal copy).
+_BUY_ACTIONS = BUY_DIRECTION_ACTIONS
+_SELL_ACTIONS = SELL_DIRECTION_ACTIONS
 
 
 def _order_side(action: str) -> str:

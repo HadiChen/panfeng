@@ -28,6 +28,7 @@ from panfeng.contracts import (
     RiskAssessment,
     RiskDecisionStatus,
     RiskOverlay,
+    Session,
     SetupType,
     SourceGate,
     StructureStage,
@@ -102,7 +103,7 @@ from panfeng.strategies.setup_evaluator import (
 )
 
 
-_MODES = frozenset({"offline", "preopen", "intraday", "close", "review"})
+_MODES = frozenset(Session)  # P0-2: was a literal copy of the session vocabulary
 _SOURCE_STATUS_PRIORITY = {
     EvidenceStatus.AVAILABLE: 0,
     EvidenceStatus.SINGLE_SOURCE: 1,

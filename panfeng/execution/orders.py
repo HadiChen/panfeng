@@ -42,6 +42,11 @@ from decimal import Decimal
 from typing import Any
 
 from panfeng.portfolio.budget import BudgetPolicy, buy_cost, sell_proceeds
+from panfeng.contracts import (
+    BUY_DIRECTION_ACTIONS,
+    SELL_DIRECTION_ACTIONS,
+    T_LEG_ACTIONS,
+)
 
 SCHEMA_VERSION = 1
 
@@ -50,9 +55,12 @@ SCHEMA_VERSION = 1
 #: whole lot is refused rather than silently carried as a fraction.
 LOT_SIZE = 100
 
-_BUY_ACTIONS = frozenset({"open", "add"})
-_SELL_ACTIONS = frozenset({"reduce", "exit"})
-_T_ACTIONS = frozenset({"positive_t", "inverse_t"})
+# P0-2: was literal copies with membership drifting from the report-side
+# copies; now derived from the single contracts subsets (this module's buy
+# side deliberately excludes the T buy leg, which is refused here).
+_BUY_ACTIONS = BUY_DIRECTION_ACTIONS - T_LEG_ACTIONS
+_SELL_ACTIONS = SELL_DIRECTION_ACTIONS - T_LEG_ACTIONS
+_T_ACTIONS = T_LEG_ACTIONS
 #: Actions that *claim* a trade.  Anything outside this set (no_action, hold,
 #: watch, temporary_exit_watch) claimed nothing and therefore owes no refusal --
 #: recording one per symbol per day would bury the ones that matter.

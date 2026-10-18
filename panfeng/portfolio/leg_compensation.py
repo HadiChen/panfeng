@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date
 from typing import Any
+from panfeng.contracts import Side
 
 LEG_STATUSES: frozenset[str] = frozenset({"filled", "unfilled"})
 LEG_ROLES: frozenset[str] = frozenset({"first_leg", "second_leg"})
@@ -118,7 +119,7 @@ def _validated_leg(leg: Mapping[str, Any], *, field: str) -> dict[str, Any]:
     if status not in LEG_STATUSES:
         raise ValueError(f"{field} status must be filled or unfilled")
     side = leg.get("side")
-    if side not in {"buy", "sell"}:
+    if side not in frozenset(Side):
         raise ValueError(f"{field} side must be buy or sell")
     leg_role = leg.get("leg_role")
     if leg_role not in LEG_ROLES:

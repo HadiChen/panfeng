@@ -48,7 +48,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from panfeng.contracts import ActionType
+from panfeng.contracts import ActionType, Session, Side
 from panfeng.portfolio.budget import (
     BudgetPolicy,
     buy_cost,
@@ -74,7 +74,7 @@ _FILL_BASES = frozenset({FILL_BASIS_CLOSE, FILL_BASIS_NEXT_OPEN})
 
 #: Sessions whose decision exists while the market is still open.  Only these
 #: may be filled at that session's own close.
-SESSIONS_DECIDED_BEFORE_CLOSE = frozenset({"preopen", "intraday"})
+SESSIONS_DECIDED_BEFORE_CLOSE = frozenset({Session.PREOPEN, Session.INTRADAY})
 
 REASON_ORDER_NOT_FOR_SESSION = "order_not_for_session"
 REASON_DECISION_AFTER_CLOSE = "decision_after_close"
@@ -202,7 +202,7 @@ class Fill:
             "report_id",
         ):
             object.__setattr__(self, name, _text(getattr(self, name), name))
-        if self.side not in {"buy", "sell"}:
+        if self.side not in frozenset(Side):
             raise ValueError("side must be buy or sell")
         if self.fill_basis not in _FILL_BASES:
             raise ValueError("fill_basis must be close or next_open")

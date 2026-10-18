@@ -10,7 +10,11 @@ import json
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from panfeng.contracts import StrategyCandidate
+from panfeng.contracts import (
+    BUY_DIRECTION_ACTIONS,
+    SELL_DIRECTION_ACTIONS,
+    StrategyCandidate,
+)
 from panfeng.reports.decision_bundle import (
     DecisionBundle,
     build_decision_bundle,
@@ -27,7 +31,7 @@ from .preregistration import load_preregistration_binding
 
 
 FORWARD_FREEZE_DATE = date(2026, 9, 2)
-_TRADE_ACTIONS = frozenset({"open", "add", "reduce", "exit", "positive_t", "inverse_t"})
+_TRADE_ACTIONS = BUY_DIRECTION_ACTIONS | SELL_DIRECTION_ACTIONS
 _VALID_OUTCOMES = frozenset(
     {"profitable", "loss", "false_positive", "missed", "ambiguous"}
 )

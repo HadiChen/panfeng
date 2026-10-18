@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from panfeng.contracts import ActionType
+from panfeng.contracts import ActionType, Side
 
 
 @dataclass(frozen=True)
@@ -47,7 +47,7 @@ def build_t1_position(snapshot, symbol: str) -> T1Position:
 def propose_trade(
     state: T1Position, market: MarketSession, *, side: str, desired_quantity: int
 ) -> TradeDecision:
-    if side not in {"buy", "sell"}:
+    if side not in frozenset(Side):
         raise ValueError("side must be buy or sell")
     if (
         isinstance(desired_quantity, bool)

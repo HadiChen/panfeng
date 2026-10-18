@@ -23,6 +23,9 @@ from datetime import date
 import math
 from typing import Any
 
+from panfeng.contracts import POSITION_LOT_ROLES
+from panfeng.portfolio.ledger import canonical_position_role
+
 _MFE_WINDOWS = (1, 3, 5)
 _DEFAULT_MIN_SAMPLES = 20
 
@@ -366,12 +369,13 @@ def _core_vs_tactical(
         return {"status": _INSUFFICIENT, "n": 0}
     grouped: dict[str, list[Mapping[str, Any]]] = {}
     for position in positions:
-        role = position.get("role")
-        if role not in {"core", "tactical"}:
-            raise ValueError("position role must be core or tactical")
+        # P0-2: the role vocabulary now comes from contracts via the ledger
+        # normaliser -- this used to be a third, invented {"core", "tactical"}
+        # set that rejected every real ledger role.
+        role = canonical_position_role(str(position.get("role") or ""))
         grouped.setdefault(role, []).append(position)
     result: dict[str, Any] = {"status": "ok", "n": len(positions)}
-    for role in ("core", "tactical"):
+    for role in sorted(POSITION_LOT_ROLES):
         rows = grouped.get(role, [])
         pnls: list[float] = []
         for row in rows:

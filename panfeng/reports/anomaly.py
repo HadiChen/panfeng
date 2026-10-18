@@ -22,6 +22,11 @@ from datetime import date
 from typing import Any
 
 from panfeng.reports.signal_candidate import NON_ACTIONABLE_SIGNAL_CLASSIFICATIONS
+from panfeng.contracts import (
+    BUY_DIRECTION_ACTIONS,
+    ActionType,
+    SELL_DIRECTION_ACTIONS,
+)
 
 ANOMALY_RULES: frozenset[str] = frozenset(
     {
@@ -37,10 +42,12 @@ ANOMALY_RULES: frozenset[str] = frozenset(
 )
 
 #: ``ActionType`` 的买卖分组（contracts.ActionType，T 腿按其主腿方向归组）。
-BUY_ACTION_TYPES: frozenset[str] = frozenset({"open", "add", "positive_t"})
-SELL_ACTION_TYPES: frozenset[str] = frozenset(
-    {"reduce", "exit", "inverse_t", "temporary_exit_watch"}
-)
+BUY_ACTION_TYPES: frozenset[str] = BUY_DIRECTION_ACTIONS
+# temporary_exit_watch is an observation posture, presented on the sell
+# side here; the direction subsets themselves live in contracts.
+SELL_ACTION_TYPES: frozenset[str] = SELL_DIRECTION_ACTIONS | {
+    ActionType.TEMPORARY_EXIT_WATCH
+}
 
 #: 观测到的结构阶段里的"多头叙事"阶段：价格跌破失效位时这些阶段不应维持。
 CONSTRUCTIVE_STAGES: frozenset[str] = frozenset(

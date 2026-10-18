@@ -16,6 +16,7 @@ from typing import Any
 
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.reports.signal_candidate import SignalScanCandidate
+from panfeng.contracts import Session
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.position_state import StateTransition, record_state
 from panfeng.portfolio.reduction import plan_reductions
@@ -43,7 +44,10 @@ AUTOMATION_TYPE = "heartbeat_daily_report"
 SCHEMA_VERSION = 1
 STATUSES = frozenset({"completed", "degraded", "failed"})
 DECISION_STATUSES = frozenset({"ready", "partial", "blocked", "unavailable"})
-SESSIONS = frozenset({"preopen", "intraday", "close", "offline", "review"})
+# P0-2: the full contracts.Session vocabulary (the transport-level
+# "unavailable" decision status stays a deliberate extension of
+# contracts.DecisionStatus and is not folded into it).
+SESSIONS = frozenset(Session)
 # P2-5 研究观察（情绪快照 + 板块 SectorView）按交易日冻结，落库后同版本不可重写
 # （``duckdb_store.record_sector_view`` 是纯 INSERT，唯一键 ``view_id`` =
 # ``sector_view:<板块>:<交易日>``，不含 session）。盘中轮启用后，preopen/intraday

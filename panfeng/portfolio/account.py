@@ -10,7 +10,12 @@ import hashlib
 import json
 from typing import Any
 
-from panfeng.contracts import HoldingAccount
+from panfeng.contracts import (
+    POSITION_LOT_HORIZONS,
+    POSITION_LOT_ROLES,
+    POSITION_ROLE_ALIASES,
+    HoldingAccount,
+)
 from panfeng.data.time_context import TradingCalendar
 from panfeng.storage.duckdb_store import DuckDBStore
 
@@ -24,8 +29,10 @@ from .profile import sync_last_action
 from .suspension import SuspensionCalendar
 
 
-_POSITION_ROLES = frozenset({"core", "trading", "core_position", "trading_position"})
-_HOLDING_HORIZONS = frozenset({"cycle_position", "swing_position", "tactical_position"})
+# P0-2: was a literal union of the ledger and contracts role vocabularies;
+# both now live in contracts and are referenced here.
+_POSITION_ROLES = POSITION_LOT_ROLES | POSITION_ROLE_ALIASES.keys()
+_HOLDING_HORIZONS = POSITION_LOT_HORIZONS
 
 # Distinguishes "leave this annotation alone" from "clear it to None".  Without
 # a sentinel the two are the same call, and clearing a value would be

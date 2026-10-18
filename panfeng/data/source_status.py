@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Iterable, Literal, cast
+from typing import Iterable, Literal, cast, get_args
 
 
 SourceStatus = Literal[
@@ -72,14 +72,9 @@ def _optional_text(value: object) -> str | None:
 
 def _status_literal(value: object, *, field: str) -> SourceStatus:
     status = str(value)
-    if status not in {
-        "available",
-        "stale",
-        "unavailable",
-        "conflict",
-        "single_source",
-        "diverged",
-    }:
+    # P0-2: was the same vocabulary re-typed as literals below the Literal
+    # definition; the Literal itself is now the single source.
+    if status not in frozenset(get_args(SourceStatus)):
         raise ValueError(f"unsupported {field}: {status}")
     return cast(SourceStatus, status)
 

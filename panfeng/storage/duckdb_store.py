@@ -13,6 +13,11 @@ from typing import TYPE_CHECKING, Any
 import duckdb
 import pandas as pd
 
+from panfeng.contracts import (
+    CandidateClassification,
+    DecisionStatus,
+    Session,
+)
 from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.source_status import SourceObservation, evaluate, observation_issue
 
@@ -199,9 +204,13 @@ ALL_TABLES = DATA_TABLES | {
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
 UTC = timezone.utc
-REPORT_SESSIONS = {"preopen", "intraday", "close", "offline", "review"}
-DECISION_STATUSES = {"ready", "partial", "blocked"}
-CLASSIFICATIONS = {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
+# P0-2: these three were literal re-declarations of contracts vocabularies;
+# they now derive from the single source.  ACTION_STRENGTHS / SIGNAL_STAGES
+# are v1-legacy vocabularies kept verbatim for byte-compatible persistence
+# validation (no contracts counterpart).
+REPORT_SESSIONS = {session.value for session in Session}
+DECISION_STATUSES = {status.value for status in DecisionStatus}
+CLASSIFICATIONS = {status.value for status in CandidateClassification}
 ACTION_STRENGTHS = {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
 SIGNAL_STAGES = {
     "right_side_confirmed",

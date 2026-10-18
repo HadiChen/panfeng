@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 import hashlib
 from typing import Any, Sequence
 
+from panfeng.contracts import canonical_holding_horizon
 from .ledger import canonical_position_role
 
 
@@ -65,11 +66,6 @@ _NO_NEW_ENTRY_STATES = frozenset(
         EXITED,
     }
 )
-
-# Long horizons, expressed the way the lot ledger actually spells them.
-# ``cycle_position`` is the canonical value; ``long_position`` is the historical
-# alias kept so older callers keep working.
-_LONG_HORIZONS = frozenset({"cycle_position", "long_position"})
 
 
 @dataclass(frozen=True)
@@ -157,9 +153,14 @@ def next_position_state(
     # all against an actual position.  ``long_position`` is kept as an alias
     # because it was the historical name for the same horizon.
     role = canonical_position_role(evidence_input.role)
+    # P0-2: the "long_position" spelling is normalised through the single
+    # contracts alias map instead of a local frozenset carrying an
+    # out-of-vocabulary value.
+    horizon = evidence_input.holding_horizon
     core_long = (
         role == canonical_position_role("core")
-        and evidence_input.holding_horizon in _LONG_HORIZONS
+        and isinstance(horizon, str)
+        and canonical_holding_horizon(horizon) == "cycle_position"
     )
 
     hard_exit = (

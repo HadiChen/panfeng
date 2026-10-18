@@ -348,7 +348,7 @@ def test_core_vs_tactical_grouping() -> None:
         {
             "code": f"0004{i:02d}.SZ",
             "trade_date": "2026-10-12",
-            "role": "core",
+            "role": "core_position",
             "realized_pnl": 100.0,
         }
         for i in range(21)
@@ -356,7 +356,7 @@ def test_core_vs_tactical_grouping() -> None:
         {
             "code": f"0005{i:02d}.SZ",
             "trade_date": "2026-10-12",
-            "role": "tactical",
+            "role": "trading_position",
             "realized_pnl": 50.0,
         }
         for i in range(5)
@@ -364,9 +364,9 @@ def test_core_vs_tactical_grouping() -> None:
     result = _stats(positions=positions)
     block = result["account"]["core_vs_tactical"]
     assert block["status"] == "ok"
-    assert block["core"]["status"] == "ok"
-    assert block["core"]["realized_pnl_sum"] == pytest.approx(2100.0)
-    assert block["tactical"]["status"] == "insufficient_sample"
+    assert block["core_position"]["status"] == "ok"
+    assert block["core_position"]["realized_pnl_sum"] == pytest.approx(2100.0)
+    assert block["trading_position"]["status"] == "insufficient_sample"
     with pytest.raises(ValueError, match="role"):
         _stats(positions=[{"code": "X", "trade_date": "2026-10-12", "role": "unknown"}])
 
@@ -376,7 +376,7 @@ def test_locked_next_day_risk_reference_math() -> None:
         {
             "code": "000426.SZ",
             "trade_date": "2026-10-12",
-            "role": "tactical",
+            "role": "trading_position",
             "locked_quantity": 100.0,
         }
     ]

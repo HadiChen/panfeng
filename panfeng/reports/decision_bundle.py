@@ -13,16 +13,19 @@ from typing import Any
 
 from panfeng.contracts import (
     ActionPlan,
+    DecisionStatus,
     ReviewRecord,
     SignalEvidence,
     StrategyCandidate,
-    _freeze_value,
-    _jsonable,
+    freeze_value,
+    to_jsonable,
 )
 from panfeng.reports.artifacts import _write_bundle_locked
 
 
-_ALLOWED_STATUSES = frozenset({"ready", "partial", "blocked"})
+# P0-2: previously a literal re-declaration of contracts.DecisionStatus while
+# this module already imported from contracts.
+_ALLOWED_STATUSES = frozenset(status.value for status in DecisionStatus)
 
 #: to_dict 把 payload 的必备分区**平铺**到顶层（``**payload``），schema 必须
 #: 同时声明这些键，否则 additionalProperties: False 会拒绝真实工件。
@@ -159,7 +162,7 @@ class DecisionBundle:
         normalized_payload["position_actions"] = _normalize_position_actions(
             normalized_payload.get("position_actions")
         )
-        frozen_payload = _freeze_value(normalized_payload)
+        frozen_payload = freeze_value(normalized_payload)
         object.__setattr__(self, "payload", frozen_payload)
         registered = _registered_metadata(
             self.strategy_identity,
@@ -196,7 +199,7 @@ class DecisionBundle:
             _validate_forward_boundary(frozen_payload, registered[2])
 
     def to_dict(self) -> dict[str, Any]:
-        payload = _jsonable(self.payload)
+        payload = to_jsonable(self.payload)
         result = {
             "report_id": self.report_id,
             "schema_version": self.schema_version,
@@ -208,9 +211,9 @@ class DecisionBundle:
             **payload,
         }
         if self.strategy_identity is not None:
-            result["strategy_identity"] = _jsonable(self.strategy_identity)
-            result["lifecycle_scope"] = _jsonable(self.lifecycle_scope)
-            result["preregistration_artifact"] = _jsonable(
+            result["strategy_identity"] = to_jsonable(self.strategy_identity)
+            result["lifecycle_scope"] = to_jsonable(self.lifecycle_scope)
+            result["preregistration_artifact"] = to_jsonable(
                 self.preregistration_artifact
             )
         return result
@@ -569,7 +572,7 @@ def _json_block(value: object) -> str:
     return (
         "```json\n"
         + json.dumps(
-            _jsonable(value),
+            to_jsonable(value),
             ensure_ascii=False,
             indent=2,
             sort_keys=True,
@@ -627,7 +630,7 @@ def _registered_metadata(
         lifecycle_scope=scope,
         payload=payload,
     )
-    return _freeze_value(identity), _freeze_value(scope), _freeze_value(artifact)
+    return freeze_value(identity), freeze_value(scope), freeze_value(artifact)
 
 
 def _validate_registered_candidate(
