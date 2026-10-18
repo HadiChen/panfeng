@@ -14,13 +14,15 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
+import hashlib
+import json
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from panfeng.data.time_context import TradingCalendar
-from panfeng.execution.round import run_paper_round
+from panfeng.execution.round import PaperRoundError, run_paper_round
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
 from panfeng.portfolio.budget import BudgetPolicy, buy_cost
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -59,7 +61,10 @@ def _calendar() -> TradingCalendar:
 
 
 def _bootstrap(
-    store: DuckDBStore, *, snapshot_at: str = "2026-10-19T15:30:00+08:00"
+    store: DuckDBStore,
+    *,
+    snapshot_at: str = "2026-10-19T15:30:00+08:00",
+    risk_budget: str = "2000",
 ) -> None:
     payload = {
         "account": {
@@ -68,7 +73,7 @@ def _bootstrap(
             "cash_available": "100000",
             "cash_reserved": "10000",
             "total_equity": "100000",
-            "risk_budget": "2000",
+            "risk_budget": risk_budget,
             "used_risk_budget": "0",
             "snapshot_at": snapshot_at,
             "version": 1,
@@ -90,13 +95,14 @@ def _insert_bars(
     ingested_at: str,
     adjust: str = "forward",
     symbol: str = SYMBOL,
+    source: str = "hithink",
 ) -> None:
     store.connection.execute(
         """
         INSERT INTO daily_bars (thscode, trade_date, open, high, low, close,
                                 volume, turnover, source, adjust, timestamp,
                                 ingested_at)
-        VALUES (?, ?, ?, ?, ?, ?, 1, 1, 'hithink', ?, 0, ?)
+        VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0, ?)
         """,
         [
             symbol,
@@ -105,6 +111,7 @@ def _insert_bars(
             float(close),
             float(close),
             float(close),
+            source,
             adjust,
             datetime.fromisoformat(ingested_at),
         ],
@@ -529,3 +536,267 @@ def test_a_position_profile_supplies_the_held_symbols_stop(tmp_path):
         # day 1's number (500 * (10.80 - 9.5) = 650); it recomputes it.
         assert result.receipt.used_risk_budget == Decimal("750.00")
         assert result.reconciliation.consistent
+
+
+def test_the_intraday_batch_is_sized_against_what_preopen_reserved(tmp_path):
+    """Two same-day batches must not each see the full risk budget.
+
+    The preopen order reserves 500 x (10.5 band top - 9.5 invalidation) = 500
+    of the 900 budget.  The intraday order needs the same 500; sized against
+    the untouched snapshot it would sail through and the account would end
+    the day having spent 1000 of a 900 budget with nothing refusing it.
+    """
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store, risk_budget="900")
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at="2026-10-20T17:31:00",
+            symbol="000603.SZ",
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={
+                "preopen": _report(f"{DAY}-preopen-x", _plan()),
+                "intraday": _report(f"{DAY}-intraday-x", _plan(symbol="000603.SZ")),
+            },
+            previous_close=None,
+            policy=_policy(),
+            max_positions=2,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        assert len(result.fills) == 1
+        assert result.fills[0].symbol == SYMBOL
+        rejections = [r for b in result.order_batches for r in b.rejections]
+        assert [r.reason_code for r in rejections] == ["risk_budget_exceeded"]
+        assert result.receipt is not None
+        # The booked risk is what the fill actually stated: fill price
+        # 10.40 x 1.001 = 10.4104, distance 0.9104/share.
+        assert result.receipt.used_risk_budget == Decimal("455.20")
+
+
+def test_when_a_symbol_has_several_bars_the_latest_ingested_one_prices(tmp_path):
+    """Multi-source rows for one bar must not price by accident of ordering."""
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.30",
+            ingested_at="2026-10-20T18:00:00",
+            source="tencent",
+        )
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x", _plan())},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        assert len(result.fills) == 1
+        assert result.fills[0].market_price == Decimal("10.30")
+
+
+def test_a_stale_settlement_mark_is_stated_not_silent(tmp_path):
+    """Marks may fall back to a stale bar (settlement needs every held symbol
+    marked), but the round must say so -- a half-day close must not
+    masquerade as the close."""
+
+    day2 = "2026-10-21"
+    calendar = TradingCalendar(
+        {
+            PREV_DAY: ("preopen", "intraday", "close"),
+            DAY: ("preopen", "intraday", "close"),
+            day2: ("preopen", "intraday", "close"),
+        }
+    )
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        run_paper_round(
+            store=store,
+            calendar=calendar,
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x", _plan())},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        _insert_bars(
+            store,
+            trade_date=day2,
+            open_="10.30",
+            close="10.40",
+            ingested_at="2026-10-21T12:00:00",
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=calendar,
+            trade_date=day2,
+            reports={},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+        assert result.receipt is not None
+        assert any("settlement marks" in warning for warning in result.warnings)
+
+
+def test_a_report_without_its_sidecar_is_accepted_but_flagged(tmp_path):
+    """A frozen report missing its sha256 sidecar cannot silently pass as
+    verified: the round runs, but the warning says the hash check did not
+    happen."""
+
+    from tools.paper_round import _frozen_report
+
+    run_root = tmp_path / "v2"
+    run_root.mkdir()
+    (run_root / f"{DAY}-preopen-x").mkdir()
+    (run_root / f"{DAY}-preopen-x" / "report.json").write_text(
+        json.dumps({"report_id": f"{DAY}-preopen-x"}), encoding="utf-8"
+    )
+    report, warning = _frozen_report(run_root, DAY, "preopen")
+    assert report == {"report_id": f"{DAY}-preopen-x"}
+    assert warning is not None and "no sha256 sidecar" in warning
+
+    raw = (run_root / f"{DAY}-preopen-x" / "report.json").read_bytes()
+    (run_root / f"{DAY}-preopen-x" / "report.json.sha256").write_text(
+        hashlib.sha256(raw).hexdigest(), encoding="utf-8"
+    )
+    report, warning = _frozen_report(run_root, DAY, "preopen")
+    assert report is not None and warning is None
+
+    (run_root / f"{DAY}-preopen-x" / "report.json.sha256").write_text(
+        "0" * 64, encoding="utf-8"
+    )
+    with pytest.raises(PaperRoundError, match="sha256 sidecar"):
+        _frozen_report(run_root, DAY, "preopen")
+
+
+def test_a_replayed_sell_fill_is_counted_as_replayed_not_executed(tmp_path):
+    """A sell order's id does not live in the ledger (the ledger reads
+    source_action_id as an opening action), so a replayed sell reaches the
+    broker again.  Its fill is content-addressed and already a ledger
+    transaction; the round must report it as replayed, not execute it twice."""
+
+    calendar = TradingCalendar(
+        {
+            PREV_DAY: ("preopen", "intraday", "close"),
+            DAY: ("preopen", "intraday", "close"),
+        }
+    )
+    buy_report = _report(f"{PREV_DAY}-close-x", _plan())
+    # Sell 200 of the 500: on replay the remaining 300 still cover the
+    # order, so the broker reaches the fill again and the replayed bucket --
+    # not an empty book refusal -- is what keeps the round honest.
+    exit_plan = {
+        "symbol": SYMBOL,
+        "plan": {
+            "action_type": "exit",
+            "order_side": "sell",
+            "executable": True,
+            "size": 200,
+            "sellable_quantity": 200,
+            "entry_band": [9.0, 11.0],
+            "invalidation": 12.0,
+            "trigger_price": 10.5,
+            "reason_codes": [],
+        },
+    }
+    sell_report = _report(f"{PREV_DAY}-close-x", exit_plan)
+
+    def _day2_run() -> Any:
+        return run_paper_round(
+            store=store,
+            calendar=calendar,
+            trade_date=DAY,
+            reports={},
+            previous_close=(PREV_DAY, sell_report),
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=PREV_DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at=f"{PREV_DAY}T17:31:00",
+        )
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at=f"{DAY}T17:31:00",
+        )
+        # Day 1: the buy fills at the close and settles.
+        run_paper_round(
+            store=store,
+            calendar=calendar,
+            trade_date=PREV_DAY,
+            reports={"preopen": buy_report},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 19, 17, 35, tzinfo=BEIJING),
+        )
+        # Day 2: yesterday's exit decision sells the lot at today's open.
+        first = _day2_run()
+        assert first.reconciliation.counts["executed"] == 1
+        assert first.reconciliation.counts["replayed"] == 0
+        sell_fill = [f for f in first.fills if f.side == "sell"]
+        assert len(sell_fill) == 1
+
+        # Replay the same day: the sell reaches the broker again, produces the
+        # same fill id, and the round counts it as replayed -- once executed,
+        # never re-executed.
+        second = _day2_run()
+        counts = second.reconciliation.counts
+        assert counts["replayed"] == 1
+        assert counts["executed"] == 0
+        assert counts["violations"] == 0
+        assert second.reconciliation.consistent
+        # And the ledger did not book the sell twice: one buy, one sell.
+        row = store.connection.execute(
+            "SELECT COUNT(*) FROM portfolio_transactions WHERE account_id = ?",
+            [PAPER],
+        ).fetchone()
+        assert row is not None and row[0] == 2

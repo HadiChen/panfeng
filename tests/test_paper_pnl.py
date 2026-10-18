@@ -203,3 +203,30 @@ def test_the_report_survives_json():
     restored = json.loads(payload)
     assert restored["realized_pnl"] == "89.49"
     assert restored["closed_trades"][0]["pnl"] == "89.49"
+
+
+def test_a_sell_split_across_lots_takes_the_exact_fee_remainder():
+    """One sell of 300 across three 100-share lots, fee 1.  Shares of
+    1/3 rounded are 0.33 each; the block that closes the sell must take the
+    exact remainder 0.34 so the three proceeds add back to the whole fee."""
+
+    report = replay_pnl(
+        [
+            _buy(price="10", fee="1", at="2026-10-19T09:31:00+08:00"),
+            _buy(price="10", fee="0", at="2026-10-19T10:31:00+08:00"),
+            _buy(price="10", fee="0", at="2026-10-19T11:31:00+08:00"),
+            _sell(
+                price="11",
+                fee="1",
+                at="2026-10-21T09:31:00+08:00",
+                quantity=300,
+            ),
+        ],
+        initial_cash=Decimal("100000"),
+    )
+    assert len(report.closed_trades) == 3
+    # 0.33 + 0.33 + 0.34 == 1.00: exact, whatever the split order was.
+    assert sum((trade.proceeds for trade in report.closed_trades), Decimal("0")) == (
+        Decimal("3300.00") - Decimal("1.00")
+    )
+    assert report.closed_trades[-1].proceeds == Decimal("1099.66")

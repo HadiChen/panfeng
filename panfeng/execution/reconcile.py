@@ -31,12 +31,24 @@ from panfeng.execution.broker import FillBatch
 from panfeng.execution.orders import PaperOrderBatch
 
 _ACTION_PLAN_KEYS = frozenset(
-    {"open", "add", "reduce", "exit", "positive_t", "inverse_t", "no_action"}
+    {
+        "open",
+        "add",
+        "hold",
+        "reduce",
+        "temporary_exit_watch",
+        "exit",
+        "positive_t",
+        "inverse_t",
+        "no_action",
+    }
 )
-#: A plan the decision layer marked "nothing to do".  Real close-session
-#: reports carry one per watchlist symbol, always non-executable; keeping it
-#: in the key set means the reconciliation reads real reports as they are,
-#: and an executable ``no_action`` would still be named as a violation.
+#: Every action_type the decision layer may legitimately put in an execution
+#: plan (``contracts.ActionType``).  ``hold``/``temporary_exit_watch``/``no_action``
+#: claim no trade -- the order layer skips them silently, so a reconciliation
+#: that raised on them would crash every quiet day.  An *executable* plan of
+#: those kinds is still named as a violation: the decision layer never has
+#: business marking "hold" as something to execute.
 
 
 class ReconciliationError(ValueError):
@@ -67,7 +79,14 @@ def _plans_of(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         result.append(
             {
                 "report_id": report_id,
-                "symbol": item.get("symbol"),
+                # The order layer strips symbols on intake; a plan symbol with
+                # stray whitespace would otherwise pair with nothing and read
+                # as two violations instead of one normalization gap.
+                "symbol": (
+                    symbol.strip()
+                    if isinstance(symbol := item.get("symbol"), str)
+                    else symbol
+                ),
                 "action_type": action,
                 "executable": plan.get("executable"),
             }
@@ -82,6 +101,7 @@ class ReconciliationReport:
     refused: tuple[dict[str, Any], ...]
     violations: tuple[dict[str, Any], ...]
     counts: dict[str, int]
+    replayed: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -90,6 +110,7 @@ class ReconciliationReport:
             "refused": list(self.refused),
             "violations": list(self.violations),
             "counts": dict(self.counts),
+            "replayed": list(self.replayed),
         }
 
 
@@ -97,12 +118,20 @@ def reconcile_round(
     reports: Sequence[Mapping[str, Any]],
     order_batches: Sequence[PaperOrderBatch],
     fill_batches: Sequence[FillBatch],
+    *,
+    known_transaction_ids: frozenset[str] = frozenset(),
 ) -> ReconciliationReport:
     """Assign every actionable plan exactly one outcome across the day.
 
     An order batch that cites a report not being reconciled is rejected
     outright: an order with unknown provenance cannot be reconciled, only
     forgiven, and forgiving is how both failure shapes sneak in.
+
+    ``known_transaction_ids`` are fill ids the ledger has already absorbed
+    (an earlier run of this same round).  A replay produces the same
+    content-addressed fill again; counting it as newly executed would
+    double-count a trade the account booked once, so it is reported under
+    ``replayed`` instead -- visible, but not a second outcome.
     """
 
     report_ids = {report["report_id"] for report in map(_validated_report, reports)}
@@ -144,6 +173,7 @@ def reconcile_round(
     executed: list[dict[str, Any]] = []
     refused: list[dict[str, Any]] = []
     violations: list[dict[str, Any]] = []
+    replayed: list[dict[str, Any]] = []
     claimed_orders: set[str] = set()
     for report in reports:
         report_id = report["report_id"]
@@ -195,18 +225,20 @@ def reconcile_round(
                 order_match_rejection = rejections_by_order.get(order.order_id)
                 if fills:
                     for fill in fills:
-                        executed.append(
-                            {
-                                "report_id": report_id,
-                                "symbol": symbol,
-                                "action_type": action,
-                                "order_id": order.order_id,
-                                "fill_id": fill.fill_id,
-                                "side": fill.side,
-                                "quantity": fill.quantity,
-                                "cash_impact": str(fill.cash_impact),
-                            }
-                        )
+                        entry = {
+                            "report_id": report_id,
+                            "symbol": symbol,
+                            "action_type": action,
+                            "order_id": order.order_id,
+                            "fill_id": fill.fill_id,
+                            "side": fill.side,
+                            "quantity": fill.quantity,
+                            "cash_impact": str(fill.cash_impact),
+                        }
+                        if fill.fill_id in known_transaction_ids:
+                            replayed.append(entry)
+                        else:
+                            executed.append(entry)
                 elif order_match_rejection is not None:
                     refused.append(
                         {
@@ -262,6 +294,9 @@ def reconcile_round(
     violations_tuple = tuple(
         sorted(violations, key=lambda item: json.dumps(item, sort_keys=True))
     )
+    replayed_tuple = tuple(
+        sorted(replayed, key=lambda item: json.dumps(item, sort_keys=True))
+    )
     counts = {
         "plans_actionable": sum(
             1
@@ -274,6 +309,7 @@ def reconcile_round(
         "executed": len(executed_tuple),
         "refused": len(refused_tuple),
         "violations": len(violations_tuple),
+        "replayed": len(replayed_tuple),
     }
     return ReconciliationReport(
         consistent=not violations_tuple,
@@ -281,6 +317,7 @@ def reconcile_round(
         refused=refused_tuple,
         violations=violations_tuple,
         counts=counts,
+        replayed=replayed_tuple,
     )
 
 
@@ -309,7 +346,13 @@ def reconcile_account_state(
     report_reserved = constraints.get("cash_reserved")
     problems: list[str] = []
     if isinstance(report_cash, str):
-        if abs(Decimal(report_cash) - cash_available) > Decimal("0.01"):
+        try:
+            reported = Decimal(report_cash)
+        except ArithmeticError as error:
+            raise ReconciliationError(
+                f"cash_available is not a decimal: {report_cash!r}"
+            ) from error
+        if abs(reported - cash_available) > Decimal("0.01"):
             problems.append(
                 f"cash_available: report {report_cash} vs ledger {cash_available}"
             )

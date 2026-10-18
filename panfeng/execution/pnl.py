@@ -16,6 +16,7 @@ costs is not a recomputation, it is a flattery.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Mapping, Sequence
 
@@ -156,7 +157,6 @@ class _Lot:
     #: exact remainder, so the shares always add back to the whole fee.
     original_quantity: int = 0
     original_fee: Decimal = field(default_factory=lambda: Decimal("0"))
-    allocated_fee: Decimal = field(default_factory=lambda: Decimal("0"))
 
 
 def _transaction_fields(
@@ -199,7 +199,9 @@ def replay_pnl(
         if not isinstance(item, Mapping):
             raise PnlError(f"transaction #{index} must be a mapping")
         rows.append(_transaction_fields(item))
-    rows.sort(key=lambda row: row[4])
+    rows.sort(
+        key=lambda row: datetime.fromisoformat(row[4])
+    )  # ISO strings of one offset sort the same, but parsing is honest about it.
 
     buckets: dict[tuple[str, str, str], list[_Lot]] = {}
     trades: list[ClosedTrade] = []
@@ -223,6 +225,7 @@ def replay_pnl(
         # closes pro rata by quantity, exactly like the buy fee it inherits.
         queue = buckets.get(key)
         remaining = quantity
+        sell_fee_left = fee
         while remaining > 0:
             if not queue:
                 raise PnlError(
@@ -231,8 +234,14 @@ def replay_pnl(
                 )
             lot = queue[0]
             matched = min(remaining, lot.quantity)
-            share = Decimal(matched) / Decimal(quantity)
-            sell_fee_share = _cents(fee * share)
+            if remaining - matched == 0:
+                # The block that closes the sell takes the exact remainder of
+                # the fee: shares rounded per block could each drift half a
+                # cent, and the drift would compound across split sells.
+                sell_fee_share = sell_fee_left
+            else:
+                sell_fee_share = _cents(fee * (Decimal(matched) / Decimal(quantity)))
+                sell_fee_left -= sell_fee_share
             remaining_after = lot.quantity - matched
             if remaining_after == 0:
                 buy_fee_share = lot.fee
@@ -270,7 +279,6 @@ def replay_pnl(
                 # off must add back up to the lot's whole fee.
                 lot.quantity = remaining_after
                 lot.fee = lot.fee - buy_fee_share
-                lot.allocated_fee = lot.allocated_fee + buy_fee_share
 
     open_positions = tuple(
         OpenPosition(
@@ -285,6 +293,8 @@ def replay_pnl(
         for lot in queue
         if queue
     )
+    # Stated caliber: a fee-exact zero pnl counts as a loss, so win_rate
+    # cannot be inflated by round-trips that merely broke even.
     wins = sum(1 for trade in trades if trade.pnl > 0)
     losses = sum(1 for trade in trades if trade.pnl <= 0)
     return PnlReport(

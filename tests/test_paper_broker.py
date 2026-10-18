@@ -809,3 +809,50 @@ def test_fill_cash_matches_the_order_estimate_when_the_close_is_the_band_top() -
     ).fills[0]
     estimate = buy_cost(fill.quantity, Decimal("10.50"), policy)
     assert fill.cash_impact == -_cent(estimate)
+
+
+def test_a_fill_direction_and_its_cash_sign_must_agree():
+    """A buy takes money out, a sell brings it in; a deserialized fill whose
+    sign says the opposite of its side is a corrupt book, not a rounding."""
+
+    def _payload(**overrides):
+        base = dict(
+            fill_id="f1",
+            order_id="o1",
+            account_id="paper-account-001",
+            symbol=SYMBOL,
+            side="buy",
+            intent="open",
+            quantity=500,
+            market_price=Decimal("10.40"),
+            price=Decimal("10.4104"),
+            gross=Decimal("5205.20"),
+            fee=Decimal("5.00"),
+            cash_impact=Decimal("-5210.20"),
+            trade_date=TRADE_DATE,
+            executed_at="2026-10-20T14:57:00+08:00",
+            fill_basis="close",
+            session="preopen",
+            report_id="r1",
+        )
+        base.update(overrides)
+        return base
+
+    fill = Fill.from_dict(_payload())
+    assert fill.cash_impact == Decimal("-5210.20")
+    with pytest.raises(ValueError, match="positive cash_impact"):
+        Fill.from_dict(_payload(cash_impact=Decimal("5210.20")))
+    sell = Fill.from_dict(
+        _payload(side="sell", intent="exit", cash_impact=Decimal("5205.20"))
+    )
+    assert sell.side == "sell"
+    with pytest.raises(ValueError, match="negative cash_impact"):
+        Fill.from_dict(
+            _payload(side="sell", intent="exit", cash_impact=Decimal("-5205.20"))
+        )
+    with pytest.raises(ValueError, match="not a number"):
+        Fill.from_dict(_payload(gross="not-a-number"))
+    missing = _payload()
+    del missing["quantity"]
+    with pytest.raises(ValueError, match="quantity"):
+        Fill.from_dict(missing)

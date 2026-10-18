@@ -317,3 +317,53 @@ def test_the_report_survives_json():
     result = reconcile_round([_report(_plan(executable=False))], [], [])
     payload = json.dumps(result.to_dict(), allow_nan=False)
     assert json.loads(payload)["consistent"] is True
+
+
+def test_hold_and_temporary_exit_plans_are_read_not_fatal():
+    """`contracts.ActionType` allows these; the reconciliation must too."""
+
+    report = _report(
+        _plan(action="hold", executable=False),
+        _plan(symbol="000603.SZ", action="temporary_exit_watch", executable=False),
+    )
+    result = reconcile_round([report], [], [])
+    assert result.consistent
+    assert result.counts["plans_actionable"] == 0
+
+
+def test_an_executable_hold_plan_is_still_named():
+    """The order layer skips these plans silently; a reconciliation that
+    stayed silent too would bury a decision layer that marks "hold" as
+    executable."""
+
+    report = _report(_plan(action="hold", executable=True))
+    result = reconcile_round([report], [], [])
+    assert not result.consistent
+    assert result.violations[0]["kind"] == "signal_without_order"
+    assert result.violations[0]["action_type"] == "hold"
+
+
+def test_a_fill_already_in_the_ledger_is_replayed_not_recounted():
+    """A scheduler retry reproduces the same content-addressed fill.  It is
+    already a ledger transaction; counting it as newly executed would
+    double-count a trade the account booked once."""
+
+    fill = _fill()
+    result = reconcile_round(
+        [_report(_plan())],
+        [_order_batch(orders=(_order(),))],
+        [_fill_batch(fills=(fill,))],
+        known_transaction_ids=frozenset({fill.fill_id}),
+    )
+    assert result.consistent
+    assert result.counts["executed"] == 0
+    assert result.counts["replayed"] == 1
+    assert result.replayed[0]["fill_id"] == fill.fill_id
+    # Without the known ids the same round counts it as executed, as before.
+    fresh = reconcile_round(
+        [_report(_plan())],
+        [_order_batch(orders=(_order(),))],
+        [_fill_batch(fills=(fill,))],
+    )
+    assert fresh.counts["executed"] == 1
+    assert fresh.counts["replayed"] == 0

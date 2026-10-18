@@ -204,6 +204,38 @@
     费用分摊漂移、卖费漏计、桶泄漏、超卖截断、胜率虚高、四类 violation 弱化、容差放宽、
     consistent 硬编码、next_open→close、陈旧 bar 放行、mismatch 不拦截、买单风险归零、
     跌破止损静默、重放保护禁用）。
+- **独立 review 修复（2026-10-18，共 7 项 Major + 1 Critical + 若干 minor）**：
+  - **C：同日双批次风险/仓位双计**——preopen 与 intraday 两批委托各自以"全额剩余风险预算/
+    空仓位"建单，两笔一起可静默花掉 2×risk_budget、开满 2×max_positions，全程无拒单。
+    修复：建单按撮合顺序（previous→preopen→intraday）滚动预留（`_state_after_reservations`），
+    后一批以"前一批已预留"的视图建单；账户状态核对仍用未滚动快照（所有同日报告描述同一
+    快照，滚动视图会制造假 mismatch）。
+  - **M：T+1 可卖数按快照时点粒度**——账本快照停留在上次结算时点，昨日买入的 lot 在今日
+    建单时仍显示锁定。修复：`_paper_state_from_ledger` 按**本轮交易日**重算
+    `sellable/locked`（T+1 是交易日属性）；broker/settlement 的权威 T+1 检查不变。
+  - **M：`load_tradability` 外层 `except Exception` 静默吞错**——涨跌停/停牌闸门可能被
+    无声关闭。修复：异常记入 `warnings`（"gate disabled"），不再无声。
+  - **M：`load_session_bars` 多源行定价不确定**——同一 (symbol, date) 多行时哪行定价取决于
+    数据库返回顺序，会破坏 fill_id 稳定性。修复：`ORDER BY thscode, ingested_at` 显式决胜
+    （最新入库赢）；`ingested_at IS NULL` 视为坏行丢弃；单根坏 bar 逐标的跳过并记 warning，
+    不再炸整轮。
+  - **M：重放时已入账的卖单成交被重复计入 executed**——卖单 order_id 不进账本（账本把
+    `source_action_id` 读作开仓动作），重放产生同 fill_id 的"幽灵成交"。修复：round 把账本
+    已有的 transaction_id 集合传给 reconcile，账本已吸收的 fill 记入新 `replayed` 桶
+    （可见、不重复执行、非 violation）；结算与滚动状态同步排除。
+  - **M：结算 mark 用未过新鲜度检查的 bar**——修复：fresh bar 优先，无 fresh bar 的持仓
+    仍结算但记 "settlement marks ... not ingested after 15:05" warning。
+  - **M：reconcile 白名单缺 `hold`/`temporary_exit_watch`**——contracts 认可的动作会让整轮
+    崩溃。修复：加入白名单（不 claim 交易），executable 的此类计划仍按 violation 点名。
+  - **M：sha256 sidecar 缺失静默放行**——修复：缺 sidecar 的报告接受但在 warnings 明示
+    "accepted unverified"；violations>0 时 CLI 退出码 2（automation 可感知）。
+  - minor：卖出费末块吃精确残差（多块拆单份额和恒等于整费）、pnl 排序用解析后的 datetime、
+    `Fill.from_dict` 缺 quantity/垃圾金额报带字段名的 ValueError、`Fill` 现金方向与 side 一致
+    性校验、`PaperAccountState` 非负校验、`account_row_counts` 取证失败即拒绝（空洞证据不算
+    证据）、CLI except 补 `SettlementError`、report symbol strip 归一、`_risk_per_share` 按
+    `fill.report_id` 精确定位报告（两 session 不同失效价不再猜）。
+  - 测试 31→42 条；修复变异 8/8 全杀（预留滚动禁用、bar 决胜退化、ledger-known 忽略、
+    replayed 桶禁用、买卖现金方向校验删除、卖费残差删除、sidecar 静默）。
 - **接线（2026-10-18）**：收盘 automation「模拟交易每日推进 17:30」prompt 追加第 4 步
   `tools/paper_round.py --date <当天>`（heartbeat 决策完成后串行执行），报告要求
   violations>0 必须原样列出。

@@ -218,6 +218,13 @@ class Fill:
             value = getattr(self, name)
             if value != _cents(value):
                 raise ValueError(f"{name} must be stated in cents")
+        # Direction is part of the contract: a buy takes money out, a sell
+        # brings it in.  `from_dict` round-trips must not be able to hand back
+        # a fill whose sign says the opposite of its side.
+        if self.side == "buy" and self.cash_impact > 0:
+            raise ValueError("a buy fill cannot have a positive cash_impact")
+        if self.side == "sell" and self.cash_impact < 0:
+            raise ValueError("a sell fill cannot have a negative cash_impact")
         if self.research_only is not True:
             raise ValueError("a paper fill must stay research_only")
 
@@ -254,10 +261,16 @@ class Fill:
     def from_dict(cls, payload: Mapping[str, Any]) -> Fill:
         def money(key: str) -> Decimal:
             value = payload.get(key)
-            parsed = Decimal(str(value)) if value is not None else None
+            try:
+                parsed = Decimal(str(value)) if value is not None else None
+            except ArithmeticError as error:
+                raise ValueError(f"{key} is not a number: {value!r}") from error
             if parsed is None:
                 raise ValueError(f"{key} must be a number")
             return parsed
+
+        if "quantity" not in payload:
+            raise ValueError("payload has no quantity")
 
         return cls(
             fill_id=_text(payload.get("fill_id"), "fill_id"),

@@ -403,8 +403,14 @@ def account_row_counts(connection: Any) -> dict[str, dict[str, int]]:
             rows = connection.execute(
                 f"SELECT account_id, COUNT(*) FROM {table} GROUP BY account_id"
             ).fetchall()
-        except Exception:
-            continue
+        except Exception as error:
+            # The untouched-accounts proof is row counts before vs after.  A
+            # table that cannot be counted leaves a hole in that proof, and a
+            # hole must not read as evidence.
+            raise SettlementError(
+                f"could not take a row count of {table}; refusing to claim "
+                f"non-paper accounts were untouched"
+            ) from error
         for account_id, total in rows:
             counts.setdefault(str(account_id), {})[table] = int(total)
     for account_id in list(counts):

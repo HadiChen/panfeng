@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -28,6 +29,7 @@ from panfeng.automation.signal_input import load_automation_config
 from panfeng.config import load_config, load_watchlist
 from panfeng.data.time_context import TradingCalendar
 from panfeng.execution.round import PaperRoundError, run_paper_round
+from panfeng.execution.settlement import SettlementError
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
 from panfeng.portfolio.resolution import trading_calendar_from_bars
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -63,12 +65,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _frozen_report(run_root: Path, day: str, session: str) -> dict | None:
-    """The newest run_dir of one session on one day, hash-checked."""
+def _frozen_report(
+    run_root: Path, day: str, session: str
+) -> tuple[dict | None, str | None]:
+    """The newest run_dir of one session on one day, hash-checked.
+
+    Returns the report plus a warning when it could not be verified: a frozen
+    report without its sidecar is accepted, but the round must say the hash
+    check did not happen -- silent acceptance is how a tampered plan slips in.
+    """
 
     candidates = sorted(run_root.glob(f"{day}-{session}-*"))
     if not candidates:
-        return None
+        return None, None
     run_dir = candidates[-1]
     report_path = run_dir / "report.json"
     if not report_path.is_file():
@@ -83,7 +92,11 @@ def _frozen_report(run_root: Path, day: str, session: str) -> dict | None:
                 f"{report_path} fails its sha256 sidecar "
                 f"(expected {expected[:12]}..., got {actual[:12]}...)"
             )
-    return json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode("utf-8")), None
+    return (
+        json.loads(raw.decode("utf-8")),
+        f"{report_path} has no sha256 sidecar; accepted unverified",
+    )
 
 
 def _bootstrap_account(
@@ -122,11 +135,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     day = date.fromisoformat(args.date) if args.date else datetime.now(BEIJING).date()
     run_root = root / "data" / "reports" / "v2"
-    reports = {
-        session: report
-        for session in _SESSIONS
-        if (report := _frozen_report(run_root, day.isoformat(), session)) is not None
-    }
+    reports: dict[str, dict] = {}
+    unverified: list[str] = []
+    for session in _SESSIONS:
+        report, hash_warning = _frozen_report(run_root, day.isoformat(), session)
+        if report is not None:
+            reports[session] = report
+            if hash_warning:
+                unverified.append(hash_warning)
     if not reports and args.bootstrap_starting_cash is None:
         print(f"paper round blocked: no frozen report for {day}", file=sys.stderr)
         return 1
@@ -186,9 +202,11 @@ def main(argv: list[str] | None = None) -> int:
         previous_day = calendar.previous_trade_date(day)
         previous_close = None
         if previous_day is not None and reports:
-            previous_report = _frozen_report(
+            previous_report, previous_hash_warning = _frozen_report(
                 run_root, previous_day.isoformat(), "close"
             )
+            if previous_hash_warning:
+                unverified.append(previous_hash_warning)
             if previous_report is not None:
                 previous_close = (previous_day.isoformat(), previous_report)
         result = (
@@ -216,6 +234,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"paper account {PAPER_ACCOUNT_ID} {verb}; no report for {day}")
         return 0
 
+    if unverified:
+        result = replace(result, warnings=(*result.warnings, *sorted(unverified)))
+
     bundle_dir = run_root / f"{day.isoformat()}-paper"
     bundle_dir.mkdir(parents=True, exist_ok=True)
     payload = result.to_dict()
@@ -235,6 +256,12 @@ def main(argv: list[str] | None = None) -> int:
         f"refused={payload['reconciliation']['counts']['refused']} "
         f"violations={len(violations)} -> {bundle_dir}"
     )
+    if violations:
+        # A violation is a process break, not a loss.  Schedulers cannot read
+        # markdown; the exit code is how automation learns to escalate.
+        for violation in violations:
+            print(f"violation: {json.dumps(violation, ensure_ascii=False)}")
+        return 2
     return 0
 
 
@@ -297,6 +324,7 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (
         PaperRoundError,
+        SettlementError,
         InvalidOperation,
         OSError,
         ValueError,

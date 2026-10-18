@@ -113,13 +113,17 @@ def load_session_bars(
     trade_date: str,
     adjust: str,
     require_fresh_close: bool,
-) -> dict[str, SessionBar]:
+) -> tuple[dict[str, SessionBar], list[str]]:
     """Today's daily bars, as the broker may use them.
 
     A bar ingested before 15:05 of the trade date is an intraday snapshot;
     for close-basis matching it is refused per symbol rather than silently
     filled with -- the missing bar becomes a ``bar_missing`` refusal, which is
-    the honest outcome.
+    the honest outcome.  Returns the bars plus warnings for rows that were
+    dropped: a malformed row must not take the whole round down, and it must
+    not pass silently either.  When one (symbol, date) carries several source
+    rows, the latest-ingested row wins -- the ordering is stated, not left to
+    whatever the database happens to return.
     """
 
     rows = connection.execute(
@@ -127,7 +131,7 @@ def load_session_bars(
         SELECT thscode, open, close, high, low, ingested_at
         FROM daily_bars
         WHERE trade_date = ? AND adjust = ?
-        ORDER BY thscode
+        ORDER BY thscode, ingested_at
         """,
         [trade_date, adjust],
     ).fetchall()
@@ -135,34 +139,57 @@ def load_session_bars(
         f"{trade_date}T{_CLOSE_BAR_FRESH_AT[0]:02d}:{_CLOSE_BAR_FRESH_AT[1]:02d}:00"
     )
     bars: dict[str, SessionBar] = {}
+    warnings: list[str] = []
     for symbol, open_, close, high, low, ingested_at in rows:
-        if require_fresh_close and ingested_at is not None:
+        symbol = str(symbol)
+        if ingested_at is None:
+            # The column is NOT NULL in the schema; a NULL here means the
+            # store's invariants are broken, not that the bar is fresh.
+            warnings.append(f"{symbol} daily bar has no ingested_at; dropped")
+            continue
+        if require_fresh_close:
             # DuckDB TIMESTAMP is naive; ingestion writes Beijing wall-clock,
             # so compare naive against naive and never shift it.
             if ingested_at < fresh_from:
                 continue
-        bars[str(symbol)] = SessionBar(
-            symbol=str(symbol),
-            trade_date=trade_date,
-            close=_bar_price(close),
-            open=_bar_price(open_) if open_ is not None else None,
-            high=_bar_price(high) if high is not None else None,
-            low=_bar_price(low) if low is not None else None,
-        )
-    return bars
+        try:
+            bars[symbol] = SessionBar(
+                symbol=symbol,
+                trade_date=trade_date,
+                close=_bar_price(close),
+                open=_bar_price(open_) if open_ is not None else None,
+                high=_bar_price(high) if high is not None else None,
+                low=_bar_price(low) if low is not None else None,
+            )
+        except (ValueError, ArithmeticError) as error:
+            warnings.append(f"{symbol} daily bar dropped: {error}")
+    return bars, warnings
 
 
-def _paper_state_from_ledger(snapshot: Any, *, max_positions: int) -> PaperAccountState:
+def _paper_state_from_ledger(
+    snapshot: Any, *, max_positions: int, as_of: datetime
+) -> PaperAccountState:
+    """The account as this round's trade date sees it.
+
+    Sellability is recomputed for ``as_of`` -- T+1 is a trade-date property,
+    not a property of whenever the ledger was last settled.  A lot bought
+    yesterday reads as sellable today even though the stored snapshot, taken
+    yesterday evening, still shows it locked.
+    """
+
     account = snapshot.account
-    positions = {
-        position.symbol: PositionState(
-            symbol=position.symbol,
-            total_quantity=int(position.total_quantity),
-            sellable_quantity=int(getattr(position, "sellable_quantity", 0) or 0),
-            locked_quantity=int(getattr(position, "locked_quantity", 0) or 0),
+    positions: dict[str, PositionState] = {}
+    for position in snapshot.portfolio.positions:
+        sellable = sum(
+            lot.quantity for lot in position.lots if lot.is_sellable_at(as_of)
         )
-        for position in snapshot.portfolio.positions
-    }
+        total = int(position.total_quantity)
+        positions[position.symbol] = PositionState(
+            symbol=position.symbol,
+            total_quantity=total,
+            sellable_quantity=sellable,
+            locked_quantity=total - sellable,
+        )
     return PaperAccountState(
         account_id=account.account_id,
         cash_available=account.cash_available,
@@ -191,6 +218,64 @@ def _state_after(state: PaperAccountState, fills: Sequence[Any]) -> PaperAccount
     )
 
 
+def _state_after_reservations(
+    state: PaperAccountState, orders: Sequence[Any]
+) -> PaperAccountState:
+    """The account view after one batch's orders have reserved what they need.
+
+    ``build_paper_orders`` consumes cash, risk budget and open slots
+    cumulatively -- but only inside one batch.  Later batches in the same
+    round must be sized against what earlier batches already reserved, or a
+    preopen order and an intraday order would each see the full budget and
+    together spend twice it.  Cash may legitimately go negative here: the
+    next batch then sees no spendable cash and refuses, which is the point.
+    """
+
+    if not orders:
+        return state
+    spent = sum(
+        (
+            order.cash_impact
+            for order in orders
+            if order.side == "buy" and order.cash_impact is not None
+        ),
+        Decimal("0"),
+    )
+    risk_used = sum(
+        (
+            order.risk_amount
+            for order in orders
+            if order.side == "buy" and order.risk_amount is not None
+        ),
+        Decimal("0"),
+    )
+    opened = {
+        order.symbol
+        for order in orders
+        if order.side == "buy" and order.intent == "open"
+    }
+    positions = dict(state.positions)
+    for symbol in opened:
+        # A symbol opened by an earlier batch already occupies a slot; an
+        # existing position keeps its state untouched.
+        if symbol not in positions:
+            positions[symbol] = PositionState(
+                symbol=symbol,
+                total_quantity=0,
+                sellable_quantity=0,
+                locked_quantity=0,
+            )
+    return PaperAccountState(
+        account_id=state.account_id,
+        cash_available=state.cash_available + spent,
+        cash_reserved=state.cash_reserved,
+        risk_budget=state.risk_budget,
+        used_risk_budget=state.used_risk_budget + risk_used,
+        max_positions=state.max_positions,
+        positions=positions,
+    )
+
+
 def _plan_invalidation(report: Mapping[str, Any], symbol: str) -> Decimal | None:
     plans = report.get("execution_plans") or []
     for item in plans:
@@ -211,29 +296,31 @@ def _risk_per_share(
     *,
     held_symbols: frozenset[str],
     reports: Mapping[str, Mapping[str, Any]],
-    bars: Mapping[str, SessionBar],
+    marks: Mapping[str, Decimal],
     profiles: Mapping[str, Mapping[str, Any]],
 ) -> tuple[dict[str, Decimal], list[str]]:
     """Stop distance per held symbol, stated -- never assumed zero.
 
     A symbol bought today takes its distance from the plan's invalidation at
-    the actual fill price.  A symbol held from before takes it from the
-    position profile's planned invalidation against today's close.  Neither
-    source available means the settlement itself will refuse (PT-4); here a
-    profile reading at-or-below its stop is recorded as a warning and floors
-    at zero -- the position is already past its thesis, which the report must
-    surface, not bury.
+    the actual fill price, located by the fill's own report id -- two sessions
+    may carry different invalidations for one symbol, and guessing between
+    them is how a wrong stop starts looking plausible.  A symbol held from
+    before takes it from the position profile's planned invalidation against
+    today's mark.  Neither source available means the settlement itself will
+    refuse (PT-4); here a profile reading at-or-below its stop is recorded as
+    a warning and floors at zero -- the position is already past its thesis,
+    which the report must surface, not bury.
     """
 
     risk: dict[str, Decimal] = {}
     warnings: list[str] = []
     buy_fills = [fill for fill in fills if fill.side == "buy"]
     for fill in buy_fills:
-        invalidation = None
-        for report in reports.values():
-            invalidation = _plan_invalidation(report, fill.symbol)
-            if invalidation is not None:
-                break
+        report_id = getattr(fill, "report_id", None)
+        report = reports.get(report_id) if isinstance(report_id, str) else None
+        invalidation = (
+            _plan_invalidation(report, fill.symbol) if report is not None else None
+        )
         if invalidation is None:
             raise PaperRoundError(
                 f"fill for {fill.symbol} has no plan invalidation to state its "
@@ -255,13 +342,13 @@ def _risk_per_share(
         if raw is None:
             continue  # settle_fills refuses a held symbol with no stop.
         invalidation = Decimal(str(raw))
-        bar = bars.get(symbol)
-        if bar is None:
+        mark = marks.get(symbol)
+        if mark is None:
             continue  # settle_fills refuses a held symbol with no mark.
-        distance = bar.close - invalidation
+        distance = mark - invalidation
         if distance <= 0:
             warnings.append(
-                f"{symbol} mark {bar.close} at/below its invalidation "
+                f"{symbol} mark {mark} at/below its invalidation "
                 f"{invalidation}; risk distance floored at zero"
             )
             distance = Decimal("0")
@@ -298,11 +385,20 @@ def run_paper_round(
         raise PaperRoundError("store must be a DuckDBStore")
     if store.read_only:
         raise PaperRoundError("the paper round needs a writable store")
+    if now.tzinfo is None:
+        raise PaperRoundError("now must be timezone-aware, not naive")
     from panfeng.portfolio.account import PortfolioRepository
 
     repository = PortfolioRepository(store)
     snapshot = repository.load(PAPER_ACCOUNT_ID, calendar=calendar)
-    state = _paper_state_from_ledger(snapshot, max_positions=max_positions)
+    state = _paper_state_from_ledger(
+        snapshot,
+        max_positions=max_positions,
+        as_of=datetime.fromisoformat(f"{trade_date}T23:59:00+08:00"),
+    )
+    ledger_fill_ids = frozenset(
+        transaction.transaction_id for transaction in snapshot.portfolio.transactions
+    )
 
     same_day_reports: dict[str, Mapping[str, Any]] = {}
     for session in _SAME_DAY_SESSIONS:
@@ -311,9 +407,39 @@ def run_paper_round(
             same_day_reports[session] = report
 
     # --- orders ---------------------------------------------------------
+    # Built in matching order -- yesterday's close decisions first -- and each
+    # batch's reservations are rolled into the account view the next batch is
+    # sized against.  The account-state cross-check stays on the untouched
+    # snapshot: every same-day report describes the same pre-round ledger, and
+    # comparing it against a rolled view would invent mismatches.
     state_mismatches: list[dict[str, Any]] = []
     order_batches: list[Any] = []
     created_at = now.astimezone(timezone.utc).isoformat()
+    warnings: list[str] = []
+    rolling = state
+
+    previous_orders: list[Any] = []
+    previous_trade_date: str | None = None
+    if previous_close is not None:
+        previous_trade_date, previous_report = previous_close
+        # No account-state cross-check here, deliberately: the previous close
+        # report described the account as it stood yesterday evening, and the
+        # ledger has legitimately moved since (yesterday's own fills are in
+        # it).  Flagging that as a mismatch would block every replay and
+        # mislabel its plans "signal_without_order".  The report's plans are
+        # still reconciled by order and fill outcome below -- a replay finds
+        # its orders refused as already_filled instead of silently doubled.
+        batch = build_paper_orders(
+            previous_report,
+            account=rolling,
+            policy=policy,
+            trade_date=previous_trade_date,
+            session="close",
+            created_at=created_at,
+        )
+        previous_orders.append(batch)
+        rolling = _state_after_reservations(rolling, batch.orders)
+
     for session in _SAME_DAY_SESSIONS:
         report = same_day_reports.get(session)
         if report is None:
@@ -326,37 +452,16 @@ def run_paper_round(
         if mismatch is not None:
             state_mismatches.append(mismatch)
             continue
-        order_batches.append(
-            build_paper_orders(
-                report,
-                account=state,
-                policy=policy,
-                trade_date=trade_date,
-                session=session,
-                created_at=created_at,
-            )
+        batch = build_paper_orders(
+            report,
+            account=rolling,
+            policy=policy,
+            trade_date=trade_date,
+            session=session,
+            created_at=created_at,
         )
-    previous_orders: list[Any] = []
-    previous_trade_date: str | None = None
-    if previous_close is not None:
-        previous_trade_date, previous_report = previous_close
-        # No account-state cross-check here, deliberately: the previous close
-        # report described the account as it stood yesterday evening, and the
-        # ledger has legitimately moved since (yesterday's own fills are in
-        # it).  Flagging that as a mismatch would block every replay and
-        # mislabel its plans "signal_without_order".  The report's plans are
-        # still reconciled by order and fill outcome below -- a replay finds
-        # its orders refused as already_filled instead of silently doubled.
-        previous_orders.append(
-            build_paper_orders(
-                previous_report,
-                account=state,
-                policy=policy,
-                trade_date=previous_trade_date,
-                session="close",
-                created_at=created_at,
-            )
-        )
+        order_batches.append(batch)
+        rolling = _state_after_reservations(rolling, batch.orders)
 
     known_order_ids = frozenset(
         transaction.source_action_id
@@ -368,18 +473,29 @@ def run_paper_round(
     tradability = None
     try:
         tradability = load_tradability(store.connection, trade_date=trade_date)
-    except Exception:  # noqa: BLE001 - absence of evidence refuses nothing.
-        tradability = None
+    except Exception as error:  # noqa: BLE001 - the gate must stay visibly on.
+        # load_tradability already turns missing tables and unreadable
+        # calendars into unknowns; an exception here is an unexpected bug.
+        # Swallowing it silently would switch the limit/suspension gate off
+        # with no trace, so the round continues but says so.
+        warnings.append(f"tradability load failed ({error}); gate disabled")
 
-    warnings: list[str] = []
     fill_batches: list[FillBatch] = []
     running_state = state
-    close_bars = load_session_bars(
+    close_bars, bar_warnings = load_session_bars(
         store.connection,
         trade_date=trade_date,
         adjust=adjust,
         require_fresh_close=False,
     )
+    warnings.extend(bar_warnings)
+    fresh_bars, fresh_bar_warnings = load_session_bars(
+        store.connection,
+        trade_date=trade_date,
+        adjust=adjust,
+        require_fresh_close=True,
+    )
+    warnings.extend(fresh_bar_warnings)
     if previous_orders:
         next_open_orders = [
             order
@@ -388,7 +504,7 @@ def run_paper_round(
             if order.trade_date < trade_date
         ]
         if next_open_orders:
-            batch = match_orders(
+            matched = match_orders(
                 next_open_orders,
                 account=running_state,
                 policy=policy,
@@ -398,8 +514,11 @@ def run_paper_round(
                 tradability=tradability,
                 already_filled=known_order_ids,
             )
-            fill_batches.append(batch)
-            running_state = _state_after(running_state, batch.fills)
+            fill_batches.append(matched)
+            running_state = _state_after(
+                running_state,
+                [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
+            )
 
     same_day_close_orders = [
         order
@@ -408,12 +527,6 @@ def run_paper_round(
         for order in batch.orders
     ]
     if same_day_close_orders:
-        fresh_bars = load_session_bars(
-            store.connection,
-            trade_date=trade_date,
-            adjust=adjust,
-            require_fresh_close=True,
-        )
         if not fresh_bars and close_bars:
             warnings.append(
                 f"no daily bar for {trade_date} was ingested after "
@@ -421,7 +534,7 @@ def run_paper_round(
                 f"close-basis fills are refused rather than filled with a "
                 f"stale snapshot"
             )
-        batch = match_orders(
+        matched = match_orders(
             same_day_close_orders,
             account=running_state,
             policy=policy,
@@ -431,24 +544,51 @@ def run_paper_round(
             tradability=tradability,
             already_filled=known_order_ids,
         )
-        fill_batches.append(batch)
-        running_state = _state_after(running_state, batch.fills)
+        fill_batches.append(matched)
+        running_state = _state_after(
+            running_state,
+            [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
+        )
 
     # --- writing --------------------------------------------------------
-    all_fills = [fill for batch in fill_batches for fill in batch.fills]
+    # A fill whose id is already a ledger transaction was absorbed by an
+    # earlier run of this same round (a scheduler retry).  The ledger will
+    # dedupe it anyway, but the round must not count it twice either.
+    all_fills = [
+        fill
+        for batch in fill_batches
+        for fill in batch.fills
+        if fill.fill_id not in ledger_fill_ids
+    ]
     receipt = None
     pnl = None
     held_symbols = frozenset(state.held_symbols)
     if all_fills or held_symbols:
+        # Marks prefer a fresh close bar; a symbol whose only bar is stale is
+        # still marked (settlement needs every held symbol marked), but the
+        # report says so -- a half-day close must not masquerade as the close.
         prices = {symbol: bar.close for symbol, bar in close_bars.items()}
-        prior_reports: dict[str, Mapping[str, Any]] = dict(same_day_reports)
-        if previous_close is not None and previous_trade_date is not None:
-            prior_reports[previous_trade_date] = previous_close[1]
+        prices.update({symbol: bar.close for symbol, bar in fresh_bars.items()})
+        stale_marks = sorted(set(close_bars) - set(fresh_bars))
+        if stale_marks:
+            warnings.append(
+                f"settlement marks for {', '.join(stale_marks)} used bars not "
+                f"ingested after {_CLOSE_BAR_FRESH_AT[0]:02d}:"
+                f"{_CLOSE_BAR_FRESH_AT[1]:02d}"
+            )
+        prior_reports: dict[str, Mapping[str, Any]] = {}
+        for report in (
+            *same_day_reports.values(),
+            *([previous_close[1]] if previous_close is not None else []),
+        ):
+            report_id = report.get("report_id")
+            if isinstance(report_id, str):
+                prior_reports[report_id] = report
         risk_per_share, risk_warnings = _risk_per_share(
             all_fills,
             held_symbols=held_symbols,
             reports=prior_reports,
-            bars=close_bars,
+            marks=prices,
             profiles=position_profiles or {},
         )
         warnings.extend(risk_warnings)
@@ -488,6 +628,7 @@ def run_paper_round(
         ],
         [*order_batches, *previous_orders],
         fill_batches,
+        known_transaction_ids=ledger_fill_ids,
     )
     return PaperRoundResult(
         trade_date=trade_date,

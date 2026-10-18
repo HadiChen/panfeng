@@ -235,6 +235,10 @@ class PaperAccountState:
             value = getattr(self, name)
             if not isinstance(value, Decimal):
                 raise ValueError(f"{name} must be a Decimal")
+        if self.cash_reserved < 0:
+            raise ValueError("cash_reserved must not be negative")
+        if self.used_risk_budget < 0:
+            raise ValueError("used_risk_budget must not be negative")
         if isinstance(self.max_positions, bool) or not isinstance(
             self.max_positions, int
         ):
