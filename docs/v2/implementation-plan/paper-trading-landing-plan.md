@@ -172,6 +172,38 @@
 - **任务**：决策后接执行轮（建议并入收盘轮：收盘重抓完整日线 → 决策 → 若有可执行信号 → 撮合 → 写回）。产出模拟账的**真实胜率/盈亏/最大回撤**，并与当日信号、walk-forward 回测三方对账。
 - **验收标准**：连续 N 个交易日后，模拟账盈亏可由成交记录复算；信号中标记的可执行动作与模拟账实际成交一一对应（无"说了没做"或"做了没说"）；输出 paper 报告（复用 `paper_evidence.py` 证据链）。
 - **依赖**：PT-4。
+- **状态**：✅ 代码完成（2026-10-18），持续运行验收（"连续 N 个交易日"）待真实轮次累积。新增
+  `panfeng/execution/pnl.py`（成交独立复算）、`panfeng/execution/reconcile.py`（三方对账）、
+  `panfeng/execution/round.py`（收盘执行轮编排）、`tools/paper_round.py`（CLI）。要点：
+  - **复算是自己算的，不是读账本的数**：`replay_pnl` 从交易流水重建每笔平仓交易（FIFO、
+    按量分摊费用、份额锚定原始手数——同一 lot 无论卖出怎么拆分，每股分摊的费用恒定，
+    最后一口吃掉精确残差，份额总和恒等于整笔费用）、已实现盈亏曲线、胜率与最大回撤。
+    卖出超过持仓 = 流水断裂，直接报错而不是静默截断。
+  - **对账把每个计划判成三类之一**：`executed`（计划→委托→成交）、`refused`（下单被拒或
+    撮合被拒，带 reason——市场安静时拒绝是常态，不是违规）、`violation`。violation 四种形状
+    全部点名：`signal_without_order`（说了没做）、`fill_without_signal`（做了没说）、
+    `order_without_fill_outcome`（委托没了下文）、`order_without_signal`（无主委托）。
+    `consistent` 就是"violation 为零"，不是"没亏钱"。
+  - **时点纪律**：昨日 close 轮的决策只能以今日**开盘价**（`next_open`）撮合；今日
+    preopen/intraday 的决策以今日**收盘价**（`close`）撮合，且 bar 的 `ingested_at` 必须
+    ≥ 15:05（午间抓的半成品 bar 不许冒充收盘价）；**当日 close 报告绝不当日消费**——它的
+    计划明天才轮到撮合，今天参与对账只会误报。价位带是"不许追"：close 冲出带上沿照样拒。
+  - **账户状态以账本为真**：报告的 `cash_available` 与账本差超过一分即记
+    `account_state_mismatch`，该报告的委托一个都不建（fail-closed）；成交与持有风险预算由
+    `risk_per_share`（买入=成交价−计划失效价；老仓=档案 planned_invalidation 对当日 mark）
+    重算，跌破失效价记 warning 并归零距离——报告必须浮出"已在止损下方"这一事实。
+  - **入口**：`run_paper_round(store, calendar, trade_date, reports, previous_close, policy,
+    max_positions, now, ...)`；CLI `tools/paper_round.py` 负责 run_dir 定位、sha256 sidecar
+    校验、从 `automation.local.yaml` 读费率绑定、结果 JSON+MD 落盘
+    （`data/reports/v2/<date>-paper/`）。收盘 automation 在 heartbeat 后追加调用即可接入。
+  - **previous_close 报告不做账户状态核对（变异测试逼出来的设计修正）**：隔日重放时账本
+    必然已前进（昨天的成交在里面），照 same-day 口径核对必然 mismatch，会把重放误判成
+    `signal_without_order`。其计划仍由委托/成交结果正常对账——重放轮的委托在撮合层以
+    `already_filled` 拒绝，幂等由内容寻址 id + 拒单保证，而不是靠跳过建单。
+  - 测试 31 条（pnl 10 / reconcile 12 / round 9），变异 18/18 全杀、0 存活（含：FIFO→LIFO、
+    费用分摊漂移、卖费漏计、桶泄漏、超卖截断、胜率虚高、四类 violation 弱化、容差放宽、
+    consistent 硬编码、next_open→close、陈旧 bar 放行、mismatch 不拦截、买单风险归零、
+    跌破止损静默、重放保护禁用）。
 
 ---
 

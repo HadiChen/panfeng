@@ -1,0 +1,501 @@
+"""PT-5: the paper execution round -- decisions in, settled account out.
+
+One round covers one trade date *T* and runs after the close heartbeat (the
+daily bar for T must be final).  It is the only place where the paper
+pipeline's four layers meet, and it treats every layer's output as an
+immutable input to the next:
+
+1. decisions -- the frozen v2 reports of T (preopen, intraday) and of the
+   previous trading day (close) are read from disk, hash-checked by the CLI;
+2. orders   -- each report is projected into a batch.  Same-day reports are
+   sized against the ledger as of T's open; the previous close report is
+   sized one day late (the ledger has already moved), which the report notes
+   honestly rather than pretending a time machine exists;
+3. matching -- two runs: yesterday's close decisions fill at T's *open*
+   (``next_open``); today's preopen/intraday decisions fill at T's *close*
+   (``close``).  T-1's own preopen/intraday fills were settled at T-1's round
+   and are excluded by ``already_filled``;
+4. writing  -- all fills settle into the lot ledger, which recomputes cash,
+   lots, T+1 and the used risk budget, and refuses anything it cannot
+   reconcile to the cent.
+
+Afterwards the round replays the *whole* transaction history with its own
+arithmetic (``pnl.replay_pnl``) and reconciles plans to orders to fills
+(``reconcile.reconcile_round``).  Both results are returned for the report;
+neither can silently pass, because both are recomputations, not assertions.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Any, Mapping, Sequence
+
+from panfeng.data.time_context import TradingCalendar
+from panfeng.execution.broker import (
+    FILL_BASIS_CLOSE,
+    FILL_BASIS_NEXT_OPEN,
+    SESSIONS_DECIDED_BEFORE_CLOSE,
+    FillBatch,
+    SessionBar,
+    match_orders,
+)
+from panfeng.execution.orders import (
+    PaperAccountState,
+    PositionState,
+    build_paper_orders,
+)
+from panfeng.execution.pnl import replay_pnl
+from panfeng.execution.reconcile import (
+    ReconciliationReport,
+    reconcile_account_state,
+    reconcile_round,
+)
+from panfeng.execution.settlement import (
+    PAPER_ACCOUNT_ID,
+    settle_into_store,
+)
+from panfeng.portfolio.budget import BudgetPolicy
+from panfeng.portfolio.tradability import load_tradability
+from panfeng.storage.duckdb_store import DuckDBStore
+
+#: A close-basis fill may only use a daily bar ingested after the market
+#: closed: 15:05 Beijing time on the trade date.  A bar ingested at noon is a
+#: half-built intraday snapshot, and filling "the close" with it is a
+#: look-ahead dressed up as efficiency.
+_CLOSE_BAR_FRESH_AT = (15, 5)
+
+_SAME_DAY_SESSIONS = ("preopen", "intraday")
+
+
+class PaperRoundError(RuntimeError):
+    """The round cannot be run as asked."""
+
+
+@dataclass(frozen=True)
+class PaperRoundResult:
+    trade_date: str
+    order_batches: tuple[Any, ...]
+    fill_batches: tuple[FillBatch, ...]
+    receipt: Any
+    pnl: Any
+    reconciliation: ReconciliationReport
+    state_mismatches: tuple[dict[str, Any], ...] = ()
+    warnings: tuple[str, ...] = field(default=())
+
+    @property
+    def fills(self) -> list[Any]:
+        return [fill for batch in self.fill_batches for fill in batch.fills]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "trade_date": self.trade_date,
+            "order_batches": [batch.to_dict() for batch in self.order_batches],
+            "fill_batches": [batch.to_dict() for batch in self.fill_batches],
+            "settlement": self.receipt.to_dict() if self.receipt else None,
+            "pnl": self.pnl.to_dict() if self.pnl else None,
+            "reconciliation": self.reconciliation.to_dict(),
+            "state_mismatches": list(self.state_mismatches),
+            "warnings": list(self.warnings),
+        }
+
+
+def _bar_price(value: object) -> Decimal:
+    if value is None:
+        raise PaperRoundError("daily bar price column is null")
+    return Decimal(str(value))
+
+
+def load_session_bars(
+    connection: Any,
+    *,
+    trade_date: str,
+    adjust: str,
+    require_fresh_close: bool,
+) -> dict[str, SessionBar]:
+    """Today's daily bars, as the broker may use them.
+
+    A bar ingested before 15:05 of the trade date is an intraday snapshot;
+    for close-basis matching it is refused per symbol rather than silently
+    filled with -- the missing bar becomes a ``bar_missing`` refusal, which is
+    the honest outcome.
+    """
+
+    rows = connection.execute(
+        """
+        SELECT thscode, open, close, high, low, ingested_at
+        FROM daily_bars
+        WHERE trade_date = ? AND adjust = ?
+        ORDER BY thscode
+        """,
+        [trade_date, adjust],
+    ).fetchall()
+    fresh_from = datetime.fromisoformat(
+        f"{trade_date}T{_CLOSE_BAR_FRESH_AT[0]:02d}:{_CLOSE_BAR_FRESH_AT[1]:02d}:00"
+    )
+    bars: dict[str, SessionBar] = {}
+    for symbol, open_, close, high, low, ingested_at in rows:
+        if require_fresh_close and ingested_at is not None:
+            # DuckDB TIMESTAMP is naive; ingestion writes Beijing wall-clock,
+            # so compare naive against naive and never shift it.
+            if ingested_at < fresh_from:
+                continue
+        bars[str(symbol)] = SessionBar(
+            symbol=str(symbol),
+            trade_date=trade_date,
+            close=_bar_price(close),
+            open=_bar_price(open_) if open_ is not None else None,
+            high=_bar_price(high) if high is not None else None,
+            low=_bar_price(low) if low is not None else None,
+        )
+    return bars
+
+
+def _paper_state_from_ledger(snapshot: Any, *, max_positions: int) -> PaperAccountState:
+    account = snapshot.account
+    positions = {
+        position.symbol: PositionState(
+            symbol=position.symbol,
+            total_quantity=int(position.total_quantity),
+            sellable_quantity=int(getattr(position, "sellable_quantity", 0) or 0),
+            locked_quantity=int(getattr(position, "locked_quantity", 0) or 0),
+        )
+        for position in snapshot.portfolio.positions
+    }
+    return PaperAccountState(
+        account_id=account.account_id,
+        cash_available=account.cash_available,
+        cash_reserved=account.cash_reserved,
+        risk_budget=account.risk_budget,
+        used_risk_budget=account.used_risk_budget,
+        max_positions=max_positions,
+        positions=positions,
+    )
+
+
+def _state_after(state: PaperAccountState, fills: Sequence[Any]) -> PaperAccountState:
+    """The account view after a matching run spent what its fills cost."""
+
+    if not fills:
+        return state
+    spent = sum((fill.cash_impact for fill in fills), Decimal("0"))
+    return PaperAccountState(
+        account_id=state.account_id,
+        cash_available=state.cash_available + spent,
+        cash_reserved=state.cash_reserved,
+        risk_budget=state.risk_budget,
+        used_risk_budget=state.used_risk_budget,
+        max_positions=state.max_positions,
+        positions=state.positions,
+    )
+
+
+def _plan_invalidation(report: Mapping[str, Any], symbol: str) -> Decimal | None:
+    plans = report.get("execution_plans") or []
+    for item in plans:
+        if not isinstance(item, Mapping) or item.get("symbol") != symbol:
+            continue
+        plan = item.get("plan")
+        if isinstance(plan, Mapping):
+            raw = plan.get("invalidation")
+            if isinstance(raw, (str, int, float, Decimal)) and not isinstance(
+                raw, bool
+            ):
+                return Decimal(str(raw))
+    return None
+
+
+def _risk_per_share(
+    fills: Sequence[Any],
+    *,
+    held_symbols: frozenset[str],
+    reports: Mapping[str, Mapping[str, Any]],
+    bars: Mapping[str, SessionBar],
+    profiles: Mapping[str, Mapping[str, Any]],
+) -> tuple[dict[str, Decimal], list[str]]:
+    """Stop distance per held symbol, stated -- never assumed zero.
+
+    A symbol bought today takes its distance from the plan's invalidation at
+    the actual fill price.  A symbol held from before takes it from the
+    position profile's planned invalidation against today's close.  Neither
+    source available means the settlement itself will refuse (PT-4); here a
+    profile reading at-or-below its stop is recorded as a warning and floors
+    at zero -- the position is already past its thesis, which the report must
+    surface, not bury.
+    """
+
+    risk: dict[str, Decimal] = {}
+    warnings: list[str] = []
+    buy_fills = [fill for fill in fills if fill.side == "buy"]
+    for fill in buy_fills:
+        invalidation = None
+        for report in reports.values():
+            invalidation = _plan_invalidation(report, fill.symbol)
+            if invalidation is not None:
+                break
+        if invalidation is None:
+            raise PaperRoundError(
+                f"fill for {fill.symbol} has no plan invalidation to state its "
+                f"risk; refusing to assume a stop"
+            )
+        distance = fill.price - invalidation
+        if distance <= 0:
+            warnings.append(
+                f"{fill.symbol} filled at {fill.price} at/below its invalidation "
+                f"{invalidation}; risk distance floored at zero"
+            )
+            distance = Decimal("0")
+        risk[fill.symbol] = distance
+    for symbol in sorted(held_symbols):
+        if symbol in risk:
+            continue
+        profile = profiles.get(symbol)
+        raw = (profile or {}).get("planned_invalidation")
+        if raw is None:
+            continue  # settle_fills refuses a held symbol with no stop.
+        invalidation = Decimal(str(raw))
+        bar = bars.get(symbol)
+        if bar is None:
+            continue  # settle_fills refuses a held symbol with no mark.
+        distance = bar.close - invalidation
+        if distance <= 0:
+            warnings.append(
+                f"{symbol} mark {bar.close} at/below its invalidation "
+                f"{invalidation}; risk distance floored at zero"
+            )
+            distance = Decimal("0")
+        risk[symbol] = distance
+    return risk, warnings
+
+
+def run_paper_round(
+    *,
+    store: DuckDBStore,
+    calendar: TradingCalendar,
+    trade_date: str,
+    reports: Mapping[str, Mapping[str, Any]],
+    previous_close: tuple[str, Mapping[str, Any]] | None,
+    policy: BudgetPolicy,
+    max_positions: int,
+    now: datetime,
+    adjust: str = "forward",
+    position_profiles: Mapping[str, Mapping[str, Any]] | None = None,
+    paper_account_ids: frozenset[str] = frozenset({PAPER_ACCOUNT_ID}),
+) -> PaperRoundResult:
+    """Run one paper execution round for ``trade_date``.
+
+    ``reports`` maps same-day session name to the frozen decision report of
+    that session (``preopen``/``intraday``).  A same-day ``close`` report is
+    deliberately not consumed here: its plans may only fill at the next
+    session's open, so tomorrow's round picks it up as ``previous_close`` --
+    reconciling it today would either double-count plans that have not had
+    their turn, or invent fills for them.  ``previous_close`` is the previous
+    trading day's close report paired with its date.
+    """
+
+    if not isinstance(store, DuckDBStore):
+        raise PaperRoundError("store must be a DuckDBStore")
+    if store.read_only:
+        raise PaperRoundError("the paper round needs a writable store")
+    from panfeng.portfolio.account import PortfolioRepository
+
+    repository = PortfolioRepository(store)
+    snapshot = repository.load(PAPER_ACCOUNT_ID, calendar=calendar)
+    state = _paper_state_from_ledger(snapshot, max_positions=max_positions)
+
+    same_day_reports: dict[str, Mapping[str, Any]] = {}
+    for session in _SAME_DAY_SESSIONS:
+        report = reports.get(session)
+        if report is not None:
+            same_day_reports[session] = report
+
+    # --- orders ---------------------------------------------------------
+    state_mismatches: list[dict[str, Any]] = []
+    order_batches: list[Any] = []
+    created_at = now.astimezone(timezone.utc).isoformat()
+    for session in _SAME_DAY_SESSIONS:
+        report = same_day_reports.get(session)
+        if report is None:
+            continue
+        mismatch = reconcile_account_state(
+            report,
+            cash_available=state.cash_available,
+            cash_reserved=state.cash_reserved,
+        )
+        if mismatch is not None:
+            state_mismatches.append(mismatch)
+            continue
+        order_batches.append(
+            build_paper_orders(
+                report,
+                account=state,
+                policy=policy,
+                trade_date=trade_date,
+                session=session,
+                created_at=created_at,
+            )
+        )
+    previous_orders: list[Any] = []
+    previous_trade_date: str | None = None
+    if previous_close is not None:
+        previous_trade_date, previous_report = previous_close
+        # No account-state cross-check here, deliberately: the previous close
+        # report described the account as it stood yesterday evening, and the
+        # ledger has legitimately moved since (yesterday's own fills are in
+        # it).  Flagging that as a mismatch would block every replay and
+        # mislabel its plans "signal_without_order".  The report's plans are
+        # still reconciled by order and fill outcome below -- a replay finds
+        # its orders refused as already_filled instead of silently doubled.
+        previous_orders.append(
+            build_paper_orders(
+                previous_report,
+                account=state,
+                policy=policy,
+                trade_date=previous_trade_date,
+                session="close",
+                created_at=created_at,
+            )
+        )
+
+    known_order_ids = frozenset(
+        transaction.source_action_id
+        for transaction in snapshot.portfolio.transactions
+        if transaction.source_action_id
+    )
+
+    # --- matching -------------------------------------------------------
+    tradability = None
+    try:
+        tradability = load_tradability(store.connection, trade_date=trade_date)
+    except Exception:  # noqa: BLE001 - absence of evidence refuses nothing.
+        tradability = None
+
+    warnings: list[str] = []
+    fill_batches: list[FillBatch] = []
+    running_state = state
+    close_bars = load_session_bars(
+        store.connection,
+        trade_date=trade_date,
+        adjust=adjust,
+        require_fresh_close=False,
+    )
+    if previous_orders:
+        next_open_orders = [
+            order
+            for batch in previous_orders
+            for order in batch.orders
+            if order.trade_date < trade_date
+        ]
+        if next_open_orders:
+            batch = match_orders(
+                next_open_orders,
+                account=running_state,
+                policy=policy,
+                bars=close_bars,
+                trade_date=trade_date,
+                fill_basis=FILL_BASIS_NEXT_OPEN,
+                tradability=tradability,
+                already_filled=known_order_ids,
+            )
+            fill_batches.append(batch)
+            running_state = _state_after(running_state, batch.fills)
+
+    same_day_close_orders = [
+        order
+        for batch in order_batches
+        if batch.session in SESSIONS_DECIDED_BEFORE_CLOSE
+        for order in batch.orders
+    ]
+    if same_day_close_orders:
+        fresh_bars = load_session_bars(
+            store.connection,
+            trade_date=trade_date,
+            adjust=adjust,
+            require_fresh_close=True,
+        )
+        if not fresh_bars and close_bars:
+            warnings.append(
+                f"no daily bar for {trade_date} was ingested after "
+                f"{_CLOSE_BAR_FRESH_AT[0]:02d}:{_CLOSE_BAR_FRESH_AT[1]:02d}; "
+                f"close-basis fills are refused rather than filled with a "
+                f"stale snapshot"
+            )
+        batch = match_orders(
+            same_day_close_orders,
+            account=running_state,
+            policy=policy,
+            bars=fresh_bars,
+            trade_date=trade_date,
+            fill_basis=FILL_BASIS_CLOSE,
+            tradability=tradability,
+            already_filled=known_order_ids,
+        )
+        fill_batches.append(batch)
+        running_state = _state_after(running_state, batch.fills)
+
+    # --- writing --------------------------------------------------------
+    all_fills = [fill for batch in fill_batches for fill in batch.fills]
+    receipt = None
+    pnl = None
+    held_symbols = frozenset(state.held_symbols)
+    if all_fills or held_symbols:
+        prices = {symbol: bar.close for symbol, bar in close_bars.items()}
+        prior_reports: dict[str, Mapping[str, Any]] = dict(same_day_reports)
+        if previous_close is not None and previous_trade_date is not None:
+            prior_reports[previous_trade_date] = previous_close[1]
+        risk_per_share, risk_warnings = _risk_per_share(
+            all_fills,
+            held_symbols=held_symbols,
+            reports=prior_reports,
+            bars=close_bars,
+            profiles=position_profiles or {},
+        )
+        warnings.extend(risk_warnings)
+        receipt = settle_into_store(
+            store,
+            account_id=PAPER_ACCOUNT_ID,
+            fills=all_fills,
+            calendar=calendar,
+            prices=prices,
+            risk_per_share=risk_per_share,
+            snapshot_at=now,
+            paper_account_ids=paper_account_ids,
+        )
+        settled = repository.load(PAPER_ACCOUNT_ID, calendar=calendar)
+        pnl = replay_pnl(
+            [
+                {
+                    "symbol": transaction.symbol,
+                    "side": transaction.side,
+                    "role": transaction.role,
+                    "strategy_id": transaction.strategy_id,
+                    "executed_at": transaction.executed_at.isoformat(),
+                    "quantity": transaction.quantity,
+                    "price": transaction.price,
+                    "fee": transaction.fee,
+                }
+                for transaction in settled.portfolio.transactions
+            ],
+            initial_cash=settled.account.starting_cash,
+        )
+
+    # --- accounting for what was said ------------------------------------
+    reconciliation = reconcile_round(
+        [
+            *same_day_reports.values(),
+            *([previous_close[1]] if previous_close is not None else []),
+        ],
+        [*order_batches, *previous_orders],
+        fill_batches,
+    )
+    return PaperRoundResult(
+        trade_date=trade_date,
+        order_batches=tuple([*order_batches, *previous_orders]),
+        fill_batches=tuple(fill_batches),
+        receipt=receipt,
+        pnl=pnl,
+        reconciliation=reconciliation,
+        state_mismatches=tuple(state_mismatches),
+        warnings=tuple(warnings),
+    )
