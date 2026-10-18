@@ -315,33 +315,12 @@ def load_pool_artifact(path) -> dict[str, Any]:
 def validate_pool_is_observation_only(payload: Mapping[str, Any]) -> None:
     """对抗性不变量：池工件不得携带买点/仓位/止损/任何账户动作字段。"""
 
-    forbidden = {
-        "action_type",
-        "position_size",
-        "stop_loss",
-        "invalidation",
-        "entry_band",
-        "buy",
-        "sell",
-        "order",
-        "final_actions",
-        "position_actions",
-        "execution_plan",
-    }
+    from panfeng.screening.guards import (
+        ObservationOnlyViolation,
+        validate_observation_only,
+    )
 
-    def _walk(node: object, depth: int = 0) -> None:
-        if depth > 6:
-            return
-        if isinstance(node, Mapping):
-            for key in node:
-                if str(key).lower() in forbidden:
-                    raise CandidatePoolBlockedError(
-                        f"pool artifact carries action-like field: {key}"
-                    )
-            for value in node.values():
-                _walk(value, depth + 1)
-        elif isinstance(node, (list, tuple)):
-            for item in node:
-                _walk(item, depth + 1)
-
-    _walk(payload)
+    try:
+        validate_observation_only(payload)
+    except ObservationOnlyViolation as exc:
+        raise CandidatePoolBlockedError(str(exc)) from exc

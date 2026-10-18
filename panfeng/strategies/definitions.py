@@ -220,4 +220,55 @@ SETUP_DEFINITIONS: tuple[StrategyDefinition, ...] = tuple(
 
 
 def default_registry() -> StrategyRegistry:
-    return StrategyRegistry(V1_DEFINITIONS + V2_DEFINITIONS + SETUP_DEFINITIONS)
+    return StrategyRegistry(
+        V1_DEFINITIONS + V2_DEFINITIONS + SETUP_DEFINITIONS + RESEARCH_DEFINITIONS
+    )
+
+
+#: Batch 37/38 research families (P3-1a/1b): cross-sectional factor ranking and
+#: sector-rotation ranking.  They output ranks/tiers only — never candidates —
+#: so they stay ``candidate`` (never eligible) and carry research-only output
+#: contracts with no action fields.
+_RESEARCH_FACTORS = (
+    FieldRequirement("daily_history", "required"),
+    FieldRequirement("benchmark_daily_history", "required"),
+)
+
+FACTOR_RANK_DEFINITION = StrategyDefinition(
+    strategy_id="cross_section_factor_rank",
+    strategy_version="1.0.0",
+    family="cross_section_factor",
+    applicable_market_regimes=("trend", "range", "weak"),
+    input_requirements=_RESEARCH_FACTORS,
+    output_contract=OutputContract(("rank", "tier", "factor_values", "reason_codes")),
+    candidate_rules=(
+        "rank only: per-factor cross-sectional ranks + median-rank tiers",
+        "quality/growth/value factors are data-gated (no fundamentals source)",
+        "artifact is research-only; never generates account actions",
+    ),
+    validation_status=ValidationStatus.UNVALIDATED.value,
+    evidence_basis="factor_oos_ic",
+)
+
+SECTOR_ROTATION_DEFINITION = StrategyDefinition(
+    strategy_id="sector_rotation_rank",
+    strategy_version="1.0.0",
+    family="sector_rotation",
+    applicable_market_regimes=("trend", "range", "weak"),
+    input_requirements=_RESEARCH_FACTORS,
+    output_contract=OutputContract(
+        ("rank", "sector_stage", "relative_strength", "reason_codes")
+    ),
+    candidate_rules=(
+        "rank only: sector_stage + relative strength over in-DB indices",
+        "acceleration_climax flagged as chase risk; benchmark retreat => risk_off",
+        "artifact is research-only; never generates account actions",
+    ),
+    validation_status=ValidationStatus.UNVALIDATED.value,
+    evidence_basis="factor_oos_ic",
+)
+
+RESEARCH_DEFINITIONS: tuple[StrategyDefinition, ...] = (
+    FACTOR_RANK_DEFINITION,
+    SECTOR_ROTATION_DEFINITION,
+)
