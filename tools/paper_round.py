@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
         for session in _SESSIONS
         if (report := _frozen_report(run_root, day.isoformat(), session)) is not None
     }
-    if not reports:
+    if not reports and args.bootstrap_starting_cash is None:
         print(f"paper round blocked: no frozen report for {day}", file=sys.stderr)
         return 1
 
@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
                 [PAPER_ACCOUNT_ID],
             ).fetchall()
         ]
+        created = False
         if not existing_ids:
             if args.bootstrap_starting_cash is None:
                 print(
@@ -181,25 +182,39 @@ def main(argv: list[str] | None = None) -> int:
                 cash_reserved=policy.hard_risk_cash_reserve,
                 snapshot_at=snapshot_at,
             )
+            created = True
         previous_day = calendar.previous_trade_date(day)
         previous_close = None
-        if previous_day is not None:
+        if previous_day is not None and reports:
             previous_report = _frozen_report(
                 run_root, previous_day.isoformat(), "close"
             )
             if previous_report is not None:
                 previous_close = (previous_day.isoformat(), previous_report)
-        result = run_paper_round(
-            store=store,
-            calendar=calendar,
-            trade_date=day.isoformat(),
-            reports=reports,
-            previous_close=previous_close,
-            policy=policy,
-            max_positions=args.max_positions,
-            now=snapshot_at,
-            adjust=args.adjust,
+        result = (
+            run_paper_round(
+                store=store,
+                calendar=calendar,
+                trade_date=day.isoformat(),
+                reports=reports,
+                previous_close=previous_close,
+                policy=policy,
+                max_positions=args.max_positions,
+                now=snapshot_at,
+                adjust=args.adjust,
+            )
+            if reports
+            else None
         )
+
+    if result is None:
+        # Bootstrap-only invocation: there is nothing to execute, and
+        # inventing a round without a frozen report would be exactly the
+        # "run a market session on a non-trading day" shape the calendar
+        # guard refuses.
+        verb = "created" if created else "already exists"
+        print(f"paper account {PAPER_ACCOUNT_ID} {verb}; no report for {day}")
+        return 0
 
     bundle_dir = run_root / f"{day.isoformat()}-paper"
     bundle_dir.mkdir(parents=True, exist_ok=True)

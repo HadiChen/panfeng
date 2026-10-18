@@ -31,8 +31,12 @@ from panfeng.execution.broker import FillBatch
 from panfeng.execution.orders import PaperOrderBatch
 
 _ACTION_PLAN_KEYS = frozenset(
-    {"open", "add", "reduce", "exit", "positive_t", "inverse_t"}
+    {"open", "add", "reduce", "exit", "positive_t", "inverse_t", "no_action"}
 )
+#: A plan the decision layer marked "nothing to do".  Real close-session
+#: reports carry one per watchlist symbol, always non-executable; keeping it
+#: in the key set means the reconciliation reads real reports as they are,
+#: and an executable ``no_action`` would still be named as a violation.
 
 
 class ReconciliationError(ValueError):

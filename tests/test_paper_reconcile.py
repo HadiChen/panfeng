@@ -237,6 +237,33 @@ def test_a_non_executable_plan_owes_nothing():
     assert result.counts["plans_actionable"] == 0
 
 
+def test_a_real_close_report_full_of_no_action_reconciles_clean():
+    # Real close-session reports carry one ``no_action`` plan per watchlist
+    # symbol, all non-executable.  A reconciliation that rejected the shape
+    # would refuse every quiet day, which is most days.
+    plans = [
+        {
+            "symbol": symbol,
+            "plan": {
+                "action_type": "no_action",
+                "order_side": "none",
+                "executable": False,
+                "entry_band": None,
+                "invalidation": 27.89,
+            },
+        }
+        for symbol in ("000426.SZ", "000603.SZ")
+    ]
+    report = {
+        "report_id": REPORT_ID,
+        "account_constraints": {"cash_available": "100000", "cash_reserved": "10000"},
+        "execution_plans": plans,
+    }
+    result = reconcile_round([report], [], [])
+    assert result.consistent
+    assert result.counts["plans_actionable"] == 0
+
+
 def test_a_batch_citing_an_unknown_report_is_rejected():
     with pytest.raises(ReconciliationError, match="not one of the reports"):
         reconcile_round(
