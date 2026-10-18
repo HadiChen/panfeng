@@ -1,10 +1,19 @@
-import { describe, expect, it } from "@rstest/core";
+import { describe, expect, it, rstest } from "@rstest/core";
 import { screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { decisionTimeseries } from "../test/fixtures";
 import { server } from "../test/server";
 import { DecisionTimeseriesPage } from "./DecisionTimeseriesPage";
 import { renderPage, setupPageServer } from "./pageTestUtils";
+
+// jsdom 没有真实的布局/Canvas 环境，ECharts 无法初始化；单测只验证页面层
+// 契约消费（来源状态/样本数/缺口/动作逐字渲染），真实图表由 Playwright
+// 真浏览器验证（web/e2e/decision-timeseries.spec.ts）。
+rstest.mock("../components/EChartsTimeSeries", () => ({
+  EChartsTimeSeries: () => (
+    <div data-testid="timeseries-chart" role="img" aria-label="v2 只读时序图" />
+  ),
+}));
 
 setupPageServer();
 

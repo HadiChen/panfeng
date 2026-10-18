@@ -374,4 +374,13 @@ export interface paths {
   "/api/v1/reports/{report_id}/data-quality": { get: unknown };
   "/api/v1/reports/{report_id}/reviews": { get: unknown };
   "/api/v1/reviews/{review_id}": { get: unknown };
+  "/api/v2/decisions": { get: unknown };
+  "/api/v2/decisions/latest": { get: unknown };
+  "/api/v2/decisions/{report_id}": { get: unknown };
+  "/api/v2/decisions/{report_id}/account": { get: unknown };
+  "/api/v2/decisions/{report_id}/candidates/{candidate_id}": { get: unknown };
+  "/api/v2/decisions/{report_id}/data-quality": { get: unknown };
+  "/api/v2/decisions/{report_id}/evidence": { get: unknown };
+  "/api/v2/decisions/{report_id}/review": { get: unknown };
+  "/api/v2/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
 }

@@ -43,6 +43,39 @@ const config: Configuration = {
       },
     ],
   },
+  // P3-3 / TODO:786, 799: 第三方依赖级分包。echarts（体量大且只有时序页用到，
+  // 配合组件级动态 import 单独成块）、semi-ui 与 react 全家桶各自成 vendor 块，
+  // 主入口只保留业务代码与框架引导。
+  optimization: {
+    splitChunks: {
+      chunks: "all",
+      cacheGroups: {
+        echarts: {
+          test: /[\\/]node_modules[\\/]echarts[\\/]|zrender/,
+          name: "vendor-echarts",
+          priority: 30,
+          reuseExistingChunk: true,
+        },
+        semi: {
+          test: /[\\/]node_modules[\\/]@douyinfe[\\/]/,
+          name: "vendor-semi",
+          priority: 20,
+          reuseExistingChunk: true,
+        },
+        reactVendor: {
+          test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|@tanstack|scheduler)[\\/]/,
+          name: "vendor-react",
+          priority: 10,
+          reuseExistingChunk: true,
+        },
+      },
+    },
+  },
+  performance: {
+    // P3-3 / TODO:799: 包体警告保持开启，优化前后产物大小记录在批次证据里。
+    maxAssetSize: 300 * 1024,
+    maxEntrypointSize: 500 * 1024,
+  },
   plugins:
     process.env.NODE_ENV === "test"
       ? [new rspack.HtmlRspackPlugin({ template: "./index.html" })]

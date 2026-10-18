@@ -331,6 +331,141 @@ def create_app(
             prior_close = service.prior_close(thscode=tsc, trade_date=trade_date)
         return decision_service.timeseries(rid, tsc, bars, prior_close)
 
+    # --- P3-3 / TODO:780-784: 独立 /api/v2 只读命名空间 -------------------
+    # v2 路由与 v1 共享同一 fail-closed 投影服务与强类型响应模型（模型本身就是
+    # v2 契约，v1 不得用自有字段覆盖）；命名空间独立，写方法显式拒绝。
+    @app.get("/api/v2/decisions", response_model=DecisionListResponse)
+    def v2_decisions(
+        trade_date: date | None = Query(default=None),
+        trade_date_from: date | None = Query(default=None),
+        trade_date_to: date | None = Query(default=None),
+        session: str | None = Query(default=None),
+        status: DecisionStatus | None = Query(default=None),
+        limit: int = Query(default=DEFAULT_DECISION_LIMIT, ge=1, le=MAX_DECISION_LIMIT),
+        cursor: str | None = Query(default=None),
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionListResponse:
+        return decision_service.list_decisions(
+            DecisionFilters(
+                trade_date=trade_date,
+                trade_date_from=trade_date_from,
+                trade_date_to=trade_date_to,
+                session=session,
+                status=status,
+            ),
+            limit=limit,
+            cursor=cursor,
+        )
+
+    @app.get("/api/v2/decisions/latest", response_model=DecisionDetail)
+    def v2_latest_decision(
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.latest()
+
+    @app.get("/api/v2/decisions/{report_id}", response_model=DecisionDetail)
+    def v2_decision_detail(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.detail(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/candidates/{candidate_id}",
+        response_model=CandidateDetail,
+    )
+    def v2_decision_candidate(
+        report_id: str,
+        candidate_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> CandidateDetail:
+        return decision_service.candidate(
+            _bounded_id(report_id, "report_id"),
+            _bounded_id(candidate_id, "candidate_id"),
+        )
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/evidence",
+        response_model=DecisionEvidence,
+    )
+    def v2_decision_evidence(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionEvidence:
+        return decision_service.evidence(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/account",
+        response_model=DecisionAccountSnapshot,
+    )
+    def v2_decision_account(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionAccountSnapshot:
+        return decision_service.account(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/data-quality",
+        response_model=DecisionDataQualityResponse,
+    )
+    def v2_decision_data_quality(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDataQualityResponse:
+        return decision_service.data_quality(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/review",
+        response_model=DecisionReviewHooks,
+    )
+    def v2_decision_review(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionReviewHooks:
+        return decision_service.review(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/timeseries/{thscode}",
+        response_model=DecisionTimeSeriesResponse,
+    )
+    def v2_decision_timeseries(
+        report_id: str,
+        thscode: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+        service: DashboardService = Depends(get_service),
+    ) -> DecisionTimeSeriesResponse:
+        rid = _bounded_id(report_id, "report_id")
+        tsc = _bounded_id(thscode, "thscode")
+        identity = parse_report_id(rid)
+        trade_date = identity.trade_date if identity is not None else None
+        bars: list[dict[str, Any]] = []
+        prior_close: float | None = None
+        if trade_date is not None:
+            bars_response = service.minute_bars(thscode=tsc, trade_date=trade_date)
+            bars = bars_response.get("bars") or []
+            prior_close = service.prior_close(thscode=tsc, trade_date=trade_date)
+        return decision_service.timeseries(rid, tsc, bars, prior_close)
+
+    @app.api_route(
+        "/api/v2/{v2_path:path}",
+        methods=["POST", "PUT", "PATCH", "DELETE"],
+        include_in_schema=False,
+    )
+    def v2_write_methods_rejected(v2_path: str) -> JSONResponse:
+        # TODO:780: 写方法必须明确拒绝，且不得改变账户/批次/工件/运行状态。
+        return JSONResponse(
+            status_code=405,
+            content={
+                "error": {
+                    "code": "v2_read_only",
+                    "message": (
+                        "the v2 dashboard serves GET queries only; "
+                        "write methods are rejected"
+                    ),
+                }
+            },
+        )
+
     install_service_error_mapping(app)
     return app
 

@@ -19,6 +19,7 @@
     "@douyinfe/semi-icons": "^2.102.0",
     "@douyinfe/semi-ui": "^2.102.0",
     "@tanstack/react-query": "^5.102.8",
+    "echarts": "^6.1.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.3"

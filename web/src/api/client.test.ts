@@ -250,3 +250,23 @@ describe("dashboardQueries", () => {
     expect(dashboardQueries.decisionDataQuality("").enabled).toBe(false);
   });
 });
+
+// P3-3 / TODO:789, 794: UI 不提供任何写入口 —— 客户端源码层守卫：
+// 不允许出现非 GET 的 HTTP 方法（下单/撤单/账户写入在客户端就不可能发生）。
+describe("read-only client guard", () => {
+  it("never issues non-GET http methods", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const source = fs.readFileSync(
+      path.resolve(__dirname, "client.ts"),
+      "utf-8",
+    );
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      expect(
+        source.includes(`method: "${method}"`),
+        `client.ts must not issue ${method}`,
+      ).toBe(false);
+    }
+    expect(source.includes('method: "GET"')).toBe(true);
+  });
+});

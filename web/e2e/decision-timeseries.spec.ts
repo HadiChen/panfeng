@@ -33,8 +33,10 @@ test("renders the persisted time-series contract verbatim", async ({
   // Source status is surfaced from the bundle, not re-derived.
   await expect(page.getByText(/partial/).first()).toBeVisible();
 
-  // The overnight gap is an explicit annotation (open 10.5 vs prior 10.0).
-  await expect(page.getByText("5.00%")).toBeVisible();
+  // The overnight gap is an explicit annotation (open 10.5 vs prior 10.0):
+  // it appears both in the ECharts markLine label and the gap table, so
+  // assert at least one rendering is visible (chart + table agree verbatim).
+  await expect(page.getByText("5.00%").first()).toBeVisible();
 
   // The decision action annotation rides the series.
   await expect(page.getByText(/watch_only/).first()).toBeVisible();
