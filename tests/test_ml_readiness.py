@@ -91,6 +91,56 @@ def test_labels_use_forward_window_and_are_time_aligned():
     assert head["label_realized_at"] > head["trade_date"]
 
 
+def test_atr_true_range_does_not_cross_symbols():
+    """TR 的前一收盘必须按标的取：前一只股票的收盘不得进后一只的 TR。"""
+
+    base = build_feature_panel(_panel(symbols=2, n=60))
+    scaled_input = _panel(symbols=2, n=60)
+    mask = scaled_input["thscode"] == "600000.SH"
+    for column in ("open", "high", "low", "close"):
+        scaled_input.loc[mask, column] = scaled_input.loc[mask, column] * 100.0
+    scaled = build_feature_panel(scaled_input)
+
+    rows_base = base[base["thscode"] == "600001.SH"].reset_index(drop=True)
+    rows_scaled = scaled[scaled["thscode"] == "600001.SH"].reset_index(drop=True)
+    # 600001 的特征不得因 600000 的价格量级变化而变化（atr_pct_20 是唯一
+    # 依赖"前一根收盘"的特征，跨标的污染在这里现形）。
+    pd.testing.assert_series_equal(
+        rows_base["atr_pct_20"], rows_scaled["atr_pct_20"], check_names=False
+    )
+
+
+def test_complete_labelled_rows_aligns_features_and_labels():
+    """拟合子集必须同时具备标签与全部特征，且索引与行一一对应。"""
+
+    from panfeng.ml.features import complete_labelled_rows
+
+    panel = build_feature_panel(_panel(symbols=2, n=40))
+    labelled = make_labels(panel, horizon=5, threshold=0.03)
+    complete = complete_labelled_rows(labelled)
+    assert complete["label"].notna().all()
+    assert complete[list(FEATURE_NAMES)].notna().all().all()
+    assert complete.index.is_unique
+    # 没有比"标签非空 ∩ 特征齐全"更多的行。
+    expected = labelled.dropna(subset=["label", *list(FEATURE_NAMES)])
+    assert len(complete) == len(expected)
+
+
+def test_fit_logistic_ignores_rows_with_missing_features():
+    """特征 NaN 的行不得进矩阵把权重污染成 NaN。"""
+
+    frame = pd.DataFrame(
+        {
+            "x1": [0.0, 1.0, float("nan"), 2.0, 1.5],
+            "x2": [1.0, 0.0, 1.0, 1.0, 0.5],
+        }
+    )
+    labels = [0, 1, 1, 0, 1]  # 第三行特征缺失但标签存在
+    model = fit_logistic(frame, labels)
+    assert all(math.isfinite(value) for value in model["weights"].values())
+    assert math.isfinite(model["bias"])
+
+
 # ---------------- readiness ----------------
 
 

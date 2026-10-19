@@ -18,7 +18,12 @@ import duckdb
 import pandas as pd
 
 from panfeng.ml.baseline import fit_logistic, predict_proba
-from panfeng.ml.features import FEATURE_NAMES, build_feature_panel, make_labels
+from panfeng.ml.features import (
+    FEATURE_NAMES,
+    build_feature_panel,
+    complete_labelled_rows,
+    make_labels,
+)
 from panfeng.ml.readiness import evaluate_ml_readiness
 from panfeng.ml.validation import (
     build_ml_artifact,
@@ -212,14 +217,23 @@ def main(argv: list[str] | None = None) -> int:
             len(results["accuracies_out"]), 1
         )
         validation["overfit"] = overfit_gap(in_sample, out_sample)
+        # 拟合/置换对照只吃「标签+特征全齐」的对齐子集：两侧过滤口径
+        # 不一致会让按位置配对的 fit_logistic 错行对齐。
+        complete = complete_labelled_rows(labelled)
         validation["permutation_control"] = label_permutation_control(
-            labelled[list(FEATURE_NAMES)].dropna(),
-            labelled.dropna(subset=["label"])["label"],
+            complete[list(FEATURE_NAMES)], complete["label"]
         )
-        half = len(labelled) // 2
+        # 漂移对比按**交易日中点**切（行序号对半切会把不同标的的
+        # 不同时期混进同一半，漂移读数失真）。
+        drift_days = sorted(labelled["trade_date"].unique())
+        drift_mid = len(drift_days) // 2
         validation["feature_drift"] = feature_drift_report(
-            labelled[list(FEATURE_NAMES)].iloc[:half],
-            labelled[list(FEATURE_NAMES)].iloc[half:],
+            labelled[labelled["trade_date"].isin(drift_days[:drift_mid])][
+                list(FEATURE_NAMES)
+            ],
+            labelled[labelled["trade_date"].isin(drift_days[drift_mid:])][
+                list(FEATURE_NAMES)
+            ],
         )
         validation["extreme_output"] = extreme_output_report(
             results["oos_probabilities"]
@@ -238,11 +252,9 @@ def main(argv: list[str] | None = None) -> int:
             }
         last = labelled.dropna(subset=list(FEATURE_NAMES)).groupby("thscode").tail(1)
         if not last.empty:
+            fit_frame = complete_labelled_rows(labelled)
             probabilities = predict_proba(
-                fit_logistic(
-                    labelled.dropna(subset=["label"])[list(FEATURE_NAMES)],
-                    labelled.dropna(subset=["label"])["label"],
-                ),
+                fit_logistic(fit_frame[list(FEATURE_NAMES)], fit_frame["label"]),
                 last[list(FEATURE_NAMES)],
             )
             ordered = last.assign(probability=probabilities.to_numpy()).sort_values(

@@ -218,10 +218,13 @@ TODO:738–739。真正结论 = **未启用**（fail-closed），model 保持 ca
 - [x] 不引依赖：自实现 L2 逻辑回归（numpy 向量化，标准化只取训练折）；不绕约束：工件只含 probability/rank/risk_estimate + `constraint_boundaries` 四约束全 downstream，动作字段注入即拒；registry `ml_probability_rank` candidate 永不 eligible
 - [x] `tests/test_ml_readiness.py` 13 项红灯先行（含健康平稳面板过闸正对照、趋势漂移不过闸反对照）
 
-**批次 37–41 共同验收（TODO:743–745，每族逐项勾）**：
+**批次 37–41 共同验收（TODO:743–745）**：
 - [ ] 每族至少一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件
-- [ ] 未完成独立验证和生命周期晋级的策略保持 disabled / candidate / research_only
-- [ ] 任何策略不越过组合、持仓和执行层直接生成账户动作
+      （⏳ 时间门控：新五族全部 candidate 未启用，模拟交易工件随 paper 轮次累积）
+- [x] 未完成独立验证和生命周期晋级的策略保持 disabled / candidate / research_only
+      （2026-10-19 review 核实关闭：五族 registry 测试逐族钉住 candidate 永不 eligible）
+- [x] 任何策略不越过组合、持仓和执行层直接生成账户动作
+      （2026-10-19 review 核实关闭：observation-only 守卫 + AST 级 v1 旁路检查钉住）
 
 ### 批次 42：P3-4 系统级独立复审和最终验收 ✅（2026-10-18，必须最后）
 

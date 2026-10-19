@@ -740,9 +740,9 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 验收标准：
 
-- [ ] 每个启用策略族至少有一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件。
-- [ ] 未完成独立验证和生命周期晋级的策略保持 disabled、candidate 或 research_only。
-- [ ] 任何策略都不能越过组合、持仓和执行层直接生成账户动作。
+- [ ] 每个启用策略族至少有一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件。（⏳ 时间门控：新五族全部 candidate 未启用（批次 37–41），启用前该条自然不触发；既有 eligible 族的策略归属模拟交易工件随 paper 轮次累积）
+- [x] 未完成独立验证和生命周期晋级的策略保持 disabled、candidate 或 research_only。（**2026-10-19 review 核实关闭**：新五族 `cross_section_factor_rank`/`sector_strength` 回测族/`mean_reversion_repair`/`event_intraday_plan`/`ml_probability_rank` 全部 candidate 永不 eligible，registry 测试逐族钉住（test_registry_*_candidate_never_active）；ML 因 PSI 门未过保持未启用）
+- [x] 任何策略都不能越过组合、持仓和执行层直接生成账户动作。（**2026-10-19 review 核实关闭**：observation-only 守卫 `panfeng/screening/guards.py` 共享 forbidden 集合 + 五个研究工件 load_* 注入即拒测试 + `tests/test_min_repro_gaps.py` AST 级 v1 旁路检查共同钉住；动作只能经决策链→预算→执行计划产生）
 
 ### P3-2 完成运行运维和监控
 
@@ -889,7 +889,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 
 - [ ] 在提出任何新的预注册参数假设之前，继续积累更多市场阶段和独立验证数据；禁止从当前较小或稀疏样本中选择所谓最优参数。当前执行位置：P2-7 和“持续市场数据和策略晋级待办”。
 - [ ] 持续追加新交易日，直到每个策略及其生命周期范围拥有足够的独立样本外验证和策略归属模拟交易证据，满足各自配置的晋级门槛；不得使用历史回填或系统级零动作清单代替。当前执行位置：P2-6、P3-2 和“持续市场数据和策略晋级待办”。
-- [ ] 完成历史明确延期的产品工作：心跳监控、ECharts v2 时序契约和前端生产包体优化。当前执行位置：P3-2、P3-3。
+- [x] 完成历史明确延期的产品工作：心跳监控、ECharts v2 时序契约和前端生产包体优化。（**2026-10-19 review 核实关闭**：心跳监控/运维 = 批次 34（`08-batch-34-ops-monitoring.md`，metrics 落库 + 写入锁 + oos 自动任务）；ECharts v2 时序契约 + 前端包体优化 = 批次 35（`09-batch-35-readonly-ui.md`，main.js 1012KB→10.6KB、e2e 20/20）。原"当前执行位置：P3-2、P3-3"已过时）
 
 ### 8.4 历史验证事实快照
 

@@ -61,3 +61,24 @@ PSI ~0.59，反映 2022–2026 波动率 regime 的切换（真实市场事实�
    本次刻意不绕过门禁去"提前跑一个看看"；
 3. 特征面目前只有 8 个价格/成交量特征：无基本面、无行业、无筹码（库内无源，不伪造）；
 4. 真实 OOS/paper 跟踪待启用后按轮次累积。
+
+## 六、Review pass 补充（2026-10-19，独立复查发现并已修）
+
+1. **ATR 跨标的污染（真缺陷）**：`build_feature_panel` 的 true_range 用全局
+   `shift(1)` 取"前一根收盘"，未按 symbol 分组——每只股票第一根 bar 的 TR 混入了
+   上一只股票的收盘价。修复：`groupby("thscode").shift(1)`；红灯测试
+   `test_atr_true_range_does_not_cross_symbols`（把前一只价格放大 100 倍，后一只的
+   `atr_pct_20` 必须逐值不变）。
+   **真实数据复测**：8 特征 PSI 变化均在第 4 位小数（`atr_pct_20` 0.58773→0.58808），
+   `ready=false` / 卡 `feature_stability`（vol_20d 0.5890、atr_pct_20 0.5881）/
+   诊断 recheck ready=true 全部不变——**ML 不启用的结论不受影响**。
+2. **拟合子集错位（真缺陷，工具层）**：`run_ml_readiness.py` 的置换对照把
+   「特征侧 dropna」和「标签侧 dropna」两个不同行集按位置喂给 `fit_logistic`，
+   特征/标签会错行对齐（真实运行因 ready=false 未触发该路径）。修复：新增
+   `complete_labelled_rows()`（标签+全部特征全齐的对齐子集，唯一入口）+ 测试；
+   末轮排名拟合同改。另：漂移对比从"行序号对半切"改为"交易日中点切"（行对半切
+   会把不同标的不同时期混进同一半）。
+3. **`fit_logistic` 特征 NaN 不设防（真缺陷）**：mask 只看标签 notna，特征列 NaN
+   直接进矩阵把权重污染成 NaN（静默垃圾模型）。修复：行完整性 mask（标签存在且
+   全部特征存在），测试钉住权重必须有限。
+   原始工件按不可变纪律保留；本节为文字补充，不改写任何已冻结 JSON。

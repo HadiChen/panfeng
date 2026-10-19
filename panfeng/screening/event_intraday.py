@@ -104,7 +104,9 @@ def _rehearse_predicates(frame: Any, thscode: str, trade_date: date) -> str:
     if float(volume.sum()) <= 0:
         return "failed:volume_all_zero"
     open_vwap = turnover.cumsum() / volume.cumsum()
-    if not open_vwap.iloc[-1] > 0 or open_vwap.isna().any():
+    # inf（零成交量分钟）与 NaN 都不算有限 VWAP：预备演出必须诚实失败。
+    finite_vwap = open_vwap.replace([float("inf"), float("-inf")], float("nan"))
+    if not finite_vwap.iloc[-1] > 0 or finite_vwap.isna().any():
         return "failed:vwap_not_finite"
     rolling = volume.rolling(20, min_periods=1).mean()
     if rolling.isna().any():

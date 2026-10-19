@@ -169,6 +169,21 @@ UNFINISHED_P2_P3: tuple[dict[str, str], ...] = (
         "note": "readiness gate failed on volatility-feature drift",
     },
     {
+        "item": "chip distribution source + chip_context chain (P2-3, TODO:875-884)",
+        "state": "not_implemented",
+        "note": "adapter / contracts / chip_context / adversarial tests all "
+        "pending; added by the 2026-10-19 review pass (was missing from this list)",
+    },
+    {
+        "item": "intraday VWAP production wiring (TODO:552) and observation-zone "
+        "materialisation (TODO:426), plan fields awaiting source decisions (TODO:425), "
+        "position-change diff rendering (TODO:448)",
+        "state": "not_implemented",
+        "note": "producer/tests exist for VWAP; the wiring and the other three "
+        "are code work awaiting a decision on data source / denominators, "
+        "added by the 2026-10-19 review pass",
+    },
+    {
         "item": "cross-source minute alignment, real tradable-candidate sample",
         "state": "time_gated",
         "note": "needs real trading days (PT-1 context: market regime, not plumbing)",
@@ -178,6 +193,30 @@ UNFINISHED_P2_P3: tuple[dict[str, str], ...] = (
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _evidence_path(evidence: str) -> Path:
+    """Dual-root lookup: late batches under ``evidence/``; early batches
+    (batch-1/batch-2 acceptance) under ``end-to-end/evidence/``."""
+
+    primary = EVIDENCE_ROOT / evidence
+    if primary.exists():
+        return primary
+    return CHAIN_EVIDENCE_ROOT / evidence
+
+
+def chain_evidence_inventory() -> dict[str, dict[str, object]]:
+    """TODO:815 per-segment evidence presence, shared by both artifacts."""
+
+    return {
+        name: {
+            "implementation": module,
+            "implementation_present": (PROJECT_ROOT / module).exists(),
+            "evidence": evidence,
+            "evidence_present": _evidence_path(evidence).exists(),
+        }
+        for name, module, _doc, evidence in CHAIN_SEGMENTS
+    }
 
 
 def _newest(root: Path) -> Path | None:
@@ -223,11 +262,7 @@ def spec_code_review(as_of: date, run_id: str, generated_at: datetime) -> dict:
     for name, module, doc, evidence in CHAIN_SEGMENTS:
         module_path = PROJECT_ROOT / module
         doc_path = PROJECT_ROOT / doc
-        evidence_dir = (
-            EVIDENCE_ROOT / evidence
-            if (EVIDENCE_ROOT / evidence).exists()
-            else CHAIN_EVIDENCE_ROOT / evidence
-        )
+        evidence_dir = _evidence_path(evidence)
         newest = _newest(evidence_dir)
         segments.append(
             {
@@ -308,15 +343,7 @@ def final_verdict(
         json.loads(newest_report.read_text(encoding="utf-8")) if newest_report else {}
     )
 
-    chain_evidence = {
-        name: {
-            "implementation": module,
-            "implementation_present": (PROJECT_ROOT / module).exists(),
-            "evidence": evidence,
-            "evidence_present": (EVIDENCE_ROOT / evidence).exists(),
-        }
-        for name, module, _doc, evidence in CHAIN_SEGMENTS
-    }
+    chain_evidence = chain_evidence_inventory()
 
     return {
         "schema_version": 1,

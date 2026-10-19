@@ -31,7 +31,9 @@ def fit_logistic(
 
     frame = features.reset_index(drop=True)
     target = pd.Series(list(labels), dtype="float64").reset_index(drop=True)
-    mask = target.notna()
+    # 行完整性：标签存在 **且** 全部特征存在。特征 NaN 直接进矩阵会把
+    # 梯度污染成 NaN（静默产出垃圾模型），必须先剔除。
+    mask = target.notna() & frame.notna().all(axis=1)
     frame = frame[mask].astype(float)
     target = target[mask]
 

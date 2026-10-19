@@ -50,3 +50,8 @@
   成为排序噪声，已修）；tier 边界不切开并列中位数组。
 - `_spearman` 自实现（rank 后 pearson），不引入 scipy 依赖。
 - OOS IC 的 factor/forward 配对走**交集**（初版直接索引 KeyError，已修）。
+
+## 六、Review pass 补充（2026-10-19）
+
+- `validate_factor_oos` 循环体末尾一处死分支（`continue` 位于循环体最后一句，无
+  效果）在独立复查中移除，无行为变化；详见批次 40 证据报告 Review pass 节。

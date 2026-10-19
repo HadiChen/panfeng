@@ -61,3 +61,17 @@ holdout = 10-16（只做覆盖核对，240×12 根全在）。5 日样本不宣�
 2. 集合竞价快照摄取——竞价维度 data-gated 的解锁前提；
 3. 全市场涨停标的的日线/分钟覆盖（当前事件计划 reference 全 missing 的根因）；
 4. 事件计划的样本外表现跟踪——待真实轮次（时间门控），5 日分钟样本不足判定任何 alpha。
+
+## 五、Review pass 补充（2026-10-19，独立复查发现并已修）
+
+1. **谓词试算 inf 漏洞（边缘缺陷）**：`_rehearse_predicates` 只查 VWAP NaN，不查
+   inf——某分钟 volume=0 而 turnover>0 时累计 VWAP=inf 会被误判 `rehearsed`。修复：
+   inf 归一为 NaN 后再判（红灯测试
+   `test_rehearsal_fails_on_non_finite_vwap` 钉住）。**真实数据复放验证**：固定
+   `--generated-at 2026-10-16T19:30:00+00:00` 重跑，`event-intraday-plan-20261016.json`
+   与冻结工件**逐字节一致**（真实数据无零量分钟，修复零影响）。
+2. 复跑时 `intraday-validation` 的窗口位移（holdout 10-16→10-19）为 10-19 盘中
+   automation 新入库分钟线所致（14 天窗口前移），非代码回归；`intraday_validation.py`
+   本次未改动。
+3. `factor_rank.py`（批次 37）循环尾部一处死分支（`continue` 位于循环体末尾，无
+   效果）在本次复查中一并移除，无行为变化。

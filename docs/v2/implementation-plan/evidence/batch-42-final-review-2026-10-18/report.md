@@ -83,3 +83,21 @@ python tools/heartbeat.py --date 2026-10-16 --session offline --refresh none \
 3. 波动率类特征漂移 → ML 启用门槛未过；
 4. 竞价快照、ETF、基本面数据源摄取；
 5. PT-5 模拟交易连续 N 个交易日验收（随真实交易日累积）。
+
+## 六、Review pass 补充（2026-10-19，独立复查发现并已修）
+
+1. **`final_verdict` 证据单根查找（真缺陷）**：`todo_815_chain_evidence` 只查
+   `evidence/` 单根，而 `spec_code_review` 是双根（早批次 batch-1/batch-2 验收证据在
+   `end-to-end/evidence/`）→ 冻结工件 `final-verdict-20261016.json` 中 5 个段被误报
+   `evidence_present: false`（`risk_overlay`/`conflict_resolution`/`account_batch`/
+   `budget_t1`/`execution`）。修复：抽 `_evidence_path()` 双根查找 +
+   `chain_evidence_inventory()` 单一来源，两工件共用；`tests/test_final_review.py`
+   3 项钉住（含对真实仓库断言 **16/16 段证据全部可见**）。原始冻结工件按不可变
+   纪律保留，本节为文字更正：**16 段证据实际全部存在**，:815 结论不变。
+2. `spec_code_review` 的 16 段复核与偏差 0 结论不受本缺陷影响（该路径原本就是双根）。
+3. **:819 未完成清单补充（2026-10-19 review）**：原 8 项漏掉了两块真实剩余工作，
+   已补进 `UNFINISHED_P2_P3`（代码侧，冻结 JSON 不改写）：① **P2-3 筹码分布全链**
+   （TODO:875–884，适配器/契约/chip_context/对抗测试全部未做）；② **四处代码级残余**
+   （VWAP 生产接线 TODO:552、观察区物化 TODO:426、计划三字段等来源决策 TODO:425、
+   状态变化对比呈现 TODO:448）。**这两块都不是时间门控项**——v2.0 的"剩余"除时间
+   门控外，还有这部分待老大拍板排期的工程。

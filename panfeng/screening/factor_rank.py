@@ -136,9 +136,6 @@ def validate_factor_oos(
             regime = regimes.get(day)
             if regime:
                 regime_ics.setdefault(regime, []).append(ic)
-            if not ics_in and ics_out:
-                # 早期样本全部落在 OOS 侧不会发生（split_ratio<1），防御性跳过。
-                continue
         ic_in = _mean(ics_in)
         ic_out = _mean(ics_out)
         decayed = _ic_decayed(ic_in, ic_out)

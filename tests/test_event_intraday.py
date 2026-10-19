@@ -200,6 +200,21 @@ def test_load_fail_closed_on_missing_research_only(tmp_path: Path):
         load_event_plan_artifact(str(path))
 
 
+def test_rehearsal_fails_on_non_finite_vwap():
+    """某分钟 volume=0 但 turnover>0 → 累计 VWAP = inf → 必须 failed，不得 rehearsed。"""
+
+    frame = _minute_frame()
+    frame.loc[0, "volume"] = 0  # 首分钟零成交量：cumsum volume=0 → vwap=inf
+    payload = build_event_intraday_plan(
+        trade_date=date(2026, 10, 16),
+        events=[_event("000001.SZ")],
+        generated_at=GENERATED_AT,
+        run_id="run-x",
+        minute_bars=frame,
+    )
+    assert payload["rows"][0]["minute_validation"] == "failed:vwap_not_finite"
+
+
 def test_registry_event_plan_candidate_never_eligible():
     from panfeng.strategies.definitions import default_registry
 

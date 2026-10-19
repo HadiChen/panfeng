@@ -59,11 +59,14 @@ def build_feature_panel(bars: pd.DataFrame) -> pd.DataFrame:
         lambda s: s.rolling(20, min_periods=20).std()
     )
 
+    # 前一收盘必须**按标的**取：全局 shift 会把上一只股票的最后一根收盘
+    # 混进下一只股票的第一根 TR（跨标的数据污染）。
+    previous_close = grouped.shift(1)
     true_range = pd.concat(
         [
             frame["high"] - frame["low"],
-            (frame["high"] - frame["close_num"].shift(1)).abs(),
-            (frame["low"] - frame["close_num"].shift(1)).abs(),
+            (frame["high"] - previous_close).abs(),
+            (frame["low"] - previous_close).abs(),
         ],
         axis=1,
     ).max(axis=1)
@@ -103,3 +106,18 @@ def make_labels(
     )
     frame["label"] = label
     return frame
+
+
+def complete_labelled_rows(frame: pd.DataFrame) -> pd.DataFrame:
+    """Rows with a label **and** every feature present — the only subset a
+    fitter may consume (features and labels stay row-aligned by construction).
+
+    过滤口径不一致（特征侧 dropna 与标签侧 dropna 各删各的）会让按位置
+    配对的拟合把特征和标签错行对齐——本函数是唯一入口，杜绝该错位。
+    """
+
+    columns = ["label", *FEATURE_NAMES]
+    missing = [column for column in columns if column not in frame.columns]
+    if missing:
+        raise ValueError(f"frame is missing columns: {missing}")
+    return frame.dropna(subset=columns)
