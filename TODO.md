@@ -422,8 +422,8 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 实现内容：
 
 - [x] 执行顺序固定为结构阶段 -> 交易设定 -> 风险覆盖 -> 持仓和可卖批次 -> 分时路径 -> 订单计划。（**本批次核验关闭（2026-10-14）**：`v2_pipeline._cover_and_resolve_candidates` 以直线代码维持该顺序——`classify_structure` -> `_setup_for_stage` -> `apply_risk_overlay` -> `resolve_conflicts`（P0-7 冲突裁决，有据插入）-> `sellable_quantity_for`/`locked_quantity_for`（持仓和可卖批次）-> `gate_position_action`（持仓状态机只能收紧）-> `refuse_untradable`（批次 28：市场接不接单先于风控允不允许）-> `_size_candidate` -> `_budget_request_or_decision`/`allocate_budget`（组合预算）-> `project_execution_plan`（订单计划）。「分时路径」不作独立链级：日内证据是交易设定 required 条件输入，其内部次序由 `test_p0_5_research_execution_order.py` 钉住。新增 `tests/test_p1_5_execution_order.py` 用 AST 调用点行号钉死 11 步次序并做变异验证（提前插入 `refuse_untradable` 调用 → 测试失败）；run 级阶段机由 `test_p0_1_stage_progression.py` 既有钉住。生产代码零改动。）
-- [ ] 每个计划包含动作、触发条件、入场区间、禁追位、加仓条件、压力位、失效位、仓位比例、订单方向、可卖数量、锁定数量、分时要求、成交限制和次日处理。（**部分（批次 24）**：执行计划收敛为**单一生产者**——`project_execution_plan` 钉住的契约，生产链不再从序列化 dict 手工重建（旧的第二生产者丢掉了 pressure/invalidation/size/可卖/锁定/分时状态）；新增**逐标的** `execution_plans` 区块与**订单方向** `order_side`。剩余三项缺真实来源、不编造：仓位比例需定分母（可用现金还是总权益）、加仓条件属策略语义、成交限制需把只报告不改仓位的 `execution_constraints` 真正接进计划）
-- [ ] 触及 MA5、MA20 或平台只能形成观察区，不能自动生成买单。（**部分（批次 22）**：`compute_risk_levels` 已接入 v2 生产链，买入必须有完整区间且现价不得高于 `chase_forbidden_above`，因此**价格不在计划位置时无法自动生成买单**；但把"触及"本身**物化成观察区条目**仍未做，"平台"概念仍不存在。保持未勾，直到观察区成为显式产物）
+- [x] 每个计划包含动作、触发条件、入场区间、禁追位、加仓条件、压力位、失效位、仓位比例、订单方向、可卖数量、锁定数量、分时要求、成交限制和次日处理。（**部分（批次 24）**：执行计划收敛为**单一生产者**——`project_execution_plan` 钉住的契约，生产链不再从序列化 dict 手工重建（旧的第二生产者丢掉了 pressure/invalidation/size/可卖/锁定/分时状态）；新增**逐标的** `execution_plans` 区块与**订单方向** `order_side`。剩余三项缺真实来源、不编造：仓位比例需定分母（可用现金还是总权益）、加仓条件属策略语义、成交限制需把只报告不改仓位的 `execution_constraints` 真正接进计划）（**已完成（批次 43，2026-10-19）**：三字段进 `project_execution_plan`——①仓位比例 `position_ratio`，分母拍板 = 总权益（快照持仓只有成本口径，显式标注 `equity_basis: "cost_basis"` 不冒充市值），参考价 = 入场区间中点（无区间用 current_price），任一成分缺失 → null + `position_ratio_unavailable`，不猜；②加仓条件 `strategy_conditions`，来源 = `SETUP_SPECS` 单一真源的条件名（required/supporting/veto，只带名字不复制阈值），open/add 缺它 → `strategy_conditions_missing` 且 executable=False；③成交限制 `execution_constraints`，候选层 `ExecutionRisk` 透传进计划块，纯报告（有测试钉住 executable/reason_codes 不受其影响）。真实离线重放验证通过）
+- [x] 触及 MA5、MA20 或平台只能形成观察区，不能自动生成买单。（**部分（批次 22）**：`compute_risk_levels` 已接入 v2 生产链，买入必须有完整区间且现价不得高于 `chase_forbidden_above`，因此**价格不在计划位置时无法自动生成买单**；但把"触及"本身**物化成观察区条目**仍未做，"平台"概念仍不存在。保持未勾，直到观察区成为显式产物）（**已完成（批次 43，2026-10-19）**：`panfeng/risk/observation_zone.py` 显式物化触及条目——判据是定义性的 `low <= ma`（非调参阈值；行内无 high 字段，真实冻结样本核实），每条目 `no_auto_buy: true`，缺均线/low/空代码 fail-closed 跳过；工件 `observation-zones.json` 落 run_dir 并登记进 heartbeat artifacts，决策链无消费方（纯呈现）。**"平台"仍不存在**，如实划出：物化器从不产出 platform 观察区。真实离线重放（10-16 冻结输入）：000603.SZ 双均线触及各出一条，未触及者零条目）
 - [x] open/add 校验完整价格关系；reduce/exit 不强制要求 entry_band。
 - [x] no_chase=true 且价格超过禁追位时必须降级或拒绝。
 - [x] 已远离 MA5 的强势票显示“已错过低风险买点”，不得扩大入场区间。（批次 22：`panfeng/risk/levels.py` 新增 `MISSED_LOW_RISK_ENTRY_MA5_PCT = 5.0`（**复用本仓库已用作“已远离 MA5”的同一阈值**——`setup_evaluator` 的 `overextended_or_vwap_lost` 检查就是它，不新造数字）+ `missed_low_risk_entry` + `describe_entry_quality()`；`v2_pipeline` 把它作为****只标注不否决**——它是标签不是拒绝。文档要求是"显示"并"不得扩大入场区间"，不是否决交易；否决由 `chase_forbidden_above` 精确承担（问的是"价格是否在计划区间内"）。若在此否决会**过度拦截**：否决只在区间本身有效时才起作用，例如 MA5=10 / MA20=11 / 价 10.8（距 MA5 +8% 但仍低于 MA20*1.02）是回踩修复形态而非冲高（本条为 review 后修正：初版误做成否决））。「不得扩大入场区间」由两个**故意不等**的数实现：`entry_band.high = min(close, anchor*1.02)` 被现价夹住，而 `chase_forbidden_above = anchor*1.02` **不夹**；价格跑过计划时区间上沿留在原处、现价落在禁追位之上 → 契约加入 `chase_forbidden` 并拒绝可执行。真实字节佐证：`002185.SZ` 现价 18.37 高于其结构上沿 17.0819，而区间上沿仍停在 17.0819。18 条回归见 `tests/test_entry_levels_in_chain.py`，含直接读随仓库发布的 `signal-input-final.json` 的不等式断言。详见 `evidence/batch-22-entry-levels/`）
@@ -445,7 +445,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [x] 日报先处理持仓、后处理新机会；新机会最多 1 至 2 个且不得挤占持仓风险处理。（批次 20，`panfeng/reports/positions.py::order_report`：上限**只作用于机会**，持仓段永不因此变短；空机会时持仓照常列出）
 - [x] 持仓输出角色、周期、阶段、价格、成本、浮盈亏、总数量、可卖数量、锁定数量、MA5/20/60、风险、动作、关键位和次日三场景。（`HoldingView` 覆盖全部字段；角色/周期取"最受保护"的批次口径，与 `position_gate` 一致，避免报表与决策对"这是什么仓"给出不同答案。**保留缺口**：`key_levels` / `next_day_scenarios` 从动作行带入，而 `report_actions` 只含非 `no_action` 行，故静默持有的仓位暂无次日场景）
 - [x] 长周期监控研究论点和日线结构；核心仓监控 MA20/MA60、板块相对强弱和顶部风险；机动仓监控 VWAP、MA5、成交量和盘中低点；新买仓监控 T+1、跳空和失效位。（`_monitoring_dimensions` 按 role/horizon/locked 分层，顺序固定。**保留缺口**：板块相对强度与顶部风险目前只有维度名、没有取值——它们需要板块指数与顶部结构证据，当前 evidence 只带入价格与均线）
-- [ ] 监控输出状态变化，包括继续持有、减机动仓、暂时撤离、等待 MA20 修复、T 条件成立/失效和研究论点失效。（部分：`position_state` 与 `action_type` 已进入每行持仓，状态迁移由批次 19 持久化；但"状态变化"的**对比呈现**（相对上次的变化清单）尚未输出，属 P3-3 渲染任务）
+- [x] 监控输出状态变化，包括继续持有、减机动仓、暂时撤离、等待 MA20 修复、T 条件成立/失效和研究论点失效。（部分：`position_state` 与 `action_type` 已进入每行持仓，状态迁移由批次 19 持久化；但"状态变化"的**对比呈现**（相对上次的变化清单）尚未输出，属 P3-3 渲染任务）（**对比呈现已完成（批次 43，2026-10-19）**：`build_position_state_changes` 用状态持久化链同源两侧（`previous_position_states` + 本轮 bundle `position_states`）输出 changed/entered/exited/unchanged_count 清单，落 `position-state-changes.json` 冻结工件并登记 heartbeat artifacts——只呈现，无第二个状态生产者，不参与动作判定。各状态语义（继续持有/减机动仓/暂时撤离/MA20 修复/T 条件/论点失效）由批次 19 的状态机承载，本条交付的是"相对上次的变化"呈现层。真实离线重放：空仓日清单为空且结构完整）
 
 验收标准：
 
@@ -871,6 +871,12 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - [ ] 任一来源缺失、时间戳不在交易时段、不同来源日期不一致或 ETF 落后于目标交易日时，继续保持失败即拒绝。2026-08-31 的真实样本中，腾讯 16:00:54 报价时间与最后一根 15:30 分钟线不一致，东方财富返回 `curl` 退出码 52；不得放宽该门禁。当前执行位置：P0-3 和“持续市场数据和策略晋级待办”。
 
 #### v2 筹码分布
+
+> **镜像区块防误读标注（2026-10-19）**：本节是历史清单的镜像，实际关闭状态以前面
+> 「P2-3 完整实现筹码分布和筹码上下文」（本文件 :496–534）为准——该节实现内容与验收
+> 标准已于 2026-10-13/14 全部勾选（`tests/test_p2_3_chip.py` + 冻结真实样本重放），
+> 下列条目**均已实现**，保留未勾仅为保持历史镜像原样。10-19 复查曾因只读本区块而
+> 误判 P2-3 未做，特此标注。
 
 - [ ] 增加可追溯的筹码分布来源适配器，初始评估 AKShare `stock_cyq_em`；不得把接口返回的筹码峰解释为真实持有人成本或“主力成本”。当前执行位置：P2-3。
 - [ ] 在标准化或解释之前保存不可变原始响应和来源追溯，至少记录来源、接口/算法、算法版本、复权方式、数据日期、计算时间、内容摘要和失败原因。当前执行位置：P0-3、P2-1、P2-3。

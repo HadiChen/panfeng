@@ -168,20 +168,14 @@ UNFINISHED_P2_P3: tuple[dict[str, str], ...] = (
         "state": "candidate",
         "note": "readiness gate failed on volatility-feature drift",
     },
+    # Correction (2026-10-19, batch 43): TODO:425/:426/:448 are now closed
+    # (batch 43, docs 17-batch-43-v2-residuals.md). The remaining VWAP item is
+    # the 20-session agreement gate -- time-gated, not code work.
     {
-        "item": "chip distribution source + chip_context chain (P2-3, TODO:875-884)",
-        "state": "not_implemented",
-        "note": "adapter / contracts / chip_context / adversarial tests all "
-        "pending; added by the 2026-10-19 review pass (was missing from this list)",
-    },
-    {
-        "item": "intraday VWAP production wiring (TODO:552) and observation-zone "
-        "materialisation (TODO:426), plan fields awaiting source decisions (TODO:425), "
-        "position-change diff rendering (TODO:448)",
-        "state": "not_implemented",
-        "note": "producer/tests exist for VWAP; the wiring and the other three "
-        "are code work awaiting a decision on data source / denominators, "
-        "added by the 2026-10-19 review pass",
+        "item": "intraday VWAP single-source decision participation",
+        "state": "time_gated",
+        "note": "wiring complete; participation awaits the 20-session "
+        "cross-source agreement criterion (tools/measure_minute_vwap_agreement.py)",
     },
     {
         "item": "cross-source minute alignment, real tradable-candidate sample",

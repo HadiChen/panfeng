@@ -25,6 +25,7 @@ from panfeng.contracts import ActionType
 from panfeng.portfolio.tradability import TradabilityEvidence
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.portfolio.ledger import PortfolioSnapshot
+from panfeng.risk.observation_zone import materialise_observation_zones
 from panfeng.reports.artifacts import project_relative_path
 from panfeng.automation.v2_pipeline import (
     build_v2_candidates_from_signal_input,
@@ -59,6 +60,57 @@ def _final_actions(position_actions: Sequence[object]) -> list[Mapping[str, Any]
     return actions
 
 
+def build_position_state_changes(
+    previous: Mapping[str, str] | None,
+    recorded: Sequence[object],
+) -> dict[str, Any]:
+    """批次 43（TODO:448）：相对上一轮的持仓状态变化清单。
+
+    ``previous`` 是上一轮持久化的 symbol→state 映射，``recorded`` 是本轮
+    bundle 的 position_states 条目。两个输入就是状态持久化链已有的同源数据，
+    这里只做对比呈现，不新增第二个状态生产者。只呈现：changed / entered /
+    exited / unchanged_count 不参与任何动作判定。
+    """
+
+    previous_map = dict(previous) if previous else {}
+    current: dict[str, str] = {}
+    changed: list[dict[str, str]] = []
+    entered: list[dict[str, str]] = []
+    for item in recorded:
+        if not isinstance(item, Mapping):
+            continue
+        symbol = item.get("symbol")
+        state = item.get("state")
+        if not isinstance(symbol, str) or not isinstance(state, str):
+            continue
+        current[symbol] = state
+        previous_state = previous_map.get(symbol)
+        if previous_state is None:
+            entered.append({"symbol": symbol, "current_state": state})
+        elif previous_state != state:
+            changed.append(
+                {
+                    "symbol": symbol,
+                    "previous_state": previous_state,
+                    "current_state": state,
+                }
+            )
+    exited = [
+        {"symbol": symbol, "previous_state": state}
+        for symbol, state in sorted(previous_map.items())
+        if symbol not in current
+    ]
+    unchanged_count = sum(
+        1 for symbol, state in current.items() if previous_map.get(symbol) == state
+    )
+    return {
+        "changed": changed,
+        "entered": entered,
+        "exited": exited,
+        "unchanged_count": unchanged_count,
+    }
+
+
 @dataclass(frozen=True)
 class V2DecisionResult:
     """Outcome of a single v2 decision run, ready for the heartbeat envelope."""
@@ -73,6 +125,14 @@ class V2DecisionResult:
     # is what turns the next run's ``previous state`` from an assumption into a
     # record, and what makes ``reentry`` reachable at all.
     position_states: tuple[Mapping[str, Any], ...] = ()
+    # 批次 43（TODO:426）：触及 MA5/MA20 的显式观察区条目；no_auto_buy 恒真，
+    # 决策链无消费方，纯呈现。
+    observation_zones: tuple[Mapping[str, Any], ...] = ()
+    # 批次 43（TODO:448）：相对上一轮的持仓状态变化清单（changed/entered/
+    # exited/unchanged_count），只呈现，不参与任何动作判定。
+    position_state_changes: Mapping[str, Any] | None = None
+    observation_zones_path: str | None = None
+    position_state_changes_path: str | None = None
 
 
 def _aggregate_market_state(
@@ -212,6 +272,43 @@ def run_v2_decision(
         recorded = v2_payload.get("position_states", [])
         if not isinstance(recorded, list):
             recorded = []
+        # 批次 43：观察区（TODO:426）与状态变化清单（TODO:448）都从这里
+        # 已有的同源输入计算——rows 是冻结 signal input，recorded 与
+        # previous_position_states 是状态持久化链的两侧。落成 run_dir 内的
+        # 冻结工件，报告层只读不重算。
+        zones = materialise_observation_zones(rows, trade_date=trade_date)
+        changes = build_position_state_changes(previous_position_states, recorded)
+        zones_path = run_dir / "observation-zones.json"
+        changes_path = run_dir / "position-state-changes.json"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        zones_path.write_text(
+            json.dumps(
+                {
+                    "trade_date": trade_date,
+                    "generated_at": generated_at.isoformat(),
+                    "zones": [dict(zone) for zone in zones],
+                },
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        changes_path.write_text(
+            json.dumps(
+                {
+                    "trade_date": trade_date,
+                    "generated_at": generated_at.isoformat(),
+                    **changes,
+                },
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         return V2DecisionResult(
             available=True,
             report_actions=_final_actions(position_actions),
@@ -223,6 +320,12 @@ def run_v2_decision(
             v2_decision_conflict_path=None,
             position_states=tuple(
                 item for item in recorded if isinstance(item, Mapping)
+            ),
+            observation_zones=zones,
+            position_state_changes=changes,
+            observation_zones_path=project_relative_path(zones_path, project_root=root),
+            position_state_changes_path=project_relative_path(
+                changes_path, project_root=root
             ),
         )
     except Exception:

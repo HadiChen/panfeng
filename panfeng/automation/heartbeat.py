@@ -1047,6 +1047,12 @@ def run_heartbeat(
         decision_status = v2.decision_status
         data_integrity = v2.data_integrity
         run_artifacts["v2_decision"] = v2.v2_decision_path
+        # 批次 43：观察区（TODO:426）与状态变化清单（TODO:448）工件——纯呈现，
+        # 不进 final_actions，不影响任何动作判定。
+        if v2.observation_zones_path:
+            run_artifacts["observation_zones"] = v2.observation_zones_path
+        if v2.position_state_changes_path:
+            run_artifacts["position_state_changes"] = v2.position_state_changes_path
         v2_decision_available = True
     else:
         errors.append("v2_decision_failed")
@@ -1070,6 +1076,16 @@ def run_heartbeat(
             [project_relative_path(v2.v2_decision_path, project_root=root)]
             if v2.v2_decision_path
             else []
+        )
+        + (
+            [
+                path
+                for path in (
+                    v2.observation_zones_path,
+                    v2.position_state_changes_path,
+                )
+                if path
+            ]
         ),
     }
     if v2.v2_decision_path:

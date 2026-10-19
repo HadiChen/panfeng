@@ -26,6 +26,11 @@ class _FakeV2:
     report_actions: list[object] = tuple()  # type: ignore[assignment]
     decision_status: str = "ready"
     data_integrity: dict[str, object] = tuple()  # type: ignore[assignment]
+    # 批次 43 新字段：假对象不产出观察区/状态变化工件。
+    observation_zones: tuple[object, ...] = ()
+    position_state_changes: dict[str, object] | None = None
+    observation_zones_path: str | None = None
+    position_state_changes_path: str | None = None
 
 
 class _Recorder:

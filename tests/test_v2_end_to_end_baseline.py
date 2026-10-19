@@ -139,6 +139,7 @@ def test_action_plan_is_the_single_contract_for_risk_budget_and_execution() -> N
             flat_open=scenario(FLAT_OPEN),
             gap_down=scenario(LOW_OPEN),
         ),
+        strategy_conditions={"required": ("close", "ma5")},
     )
 
     assert budget.status == "proposed"

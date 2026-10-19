@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 import math
 from typing import Any
 
@@ -22,6 +23,16 @@ _ALLOWED_INTRADAY_EVIDENCE_STATUSES = frozenset(
     status.value for status in EvidenceStatus if status is not EvidenceStatus.UNKNOWN
 )
 _ALLOWED_NEXT_DAY_PLANS = frozenset({"high_open", "flat_open", "low_open"})
+
+# Batch 43 (TODO:425): the three plan fields whose source this batch pins.
+# - position_ratio: denominator = total equity (cost basis, disclosed), never
+#   a silently invented market-value basis.
+# - strategy_conditions: the strategy's own condition names from SETUP_SPECS
+#   (names only -- thresholds live in the evaluator, not copied here).
+# - execution_constraints: the candidate-level ExecutionRisk payload, carried
+#   report-only; this module never resizes on it (see execution_constraints.py
+#   module docstring for why resizing is a caller policy question).
+_STRATEGY_CONDITION_KEYS = ("required", "supporting", "veto")
 
 # Which way an order would go, derived from the action.  Kept explicit rather
 # than left for every reader of the report to re-derive: a T action contains a
@@ -59,6 +70,9 @@ class ExecutionPlan:
     next_day_scenarios: NextDayScenarios | None = None
     t_action: TActionPlan | None = None
     research_only: bool = True
+    position_ratio: dict[str, Any] | None = None
+    strategy_conditions: dict[str, tuple[str, ...]] | None = None
+    execution_constraints: Mapping[str, Any] | None = None
 
     @property
     def order_side(self) -> str:
@@ -84,6 +98,20 @@ class ExecutionPlan:
                 else [item.kind for item in self.next_day_scenarios.as_tuple()]
             ),
             "t_action": None if self.t_action is None else self.t_action.kind,
+            "position_ratio": self.position_ratio,
+            "strategy_conditions": (
+                None
+                if self.strategy_conditions is None
+                else {
+                    key: list(values)
+                    for key, values in self.strategy_conditions.items()
+                }
+            ),
+            "execution_constraints": (
+                None
+                if self.execution_constraints is None
+                else dict(self.execution_constraints)
+            ),
             "executable": self.executable,
             "reason_codes": list(self.reason_codes),
             "research_only": True,
@@ -101,6 +129,8 @@ def project_execution_plan(
     next_day_plan: str,
     next_day_scenarios: NextDayScenarios | None = None,
     t_action: TActionPlan | None = None,
+    strategy_conditions: Mapping[str, Sequence[str]] | None = None,
+    execution_constraints: Mapping[str, Any] | None = None,
 ) -> ExecutionPlan:
     if not isinstance(action_plan, ActionPlan):
         raise ValueError("action_plan must be the canonical ActionPlan")
@@ -131,11 +161,28 @@ def project_execution_plan(
         locked_quantity=locked_quantity,
     )
 
+    # Batch 43 (TODO:425): validate and normalise the three residual fields
+    # before any gating decision reads them.  All validation is fail-closed.
+    conditions = _strategy_conditions(strategy_conditions)
+    constraints = _execution_constraints(execution_constraints)
+    ratio = _position_ratio(
+        action_plan,
+        portfolio_snapshot,
+        action=action,
+        size=size,
+    )
+
     reasons: list[str] = []
     if not action_executable:
         reasons.extend(action_reason_codes or ("action_plan_blocked",))
     elif action in {"open", "add"} and (pressure is None or invalidation is None):
         reasons.append("required_action_levels_missing")
+    if action in {"open", "add"} and conditions is None:
+        # The strategy's own condition set is the semantics of the order; an
+        # open/add without it would leave the plan to be improvised.
+        reasons.append("strategy_conditions_missing")
+    if size > 0 and ratio is None:
+        reasons.append("position_ratio_unavailable")
     if intraday_evidence_status != "available":
         reasons.append("intraday_evidence_blocked")
     if size == 0:
@@ -166,6 +213,7 @@ def project_execution_plan(
         and (not sell_action or size <= resolved_sellable)
         and not (buy_action and (pressure is None or invalidation is None))
         and not (needs_next_day and next_day_scenarios is None)
+        and not (action in {"open", "add"} and conditions is None)
     )
 
     return ExecutionPlan(
@@ -186,7 +234,85 @@ def project_execution_plan(
         t_action=t_action,
         executable=executable,
         reason_codes=_unique_codes(reasons),
+        position_ratio=ratio,
+        strategy_conditions=conditions,
+        execution_constraints=constraints,
     )
+
+
+def _position_ratio(
+    action_plan: ActionPlan,
+    portfolio_snapshot: PortfolioSnapshot | None,
+    *,
+    action: str,
+    size: int,
+) -> dict[str, Any] | None:
+    """Planned notional over total equity, cost basis disclosed; None when any
+    component is missing.  A size-0 plan has no position to ratio."""
+    del action  # reference price comes from the plan's own price fields
+    if size <= 0:
+        return None
+    entry_band = action_plan.entry_band
+    reference: float | None
+    if entry_band is not None:
+        reference = (entry_band[0] + entry_band[1]) / 2.0
+    else:
+        reference = action_plan.current_price
+    if (
+        reference is None
+        or isinstance(reference, bool)
+        or not math.isfinite(float(reference))
+        or float(reference) <= 0
+    ):
+        return None
+    if portfolio_snapshot is None:
+        return None
+    equity = portfolio_snapshot.cash_balance + sum(
+        lot.cost for position in portfolio_snapshot.positions for lot in position.lots
+    )
+    if equity <= 0:
+        return None
+    notional = Decimal(size) * Decimal(str(reference))
+    ratio = notional / equity
+    return {
+        "equity_basis": "cost_basis",
+        "equity": float(equity),
+        "planned_notional": float(notional),
+        "ratio": float(ratio),
+    }
+
+
+def _strategy_conditions(
+    value: Mapping[str, Sequence[str]] | None,
+) -> dict[str, tuple[str, ...]] | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise ValueError("strategy_conditions must be a mapping")
+    unknown = set(value) - set(_STRATEGY_CONDITION_KEYS)
+    if unknown:
+        raise ValueError(f"strategy_conditions has unsupported keys: {sorted(unknown)}")
+    normalized: dict[str, tuple[str, ...]] = {}
+    for key in _STRATEGY_CONDITION_KEYS:
+        raw = value.get(key, ())
+        if isinstance(raw, (str, bytes)) or not isinstance(raw, Sequence):
+            raise ValueError(
+                f"strategy_conditions[{key}] must be a sequence of strings"
+            )
+        normalized[key] = tuple(
+            _text(item, field=f"strategy_conditions[{key}]") for item in raw
+        )
+    return normalized
+
+
+def _execution_constraints(
+    value: Mapping[str, Any] | None,
+) -> Mapping[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise ValueError("execution_constraints must be a mapping")
+    return dict(value)
 
 
 def _portfolio_quantities(

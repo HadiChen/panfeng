@@ -110,6 +110,9 @@ def bundle_payload(*, executable: bool = True) -> dict[str, object]:
         intraday_evidence_status="available" if executable else "diverged",
         next_day_plan="high_open" if executable else "flat_open",
         next_day_scenarios=next_day_scenarios(),
+        # 批次 43：open 计划必须带策略条件（SETUP_SPECS 语义），否则执行计划
+        # 被 fail-closed 门禁判为不可执行，本夹具就不再构造"可执行计划"。
+        strategy_conditions={"required": ("close", "ma5")},
     )
     payload: dict[str, object] = {
         "data_integrity": {

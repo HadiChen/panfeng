@@ -52,6 +52,7 @@ from panfeng.automation.review_lifecycle import (
 )
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
+from panfeng.strategies.setup_evaluator import SETUP_SPECS
 from panfeng.portfolio.t1 import (
     MarketSession,
     NextDayScenarios,
@@ -1545,6 +1546,36 @@ def _record_execution_risk(
     candidate["execution_risk"] = risk.to_dict()
 
 
+def _strategy_conditions_for(plan: object) -> dict[str, tuple[str, ...]] | None:
+    """Project the setup's own condition names (SETUP_SPECS, single source of
+    truth) into the execution plan.  Names only: thresholds live in the
+    evaluator, and copying them here would create a second source that drifts.
+    An unknown setup returns None -- the projection blocks open/add on that,
+    it does not invent conditions."""
+
+    setup_type = getattr(plan, "setup_type", None)
+    if setup_type is None:
+        return None
+    spec = SETUP_SPECS.get(setup_type)
+    if spec is None:
+        return None
+    return {
+        "required": spec.required,
+        "supporting": spec.supporting,
+        "veto": spec.veto,
+    }
+
+
+def _execution_constraints_for(candidate: object) -> dict[str, object] | None:
+    """Carry the candidate-level ExecutionRisk report into the plan block,
+    report-only."""
+
+    if not isinstance(candidate, dict):
+        return None
+    risk = candidate.get("execution_risk")
+    return risk if isinstance(risk, dict) else None
+
+
 def _volatility_floor(
     candidate: dict[str, Any],
     *,
@@ -2111,6 +2142,12 @@ def _cover_and_resolve_candidates(
             t_action=(
                 item["t_plan"] if isinstance(item["t_plan"], TActionPlan) else None
             ),
+            # Batch 43 (TODO:425): the plan now carries the strategy's own
+            # condition names (SETUP_SPECS, names only) and the candidate's
+            # ExecutionRisk report.  An unknown setup yields None, which the
+            # projection turns into a blocking reason for open/add.
+            strategy_conditions=_strategy_conditions_for(plan),
+            execution_constraints=_execution_constraints_for(item["candidate"]),
         )
         execution_plans.append({"symbol": item["symbol"], "plan": execution})
         conflict_resolutions.append(_conflict_payload(item["symbol"], item["decision"]))
