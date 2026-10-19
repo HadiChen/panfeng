@@ -19,6 +19,12 @@ from typing import Any
 
 import pandas as pd
 
+from panfeng.screening.minute_alignment import (
+    band_classification,
+    offset_diagnosis,
+    session_bucket_density,
+)
+
 INTRADAY_VALIDATION_SCHEMA_VERSION = 1
 INTRADAY_VALIDATION_ARTIFACT_PREFIX = "intraday-validation-"
 
@@ -138,6 +144,13 @@ def _cross_source(frame: pd.DataFrame) -> dict[str, Any]:
         "field_comparable_bars": field_coverage,
         "inconsistency_total": len(inconsistencies),
         "inconsistencies": inconsistencies[:MAX_INCONSISTENCY_ROWS],
+        # 批次 44：对齐/错位是可测判定，不是猜测——offset 诊断 +
+        # 时段密度 + 噪声带宽分层（minute_alignment 单一实现，此处透传）。
+        "alignment": {
+            "offset_diagnosis": offset_diagnosis(frame),
+            "session_density": session_bucket_density(frame),
+            "band_classification": band_classification(frame),
+        },
     }
 
 

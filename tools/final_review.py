@@ -158,11 +158,11 @@ UNFINISHED_P2_P3: tuple[dict[str, str], ...] = (
         "state": "not_implemented",
         "note": "data-gated in batch 40",
     },
-    {
-        "item": "minute-bar source alignment (akshare vs tencent timestamp semantics)",
-        "state": "research_only",
-        "note": "745 close inconsistencies disclosed, not silently averaged",
-    },
+    # Closed (2026-10-19, batch 44): offset diagnosis shows the two sources'
+    # timestamps are direction-aligned (best_offset=0 every day, off=0 agree
+    # 0.93-0.95 vs ~0.47 at ±1min); close diffs are tick-level snapshot noise
+    # (true-anomaly rate 0.085%, all <=46bps) -- nothing "alignment" could fix.
+    # Evidence: batch-44-minute-alignment-2026-10-19/.
     {
         "item": "ML family enablement",
         "state": "candidate",

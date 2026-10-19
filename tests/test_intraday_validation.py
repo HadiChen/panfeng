@@ -208,3 +208,20 @@ def test_artifact_observation_only_and_load_fail_closed(tmp_path: Path):
     )
     with pytest.raises(IntradayValidationError):
         load_intraday_validation_artifact(str(bad))
+
+
+def test_cross_source_reports_alignment_diagnosis():
+    # 批次 44：_cross_source 透传对齐诊断——同向夹具必须判 aligned，
+    # 且三层带宽分层的 compared_total 与 inconsistency 口径一致。
+    payload = validate_intraday_assumptions(
+        _frame(days=2),
+        as_of=date(2026, 10, 16),
+        run_id="run-x",
+        generated_at=GENERATED_AT,
+    )
+    alignment = payload["cross_source"]["alignment"]
+    assert alignment["offset_diagnosis"]["alignment_status"] == "aligned"
+    assert alignment["offset_diagnosis"]["best_offset_minutes"] == 0
+    assert alignment["band_classification"]["bands"]["true_anomaly"] == 0
+    density = alignment["session_density"]
+    assert density["compared_total"] == payload["cross_source"]["compared_bars"]
