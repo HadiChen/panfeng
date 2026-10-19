@@ -138,11 +138,13 @@ UNFINISHED_P2_P3: tuple[dict[str, str], ...] = (
         "state": "research_only",
         "note": "cross-section covers in-DB forward-adjusted symbols only (21)",
     },
-    {
-        "item": "industry index expansion (13 of 320 in DB)",
-        "state": "research_only",
-        "note": "sector strength discloses coverage per artefact",
-    },
+    # Closed (2026-10-19, batch 45): full reverse-build landed in the
+    # production DB (sector_memberships 0 -> 10282 across 320 industry
+    # indices; the batch 36 smoke had used a temp root + --max-indices 2,
+    # so the production table had never been populated) and the 320 daily
+    # histories were backfilled into index_daily_bars via the derived
+    # watchlist (tools/fetch_sector_indices.py).  Evidence:
+    # batch-45-sector-index-expansion-2026-10-19/.
     {
         "item": "ETF universe ingestion + fund_daily_bars backtest tradability",
         "state": "not_implemented",

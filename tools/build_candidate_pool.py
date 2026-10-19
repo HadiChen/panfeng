@@ -16,9 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
-from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -26,6 +24,12 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.screening.cross_section import fetch_snapshot_rows
+from panfeng.screening.hithink_cli import (
+    HithinkCliError,
+    page_items as _shared_page_items,
+    page_total as _shared_page_total,
+    run_hithink_json,
+)
 from panfeng.screening.pool import (
     CandidatePoolBlockedError,
     build_candidate_pool,
@@ -43,7 +47,6 @@ from panfeng.screening.universe import UniverseBlockedError, fetch_universe
 from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.storage.write_coordinator import writer_lease
 
-HITHINK_SH = "scripts/hithink-finance.sh"
 SCREENING_ROOT = Path("data/screening")
 
 
@@ -83,61 +86,24 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _hithink_json(*command: str) -> dict[str, Any]:
-    """Run one hithink CLI call with --output and parse the JSON file."""
+    """Run one hithink CLI call with --output and parse the JSON file.
 
-    out_path = Path("/tmp") / f"panfeng-screening-{abs(hash(command))}.json"
-    completed = subprocess.run(
-        [str(Path(HITHINK_SH).resolve()), *command, "--output", str(out_path)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if completed.returncode != 0:
-        raise SectorMapBlockedError(
-            f"hithink {' '.join(command[:2])} failed: {completed.stderr[-400:]}"
-        )
-    payload = json.loads(out_path.read_text(encoding="utf-8"))
-    out_path.unlink(missing_ok=True)
-    return payload
+    Thin adapter over ``panfeng.screening.hithink_cli`` (batch 45 extraction);
+    keeps the batch 36 error semantics (``SectorMapBlockedError``).
+    """
+
+    try:
+        return run_hithink_json(*command)
+    except HithinkCliError as exc:
+        raise SectorMapBlockedError(str(exc)) from exc
 
 
 def _page_items(payload: dict[str, Any]) -> list[Any]:
-    page = _unwrap_cli_envelope(payload)
-    for key in ("items", "item", "data", "list", "result"):
-        value = page.get(key)
-        if isinstance(value, list):
-            return value
-    return []
+    return _shared_page_items(payload)
 
 
 def _page_total(payload: dict[str, Any]) -> int:
-    page = _unwrap_cli_envelope(payload)
-    for key in ("total", "total_count", "count"):
-        value = page.get(key)
-        if isinstance(value, int):
-            return value
-    return -1
-
-
-def _unwrap_cli_envelope(payload: dict[str, Any]) -> dict[str, Any]:
-    """hithink CLI 信封：``{"ok":bool,"data":{"item":[...]},"meta":{"count":N}}``.
-
-    实测形状（2026-10-18 冒烟，index catalog 320 条 / constituents 29 条）：
-    列表键是 ``data.item``（单数），count 在 ``meta.count``。非信封 payload 原样返回。
-    """
-
-    data = payload.get("data")
-    if payload.get("ok") is not True or not isinstance(data, Mapping):
-        return payload
-    page: dict[str, Any] = dict(payload)
-    for key in ("item", "items", "list", "rows"):
-        if isinstance(data.get(key), list):
-            page["items"] = data[key]
-            break
-    meta = payload.get("meta")
-    if isinstance(meta, Mapping) and isinstance(meta.get("count"), int):
-        page.setdefault("total", meta["count"])
-    return page
+    return _shared_page_total(payload)
 
 
 def _sector_map(args: argparse.Namespace) -> int:

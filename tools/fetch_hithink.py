@@ -274,6 +274,13 @@ def main() -> int:
     )
     parser.add_argument("--watchlist", default=None)
     parser.add_argument(
+        "--symbol-source",
+        default="watchlist",
+        help="source label recorded in the symbols table (default: watchlist; "
+        "the sector-index backfill passes sector_catalog so the dim table "
+        "does not claim catalog indices came from the trading watchlist)",
+    )
+    parser.add_argument(
         "--extra-etf",
         action="append",
         default=[],
@@ -358,7 +365,7 @@ def main() -> int:
         writer_lease(config.storage.database, owner="fetch_hithink"),
         DuckDBStore(config.storage.database) as store,
     ):
-        store.upsert_symbols(symbols, source="watchlist")
+        store.upsert_symbols(symbols, source=args.symbol_source)
         for symbol in symbols:
             history_start = history_starts[symbol.thscode]
             command_group = (
