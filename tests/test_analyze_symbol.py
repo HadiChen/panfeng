@@ -26,6 +26,7 @@ from tools.analyze_symbol import (
     compute_features,
     market_regime_snapshot,
     probe_to_gate,
+    GATE_CONSUMED_FIELDS,
     render_markdown,
     run_intraday_probe,
     sector_stage_snapshot,
@@ -382,6 +383,131 @@ def test_probe_failure_degrades_to_unavailable(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# plan-A: gate permission is driven by consumed fields, not the strict
+# cross_validate conjunction (extreme-value noise must not veto by association)
+# ---------------------------------------------------------------------------
+
+
+def _validation_with_field_status(
+    *,
+    consumed_available: bool,
+    high: str = "available",
+    low: str = "available",
+) -> dict:
+    """300418 2026-10-19 close-probe shape: only `high` in conflict."""
+
+    consumed = "available" if consumed_available else "conflict"
+    return {
+        "status": "conflict"
+        if (high != "available" or low != "available" or not consumed_available)
+        else "available",
+        "allowed_for_signal": False,
+        "usable_sources": 2,
+        "last_diff_pct": 0.0,
+        "high_diff_pct": 0.5985,
+        "low_diff_pct": 0.0259,
+        "field_status": {
+            "last": "available",
+            "high": high,
+            "low": low,
+            "vwap": consumed,
+            "last_above_vwap": consumed,
+            "new_low_15m": consumed,
+            "new_low_30m": consumed,
+        },
+    }
+
+
+def test_probe_to_gate_extreme_noise_with_consumed_fields_consistent_allows():
+    """Only high exceeds tolerance while every consumed field agrees: allow.
+
+    This is the plan-A red light — the old mapping gated on the strict
+    conjunction and vetoed the whole artifact on an unconsumed field.
+    """
+
+    artifact = _probe_artifact(_validation_with_field_status(consumed_available=True))
+    gate = probe_to_gate(artifact, trade_date="2026-10-16")
+
+    assert gate is not None
+    assert _gate_allowed(
+        gate,
+        required_sources=frozenset({"tencent", "akshare"}),
+        expected_data_date="2026-10-16",
+    )
+
+
+@pytest.mark.parametrize(
+    "conflicted_field",
+    ["vwap", "last_above_vwap", "new_low_15m", "new_low_30m", "last"],
+)
+def test_probe_to_gate_consumed_field_conflict_still_blocks(conflicted_field: str):
+    """A conflicted *consumed* field keeps the gate closed — no relaxation."""
+
+    validation = _validation_with_field_status(consumed_available=True)
+    validation["field_status"][conflicted_field] = "conflict"
+    artifact = _probe_artifact(validation)
+    gate = probe_to_gate(artifact, trade_date="2026-10-16")
+
+    assert gate is not None
+    assert not _gate_allowed(
+        gate,
+        required_sources=frozenset({"tencent", "akshare"}),
+        expected_data_date="2026-10-16",
+    )
+
+
+def test_probe_to_gate_without_field_status_falls_back_strict():
+    """Old artifacts without field_status keep the strict conjunction."""
+
+    artifact = _probe_artifact(
+        {
+            "status": "conflict",
+            "allowed_for_signal": False,
+            "usable_sources": 2,
+            "last_diff_pct": 0.0,
+            "high_diff_pct": 0.5985,
+            "low_diff_pct": 0.0259,
+        }
+    )
+    gate = probe_to_gate(artifact, trade_date="2026-10-16")
+
+    assert gate is not None
+    assert not _gate_allowed(
+        gate,
+        required_sources=frozenset({"tencent", "akshare"}),
+        expected_data_date="2026-10-16",
+    )
+
+
+def test_probe_to_gate_single_source_never_allows_even_with_clean_fields():
+    """No cross-validation possible: field_status cannot rescue single_source."""
+
+    validation = _validation_with_field_status(consumed_available=True)
+    validation["status"] = "single_source"
+    validation["usable_sources"] = 1
+    artifact = _probe_artifact(validation)
+    gate = probe_to_gate(artifact, trade_date="2026-10-16")
+
+    assert gate is not None
+    assert not _gate_allowed(
+        gate,
+        required_sources=frozenset({"tencent", "akshare"}),
+        expected_data_date="2026-10-16",
+    )
+
+
+def test_gate_consumed_fields_cover_decision_chain_fields():
+    """Semantic alignment guard: the decision chain's consumed fields
+    (panfeng.automation.signal_input._INTRADAY_CONSUMED_FIELDS) must all be
+    gated here, so the on-demand report can never diverge from production."""
+
+    from panfeng.automation.signal_input import _INTRADAY_CONSUMED_FIELDS
+
+    for field in _INTRADAY_CONSUMED_FIELDS:
+        assert field in GATE_CONSUMED_FIELDS, field
+
+
+# ---------------------------------------------------------------------------
 # end-to-end: artifacts, boundaries, verdict fidelity
 # ---------------------------------------------------------------------------
 
@@ -541,6 +667,54 @@ def test_markdown_report_covers_every_layer(tmp_path):
     for token in ("市场环境", "板块", "个股形态", "盘中", "结论", "敏感性"):
         assert token in text
     assert "not_applicable" in text
+
+
+def test_markdown_reports_gate_judgment_and_extreme_noise(tmp_path):
+    """The intraday section must separate consumed-field permission from
+    extreme-value noise, with the gate verdict spelled out."""
+
+    db = _analysis_db(tmp_path)
+    payload = analyze_symbol(
+        "600001",
+        trade_date=TRADE_DATE,
+        db_path=db,
+        out_dir=tmp_path / "out",
+        run_probe=False,
+    )
+    payload["layers"]["intraday"] = {
+        "status": "conflict",
+        "signal_ready": False,
+        "gate_allowed": True,
+        "gate_reason": (
+            "intraday probe validation=conflict; consumed fields "
+            "('last', 'vwap', 'last_above_vwap', 'new_low_15m', "
+            "'new_low_30m') all available (extreme-value noise reported, "
+            "not vetoed)"
+        ),
+        "validation": {
+            "status": "conflict",
+            "allowed_for_signal": False,
+            "usable_sources": 2,
+            "last_diff_pct": 0.0,
+            "high_diff_pct": 0.5985,
+            "low_diff_pct": 0.0259,
+            "field_status": {
+                "last": "available",
+                "high": "conflict",
+                "low": "available",
+                "vwap": "available",
+                "last_above_vwap": "available",
+                "new_low_15m": "available",
+                "new_low_30m": "available",
+            },
+        },
+        "probe": {},
+    }
+    text = render_markdown(payload)
+
+    assert "gate 判定 = **放行**" in text
+    assert "极值字段" in text and "只报告不否决" in text
+    assert "gate 依据" in text
 
 
 def test_markdown_explains_invalid_state_as_missing_sector_identity(tmp_path):

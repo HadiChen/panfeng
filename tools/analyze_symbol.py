@@ -28,6 +28,7 @@ import json
 import math
 from pathlib import Path
 import sys
+from collections.abc import Mapping
 from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -75,6 +76,21 @@ SECTOR_STAGE_OPTIONS = (
 )
 MARKET_REGIME_OPTIONS = ("trend", "range", "weak")
 REQUIRED_INTRADAY_SOURCES = frozenset({"tencent", "akshare"})
+
+#: Gate permission is driven by the fields downstream actually consumes, not
+#: by the strict cross_validate conjunction. `last` anchors last_above_vwap;
+#: the other four mirror the decision chain's
+#: panfeng.automation.signal_input._INTRADAY_CONSUMED_FIELDS exactly — extreme
+#: values (high/low) are vendor-granularity noise and only reported, never a
+#: veto. test_gate_consumed_fields_cover_decision_chain_fields pins the
+#: alignment so this tuple cannot drift from production.
+GATE_CONSUMED_FIELDS = (
+    "last",
+    "vwap",
+    "last_above_vwap",
+    "new_low_15m",
+    "new_low_30m",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -463,17 +479,47 @@ def run_intraday_probe(
 def probe_to_gate(artifact: dict[str, Any], trade_date: str) -> SourceGateVerdict:
     """Map a probe artifact onto a rule-layer source gate.
 
-    Only a fully cross-validated probe yields an allowed gate. Every other
-    validation status (conflict / single_source / stale / unavailable) keeps
-    both provider observations non-available, which is fail-closed.
+    Gate permission is driven by the *consumed* fields (GATE_CONSUMED_FIELDS),
+    mirroring the decision chain's ``_intraday_confirmation_allowed``
+    semantics: the strict cross_validate conjunction stays pinned on the
+    artifact, but an extreme-value (high/low) disagreement — vendor
+    granularity noise, never consumed downstream — no longer vetoes by
+    association. A conflicted *consumed* field still blocks, and artifacts
+    without field_status (old shape, or statuses that never had per-field
+    comparability) fall back to the strict conjunction, fail-closed.
     """
 
     validation = artifact.get("validation") or {}
     status = str(validation.get("status", "unavailable"))
-    allowed = status == "available" and bool(validation.get("allowed_for_signal"))
+    field_status = validation.get("field_status")
+
+    if isinstance(field_status, Mapping):
+        allowed = status in {"available", "conflict"} and all(
+            field_status.get(field) == "available" for field in GATE_CONSUMED_FIELDS
+        )
+        conflicted_consumed = [
+            field
+            for field in GATE_CONSUMED_FIELDS
+            if field_status.get(field) != "available"
+        ]
+        reason = (
+            f"intraday probe validation={status}; consumed fields "
+            f"{GATE_CONSUMED_FIELDS} all available (extreme-value noise "
+            "reported, not vetoed)"
+            if allowed
+            else (
+                f"intraday probe validation={status}; conflicted consumed "
+                f"fields={conflicted_consumed or 'n/a'}"
+            )
+        )
+    else:
+        # 老工件没有字段级报告：按严格合取回退，fail-closed。
+        allowed = status == "available" and bool(validation.get("allowed_for_signal"))
+        reason = f"intraday probe validation={status} (strict fallback)"
     checked_at = dt.datetime.now(UTC)
 
     if allowed:
+        gate_status: SourceStatus = "available"
         observations = tuple(
             SourceObservation(
                 source=source,
@@ -486,6 +532,7 @@ def probe_to_gate(artifact: dict[str, Any], trade_date: str) -> SourceGateVerdic
             for source in sorted(REQUIRED_INTRADAY_SOURCES)
         )
     else:
+        gate_status = cast(SourceStatus, status)
         observations = tuple(
             SourceObservation(
                 source=source,
@@ -498,9 +545,9 @@ def probe_to_gate(artifact: dict[str, Any], trade_date: str) -> SourceGateVerdic
         )
 
     return SourceGateVerdict(
-        status=cast(SourceStatus, status),
+        status=gate_status,
         allowed=allowed,
-        reason=f"intraday probe validation={status}",
+        reason=reason,
         observations=observations,
     )
 
@@ -579,6 +626,8 @@ def analyze_symbol(
         intraday = {
             "status": validation.get("status", "unavailable"),
             "signal_ready": bool(validation.get("allowed_for_signal")),
+            "gate_allowed": intraday_gate.allowed,
+            "gate_reason": intraday_gate.reason,
             "validation": validation,
             "probe": probe_artifact,
         }
@@ -768,6 +817,30 @@ def render_markdown(payload: dict[str, Any]) -> str:
             f"high_diff={validation.get('high_diff_pct')}% "
             f"low_diff={validation.get('low_diff_pct')}%"
         )
+        field_status = validation.get("field_status") or {}
+        consumed = {
+            field: field_status.get(field)
+            for field in GATE_CONSUMED_FIELDS
+            if field in field_status
+        }
+        if consumed:
+            lines.append(f"- 决策字段（{', '.join(consumed)}）= {consumed}")
+        extremes = {
+            field: field_status.get(field)
+            for field in ("high", "low")
+            if field in field_status
+        }
+        if extremes:
+            lines.append(
+                f"- 极值字段（{', '.join(extremes)}）= {extremes}"
+                "（供应商口径噪声，只报告不否决）"
+            )
+        lines.append(
+            f"- gate 判定 = **{'放行' if intraday.get('gate_allowed') else '拦截'}**"
+        )
+        gate_reason = intraday.get("gate_reason")
+        if gate_reason:
+            lines.append(f"- gate 依据：{gate_reason}")
     else:
         lines.append("- 本轮未跑探针（--skip-probe 或离线模式）")
 
