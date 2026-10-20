@@ -1891,7 +1891,15 @@ def _validate_probe_raw_provenance(
 def _validate_probe_validation(value: Any) -> dict[str, Any]:
     validation = _mapping(value, field="probe artifact validation")
     allowed_keys = PROBE_VALIDATION_BASE_KEYS | frozenset(
-        {"note", "last_diff_pct", "high_diff_pct", "low_diff_pct", "field_status"}
+        {
+            "note",
+            "last_diff_pct",
+            "high_diff_pct",
+            "low_diff_pct",
+            "field_status",
+            # 批次 46：新低翻转经容忍合并的窗口清单（可选键，cross_validate 恒产）。
+            "new_low_merged_windows",
+        }
     )
     _require_exact_keys(
         validation, allowed_keys, label="probe artifact validation", allow_subset=True
@@ -1922,12 +1930,35 @@ def _validate_probe_validation(value: Any) -> dict[str, Any]:
                 raise ValueError(
                     "probe artifact validation is missing divergence metrics"
                 )
+    merged_windows = _validate_probe_merged_windows(
+        validation.get("new_low_merged_windows")
+    )
     return {
         "status": status,
         "allowed_for_signal": allowed_for_signal,
         "usable_sources": usable_sources,
         "field_status": _validate_probe_field_status(validation.get("field_status")),
+        "new_low_merged_windows": merged_windows,
     }
+
+
+def _validate_probe_merged_windows(value: Any) -> list[str]:
+    """批次 46 可选键：缺省 = 老工件（无合并语义），存在时必须是字符串列表。"""
+
+    if value is None:
+        return []
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError(
+            "probe artifact validation new_low_merged_windows must be a list"
+        )
+    names: list[str] = []
+    for item in value:
+        names.append(
+            _string(
+                item, field="probe artifact validation new_low_merged_windows entry"
+            )
+        )
+    return names
 
 
 def _validate_probe_field_status(value: Any) -> dict[str, str] | None:

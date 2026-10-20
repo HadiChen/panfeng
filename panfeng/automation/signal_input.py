@@ -2282,16 +2282,12 @@ def _intraday_features_from_artifacts(
         ):
             continue
         above = [_probe_bool(item.get("last_above_vwap")) for item in source_rows]
-        low_15 = [
-            _probe_window_bool(item, "15m", "made_new_low") for item in source_rows
-        ]
-        low_30 = [
-            _probe_window_bool(item, "30m", "made_new_low") for item in source_rows
-        ]
+        low_15_value = _merged_new_low_value(source_rows, "15m")
+        low_30_value = _merged_new_low_value(source_rows, "30m")
         if not (
             _same_known_bool(above)
-            and _same_known_bool(low_15)
-            and _same_known_bool(low_30)
+            and low_15_value is not None
+            and low_30_value is not None
         ):
             continue
         # 尾盘抢筹证据（TODO 189）：30m 窗口量能占比 + 现价距全天高点，
@@ -2329,8 +2325,8 @@ def _intraday_features_from_artifacts(
         features = {
             "intraday_vwap": sum(numeric_vwaps) / len(numeric_vwaps),
             "last_above_intraday_vwap": above[0],
-            "new_low_15m": low_15[0],
-            "new_low_30m": low_30[0],
+            "new_low_15m": low_15_value,
+            "new_low_30m": low_30_value,
             "probe_validation": "available",
         }
         if tail_volume_share is not None:
@@ -2417,6 +2413,36 @@ def _agreed_pair_mean_relative(
 
 def _same_known_bool(values: Sequence[bool | None]) -> bool:
     return len(values) == 2 and values[0] is not None and values[0] == values[1]
+
+
+def _merged_new_low_value(
+    source_rows: Sequence[Mapping[str, object]], window: str
+) -> bool | None:
+    """批次 46：新低字段的值聚合，与 field_status 的合并规则同源。
+
+    两源 ``made_new_low`` 一致 → 一致值；翻转但窗口 low 差在 tick 噪声带
+    内（batch 44 口径 30bps，快照型源漏分钟内极值）→ 取**或**（保守，
+    等价于"极值以 bar 型源为准"）；翻转超带或任一源不可判定 → None
+    （不落键，fail-closed）。gate（``_intraday_confirmation_allowed`` 读
+    field_status）与本函数必须同一套规则 —— gate 放行而值聚合拒绝，
+    字段会静默降级 unknown，比 conflict 更糟。
+    """
+
+    from tools.a_share_intraday_probe import window_new_low_verdict
+
+    entries: list[object] = []
+    for source in source_rows:
+        windows = source.get("windows")
+        entries.append(windows.get(window) if isinstance(windows, Mapping) else None)
+    label, merged = window_new_low_verdict(entries)
+    if label != "available":
+        return None
+    if merged:
+        return True
+    first = entries[0]
+    assert isinstance(first, Mapping)
+    flag = first.get("made_new_low")
+    return flag if isinstance(flag, bool) else None
 
 
 def _same_probe_window_identity(sources: Sequence[Mapping[str, object]]) -> bool:

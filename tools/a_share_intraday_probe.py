@@ -24,6 +24,65 @@ from typing import Any
 
 TZ = dt.timezone(dt.timedelta(hours=8), name="Asia/Shanghai")
 
+#: 批次 46：新低翻转合并的噪声带上限（bps）。与批次 44 实证的
+#: snapshot 噪声上限同口径（panfeng.screening.minute_alignment.
+#: NOISE_CEILING_BPS）—— 本工具刻意 stdlib-only，常量在此复制，
+#: 由 tests 钉住两边一致。
+NEW_LOW_MERGE_TOLERANCE_BPS = 30.0
+
+
+def window_new_low_verdict(
+    entries: Sequence[object],
+    *,
+    merge_tolerance_bps: float = NEW_LOW_MERGE_TOLERANCE_BPS,
+) -> tuple[str, bool]:
+    """15m/30m 新低字段的跨源判定（批次 46）。
+
+    机制（batch 44 + 东财第三源实证 2026-10-20）：新浪 bar low = 分钟内
+    最低价，腾讯快照 low = 分钟末价，快照型源天然漏分钟内极值。两源
+    ``made_new_low`` 翻转时，若窗口 low 的相对差 ≤ ``merge_tolerance_bps``
+    （tick 噪声带，与 batch 44 同口径），翻转可被取值粒度差解释 →
+    合并取**或**（任一源见新低即报新低；等价于"极值以 bar 型源为准"，
+    对下游是收紧方向，不是放宽）。差超带 → 真异常，照旧 conflict。
+
+    返回 ``(field_status, merged)``：field_status ∈ {"available", "conflict"}；
+    merged=True 表示本次判定由容忍合并得出。两源布尔一致 → available（与
+    批次 46 之前语义相同，不需要窗口 low）；翻转时窗口 low 缺失或无法
+    比较一律 ("conflict", False) —— fail-closed。
+    """
+
+    flags: list[bool] = []
+    lows: list[float | None] = []
+    for entry in entries:
+        if not isinstance(entry, Mapping) or entry.get("available") is not True:
+            return "conflict", False
+        flag = entry.get("made_new_low")
+        if not isinstance(flag, bool):
+            return "conflict", False
+        low = entry.get("low")
+        if isinstance(low, bool) or not isinstance(low, Real):
+            parsed_low = None
+        else:
+            number = float(low)
+            parsed_low = number if math.isfinite(number) and number > 0 else None
+        flags.append(flag)
+        lows.append(parsed_low)
+    if len(flags) != 2:
+        return "conflict", False
+
+    if flags[0] == flags[1]:
+        return "available", False
+
+    # 翻转：只有两源窗口 low 都可比较时，才能判断翻转是否可被粒度差解释。
+    low_a, low_b = lows[0], lows[1]
+    if low_a is None or low_b is None:
+        return "conflict", False
+    spread_bps = (max(low_a, low_b) / min(low_a, low_b) - 1.0) * 10_000.0
+    if spread_bps <= merge_tolerance_bps:
+        # 翻转可被粒度差解释：取或（保守），绝不取与（乐观）。
+        return "available", True
+    return "conflict", False
+
 
 @dataclass
 class MinutePoint:
@@ -745,8 +804,12 @@ def _field_status(
     last_diff_pct: float,
     high_diff_pct: float,
     low_diff_pct: float,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """逐字段报告两源可比性，供下游按字段消费。
+
+    返回 dict 除字段 label 外携带私有键 ``_merged_windows``（批次 46 新低
+    翻转经容忍合并的窗口清单），由 cross_validate 上提后从 field_status
+    中移除 —— 对外形状保持封闭的 字段→label 映射。
 
     为什么需要它：整体 status 是「每个字段都要过」的合取，而下游真正读的只有
     vwap / last_above_vwap / made_new_low。日内极值天然带供应商口径差异，
@@ -780,28 +843,29 @@ def _field_status(
             and values[0] == values[1]
         )
 
-    def window_boolean_agrees(key: str) -> bool:
-        values: list[object] = []
+    def window_boolean_agrees(key: str) -> tuple[str, bool]:
+        """批次 46：新低字段翻转在 tick 噪声带内合并取或（见 helper）。"""
+
+        entries: list[object] = []
         for summary in summaries:
             windows = summary.get("windows")
             entry = windows.get(key) if isinstance(windows, Mapping) else None
-            if not isinstance(entry, Mapping) or entry.get("available") is not True:
-                return False
-            values.append(entry.get("made_new_low"))
-        return (
-            len(values) == 2
-            and all(isinstance(value, bool) for value in values)
-            and values[0] == values[1]
-        )
+            entries.append(entry)
+        return window_new_low_verdict(entries)
 
+    verdict_15m, merged_15m = window_boolean_agrees("15m")
+    verdict_30m, merged_30m = window_boolean_agrees("30m")
     return {
         "last": label(last_diff_pct <= LAST_DIFF_PCT_TOLERANCE),
         "high": label(high_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE),
         "low": label(low_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE),
         "vwap": label(numeric_agrees("vwap", VWAP_DIFF_PCT_TOLERANCE)),
         "last_above_vwap": label(boolean_agrees("last_above_vwap")),
-        "new_low_15m": label(window_boolean_agrees("15m")),
-        "new_low_30m": label(window_boolean_agrees("30m")),
+        "new_low_15m": verdict_15m,
+        "new_low_30m": verdict_30m,
+        "_merged_windows": [
+            key for key, merged in (("15m", merged_15m), ("30m", merged_30m)) if merged
+        ],
     }
 
 
@@ -867,6 +931,15 @@ def cross_validate(
         and high_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE
         and low_diff_pct <= EXTREME_DIFF_PCT_TOLERANCE
     )
+    field_status = _field_status(
+        usable,
+        last_diff_pct=last_diff_pct,
+        high_diff_pct=high_diff_pct,
+        low_diff_pct=low_diff_pct,
+    )
+    # 合并窗口清单上提为 validation 顶层键（snapshot 白名单内的可选键），
+    # field_status 本身保持封闭的 字段→label 形状，消费端零改动。
+    merged_windows = field_status.pop("_merged_windows")
     return {
         "status": "available" if ok else "conflict",
         "allowed_for_signal": ok,
@@ -876,12 +949,8 @@ def cross_validate(
         "low_diff_pct": round(low_diff_pct, 4),
         # 整体 status 仍按最严合取判；field_status 只回答「哪个字段两源可比」，
         # 让下游按自己真正消费的字段取用，而不是被无关字段连坐。
-        "field_status": _field_status(
-            usable,
-            last_diff_pct=last_diff_pct,
-            high_diff_pct=high_diff_pct,
-            low_diff_pct=low_diff_pct,
-        ),
+        "field_status": field_status,
+        "new_low_merged_windows": merged_windows,
     }
 
 

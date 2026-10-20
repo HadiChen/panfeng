@@ -5,6 +5,7 @@ import sys
 
 from tools.a_share_intraday_probe import (
     MinutePoint,
+    NEW_LOW_MERGE_TOLERANCE_BPS,
     _normalize_tencent_quote_time,
     _summarize_aligned_sources,
     _tencent_quote_window_end,
@@ -400,17 +401,24 @@ def _aligned_two_source_summaries(
     akshare_new_low_30m: object = False,
     tencent_window_end: str = "150000",
     akshare_window_end: str = "150000",
+    tencent_window_low: object = None,
+    akshare_window_low: object = None,
 ) -> list[dict[str, object]]:
     """两条已对齐的 source summary，只填 cross_validate 真正读到的键。"""
 
-    def window(end_time: str, made_new_low: object) -> dict[str, object]:
-        return {
+    def window(end_time: str, made_new_low: object, low: object) -> dict[str, object]:
+        entry: dict[str, object] = {
             "available": True,
             "points": 15,
             "start_time": "143100",
             "end_time": end_time,
             "made_new_low": made_new_low,
         }
+        if low is not None:
+            # 真实工件由 window_minutes 生产 low（窗口 price_low）；fixture
+            # 缺省不带 —— 翻转判定在缺 low 时按 fail-closed 报 conflict。
+            entry["low"] = low
+        return entry
 
     return [
         {
@@ -422,8 +430,12 @@ def _aligned_two_source_summaries(
             "vwap": tencent_vwap,
             "last_above_vwap": tencent_above,
             "windows": {
-                "15m": window(tencent_window_end, tencent_new_low_15m),
-                "30m": window(tencent_window_end, tencent_new_low_30m),
+                "15m": window(
+                    tencent_window_end, tencent_new_low_15m, tencent_window_low
+                ),
+                "30m": window(
+                    tencent_window_end, tencent_new_low_30m, tencent_window_low
+                ),
             },
         },
         {
@@ -435,8 +447,12 @@ def _aligned_two_source_summaries(
             "vwap": akshare_vwap,
             "last_above_vwap": akshare_above,
             "windows": {
-                "15m": window(akshare_window_end, akshare_new_low_15m),
-                "30m": window(akshare_window_end, akshare_new_low_30m),
+                "15m": window(
+                    akshare_window_end, akshare_new_low_15m, akshare_window_low
+                ),
+                "30m": window(
+                    akshare_window_end, akshare_new_low_30m, akshare_window_low
+                ),
             },
         },
     ]
@@ -484,13 +500,75 @@ def test_cross_validate_marks_a_genuinely_divergent_consumed_field_as_conflict()
 
 
 def test_cross_validate_marks_a_consumed_boolean_field_disagreement_as_conflict():
-    """布尔字段两源不一致同样是 conflict，不能因为「都是 bool」就放行。"""
+    """布尔字段两源不一致默认 conflict。
+
+    批次 46 后翻转仅在「两源窗口 low 齐备且差 ≤ 30bps」时合并取或；
+    本 fixture 的窗口不带 low —— 无法解释的翻转照旧 fail-closed。
+    """
     summaries = _aligned_two_source_summaries(akshare_new_low_15m=True)
 
     result = cross_validate(summaries, expected_date="20260915")
 
     assert result["field_status"]["new_low_15m"] == "conflict"
     assert result["field_status"]["new_low_30m"] == "available"
+    assert result["new_low_merged_windows"] == []
+
+
+def test_cross_validate_merges_a_flipped_new_low_within_tick_tolerance():
+    """批次 46：翻转 + 两源窗口 low 差在 tick 噪声带内 → 合并取或。
+
+    真实机制（batch 44 + 东财第三源实证）：新浪 bar low = 分钟内最低，
+    腾讯快照 = 分钟末价，快照型源天然漏分钟内极值。翻转时一源"见到"的
+    新低是真的，取或 = 保守（new_low 更容易 True → 风控更严），不是放宽。
+    """
+    summaries = _aligned_two_source_summaries(
+        akshare_new_low_15m=True,
+        # 39.01 vs 39.03（300418 2026-10-19 实测）：约 5bps。
+        tencent_window_low=39.03,
+        akshare_window_low=39.01,
+    )
+
+    result = cross_validate(summaries, expected_date="20260915")
+
+    assert result["field_status"]["new_low_15m"] == "available"
+    assert result["new_low_merged_windows"] == ["15m"]
+    # 顶层合取一个字不动。
+    assert result["status"] == "available"
+    assert result["allowed_for_signal"] is True
+
+
+def test_cross_validate_keeps_a_flipped_new_low_beyond_tolerance_as_conflict():
+    """翻转 + 窗口 low 差超噪声带 → 真异常，照旧 conflict，不吞。"""
+    summaries = _aligned_two_source_summaries(
+        akshare_new_low_15m=True,
+        tencent_window_low=39.03,
+        akshare_window_low=38.60,  # ~1.1% —— 不是取值粒度能解释的
+    )
+
+    result = cross_validate(summaries, expected_date="20260915")
+
+    assert result["field_status"]["new_low_15m"] == "conflict"
+    assert result["new_low_merged_windows"] == []
+
+
+def test_cross_validate_reports_no_merged_windows_when_sources_agree():
+    result = cross_validate(
+        _aligned_two_source_summaries(tencent_window_low=9.9, akshare_window_low=9.9),
+        expected_date="20260915",
+    )
+
+    assert result["field_status"]["new_low_15m"] == "available"
+    assert result["new_low_merged_windows"] == []
+
+
+def test_new_low_merge_tolerance_matches_batch44_noise_ceiling():
+    """批次 46 常量一致性：探针工具刻意 stdlib-only，容差常量在此复制，
+    必须与 batch 44 实证的噪声上限（minute_alignment.NOISE_CEILING_BPS）
+    钉在同一口径 —— 两边漂移等于合并判据失真。"""
+
+    from panfeng.screening.minute_alignment import NOISE_CEILING_BPS
+
+    assert NEW_LOW_MERGE_TOLERANCE_BPS == NOISE_CEILING_BPS
 
 
 def test_cross_validate_keeps_every_field_available_when_sources_agree():

@@ -7,6 +7,9 @@
 属错误归因；本模块把对齐/错位变成可测判定，而不是修一个不存在的错位。
 
 research_only：诊断结论只进观测工件，决策链零消费方。
+（批次 46 的新低翻转合并复用本模块的 NOISE_CEILING_BPS 口径，实现
+位于 tools/a_share_intraday_probe.py —— 探针工具刻意 stdlib-only，
+常量由 tests 钉住两边一致。）
 """
 
 from __future__ import annotations

@@ -1083,6 +1083,73 @@ def test_build_signal_input_still_blocks_when_a_consumed_field_diverges(tmp_path
     assert row["intraday_vwap"] == "unknown"
 
 
+def _probe_payload_with_flipped_new_low(
+    *,
+    tencent_window_low: float = 9.90,
+    akshare_window_low: float = 9.895,
+) -> dict[str, Any]:
+    """批次 46 形态：15m 新低两源翻转、窗口 low 差在 tick 噪声带内。
+
+    gate（field_status）与值聚合（_same_known_bool）必须用同一套合并规则，
+    否则 gate 放行而值聚合 continue，字段静默降级 unknown —— 比 conflict 更糟。
+    validation 用 cross_validate 现算，保证工件自洽。
+    """
+    payload = _target_probe_payload(make_probe_v1())
+    payload["sources"][1]["windows"]["15m"]["made_new_low"] = True
+    payload["sources"][0]["windows"]["15m"]["low"] = tencent_window_low
+    payload["sources"][1]["windows"]["15m"]["low"] = akshare_window_low
+    payload["sources"][0]["windows"]["30m"]["low"] = tencent_window_low
+    payload["sources"][1]["windows"]["30m"]["low"] = akshare_window_low
+    validation = cross_validate(
+        [source for source in payload["sources"] if "error" not in source],
+        expected_date=TARGET_DATE_COMPACT,
+    )
+    payload["validation"] = validation
+    payload["signal_ready"] = bool(validation["allowed_for_signal"])
+    return payload
+
+
+def test_build_signal_input_merges_flipped_new_low_within_tick_tolerance(
+    tmp_path: Path,
+):
+    """批次 46：新低翻转 + 窗口 low 差 ≤30bps → gate 与值聚合同取或。
+
+    值聚合落键的必须是合并后的保守值（True），不能是某一侧的乐观值 ——
+    gate 说可用、值却取了"没新低"的一侧，等于给风控喂假证据。
+    """
+    probe_path = _write_json_artifact(
+        tmp_path / "probe-newlow-flip.json",
+        _probe_payload_with_flipped_new_low(),
+    )
+
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    row = next(item for item in payload["rows"] if item["code"] == "002185.SZ")
+
+    assert row["probe_validation"] == "available"
+    assert row["gates"]["intraday"]["allowed"] is True
+    assert row["new_low_15m"] is True
+    assert row["new_low_30m"] is False
+
+
+def test_build_signal_input_still_blocks_flipped_new_low_beyond_tolerance(
+    tmp_path: Path,
+):
+    """翻转 + 窗口 low 差超噪声带 → 真异常，照旧整条拒绝。"""
+    probe_path = _write_json_artifact(
+        tmp_path / "probe-newlow-flip-wide.json",
+        _probe_payload_with_flipped_new_low(
+            akshare_window_low=9.75  # vs 9.90 ≈ 1.5%
+        ),
+    )
+
+    payload = _build_fixture_signal_input(tmp_path, probe_paths=(probe_path,))
+    row = next(item for item in payload["rows"] if item["code"] == "002185.SZ")
+
+    assert row["gates"]["intraday"]["allowed"] is False
+    assert row["probe_validation"] == "unknown"
+    assert row["new_low_15m"] == "unknown"
+
+
 @pytest.mark.parametrize(
     "mutate",
     [

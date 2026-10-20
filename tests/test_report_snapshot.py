@@ -1130,6 +1130,78 @@ def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_
     assert artifact.content == payload
 
 
+def _probe_round_trip_payload(tmp_path, module, tmp_name: str):
+    """生产形状的 probe v1 载荷 + load 往返（批次 46 校验用例的底座）。"""
+    import tools.a_share_intraday_probe as probe_module
+
+    points = [
+        probe_module.MinutePoint(
+            time=f"{14 + ((31 + index) // 60):02d}{(31 + index) % 60:02d}00",
+            price=10.0 + (0.01 * (index % 5)),
+            volume=100 + index,
+            amount=(100 + index) * (10.0 + (0.01 * (index % 5))),
+        )
+        for index in range(30)
+    ]
+    summaries = [
+        probe_module.summarize_source(
+            {
+                "source": source,
+                "date": "20260825",
+                "quote_time": "150000",
+                "points": points,
+                "last_price": points[-1].price,
+                "prev_close": 9.8,
+                "high": 10.5,
+                "low": 9.5,
+            },
+            cumulative=False,
+        )
+        for source in ("tencent", "akshare")
+    ]
+    result = {
+        "ok": True,
+        "thscode": "002185.SZ",
+        "tencent_code": "sz002185",
+        "eastmoney_code": "0.002185",
+        "trade_date": "20260825",
+        "validation": probe_module.cross_validate(summaries, expected_date="20260825"),
+        "sources": summaries,
+        "signal_ready": True,
+    }
+    payload = probe_module.build_probe_artifact(
+        result, generated_at=datetime(2026, 8, 26, 0, 0, tzinfo=UTC)
+    )
+    path = tmp_path / tmp_name
+    write_json(path, payload)
+    return path
+
+
+def test_load_probe_artifact_accepts_new_low_merged_windows_key(tmp_path):
+    """批次 46：validation 可携带 new_low_merged_windows（可选键）。"""
+    module = load_snapshot_module()
+    path = _probe_round_trip_payload(tmp_path, module, "probe-merged-ok-v1.json")
+
+    artifact = module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
+
+    assert artifact.content["validation"]["new_low_merged_windows"] == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["15m", {"15m": True}, [15], [None], [["15m"]]],
+)
+def test_load_probe_artifact_rejects_malformed_new_low_merged_windows(tmp_path, value):
+    module = load_snapshot_module()
+    path = _probe_round_trip_payload(tmp_path, module, "probe-merged-bad-v1.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["validation"]["new_low_merged_windows"] = value
+    write_json(path, payload)
+
+    with pytest.raises(ValueError, match="new_low_merged_windows"):
+        module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
+
+
 def test_legacy_probe_allows_quote_extrema_and_stays_diagnostic_only(tmp_path):
     module = load_snapshot_module()
     import tools.a_share_intraday_probe as probe_module
