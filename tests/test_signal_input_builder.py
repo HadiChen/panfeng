@@ -1,5 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from copy import deepcopy
 from pathlib import Path
 from textwrap import dedent
@@ -1602,6 +1602,64 @@ def test_build_signal_input_conflicting_adjust_multiple_viable_bar_adjustments_f
             "DELETE FROM source_status WHERE thscode = ? AND data_kind = ? AND source = ?",
             ["002185.SZ", "daily_history", "hithink"],
         )
+
+    payload = _build_signal_input_from_db(db_path)
+    assert payload["trade_date"] == TARGET_DATE_TEXT
+
+
+def test_build_signal_input_snapshot_provenance_does_not_pollute_history_adjust(
+    tmp_path: Path,
+):
+    """同日 daily_snapshot 事实（无 adjust 语义，恒 'none'）不得参与 daily_history 的 adjust 判定。"""
+
+    db_path = _seed_signal_input_db(
+        tmp_path, db_name="snapshot-adjust-pollution.duckdb"
+    )
+    with DuckDBStore(db_path) as store:
+        frame = store.connection.execute(
+            "SELECT * FROM daily_bars WHERE thscode = ? AND trade_date = ?"
+            " AND source = ? AND adjust = ?",
+            ["002185.SZ", TARGET_DATE, "hithink", "forward"],
+        ).fetchdf()
+        requested_at = TARGET_GENERATED_AT - timedelta(minutes=10)
+        raw_path = (
+            db_path.parent / "raw" / "hithink" / "quote.snapshot" / "002185.SZ.json"
+        )
+        raw_path.parent.mkdir(parents=True, exist_ok=True)
+        raw_path.write_text(
+            json.dumps(
+                {
+                    "source": "hithink",
+                    "command": "quote.snapshot",
+                    "request_key": f"snapshot:002185.SZ:{TARGET_DATE_TEXT}",
+                    "requested_at": requested_at.isoformat(),
+                    "ok": True,
+                    "payload": {"ok": True},
+                },
+                sort_keys=True,
+            ),
+            encoding="utf-8",
+        )
+        manifest = freeze_fetch_manifest(
+            tool_name="fixture",
+            started_at=requested_at,
+            payload={"symbol": "002185.SZ", "trade_date": TARGET_DATE_TEXT},
+        )
+        facts = [
+            replace(
+                fact,
+                requested_adjust="none",
+                effective_adjust="none",
+            )
+            for fact in daily_bar_facts_from_frame(
+                frame,
+                symbol=normalize_thscode("002185.SZ", "stock"),
+                data_kind="daily_snapshot",
+                raw_path=raw_path,
+                checked_at=TARGET_GENERATED_AT - timedelta(minutes=8),
+            )
+        ]
+        store.write_fact_provenance(manifest, facts)
 
     payload = _build_signal_input_from_db(db_path)
     assert payload["trade_date"] == TARGET_DATE_TEXT

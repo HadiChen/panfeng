@@ -1774,7 +1774,9 @@ def _preferred_adjust(
             data_date=trade_date,
             checked_at=checked_at,
         )
-        if fact.source == source and fact.effective_adjust is not None
+        if fact.data_kind == DAILY_HISTORY_STATUS_KIND
+        and fact.source == source
+        and fact.effective_adjust is not None
     }
     if len(bar_adjusts) > 1:
         raise ValueError(f"{thscode} history adjust is ambiguous")
