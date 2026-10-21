@@ -154,6 +154,20 @@ class StructureParameters:
 
 
 @dataclass(frozen=True)
+class CandidatePoolConfig:
+    """候选池附加观察开关（批次 47，v2.1 Step 7）。
+
+    默认关闭。开启时 signal_input 从 ``data/screening/`` 读取前一交易日
+    收盘后冻结的候选池工件，作为**附加观察池**出现在 payload 的
+    ``candidate_pool_observation`` 字段——只观察，不生成 action、
+    不进 watchlist、不参与风险预算（设计 §九-1 老大已拍板）。
+    """
+
+    enabled: bool = False
+    screening_root: str = "data/screening"
+
+
+@dataclass(frozen=True)
 class AutomationConfig:
     history_lookback_calendar_days: int
     max_probe_candidates: int
@@ -170,6 +184,9 @@ class AutomationConfig:
     portfolio: PortfolioBinding | None = None
     structure_parameters: StructureParameters = dataclass_field(
         default_factory=StructureParameters
+    )
+    candidate_pool: CandidatePoolConfig = dataclass_field(
+        default_factory=CandidatePoolConfig
     )
 
 
@@ -232,6 +249,7 @@ def load_automation_config(
         "industry_by_symbol",
         "portfolio",
         "structure_parameters",
+        "candidate_pool",
     }
     missing = sorted(required_keys - data.keys())
     if missing:
@@ -292,7 +310,25 @@ def load_automation_config(
         structure_parameters=_validate_structure_parameters(
             data.get("structure_parameters", {})
         ),
+        candidate_pool=_validate_candidate_pool(data.get("candidate_pool", {})),
     )
+
+
+def _validate_candidate_pool(value: Any) -> CandidatePoolConfig:
+    if value is None:
+        return CandidatePoolConfig()
+    if not isinstance(value, Mapping):
+        raise ValueError("candidate_pool must be a mapping")
+    unknown = sorted(set(value) - {"enabled", "screening_root"})
+    if unknown:
+        raise ValueError(f"candidate_pool has unsupported keys: {', '.join(unknown)}")
+    enabled = value.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("candidate_pool.enabled must be a boolean")
+    root = value.get("screening_root", "data/screening")
+    if not isinstance(root, str) or not root.strip():
+        raise ValueError("candidate_pool.screening_root must be a non-empty string")
+    return CandidatePoolConfig(enabled=enabled, screening_root=root.strip())
 
 
 def _validate_threshold_overrides(
@@ -575,6 +611,70 @@ def _resolve_output_directory(value: Any, *, project_root: Path) -> Path:
     except ValueError as exc:
         raise ValueError("output_directory must stay inside the project root") from exc
     return resolved
+
+
+def _candidate_pool_observation(
+    *,
+    config: AutomationConfig,
+    root: Path,
+    requested_date: date,
+) -> dict[str, Any] | None:
+    """批次 47：读取最近交易日冻结候选池工件，作为附加观察池。
+
+    开关关闭 → ``None``（payload 不携带任何候选池字段，主链零变化）。
+    开启时工件缺失 / 拒绝载入 / as_of 过期 → 显式降级状态，绝不阻断主链、
+    绝不伪造成员。``as_of`` 必须恰为最近交易日：冻结工件是"前一收盘后"
+    生成，早于它的工件已过时，晚于它的是未来函数。
+    """
+
+    if not config.candidate_pool.enabled:
+        return None
+    from panfeng.data.trading_calendar import previous_trading_day
+    from panfeng.screening.pool import (
+        CandidatePoolBlockedError,
+        load_pool_artifact,
+        pool_artifact_name,
+        validate_pool_is_observation_only,
+    )
+
+    expected_as_of = previous_trading_day(requested_date)
+    if expected_as_of is None:
+        return {"status": "unavailable", "reason": "no_previous_trading_day"}
+    screening_root = Path(config.candidate_pool.screening_root)
+    if not screening_root.is_absolute():
+        screening_root = root / screening_root
+    path = screening_root / pool_artifact_name(expected_as_of)
+    if not path.is_file():
+        return {
+            "status": "unavailable",
+            "reason": "pool_artifact_missing",
+            "expected_as_of": expected_as_of.isoformat(),
+        }
+    try:
+        payload = load_pool_artifact(path)
+        validate_pool_is_observation_only(payload)
+    except (OSError, ValueError, CandidatePoolBlockedError) as exc:
+        return {
+            "status": "unavailable",
+            "reason": f"pool_artifact_rejected: {exc}",
+            "expected_as_of": expected_as_of.isoformat(),
+        }
+    members: list[Any] = (
+        payload["members"] if isinstance(payload.get("members"), list) else []
+    )
+    if payload.get("status") != "complete":
+        return {
+            "status": "blocked",
+            "reason": str(payload.get("blocked_reason") or "pool_blocked"),
+            "as_of": expected_as_of.isoformat(),
+        }
+    return {
+        "status": "attached",
+        "as_of": expected_as_of.isoformat(),
+        "universe_manifest_digest": payload.get("universe_manifest_digest"),
+        "member_count": len(members),
+        "members": members,
+    }
 
 
 def build_signal_input(
@@ -1335,7 +1435,7 @@ def build_signal_input(
             mode=mode,
         )
 
-    return {
+    payload: dict[str, Any] = {
         "schema_version": 1,
         "artifact_type": "signal_input",
         "trade_date": requested_date.isoformat(),
@@ -1343,6 +1443,12 @@ def build_signal_input(
         "rows": rows,
         "fact_input": frozen_fact_input.to_payload(),
     }
+    pool_observation = _candidate_pool_observation(
+        config=config, root=root, requested_date=requested_date
+    )
+    if pool_observation is not None:
+        payload["candidate_pool_observation"] = pool_observation
+    return payload
 
 
 def _preopen_anchor_date(
