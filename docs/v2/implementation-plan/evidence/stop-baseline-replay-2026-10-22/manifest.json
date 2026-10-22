@@ -1,0 +1,87 @@
+{
+  "experiment_id": "stop-baseline-replay-2026-10-22",
+  "symbols": [
+    "000426.SZ",
+    "000603.SZ",
+    "002156.SZ",
+    "002185.SZ",
+    "002837.SZ",
+    "600183.SH",
+    "600584.SH",
+    "601899.SH"
+  ],
+  "date_range": [
+    "2024-01-30",
+    "2026-09-07"
+  ],
+  "market_regime": "mixed (trend/range per benchmark MA20/MA60 classification; weak segments produce no MA5 entries)",
+  "data_sources": [
+    "hithink daily bars (forward adjust)",
+    "index_daily_bars 000001.SH (none)"
+  ],
+  "adjustment_mode": "forward",
+  "decision_interval": "daily close evaluation, next-day open execution (T+1 enforced)",
+  "confirmation_parameters": {
+    "scope": "stage-1 daily only; minute confirmation window is stage-2 and time-gated",
+    "structure_buffer": "max(ATR14*0.5, 1% of structural line)",
+    "disaster_buffer": "ATR14*1.0 below structural line",
+    "false_break_observation_days": 5,
+    "sold_too_early_observation_days": 10,
+    "label_horizon_days": 40
+  },
+  "transaction_cost_model": {
+    "commission_rate": 0.0003,
+    "min_commission": 5.0,
+    "stamp_tax_rate": 0.001
+  },
+  "slippage_model": {
+    "slippage_perc": 0.0,
+    "note": "consistent with persisted walk-forward evidence"
+  },
+  "limit_up_down_rules": {
+    "limit_pct": 0.1,
+    "handling": "exit day open assumed tradable; sample contains no suspension or limit-locked exit"
+  },
+  "suspension_rules": {
+    "handling": "none triggered in sample; would be recorded as execution_failure_label"
+  },
+  "label_horizon": {
+    "days": 40,
+    "registered_before_run": true
+  },
+  "baseline_strategies": [
+    "fixed_pct_2",
+    "fixed_pct_3",
+    "close_below_ma5",
+    "close_below_ma20",
+    "daily_structure_only"
+  ],
+  "acceptance_thresholds": {
+    "max_wrong_exits": {
+      "value": 0.4,
+      "unit": "fraction_of_exits",
+      "direction": "lower_better"
+    },
+    "max_extra_loss_from_confirmation_bps": {
+      "value": 300,
+      "unit": "bps_vs_fixed_pct_2_same_trade",
+      "direction": "lower_better"
+    },
+    "max_drawdown_pct": {
+      "value": 15.0,
+      "unit": "per_position_max_adverse_excursion_after_exit_decision",
+      "direction": "lower_better"
+    },
+    "max_sold_too_early_cost_bps": {
+      "value": 0.3,
+      "unit": "fraction_of_exits_followed_by_+10pct_within_10d",
+      "direction": "lower_better"
+    },
+    "max_execution_failures": {
+      "value": 0,
+      "unit": "count",
+      "direction": "lower_better"
+    },
+    "_note": "阈值在运行前登记；五维同时约束，禁止只优化单一指标（设计 §16 末）。本实验为基线间相对比较：若某基线在净盈亏不差于 fixed_pct_2 的同时错误卖出更少，则判定其优于该朴素基线。"
+  }
+}
