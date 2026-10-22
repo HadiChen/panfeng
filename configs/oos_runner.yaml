@@ -1,0 +1,31 @@
+# panfeng-oos 固定预注册绑定（P3-2 / TODO:756-757）。
+#
+# 本文件是预注册工件：一旦写入不再按已观察结果修改。split_date 与成本假设
+# 取自既有手动批次（ma5-scoped-freeze-2026-09-08 / task7-forward），
+# 修改本文件 = 新预注册代际，必须留痕并重新冻结。
+#
+# 自动任务只读本文件；禁止按已观察结果修改市场状态、板块阶段、交易设定、
+# 仓位范围或参数（TODO:757）。
+schema_version: 1
+db: data/panfeng.duckdb
+watchlist: configs/watchlist.yaml
+backtest_start: "2025-01-02"
+benchmark: "000001.SH"
+benchmark_adjust: none
+stock_adjust: forward
+slippage_perc: 0.001
+allowed_market_regimes: [trend, range]
+watchlist_groups: [metals, technology_holdings, communication_liquid_cooling]
+min_trade_date: "2026-09-09"
+baseline_date: "2026-09-08"
+strategies:
+  - strategy_id: ma5_pullback_right_side
+    split_date: "2026-09-08"
+    scope: preregistered
+    preregistration_artifact: docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json
+  - strategy_id: trend_breakout_pullback
+    split_date: "2026-09-02"
+    scope: legacy_aggregate_diagnostic
+  - strategy_id: sector_prelaunch_starter
+    split_date: "2026-09-02"
+    scope: legacy_aggregate_diagnostic

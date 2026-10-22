@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date, datetime, timezone
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from typing import Any
 
 import duckdb
 
@@ -16,6 +19,12 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from panfeng.dashboard.api import create_dashboard_app  # noqa: E402
 from panfeng.dashboard.config import DashboardConfig  # noqa: E402
+from panfeng.dashboard.decision_api import (  # noqa: E402
+    DecisionBundleStore,
+    DecisionProjectionService,
+)
+from panfeng.reports.artifacts import make_report_id  # noqa: E402
+from panfeng.reports.decision_bundle import build_decision_bundle  # noqa: E402
 from tests.dashboard_fixtures import (  # noqa: E402
     build_dashboard_artifacts,
     build_dashboard_index,
@@ -26,6 +35,221 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=18765)
     return parser.parse_args()
+
+
+def _position_action(
+    *, trade_date: str, decision_status: str, reason_codes: list[str]
+) -> dict[str, Any]:
+    """A canonical ActionPlan.
+
+    ``build_decision_bundle`` normalizes every position action through
+    ``ActionPlan.from_dict`` and then requires its ``action_plan_id`` to be one
+    of the ``canonical_objects`` ids, so the fixture cannot use ad-hoc keys
+    (an unknown key such as ``code`` is rejected outright).
+    """
+    stamp = f"{trade_date}T01:00:00+00:00"
+    return {
+        "object_type": "action_plan",
+        "action_plan_id": "action-600460",
+        "candidate_id": "candidate-600460",
+        "account_id": None,
+        "action_type": "no_action",
+        "classification": "watch_only",
+        "decision_status": decision_status,
+        "structure_stage": "downtrend",
+        "setup_type": "watch_or_reject",
+        "risk_overlay": "none",
+        "evidence_status": "single_source",
+        "generated_at": stamp,
+        "as_of": stamp,
+        "source": "v2_minimal_pipeline",
+        "data_date": trade_date,
+        "confidence": 1.0,
+        "is_hard_constraint": False,
+        "executable": False,
+        "entry_band": None,
+        "no_chase": True,
+        "current_price": None,
+        "chase_forbidden_above": None,
+        "pressure": None,
+        "invalidation": None,
+        "position_precondition": "none",
+        "sellable_quantity": 500,
+        "locked_quantity": 100,
+        "reason_codes": reason_codes,
+        "research_only": True,
+        "evidence_refs": ["#/canonical_objects/0"],
+    }
+
+
+def build_decision_artifacts(root: Path) -> None:
+    payload: dict[str, Any] = {
+        "data_integrity": {
+            "status": "partial",
+            "source_gates": {"intraday": {"status": "single_source", "allowed": False}},
+            "reason_codes": ["intraday_confirmation_missing"],
+        },
+        # ``regime``/``stage`` are kept because DecisionPage still renders them;
+        # ``status``/``trade_date`` are what the pipeline actually writes and
+        # what the v2 overview reads.
+        "market_state": {"regime": "risk_on", "status": "risk_on"},
+        "sector_state": {"stage": "rotation", "status": "rotation"},
+        # Canonical StrategyCandidate shape (P2-1c batch 3): the flat ``code``
+        # key stays only because DecisionPage's identity fallback reads it.
+        # ``classification`` carries the account-action value;
+        # ``candidate_classification`` carries the time-validity value - the
+        # fixture used to store the time-validity value under
+        # ``classification``, which is exactly the mixing TODO.md:95 forbids.
+        "strategy_candidates": [
+            {
+                "object_type": "strategy_candidate",
+                "candidate_id": "candidate-600460",
+                "code": "600460.SH",
+                "symbol": "600460.SH",
+                "strategy_id": "trend_breakout_pullback",
+                "strategy_version": "1.0.0",
+                "signal_stage": "prelaunch_turn",
+                "candidate_classification": "tomorrow_confirm",
+                "classification": "watch_only",
+                "setup": {"setup_type": "trend_breakout_pullback"},
+                "evidence_refs": ["#/canonical_objects/0"],
+                "trade_date": "2026-09-04",
+                "generated_at": "2026-09-04T07:30:00+00:00",
+                "asset_type": "stock",
+                # P0-3: canonical SignalEvidence riding the candidate.
+                "evidence": [
+                    {
+                        "object_type": "signal_evidence",
+                        "evidence_id": "ev:600460.SH:2026-09-04:structure",
+                        "kind": "structure",
+                        "status": "available",
+                        "as_of": "2026-09-04T07:30:00+00:00",
+                        "generated_at": "2026-09-04T07:30:00+00:00",
+                        "source": "signal_input",
+                        "data_date": "2026-09-04",
+                        "confidence": 0.8,
+                        "is_hard_constraint": False,
+                        "evidence_refs": ["fact:signal_input:2026-09-04:600460.SH"],
+                        "research_only": True,
+                    }
+                ],
+                "risk_overlay": {
+                    "status": "downgrade",
+                    "reason_codes": ["divergence_warning"],
+                },
+            }
+        ],
+        "position_actions": [
+            _position_action(
+                trade_date="2026-09-04",
+                decision_status="partial",
+                reason_codes=["intraday_confirmation_missing"],
+            )
+        ],
+        "execution_plan": {
+            "action_type": "no_action",
+            "entry_band": None,
+            "no_chase": True,
+            "pressure": None,
+            "invalidation": None,
+            "size": 0,
+            "sellable_quantity": 500,
+            "locked_quantity": 100,
+            "intraday_evidence_status": "single_source",
+            "next_day_plan": "flat_open",
+            # No ``next_day_paths`` here on purpose: no backend path emits it.
+            # The mock used to supply it, which is how the page kept reading a
+            # field the real payload never carries and silently rendered three
+            # empty rows in production.
+            "canonical_action": "no_action",
+            "executable": False,
+            "reason_codes": ["intraday_confirmation_missing"],
+        },
+        "t1_plan": {
+            "high_open": {
+                "trigger": "追踪压力位，不追高",
+                "wait": "等待换手确认",
+                "cancel": "跌回区间内取消",
+                "invalidation": "跌破失效位",
+                "becomes_sellable": "次日可卖",
+            },
+            "flat_open": {
+                "trigger": "等待确认",
+                "wait": "观察 VWAP 与 MA5",
+                "cancel": "失守则取消",
+                "invalidation": "跌破失效位",
+                "becomes_sellable": "次日可卖",
+            },
+            "low_open": {
+                "trigger": "跌破失效位则减仓",
+                "wait": "等待企稳",
+                "cancel": "站回失效位上方",
+                "invalidation": "继续新低",
+                "becomes_sellable": "次日可卖",
+            },
+        },
+        "review_hooks": {"review_due": "2026-09-08", "horizon": 3},
+        "canonical_objects": [
+            {"object_type": "action_plan", "object_id": "action-600460"}
+        ],
+        "source_dates": {"daily": "2026-09-04", "intraday": "2026-09-04"},
+        "evidence_refs": ["#/strategy_candidates/0"],
+        "transition_history": [
+            {"from": "candidate", "to": "setup_confirmed", "at": "2026-09-04"}
+        ],
+        "account_constraints": {
+            "cash_available": 100000,
+            "sellable_quantity": 500,
+            "locked_quantity": 100,
+        },
+    }
+    # `latest` only honors ids built by make_report_id; the E2E fixture must use
+    # the production naming contract or /decisions would have nothing to show.
+    for trade_date, status, reason in (
+        ("2026-09-04", "partial", "intraday_confirmation_missing"),
+        ("2026-09-03", "blocked", "source_conflict"),
+    ):
+        report_id = make_report_id(
+            date.fromisoformat(trade_date),
+            "close",
+            datetime(2026, 9, int(trade_date[-2:]), 1, 0, tzinfo=timezone.utc),
+        )
+        artifact_payload = {
+            **payload,
+            "position_actions": [
+                _position_action(
+                    trade_date=trade_date,
+                    decision_status=status,
+                    reason_codes=[reason],
+                )
+            ],
+        }
+        if status == "blocked":
+            artifact_payload = {
+                **artifact_payload,
+                "data_integrity": {
+                    **payload["data_integrity"],
+                    "status": "blocked",
+                    "reason_codes": [reason],
+                },
+                "execution_plan": {
+                    **payload["execution_plan"],
+                    "reason_codes": [reason],
+                },
+            }
+        bundle = build_decision_bundle(
+            report_id=report_id,
+            input_manifest_hash=f"sha256:{report_id}",
+            status=status,
+            payload=artifact_payload,
+        )
+        report_dir = root / report_id
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / "report.json").write_text(
+            json.dumps(bundle.to_dict(), ensure_ascii=False, sort_keys=True, indent=2)
+            + "\n",
+            encoding="utf-8",
+        )
 
 
 def main() -> int:
@@ -46,11 +270,75 @@ def main() -> int:
         )
         reports_root = fixture_root / "reports" / "daily"
         build_dashboard_artifacts(reports_root, index=index)
+        decision_root = fixture_root / "reports" / "v2"
+        build_decision_artifacts(decision_root)
         with duckdb.connect(str(index["path"])) as connection:
             connection.execute(
                 "UPDATE report_runs SET generated_at = TIMESTAMP '2099-01-01 00:00:00' "
                 "WHERE report_id = ?",
                 ["2026-08-29-close-20260829T070000000000Z"],
+            )
+            # P3-3 / 797: frozen minute bars so the read-only time-series page has
+            # a persisted series to render. Timestamps precede the 2026-09-04
+            # decision's generated_at (01:00Z) so the future-data guard keeps them.
+            connection.execute(
+                """
+                CREATE TABLE minute_bars (
+                    thscode VARCHAR, timestamp TIMESTAMP, open DOUBLE, high DOUBLE,
+                    low DOUBLE, close DOUBLE, volume DOUBLE, turnover DOUBLE,
+                    source VARCHAR
+                )
+                """
+            )
+            connection.executemany(
+                "INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    # Prior trading day close -> overnight gap reference.
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 3, 6, 0),
+                        9.9,
+                        10.1,
+                        9.8,
+                        10.0,
+                        500.0,
+                        5000.0,
+                        "hithink",
+                    ),
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 4, 0, 30),
+                        10.5,
+                        10.6,
+                        10.4,
+                        10.5,
+                        1000.0,
+                        10500.0,
+                        "hithink",
+                    ),
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 4, 0, 40),
+                        10.5,
+                        10.7,
+                        10.5,
+                        10.6,
+                        1000.0,
+                        10600.0,
+                        "hithink",
+                    ),
+                    (
+                        "600460.SH",
+                        datetime(2026, 9, 4, 0, 50),
+                        10.6,
+                        10.8,
+                        10.6,
+                        10.7,
+                        1000.0,
+                        10700.0,
+                        "hithink",
+                    ),
+                ],
             )
         config = DashboardConfig(
             project_root=REPOSITORY_ROOT,
@@ -61,7 +349,12 @@ def main() -> int:
             port=args.port,
         )
         uvicorn.run(
-            create_dashboard_app(config),
+            create_dashboard_app(
+                config,
+                decision_service=DecisionProjectionService(
+                    DecisionBundleStore(decision_root)
+                ),
+            ),
             host=config.host,
             port=config.port,
             access_log=False,

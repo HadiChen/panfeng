@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from panfeng.data.source_status import (
-    SourceGate,
+    SourceGateVerdict,
     SourceGateError,
     SourceObservation,
     evaluate,
@@ -53,7 +53,10 @@ def test_duplicate_source_cannot_satisfy_dual_source_gate():
 def test_conflict_blocks_even_when_both_sources_are_available():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
     gate = evaluate(
-        [observe("tencent", ok=True, checked_at=checked), observe("eastmoney", ok=True, checked_at=checked)],
+        [
+            observe("tencent", ok=True, checked_at=checked),
+            observe("akshare", ok=True, checked_at=checked),
+        ],
         require_dual=True,
         conflict=True,
     )
@@ -66,7 +69,9 @@ def test_adjustment_mismatch_is_a_conflict_not_available_data():
     assert item.status == "conflict"
     assert "adjustments differ" in (item.error_message or "")
     assert evaluate([item]).allowed is False
-    missing_effective = observe("akshare", ok=True, requested_adjust="qfq", effective_adjust=None)
+    missing_effective = observe(
+        "akshare", ok=True, requested_adjust="qfq", effective_adjust=None
+    )
     assert missing_effective.status == "conflict"
 
 
@@ -150,7 +155,7 @@ def test_evaluate_revalidates_forged_available_observations(observation):
 
 def test_require_signal_ready_revalidates_forged_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    forged = SourceGate(
+    forged = SourceGateVerdict(
         "available",
         True,
         "manually forged",
@@ -171,7 +176,9 @@ def test_require_signal_ready_revalidates_forged_gate():
 
 def test_persisted_conflict_observation_blocks_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    conflict = SourceObservation("eastmoney", "conflict", checked, error_message="last price mismatch")
+    conflict = SourceObservation(
+        "akshare", "conflict", checked, error_message="last price mismatch"
+    )
     gate = evaluate([observe("tencent", ok=True, checked_at=checked), conflict])
     assert gate.status == "conflict"
     assert gate.allowed is False
@@ -180,7 +187,13 @@ def test_persisted_conflict_observation_blocks_gate():
 def test_stale_success_retains_last_success_without_becoming_available():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
     success = checked - timedelta(days=3)
-    item = observe("hithink", ok=True, checked_at=checked, last_success_at=success, max_age=timedelta(days=1))
+    item = observe(
+        "hithink",
+        ok=True,
+        checked_at=checked,
+        last_success_at=success,
+        max_age=timedelta(days=1),
+    )
     gate = evaluate([item])
     assert item.status == "stale"
     assert gate.status == "stale"
@@ -190,28 +203,47 @@ def test_stale_success_retains_last_success_without_becoming_available():
 def test_failed_status_persists_last_success_timestamp(tmp_path):
     checked = datetime(2026, 8, 25, tzinfo=UTC)
     with DuckDBStore(tmp_path / "status.duckdb") as store:
-        store.write_source_status("002185.SZ", "daily_history", observe("hithink", ok=True, checked_at=checked))
         store.write_source_status(
             "002185.SZ",
             "daily_history",
-            observe("hithink", ok=False, checked_at=checked + timedelta(minutes=1), error_message="timeout"),
+            observe("hithink", ok=True, checked_at=checked),
+        )
+        store.write_source_status(
+            "002185.SZ",
+            "daily_history",
+            observe(
+                "hithink",
+                ok=False,
+                checked_at=checked + timedelta(minutes=1),
+                error_message="timeout",
+            ),
         )
         row = store.connection.execute(
             "SELECT status, last_success_at, error_message FROM source_status WHERE thscode = '002185.SZ'"
         ).fetchone()
+    assert row is not None
     assert row[0] == "unavailable"
     assert row[1] is not None
     assert row[2] == "timeout"
 
 
-def test_store_canonicalizes_source_identity_and_preserves_last_success_across_casing(tmp_path):
+def test_store_canonicalizes_source_identity_and_preserves_last_success_across_casing(
+    tmp_path,
+):
     checked = datetime(2026, 8, 25, 9, 30, tzinfo=UTC)
     with DuckDBStore(tmp_path / "canonical-source.duckdb") as store:
-        store.write_source_status("002185.SZ", "intraday", observe("Tencent", ok=True, checked_at=checked))
+        store.write_source_status(
+            "002185.SZ", "intraday", observe("Tencent", ok=True, checked_at=checked)
+        )
         store.write_source_status(
             "002185.SZ",
             "intraday",
-            observe(" tencent ", ok=False, checked_at=checked + timedelta(minutes=1), error_message="timeout"),
+            observe(
+                " tencent ",
+                ok=False,
+                checked_at=checked + timedelta(minutes=1),
+                error_message="timeout",
+            ),
         )
         rows = store.connection.execute(
             """SELECT source, status, last_success_at, error_message
@@ -225,8 +257,12 @@ def test_store_canonicalizes_source_identity_and_preserves_last_success_across_c
 def test_store_source_gate_aggregates_persisted_observations(tmp_path):
     checked = datetime(2026, 8, 25, tzinfo=UTC)
     with DuckDBStore(tmp_path / "aggregate.duckdb") as store:
-        store.write_source_status("002185.SZ", "intraday", observe("tencent", ok=True, checked_at=checked))
-        store.write_source_status("002185.SZ", "intraday", observe("eastmoney", ok=True, checked_at=checked))
+        store.write_source_status(
+            "002185.SZ", "intraday", observe("tencent", ok=True, checked_at=checked)
+        )
+        store.write_source_status(
+            "002185.SZ", "intraday", observe("akshare", ok=True, checked_at=checked)
+        )
         gate = store.source_gate("002185.SZ", "intraday", require_dual=True)
     assert gate.status == "available"
     assert gate.allowed is True
@@ -242,6 +278,146 @@ def test_store_round_trips_observation_data_date(tmp_path):
         )
         gate = store.source_gate("002185.SZ", "intraday")
     assert gate.observations[0].data_date == "2026-08-25"
+
+
+def test_store_reads_source_status_at_historical_cutoff(tmp_path):
+    db_path = tmp_path / "source-history.duckdb"
+    with DuckDBStore(db_path) as store:
+        store.write_source_status(
+            "002185.SZ",
+            "daily_history",
+            observe(
+                "hithink",
+                ok=True,
+                checked_at=datetime(2026, 9, 10, 10, 0, tzinfo=UTC),
+                last_success_at=datetime(2026, 9, 10, 10, 0, tzinfo=UTC),
+                provider="hithink-finance",
+                requested_adjust="forward",
+                effective_adjust="forward",
+                data_date="2026-09-10",
+            ),
+        )
+        store.write_source_status(
+            "002185.SZ",
+            "daily_history",
+            observe(
+                "hithink",
+                ok=False,
+                checked_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
+                error_message="future outage",
+                requested_adjust="forward",
+                effective_adjust="forward",
+                data_date="2026-09-11",
+            ),
+        )
+
+        observations = store.read_source_status_as_of(
+            "002185.SZ",
+            "daily_history",
+            checked_at=datetime(2026, 9, 10, 10, 30, tzinfo=UTC),
+        )
+
+    assert len(observations) == 1
+    assert observations[0].status == "available"
+    assert observations[0].data_date == "2026-09-10"
+
+
+def test_store_rejects_conflicting_source_history_at_same_timestamp(tmp_path):
+    checked_at = datetime(2026, 9, 10, 10, 0, tzinfo=UTC)
+    with DuckDBStore(tmp_path / "source-conflict.duckdb") as store:
+        store.write_source_status(
+            "002185.SZ",
+            "daily_history",
+            observe(
+                "hithink",
+                ok=True,
+                checked_at=checked_at,
+                last_success_at=checked_at,
+                provider="hithink-finance",
+                requested_adjust="forward",
+                effective_adjust="forward",
+                data_date="2026-09-10",
+            ),
+        )
+
+        with pytest.raises(
+            ValueError, match="immutable source status history conflict"
+        ):
+            store.write_source_status(
+                "002185.SZ",
+                "daily_history",
+                SourceObservation(
+                    source="hithink",
+                    status="unavailable",
+                    checked_at=checked_at,
+                    last_success_at=checked_at,
+                    provider="hithink-finance",
+                    requested_adjust="forward",
+                    effective_adjust="forward",
+                    error_message="same-time outage",
+                    data_date="2026-09-10",
+                ),
+            )
+
+
+def test_store_rejects_conflicting_fact_versions_at_same_checked_at(tmp_path):
+    from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
+
+    checked = datetime(2026, 9, 10, 10, 0, tzinfo=UTC)
+
+    def fact(close: float) -> DailyBarFact:
+        return DailyBarFact(
+            fact_key="002185.SZ:hithink:daily_history:2026-09-10:forward",
+            thscode="002185.SZ",
+            asset_type="stock",
+            data_kind="daily_history",
+            source="hithink",
+            requested_at=checked,
+            checked_at=checked,
+            as_of=checked,
+            data_date="2026-09-10",
+            timezone="Asia/Shanghai",
+            requested_adjust="forward",
+            effective_adjust="forward",
+            raw_path="data/raw/example.json",
+            raw_content_hash="sha256:" + "1" * 64,
+            close=close,
+            volume=1,
+        )
+
+    with DuckDBStore(tmp_path / "fact-conflict.duckdb") as store:
+        store.write_fact_provenance(
+            FrozenRunInputManifest.freeze(run_id="run-a", payload={"version": 1}),
+            [fact(1.0)],
+        )
+        with pytest.raises(
+            ValueError, match="immutable fact provenance history conflict"
+        ):
+            store.write_fact_provenance(
+                FrozenRunInputManifest.freeze(run_id="run-b", payload={"version": 2}),
+                [fact(2.0)],
+            )
+
+
+def test_store_round_trips_content_hash_and_diverged_status(tmp_path):
+    checked = datetime(2026, 8, 25, tzinfo=UTC)
+    observation = SourceObservation(
+        source="tencent",
+        status="diverged",
+        checked_at=checked,
+        last_success_at=checked,
+        provider="quote",
+        data_date="2026-08-25",
+        content_hash="sha256:" + "1" * 64,
+    )
+
+    with DuckDBStore(tmp_path / "diverged.duckdb") as store:
+        store.write_source_status("002185.SZ", "intraday", observation)
+        rows = store.read_all_source_status()
+
+    assert len(rows) == 1
+    assert rows[0][2].status == "diverged"
+    assert rows[0][2].content_hash == "sha256:" + "1" * 64
 
 
 def test_store_normalizes_offset_timestamps_to_utc(tmp_path):
@@ -322,7 +498,7 @@ def test_source_observation_to_dict_rejects_forged_naive_timestamp():
 
 def test_source_gate_to_dict_revalidates_required_sources():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged",
@@ -338,7 +514,7 @@ def test_source_gate_to_dict_revalidates_required_sources():
 
 def test_source_gate_to_dict_recomputes_reason_for_allowed_gate():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged reason",
@@ -354,7 +530,7 @@ def test_source_gate_to_dict_recomputes_reason_for_allowed_gate():
 
 def test_source_gate_to_dict_reports_only_missing_required_sources():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged reason",
@@ -363,17 +539,17 @@ def test_source_gate_to_dict_reports_only_missing_required_sources():
 
     result = source_gate_to_dict(
         gate,
-        required_sources=frozenset({"tencent", "eastmoney"}),
+        required_sources=frozenset({"tencent", "akshare"}),
     )
 
     assert result["status"] == "single_source"
     assert result["allowed"] is False
-    assert result["reason"] == "required signal sources are missing: eastmoney"
+    assert result["reason"] == "required signal sources are missing: akshare"
 
 
 def test_source_gate_to_dict_revalidates_expected_data_date():
     checked = datetime(2026, 8, 25, tzinfo=UTC)
-    gate = SourceGate(
+    gate = SourceGateVerdict(
         "available",
         True,
         "forged",
@@ -491,7 +667,9 @@ def test_source_observation_from_dict_rejects_invalid_data_date():
         ),
     ],
 )
-def test_source_observation_from_dict_rejects_invalid_adjustment_error_and_ordering(value, match):
+def test_source_observation_from_dict_rejects_invalid_adjustment_error_and_ordering(
+    value, match
+):
     with pytest.raises(ValueError, match=match):
         source_observation_from_dict(value)
 
@@ -542,14 +720,28 @@ def test_intraday_probe_rejects_sector_suffix_instead_of_guessing_market():
     except ValueError as exc:
         assert "unsupported market suffix" in str(exc)
     else:
-        raise AssertionError("sector index must not be coerced into an A-share vendor code")
+        raise AssertionError(
+            "sector index must not be coerced into an A-share vendor code"
+        )
 
 
 def test_intraday_probe_drops_nonfinite_or_unstamped_source_values():
     result = cross_validate(
         [
-            {"source": "tencent", "date": "20260824", "last": float("nan"), "high": 10, "low": 9},
-            {"source": "eastmoney", "date": "20260824", "last": 10, "high": 10, "low": 9},
+            {
+                "source": "tencent",
+                "date": "20260824",
+                "last": float("nan"),
+                "high": 10,
+                "low": 9,
+            },
+            {
+                "source": "akshare",
+                "date": "20260824",
+                "last": 10,
+                "high": 10,
+                "low": 9,
+            },
         ],
         expected_date="20260824",
     )
@@ -558,7 +750,10 @@ def test_intraday_probe_drops_nonfinite_or_unstamped_source_values():
 
 
 def test_intraday_probe_requires_date_when_validating_requested_date():
-    result = cross_validate([{"source": "tencent", "last": 10, "high": 10, "low": 9}], expected_date="20260824")
+    result = cross_validate(
+        [{"source": "tencent", "last": 10, "high": 10, "low": 9}],
+        expected_date="20260824",
+    )
     assert result["status"] == "unavailable"
     assert result["usable_sources"] == 0
 
@@ -590,7 +785,7 @@ def test_intraday_probe_marks_divergence_as_conflict():
     result = cross_validate(
         [
             {"source": "tencent", "last": 10, "high": 10, "low": 9},
-            {"source": "eastmoney", "last": 10.2, "high": 10, "low": 9},
+            {"source": "akshare", "last": 10.2, "high": 10, "low": 9},
         ]
     )
     assert result["status"] == "conflict"
@@ -601,7 +796,7 @@ def test_intraday_probe_allows_matching_dual_sources():
     result = cross_validate(
         [
             {"source": "tencent", "last": 10, "high": 10, "low": 9},
-            {"source": "eastmoney", "last": 10.001, "high": 10.001, "low": 9.001},
+            {"source": "akshare", "last": 10.001, "high": 10.001, "low": 9.001},
         ]
     )
     assert result["status"] == "available"
@@ -615,7 +810,11 @@ def test_build_probe_artifact_adds_v1_metadata_without_changing_payload():
         "tencent_code": "sz002185",
         "eastmoney_code": "0.002185",
         "trade_date": "20260825",
-        "validation": {"status": "available", "allowed_for_signal": True, "usable_sources": 2},
+        "validation": {
+            "status": "available",
+            "allowed_for_signal": True,
+            "usable_sources": 2,
+        },
         "sources": [{"source": "tencent", "last": 10.0, "high": 10.1, "low": 9.8}],
         "signal_ready": True,
     }
@@ -640,10 +839,16 @@ def test_build_probe_artifact_rejects_naive_generated_at():
         "tencent_code": "sz002185",
         "eastmoney_code": "0.002185",
         "trade_date": "20260825",
-        "validation": {"status": "available", "allowed_for_signal": True, "usable_sources": 2},
+        "validation": {
+            "status": "available",
+            "allowed_for_signal": True,
+            "usable_sources": 2,
+        },
         "sources": [],
         "signal_ready": True,
     }
 
     with pytest.raises(ValueError, match="timezone-aware"):
-        intraday_probe_module.build_probe_artifact(result, generated_at=datetime(2026, 8, 26, 0, 0))
+        intraday_probe_module.build_probe_artifact(
+            result, generated_at=datetime(2026, 8, 26, 0, 0)
+        )

@@ -1,5 +1,6 @@
 export const reportId = "report-2026-08-31-close-a";
 export const reviewId = "review-2026-09-03-close-a";
+export const decisionId = "2026-09-04-close-20260904T080000000000Z";
 
 export const candidates = [
   {
@@ -200,6 +201,121 @@ export const reviewDetail = {
       review_result: "review_blocked",
       review_reason_codes: ["review_source_blocked"],
       evidence_refs: [],
+    },
+  ],
+};
+
+/** A frozen v2 decision bundle shaped like what the pipeline actually writes. */
+export const decisionDetail = {
+  report_id: decisionId,
+  schema_version: 2,
+  input_manifest_hash: "sha256:decision-31",
+  status: "partial",
+  research_only: true,
+  offline: true,
+  trade_date: "2026-09-04",
+  session: "close",
+  generated_at: "2026-09-04T16:00:00+08:00",
+  market_state: { status: "risk_on", trade_date: "2026-09-04" },
+  sector_state: { status: "rotation", trade_date: "2026-09-04" },
+  data_integrity: {
+    status: "partial",
+    reason_codes: ["intraday_confirmation_missing"],
+    source_gates: {
+      "v2-point-in-time-source:2026-09-04:close": {
+        status: "single_source",
+        reason: "intraday confirmation incomplete",
+      },
+    },
+  },
+  strategy_candidates: [
+    {
+      candidate_id: "candidate-600460",
+      code: "600460.SH",
+      name: "士兰微",
+      classification: "tomorrow_confirm",
+      setup_status: "watch",
+      reason_codes: ["intraday_confirmation_missing"],
+    },
+  ],
+  position_actions: [
+    {
+      action_type: "hold",
+      classification: "watch_only",
+      executable: false,
+      reason_codes: ["intraday_confirmation_missing"],
+    },
+  ],
+  execution_plan: {
+    action_type: "no_action",
+    entry_band: null,
+    executable: false,
+    reason_codes: ["intraday_confirmation_missing"],
+    research_only: true,
+  },
+  t1_plan: {},
+  review_hooks: {},
+  canonical_objects: [],
+  source_dates: {},
+  evidence_refs: [],
+  transition_history: [],
+  account_constraints: {
+    cash_available: 100000,
+    sellable_quantity: 500,
+    locked_quantity: 100,
+  },
+};
+
+export const decisionQuality = {
+  report_id: decisionId,
+  status: "blocked",
+  reason_codes: ["source_gate_conflict"],
+  rows: [
+    {
+      gate_key: "v2-point-in-time-source:2026-09-04:close",
+      status: "conflict",
+      allowed: false,
+      reason: "point-in-time source status is conflict",
+      reason_codes: ["source_gate_conflict"],
+      data_date: "2026-09-04",
+      last_success_at: "2026-09-04T01:48:13.669447Z",
+      source_identity: ["hithink:hithink-finance:forward"],
+      evidence_count: 3,
+      error_count: 0,
+    },
+    {
+      gate_key: "v2-point-in-time-source:2026-09-03:close",
+      status: "available",
+      allowed: true,
+      reason: null,
+      reason_codes: [],
+      data_date: "2026-09-03",
+      last_success_at: "2026-09-03T01:48:13.669447Z",
+      source_identity: ["hithink:hithink-finance:none"],
+      evidence_count: 2,
+      error_count: 0,
+    },
+  ],
+  observations: [
+    {
+      source: "hithink",
+      thscode: "600460.SH",
+      data_kind: "daily_history",
+      data_date: "2026-09-04",
+      checked_at: "2026-09-04T01:47:34.681920Z",
+      adjustment: "forward",
+      fact_key: "600460.SH:hithink:daily_history:2026-09-04:forward",
+      reason_codes: [],
+    },
+    {
+      source: "tencent",
+      thscode: "000001.SH",
+      data_kind: "quote",
+      data_date: "2026-09-04",
+      checked_at: "2026-09-04T01:47:35.681920Z",
+      adjustment: "none",
+      fact_key: "000001.SH:tencent:quote:2026-09-04:none",
+      reason_codes: [],
     },
   ],
 };

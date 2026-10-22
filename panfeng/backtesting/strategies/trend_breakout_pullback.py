@@ -33,7 +33,7 @@ class TrendBreakoutPullbackStrategy(AShareStrategyBase):
         low_price = self._line_value(data.low)
         ma20 = self._line_value(data.ma20)
         rsi14 = self._line_value(data.rsi14)
-        if None in (close_price, low_price, ma20, rsi14):
+        if close_price is None or low_price is None or ma20 is None or rsi14 is None:
             return False
         if ma20 <= 0:
             return False
@@ -66,11 +66,21 @@ class TrendBreakoutPullbackStrategy(AShareStrategyBase):
         rsi14 = self._line_value(data.rsi14)
         distance_ma20_pct = self._distance_ma20_pct(data)
         prior_high_20 = self._prior_high_20(data)
-        if None in (close_price, ma20, rsi14, distance_ma20_pct, prior_high_20):
+        if (
+            close_price is None
+            or ma20 is None
+            or rsi14 is None
+            or distance_ma20_pct is None
+            or prior_high_20 is None
+        ):
             return False
         if ma20 <= 0:
             return False
-        return close_price > prior_high_20 and close_price < (ma20 * 1.08) - _EPSILON and rsi14 < 80.0
+        return (
+            close_price > prior_high_20
+            and close_price < (ma20 * 1.08) - _EPSILON
+            and rsi14 < 80.0
+        )
 
 
 __all__ = ["TrendBreakoutPullbackStrategy"]

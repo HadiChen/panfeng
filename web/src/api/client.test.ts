@@ -10,6 +10,9 @@ import { delay, HttpResponse, http } from "msw";
 import {
   cursorReportListResponse,
   dataQualityResponse,
+  decisionDataQuality,
+  decisionDetail,
+  decisionListResponse,
   healthResponse,
   metaResponse,
   readyReport,
@@ -45,6 +48,31 @@ describe("dashboardApi", () => {
     await expect(dashboardApi.review(reviewDetail.review_id)).resolves.toEqual(
       reviewDetail,
     );
+    await expect(dashboardApi.decisions()).resolves.toEqual(
+      decisionListResponse,
+    );
+    await expect(
+      dashboardApi.decisionDataQuality(decisionDetail.report_id),
+    ).resolves.toEqual(decisionDataQuality);
+  });
+
+  it("sends v2 decision filters as query parameters and drops empty values", async () => {
+    let requestUrl: URL | undefined;
+    server.use(
+      http.get("*/api/v1/decisions", ({ request }) => {
+        requestUrl = new URL(request.url);
+        return HttpResponse.json(decisionListResponse);
+      }),
+    );
+    await dashboardApi.decisions({
+      trade_date: "2026-09-14",
+      session: "close",
+      status: "",
+    });
+    expect(requestUrl?.pathname).toBe("/api/v1/decisions");
+    expect(requestUrl?.searchParams.get("trade_date")).toBe("2026-09-14");
+    expect(requestUrl?.searchParams.get("session")).toBe("close");
+    expect(requestUrl?.searchParams.has("status")).toBe(false);
   });
 
   it.each([
@@ -213,5 +241,32 @@ describe("dashboardQueries", () => {
     expect(detail.refetchInterval).toBe(false);
     expect(detail.refetchOnWindowFocus).toBe(false);
     expect(dashboardQueries.report("").enabled).toBe(false);
+    const decisions = dashboardQueries.decisions({ trade_date: "2026-09-14" });
+    expect(decisions.queryKey).toEqual([
+      "dashboard",
+      "decisions",
+      { trade_date: "2026-09-14" },
+    ]);
+    expect(dashboardQueries.decisionDataQuality("").enabled).toBe(false);
+  });
+});
+
+// P3-3 / TODO:789, 794: UI 不提供任何写入口 —— 客户端源码层守卫：
+// 不允许出现非 GET 的 HTTP 方法（下单/撤单/账户写入在客户端就不可能发生）。
+describe("read-only client guard", () => {
+  it("never issues non-GET http methods", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const source = fs.readFileSync(
+      path.resolve(__dirname, "client.ts"),
+      "utf-8",
+    );
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      expect(
+        source.includes(`method: "${method}"`),
+        `client.ts must not issue ${method}`,
+      ).toBe(false);
+    }
+    expect(source.includes('method: "GET"')).toBe(true);
   });
 });

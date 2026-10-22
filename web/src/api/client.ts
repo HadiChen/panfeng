@@ -1,5 +1,14 @@
 import type {
+  CandidateDetail,
   DataQualityResponse,
+  DecisionAccountSnapshot,
+  DecisionDataQualityResponse,
+  DecisionDetail,
+  DecisionEvidence,
+  DecisionFilters,
+  DecisionListResponse,
+  DecisionReviewHooks,
+  DecisionTimeSeriesResponse,
   HealthResponse,
   MetaResponse,
   ReportDetail,
@@ -93,6 +102,72 @@ function isReviewDetail(value: unknown): boolean {
     isString(value.window_start) &&
     isString(value.window_end) &&
     isRecord(value.summary)
+  );
+}
+
+function isDecisionSummary(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.report_id) &&
+    isNumber(value.schema_version) &&
+    isString(value.input_manifest_hash) &&
+    isString(value.status) &&
+    isBoolean(value.research_only) &&
+    isBoolean(value.offline)
+  );
+}
+
+function isDecisionDetail(value: unknown): boolean {
+  return (
+    isDecisionSummary(value) &&
+    isRecord(value) &&
+    isRecord(value.data_integrity) &&
+    isRecord(value.market_state) &&
+    isRecord(value.sector_state) &&
+    Array.isArray(value.strategy_candidates) &&
+    Array.isArray(value.position_actions) &&
+    isRecord(value.execution_plan) &&
+    isRecord(value.t1_plan) &&
+    (isRecord(value.review_hooks) || Array.isArray(value.review_hooks)) &&
+    Array.isArray(value.canonical_objects) &&
+    isRecord(value.source_dates) &&
+    isArrayOf(value.evidence_refs, isString) &&
+    Array.isArray(value.transition_history) &&
+    isRecord(value.account_constraints)
+  );
+}
+
+function isDecisionDataQuality(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.report_id) &&
+    isString(value.status) &&
+    isArrayOf(
+      value.rows ?? [],
+      (row) =>
+        isRecord(row) &&
+        isString(row.gate_key) &&
+        isString(row.status) &&
+        isBoolean(row.allowed),
+    )
+  );
+}
+
+function isDecisionTimeSeries(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.report_id) &&
+    isString(value.thscode) &&
+    isString(value.source_status) &&
+    isArrayOf(
+      value.points,
+      (point) => isRecord(point) && isString(point.time),
+    ) &&
+    isArrayOf(value.gaps, (gap) => isRecord(gap) && isString(gap.time)) &&
+    isArrayOf(
+      value.actions,
+      (action) => isRecord(action) && isString(action.label),
+    )
   );
 }
 
@@ -210,5 +285,94 @@ export const dashboardApi = {
       `/api/v1/reviews/${encodeURIComponent(reviewId)}`,
       signal,
       isReviewDetail,
+    ),
+  decisions: (filters: DecisionFilters = {}, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters))
+      if (value !== undefined && value !== "") params.set(key, String(value));
+    const query = params.toString();
+    return getJson<DecisionListResponse>(
+      `/api/v1/decisions${query ? `?${query}` : ""}`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        hasArrayField(body, "items") &&
+        isArrayOf(body.items, isDecisionSummary),
+    );
+  },
+  latestDecision: (signal?: AbortSignal) =>
+    getJson<DecisionDetail>(
+      "/api/v1/decisions/latest",
+      signal,
+      isDecisionDetail,
+    ),
+  decision: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionDetail>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}`,
+      signal,
+      isDecisionDetail,
+    ),
+  decisionCandidate: (
+    reportId: string,
+    candidateId: string,
+    signal?: AbortSignal,
+  ) =>
+    getJson<CandidateDetail>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/candidates/${encodeURIComponent(candidateId)}`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        isString(body.candidate_id) &&
+        isNumber(body.index) &&
+        isRecord(body.candidate),
+    ),
+  decisionEvidence: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionEvidence>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/evidence`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        isRecord(body.data_integrity) &&
+        isRecord(body.source_dates) &&
+        isArrayOf(body.evidence_refs, isString),
+    ),
+  decisionAccount: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionAccountSnapshot>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/account`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        isRecord(body.account_constraints) &&
+        Array.isArray(body.position_actions) &&
+        isRecord(body.t1_plan),
+    ),
+  decisionDataQuality: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionDataQualityResponse>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/data-quality`,
+      signal,
+      isDecisionDataQuality,
+    ),
+  decisionReview: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionReviewHooks>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/review`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        (isRecord(body.review_hooks) || Array.isArray(body.review_hooks)) &&
+        Array.isArray(body.transition_history),
+    ),
+  decisionTimeseries: (
+    reportId: string,
+    thscode: string,
+    signal?: AbortSignal,
+  ) =>
+    getJson<DecisionTimeSeriesResponse>(
+      `/api/v1/decisions/${encodeURIComponent(reportId)}/timeseries/${encodeURIComponent(thscode)}`,
+      signal,
+      isDecisionTimeSeries,
     ),
 };

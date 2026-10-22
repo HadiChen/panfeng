@@ -1,8 +1,11 @@
 """Report artifact helpers."""
 
 from panfeng.reports.artifacts import (
+    REPORT_SESSION_ORDER,
+    ReportIdentity,
     atomic_write_immutable,
     make_report_id,
+    parse_report_id,
     project_relative_path,
     resolve_report_run_dir,
     sha256_descriptor,
@@ -22,11 +25,14 @@ from panfeng.reports.snapshot import (
 
 
 __all__ = [
+    "REPORT_SESSION_ORDER",
+    "ReportIdentity",
     "build_daily_report",
     "atomic_write_immutable",
     "LocalArtifact",
     "ReportSnapshot",
     "make_report_id",
+    "parse_report_id",
     "project_relative_path",
     "build_report_snapshot",
     "resolve_report_run_dir",

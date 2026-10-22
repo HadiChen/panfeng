@@ -23,11 +23,11 @@ from panfeng.dashboard.repository import (
     ReportIndexRecord,
     ReviewIndexRecord,
 )
+from panfeng.contracts import DecisionStatus
 from panfeng.dashboard.schemas import (
     DataIntegrity,
     DataQualityResponse,
     DataQualityRow,
-    DecisionStatus,
     ReportDetail,
     ReportListResponse,
     ReportSummary,
@@ -35,7 +35,7 @@ from panfeng.dashboard.schemas import (
     ReviewDetail,
     ReviewListResponse,
     ReviewSummary,
-    SourceGate,
+    SourceGateView,
     SourceObservation,
 )
 
@@ -77,6 +77,22 @@ class DashboardService:
     ) -> None:
         self.repository = repository
         self.daily_reports_root = Path(daily_reports_root)
+
+    def minute_bars(self, *, thscode: str, trade_date: date) -> dict[str, Any]:
+        """``minute_bars`` 证据的只读投影（TODO 189 数据基建出口）。"""
+
+        bars = self.repository.read_minute_bars(thscode=thscode, trade_date=trade_date)
+        return {
+            "thscode": thscode,
+            "trade_date": trade_date.isoformat(),
+            "count": len(bars),
+            "bars": bars,
+        }
+
+    def prior_close(self, *, thscode: str, trade_date: date) -> float | None:
+        """Last close before ``trade_date`` for ``thscode`` (read-only)."""
+
+        return self.repository.read_prior_close(thscode=thscode, trade_date=trade_date)
 
     def list_reports(
         self,
@@ -250,10 +266,10 @@ def _review_detail(
 def _project_data_integrity(value: Any) -> DataIntegrity:
     plain = _sanitize_json(_plain_json(value))
     gates = plain.get("source_gates", {})
-    projected_gates: dict[str, SourceGate] = {}
+    projected_gates: dict[str, SourceGateView] = {}
     for gate_key in sorted(gates):
         gate = gates[gate_key]
-        projected_gates[gate_key] = SourceGate(
+        projected_gates[gate_key] = SourceGateView(
             status=gate.get("status"),
             allowed=gate.get("allowed", False),
             reason=gate.get("reason"),

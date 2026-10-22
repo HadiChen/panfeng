@@ -184,6 +184,15 @@ Thin CLI for the orchestrator:
 
 When omitted, `--date` is the current Asia/Shanghai calendar date; it never rolls back to a prior trading day. The default session is `preopen` before 09:30, `intraday` from 09:30 through 14:59, and `close` from 15:00 onward. Weekends and holidays use the same clock rule and are expected to fail closed unless the caller provides an explicit historical date/session.
 
+**Daily-bar anchor by session (2026-10-16, "direction 1").** The `--date` argument stays the run date for every session, but the *data anchor* — the last completed daily bar each row is computed against — differs:
+
+- `preopen`: anchored to the previous trading day (`TimeContext.expected_data_date`). Within the 09:15–09:30 window the index/ETF history endpoints do not return the current day's bar, and the stock row is an opening-auction single point, so there is no same-day completed daily bar to anchor on. The builder derives the anchor from `000001.SH` `daily_history` facts strictly before the run date and fails closed when none exist. Run identity (`run_id`, root payload `trade_date`, universe snapshot) still belongs to the run date.
+- `intraday` / `close`: anchored to the run date itself; behavior is unchanged.
+
+Indicator snapshots persisted by a `preopen` run are keyed to the anchor date (they are the same values the previous close already recorded, or a backfill when that close never ran) and must never occupy the run date's snapshot slot, which belongs to the evening close run under first-write-wins.
+
+**Two anchors are not one anchor (2026-10-16 regression note).** `anchor_date` (row/feature computation) and `TimeContext.expected_data_date` (the data date fact provenance is read against) are separate concepts and must never be asserted equal across all sessions. `expected_data_date` returns the run date for `close` and the previous trading day for every other session; the row anchor follows the table above. They coincide for `preopen` and `close` — the single-anchor sessions — but for `intraday` they are *inherently* different: rows are computed against the run date's unfinished daily bar (overwritten by the evening close run), while facts are still read against the last completed daily bar. `build_signal_input` therefore only enforces `expected_data_date == anchor_date` for `preopen`/`close` (`_SINGLE_ANCHOR_SESSIONS`); asserting it unconditionally made every intraday run fail with `signal input anchor date does not match expected data date`.
+
 The heartbeat `run_id` is exactly the Phase 6 daily report `report_id`; both use `<trade-date>-<session>-<YYYYMMDDTHHMMSSffffffZ>`. When `--run-id` is omitted, it is derived from `trade_date`, `session`, and `generated_at`. When `--run-id` is supplied without `--generated-at`, the encoded UTC timestamp becomes `generated_at`. When both are supplied, their trade date, session, and UTC timestamp must match exactly or the CLI fails before creating artifacts. This single identity drives the automation directory, the explicit `daily_report.py --report-id`, and exact replay/immutable-conflict checks.
 
 ### `scripts/panfeng-heartbeat.sh`

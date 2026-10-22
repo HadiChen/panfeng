@@ -1,0 +1,222 @@
+{
+  "purpose": "P0-2 trend-regime trade-by-trade attribution (hypothesis level, small sample)",
+  "evidence_base": "re-run of exact windows persisted in docs/v2/implementation-plan/evidence/walk-forward-2026-10-16/report.json against data/panfeng.duckdb (hithink, forward adjust)",
+  "reproduction_sanity": {
+    "walk_forward_1": {
+      "trade_count": 18,
+      "total_net_pnl": 13461.89
+    },
+    "walk_forward_5": {
+      "trade_count": 18,
+      "total_net_pnl": 6719.53
+    }
+  },
+  "segments": {
+    "walk_forward_1": {
+      "test_start": "2024-01-30",
+      "test_end": "2024-08-08",
+      "trend_trades": [
+        {
+          "symbol": "002156.SZ",
+          "entry_date": "2024-05-07",
+          "exit_date": "2024-05-09",
+          "net_pnl": -713.3248800000014,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 0.1429796968830388,
+          "mae_pct": -3.1455533314269424,
+          "hypothesis": "缓慢阴跌型：浮盈浮亏都不大，持有期趋势逐步走弱",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2024-05-07"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2024-05-09"
+            }
+          ]
+        },
+        {
+          "symbol": "002156.SZ",
+          "entry_date": "2024-05-10",
+          "exit_date": "2024-05-13",
+          "net_pnl": -681.7704000000009,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 0.19406171162428265,
+          "mae_pct": -4.123811372016306,
+          "hypothesis": "缓慢阴跌型：浮盈浮亏都不大，持有期趋势逐步走弱",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2024-05-10"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2024-05-13"
+            }
+          ]
+        },
+        {
+          "symbol": "002837.SZ",
+          "entry_date": "2024-05-14",
+          "exit_date": "2024-05-15",
+          "net_pnl": -410.9130496131043,
+          "entry_regime": "trend",
+          "group": "communication_liquid_cooling",
+          "mfe_pct": 1.0475292593968177,
+          "mae_pct": -4.539293457386162,
+          "hypothesis": "缓慢阴跌型：浮盈浮亏都不大，持有期趋势逐步走弱",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2024-05-14"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2024-05-14"
+            }
+          ]
+        },
+        {
+          "symbol": "600584.SH",
+          "entry_date": "2024-05-16",
+          "exit_date": "2024-05-24",
+          "net_pnl": -762.8320000000002,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 0.7321772639691693,
+          "mae_pct": -3.583815028901738,
+          "hypothesis": "缓慢阴跌型：浮盈浮亏都不大，持有期趋势逐步走弱",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2024-05-20"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2024-05-24"
+            }
+          ]
+        },
+        {
+          "symbol": "002185.SZ",
+          "entry_date": "2024-05-08",
+          "exit_date": "2024-05-27",
+          "net_pnl": -329.0632000000003,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 7.294757665677554,
+          "mae_pct": -2.2255192878338215,
+          "hypothesis": "盈利回吐型：入场后最高浮盈超 5%，收盘破 MA20 的退出过慢导致由盈转亏",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2024-05-10"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2024-05-27"
+            }
+          ]
+        }
+      ],
+      "trend_trade_count": 5,
+      "trend_net_pnl": -2897.9
+    },
+    "walk_forward_5": {
+      "test_start": "2026-03-09",
+      "test_end": "2026-09-07",
+      "trend_trades": [
+        {
+          "symbol": "600584.SH",
+          "entry_date": "2026-03-12",
+          "exit_date": "2026-03-13",
+          "net_pnl": -561.0363999999993,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 2.325080731969864,
+          "mae_pct": -2.497308934338005,
+          "hypothesis": "缓慢阴跌型：浮盈浮亏都不大，持有期趋势逐步走弱",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2026-03-12"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2026-03-13"
+            }
+          ]
+        },
+        {
+          "symbol": "601899.SH",
+          "entry_date": "2026-06-23",
+          "exit_date": "2026-06-24",
+          "net_pnl": -1808.3365999999994,
+          "entry_regime": "trend",
+          "group": "metals",
+          "mfe_pct": 0.17152658662091813,
+          "mae_pct": -7.924528301886791,
+          "hypothesis": "入场位置型：入场后快速深亏（MAE<-5%），买点偏追高或趋势标签滞后",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2026-06-23"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2026-06-24"
+            }
+          ]
+        },
+        {
+          "symbol": "002156.SZ",
+          "entry_date": "2026-06-24",
+          "exit_date": "2026-07-03",
+          "net_pnl": -291.5340000000007,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 15.026807709027668,
+          "mae_pct": -3.4922475003622777,
+          "hypothesis": "盈利回吐型：入场后最高浮盈超 5%，收盘破 MA20 的退出过慢导致由盈转亏",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2026-06-25"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2026-07-03"
+            }
+          ]
+        },
+        {
+          "symbol": "002185.SZ",
+          "entry_date": "2026-06-24",
+          "exit_date": "2026-07-17",
+          "net_pnl": 61.94700000000128,
+          "entry_regime": "trend",
+          "group": "technology_holdings",
+          "mfe_pct": 38.19587628865979,
+          "mae_pct": -1.6494845360824795,
+          "hypothesis": "盈利回吐型：入场后最高浮盈超 5%，收盘破 MA20 的退出过慢导致由盈转亏",
+          "context": [
+            {
+              "kind": "peak_date",
+              "value": "2026-07-13"
+            },
+            {
+              "kind": "trough_date",
+              "value": "2026-07-17"
+            }
+          ]
+        }
+      ],
+      "trend_trade_count": 4,
+      "trend_net_pnl": -2598.96
+    }
+  },
+  "disclaimer": "9 笔小样本；结论只用于生成研究假设，不得据此修改策略参数。"
+}

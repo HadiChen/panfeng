@@ -21,20 +21,32 @@ from panfeng.reports.artifacts import (
     write_review_bundle,
 )
 from panfeng.reports.render import render_review_markdown
-from panfeng.reports.review import build_signal_review
+from panfeng.reports.review import (
+    build_fixed_watchlist_asset_type_index,
+    build_signal_review,
+    resolve_fixed_watchlist_asset_type,
+)
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore
-from panfeng.symbols import normalize_thscode
+from panfeng.storage.write_coordinator import open_snapshot_store, writer_lease
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=None, help="project root")
     parser.add_argument("--db", default=None, help="DuckDB path")
-    parser.add_argument("--report-json", default=None, help="Phase 6 daily report JSON path")
-    parser.add_argument("--probe-json", action="append", default=[], help="optional probe JSON path")
+    parser.add_argument(
+        "--report-json", default=None, help="Phase 6 daily report JSON path"
+    )
+    parser.add_argument(
+        "--probe-json", action="append", default=[], help="optional probe JSON path"
+    )
     parser.add_argument("--review-date", default=None, help="ISO review date")
-    parser.add_argument("--evaluation-horizon-trading-days", default=None, help="positive trading-day horizon")
+    parser.add_argument(
+        "--evaluation-horizon-trading-days",
+        default=None,
+        help="positive trading-day horizon",
+    )
     return parser.parse_args(argv)
 
 
@@ -55,7 +67,10 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
         db_path = Path(args.db).expanduser() if args.db else config.storage.database
         _require_existing_database(db_path)
         review_date = _resolve_review_date(args.review_date, now=now)
-        horizon = _positive_int(args.evaluation_horizon_trading_days, field="evaluation_horizon_trading_days")
+        horizon = _positive_int(
+            args.evaluation_horizon_trading_days,
+            field="evaluation_horizon_trading_days",
+        )
         generated_at = now or datetime.now().astimezone()
         review_id = _resolve_review_id(
             run_dir,
@@ -64,65 +79,83 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
             evaluation_horizon_trading_days=horizon,
             generated_at=generated_at,
         )
-        store = DuckDBStore(db_path)
-        try:
-            signal_trade_date = date.fromisoformat(str(report["trade_date"]))
+        signal_trade_date = date.fromisoformat(str(report["trade_date"]))
+        with open_snapshot_store(
+            db_path, owner="review_signals:migrate"
+        ) as snapshot_store:
             trading_dates = _load_trading_dates(
-                store,
+                snapshot_store,
                 start=signal_trade_date,
                 end=review_date,
             )
             realized_bars = _load_realized_bars(
-                store,
+                snapshot_store,
                 report,
                 signal_trade_date=signal_trade_date,
                 review_date=review_date,
                 horizon=horizon,
                 trading_dates=trading_dates,
             )
-            probes = _load_probe_artifacts(tuple(Path(path).expanduser() for path in args.probe_json))
-            review = build_signal_review(
-                report,
-                review_id=review_id,
-                review_date=review_date,
-                generated_at=generated_at,
-                evaluation_horizon_trading_days=horizon,
-                trading_dates=trading_dates,
-                realized_bars=realized_bars,
-                probes=probes,
-            )
-            markdown = render_review_markdown(review)
-            bundle = write_review_bundle(run_dir, review, markdown)
-            index_row = {
-                "review_id": review["review_id"],
-                "report_id": review["report_id"],
-                "review_date": review_date,
-                "evaluation_horizon_trading_days": review["evaluation_horizon_trading_days"],
-                "confirmed_count": review["summary"]["confirmed_count"],
-                "missed_count": review["summary"]["missed_count"],
-                "false_positive_count": review["summary"]["false_positive_count"],
-                "pending_count": review["summary"]["pending_count"],
-                "ambiguous_count": review["summary"]["ambiguous_count"],
-                "blocked_count": review["summary"]["blocked_count"],
-                "json_path": project_relative_path(bundle["json_path"], project_root=project_root),
-                "markdown_path": project_relative_path(bundle["markdown_path"], project_root=project_root),
-            }
-            store.index_daily_review(index_row)
-        finally:
-            close = getattr(store, "close", None)
-            if callable(close):
-                close()
+        probes = _load_probe_artifacts(
+            tuple(Path(path).expanduser() for path in args.probe_json)
+        )
+        review = build_signal_review(
+            report,
+            review_id=review_id,
+            review_date=review_date,
+            generated_at=generated_at,
+            evaluation_horizon_trading_days=horizon,
+            trading_dates=trading_dates,
+            realized_bars=realized_bars,
+            probes=probes,
+        )
+        markdown = render_review_markdown(review)
+        bundle = write_review_bundle(run_dir, review, markdown)
+        index_row = {
+            "review_id": review["review_id"],
+            "report_id": review["report_id"],
+            "review_date": review_date,
+            "evaluation_horizon_trading_days": review[
+                "evaluation_horizon_trading_days"
+            ],
+            "confirmed_count": review["summary"]["confirmed_count"],
+            "missed_count": review["summary"]["missed_count"],
+            "false_positive_count": review["summary"]["false_positive_count"],
+            "pending_count": review["summary"]["pending_count"],
+            "ambiguous_count": review["summary"]["ambiguous_count"],
+            "blocked_count": review["summary"]["blocked_count"],
+            "json_path": project_relative_path(
+                bundle["json_path"], project_root=project_root
+            ),
+            "markdown_path": project_relative_path(
+                bundle["markdown_path"], project_root=project_root
+            ),
+        }
+        with writer_lease(db_path, owner="review_signals"):
+            store = DuckDBStore(db_path)
+            try:
+                store.index_daily_review(index_row)
+            finally:
+                close = getattr(store, "close", None)
+                if callable(close):
+                    close()
 
         summary = {
             "review_id": review["review_id"],
             "report_id": review["report_id"],
             "review_date": review["review_date"],
-            "evaluation_horizon_trading_days": review["evaluation_horizon_trading_days"],
+            "evaluation_horizon_trading_days": review[
+                "evaluation_horizon_trading_days"
+            ],
             "status": _status_label(review),
             "indexed": True,
             "bundle": {
-                "json": project_relative_path(bundle["json_path"], project_root=project_root),
-                "markdown": project_relative_path(bundle["markdown_path"], project_root=project_root),
+                "json": project_relative_path(
+                    bundle["json_path"], project_root=project_root
+                ),
+                "markdown": project_relative_path(
+                    bundle["markdown_path"], project_root=project_root
+                ),
             },
         }
         print(json.dumps(summary, ensure_ascii=False))
@@ -143,7 +176,9 @@ def _require_report_json_path(raw: str | None) -> Path:
 
 def _load_daily_report(path: Path) -> dict[str, Any]:
     try:
-        content = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
+        content = json.loads(
+            path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite
+        )
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("report JSON must be valid UTF-8 JSON") from exc
     _validate_json_safe(content, path="report")
@@ -155,7 +190,10 @@ def _load_daily_report(path: Path) -> dict[str, Any]:
         raise ValueError("report_type must be daily_decision_report")
     if content.get("research_only") is not True:
         raise ValueError("report must be research_only")
-    if not isinstance(content.get("report_id"), str) or not content["report_id"].strip():
+    if (
+        not isinstance(content.get("report_id"), str)
+        or not content["report_id"].strip()
+    ):
         raise ValueError("report_id must be a non-empty string")
     trade_date = content.get("trade_date")
     if not isinstance(trade_date, str):
@@ -236,7 +274,9 @@ def _resolve_review_id(
     )
     if existing is not None:
         return existing
-    return make_review_id(report_id, review_date, evaluation_horizon_trading_days, generated_at)
+    return make_review_id(
+        report_id, review_date, evaluation_horizon_trading_days, generated_at
+    )
 
 
 def _find_existing_review_id(
@@ -263,11 +303,15 @@ def _find_existing_review_id(
         if markdown_path.exists():
             matches.append(review_id)
     if len(matches) > 1:
-        raise ValueError("multiple existing review bundles match the same report, date, and horizon")
+        raise ValueError(
+            "multiple existing review bundles match the same report, date, and horizon"
+        )
     return matches[0] if matches else None
 
 
-def _load_trading_dates(store: DuckDBStore, *, start: date, end: date) -> tuple[date, ...]:
+def _load_trading_dates(
+    store: DuckDBStore, *, start: date, end: date
+) -> tuple[date, ...]:
     rows = store.connection.execute(
         """
         SELECT DISTINCT trade_date
@@ -292,10 +336,16 @@ def _load_realized_bars(
     horizon: int,
     trading_dates: tuple[date, ...],
 ) -> dict[str, list[dict[str, Any]]]:
-    end_date = _window_end(trading_dates, signal_trade_date=signal_trade_date, review_date=review_date, horizon=horizon)
+    end_date = _window_end(
+        trading_dates,
+        signal_trade_date=signal_trade_date,
+        review_date=review_date,
+        horizon=horizon,
+    )
     candidates = report.get("opportunity_pool", {}).get("candidates", [])
     if not isinstance(candidates, list):
         raise ValueError("report opportunity_pool candidates must be a list")
+    fixed_watchlist_asset_types = build_fixed_watchlist_asset_type_index(report)
     realized: dict[str, list[dict[str, Any]]] = {}
     for item in candidates:
         if not isinstance(item, dict):
@@ -303,8 +353,11 @@ def _load_realized_bars(
         code = item.get("code")
         if not isinstance(code, str) or not code.strip():
             raise ValueError("report candidate code must be a non-empty string")
-        symbol = normalize_thscode(code)
-        table = "fund_daily_bars" if symbol.asset_type == "etf" else "daily_bars"
+        asset_type = resolve_fixed_watchlist_asset_type(
+            code,
+            fixed_watchlist_asset_types=fixed_watchlist_asset_types,
+        )
+        table = "fund_daily_bars" if asset_type == "etf" else "daily_bars"
         source = _candidate_daily_source(item)
         adjust = _candidate_adjust(item, source=source)
         rows = store.connection.execute(
@@ -318,7 +371,7 @@ def _load_realized_bars(
               AND adjust IS NOT DISTINCT FROM ?
             ORDER BY trade_date ASC
             """,
-            [symbol.thscode, signal_trade_date, end_date, source, adjust],
+            [code, signal_trade_date, end_date, source, adjust],
         ).fetchall()
         realized[code] = [
             {
@@ -328,8 +381,12 @@ def _load_realized_bars(
                 "low": _finite_positive_float(row[3], field="low"),
                 "close": _finite_positive_float(row[4], field="close"),
                 "source": _string(row[5], field="source"),
-                "adjust": _string(row[6], field="adjust") if row[6] is not None else None,
-                "ingested_at": _coerce_sql_datetime(row[7], field="ingested_at").isoformat(),
+                "adjust": _string(row[6], field="adjust")
+                if row[6] is not None
+                else None,
+                "ingested_at": _coerce_sql_datetime(
+                    row[7], field="ingested_at"
+                ).isoformat(),
                 "provenance": f"{table}:{_coerce_sql_date(row[0], field='trade_date').isoformat()}",
             }
             for row in rows
@@ -353,7 +410,9 @@ def _candidate_daily_source(candidate: dict[str, Any]) -> str:
     return "hithink"
 
 
-def _candidate_adjust(candidate: dict[str, Any], *, source: str = "hithink") -> str | None:
+def _candidate_adjust(
+    candidate: dict[str, Any], *, source: str = "hithink"
+) -> str | None:
     source_status = candidate.get("source_status")
     if not isinstance(source_status, dict):
         return None
@@ -402,13 +461,19 @@ def _load_probe_artifacts(paths: tuple[Path, ...]) -> tuple[Any, ...]:
 
 def _probe_trade_date(path: Path) -> date:
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
+        payload = json.loads(
+            path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite
+        )
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("probe artifact must be valid UTF-8 JSON") from exc
     if not isinstance(payload, dict):
         raise ValueError("probe artifact root must be an object")
     trade_date = payload.get("trade_date")
-    if not isinstance(trade_date, str) or len(trade_date) != 8 or not trade_date.isdigit():
+    if (
+        not isinstance(trade_date, str)
+        or len(trade_date) != 8
+        or not trade_date.isdigit()
+    ):
         raise ValueError("probe artifact trade_date must be YYYYMMDD")
     return date(int(trade_date[0:4]), int(trade_date[4:6]), int(trade_date[6:8]))
 

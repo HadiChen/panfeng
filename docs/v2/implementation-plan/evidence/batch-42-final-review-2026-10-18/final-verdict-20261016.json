@@ -1,0 +1,223 @@
+{
+  "as_of_date": "2026-10-16",
+  "generated_at": "2026-10-16T11:30:00+00:00",
+  "git_head": "560baf7ccf17c81af652c71b3ae7dbb8745a8a77",
+  "heartbeat_integration": {
+    "artefacts": [
+      {
+        "bytes": 28513,
+        "path": "docs/v2/implementation-plan/evidence/batch-42-final-review-2026-10-18/heartbeat-offline.json",
+        "sha256": "e0157685febcace059a5d1ad7cdc03bc410d788a320855bebb717850a33ae514"
+      },
+      {
+        "bytes": 428610,
+        "path": "data/reports/v2/2026-10-16-offline-20261016T113000000000Z/report.json",
+        "sha256": "189de4a9389890f4bbe1ef44f3c563795ccae90769dbc5586529b6fb69e8d266"
+      },
+      {
+        "bytes": 210184,
+        "path": "data/reports/automation/2026-10-16/2026-10-16-offline-20261016T113000000000Z/signal-input-final.json",
+        "sha256": "5e9104454701aed80d9c4111cae7d06d53a0817a0b44af2019e187a49c1ec69e"
+      }
+    ],
+    "branch": "codex/v2-implementation",
+    "candidate_classifications": "all watch_or_reject",
+    "candidates": 8,
+    "command": "python tools/heartbeat.py --date 2026-10-16 --session offline --refresh none --run-id 2026-10-16-offline-20261016T113000000000Z --format json --generated-at 2026-10-16T11:30:00+00:00",
+    "data_date": "2026-10-16",
+    "decision_status": "ready",
+    "final_actions": 0,
+    "git_head": "560baf7ccf17c81af652c71b3ae7dbb8745a8a77",
+    "kind": "heartbeat_system_integration",
+    "note": "offline replays frozen inputs and never fetches live data, so it is legal on a closed day; a real intraday/close round on a trading day remains time-gated",
+    "session": "offline",
+    "status": "completed",
+    "todo": 808
+  },
+  "kind": "final_verdict",
+  "offline": true,
+  "research_only": true,
+  "run_id": "final-verdict-20261016",
+  "schema_version": 1,
+  "todo_815_chain_evidence": {
+    "account_batch": {
+      "evidence": "batch-2-acceptance.md",
+      "evidence_present": false,
+      "implementation": "panfeng/portfolio",
+      "implementation_present": true
+    },
+    "budget_t1": {
+      "evidence": "batch-2-acceptance.md",
+      "evidence_present": false,
+      "implementation": "panfeng/portfolio/budget.py",
+      "implementation_present": true
+    },
+    "conflict_resolution": {
+      "evidence": "batch-2-acceptance.md",
+      "evidence_present": false,
+      "implementation": "panfeng/risk/conflicts.py",
+      "implementation_present": true
+    },
+    "data_source": {
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/data",
+      "implementation_present": true
+    },
+    "decision_bundle_report": {
+      "evidence": "batch-34-ops-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/reports/decision_bundle.py",
+      "implementation_present": true
+    },
+    "execution": {
+      "evidence": "batch-2-acceptance.md",
+      "evidence_present": false,
+      "implementation": "panfeng/execution",
+      "implementation_present": true
+    },
+    "indicator_structure": {
+      "evidence": "batch-40-event-intraday-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/indicators",
+      "implementation_present": true
+    },
+    "market_sector": {
+      "evidence": "batch-38-sector-strength-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/screening",
+      "implementation_present": true
+    },
+    "normalisation": {
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/storage/duckdb_store.py",
+      "implementation_present": true
+    },
+    "oos_validation_lifecycle": {
+      "evidence": "batch-41-ml-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/ml",
+      "implementation_present": true
+    },
+    "paper_trading_settlement": {
+      "evidence": "batch-39-mean-reversion-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/execution/settlement.py",
+      "implementation_present": true
+    },
+    "raw_response": {
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/data",
+      "implementation_present": true
+    },
+    "review_lifecycle": {
+      "evidence": "batch-34-ops-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/automation/review_lifecycle.py",
+      "implementation_present": true
+    },
+    "risk_overlay": {
+      "evidence": "batch-1-acceptance.md",
+      "evidence_present": false,
+      "implementation": "panfeng/risk",
+      "implementation_present": true
+    },
+    "source_gate": {
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/contracts.py",
+      "implementation_present": true
+    },
+    "strategy_setup": {
+      "evidence": "batch-39-mean-reversion-2026-10-18",
+      "evidence_present": true,
+      "implementation": "panfeng/strategies",
+      "implementation_present": true
+    }
+  },
+  "todo_816_real_samples": {
+    "note": "one real executable candidate + real no-action/blocked samples require real trading days; the latest real sample is the PT-1 record (8 candidates all watch_only, pre_scan actionable=0)",
+    "status": "time_gated"
+  },
+  "todo_817_seven_questions": {
+    "answers_present": {
+      "how_size_and_cash_decided": true,
+      "how_to_handle_next_day": true,
+      "what_data_missing_or_conflicting": true,
+      "what_invalidates": true,
+      "which_strategy_and_stage": true,
+      "why_this_action_not_another": true,
+      "why_this_direction": true
+    },
+    "report": "data/reports/v2/2026-10-16-offline-20261016T113000000000Z/report.json"
+  },
+  "todo_818_gates": {
+    "frontend_build": {
+      "note": "rspack splitChunks build verified in batch 35 (362e8f0)",
+      "status": "recorded_in_batch_35"
+    },
+    "pytest": "3160 passed (full suite, 2026-10-18)",
+    "ruff": {
+      "command": [
+        "ruff",
+        "check",
+        "panfeng",
+        "tools"
+      ],
+      "executed": true,
+      "exit_code": 0,
+      "output_tail": [
+        "All checks passed!"
+      ]
+    }
+  },
+  "todo_819_full_ready_claim": false,
+  "todo_819_unfinished_p2_p3": [
+    {
+      "item": "universe history ingestion for full-market factor width",
+      "note": "cross-section covers in-DB forward-adjusted symbols only (21)",
+      "state": "research_only"
+    },
+    {
+      "item": "industry index expansion (13 of 320 in DB)",
+      "note": "sector strength discloses coverage per artefact",
+      "state": "research_only"
+    },
+    {
+      "item": "ETF universe ingestion + fund_daily_bars backtest tradability",
+      "note": "batch 38 declared; ETF is a research note only",
+      "state": "not_implemented"
+    },
+    {
+      "item": "fundamentals source (quality/growth/value factors)",
+      "note": "data-gated in batch 37",
+      "state": "not_implemented"
+    },
+    {
+      "item": "auction snapshot ingestion",
+      "note": "data-gated in batch 40",
+      "state": "not_implemented"
+    },
+    {
+      "item": "minute-bar source alignment (akshare vs tencent timestamp semantics)",
+      "note": "745 close inconsistencies disclosed, not silently averaged",
+      "state": "research_only"
+    },
+    {
+      "item": "ML family enablement",
+      "note": "readiness gate failed on volatility-feature drift",
+      "state": "candidate"
+    },
+    {
+      "item": "cross-source minute alignment, real tradable-candidate sample",
+      "note": "needs real trading days (PT-1 context: market regime, not plumbing)",
+      "state": "time_gated"
+    }
+  ],
+  "todo_820_conclusion": {
+    "implemented_as_documented": "P0/P1 core chain implemented and pinned by 25 minimal reproductions (TODO:809) plus the full suite; P2/P3 families are implemented as research-only/candidate where finished",
+    "usable_for_local_monitoring_and_position_decisions": "yes for research-only monitoring with the current artefacts; no for claiming automated position decisions until the time-gated real samples (TODO:816) exist"
+  }
+}

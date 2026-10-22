@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "CandidateDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "candidate": {
+            "additionalProperties": true,
+            "title": "Candidate",
+            "type": "object"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          }
+        },
+        "required": ["report_id", "candidate_id", "index", "candidate"],
+        "title": "CandidateDetail",
+        "type": "object"
+      },
       "DataIntegrity": {
         "additionalProperties": true,
         "properties": {
@@ -28,7 +60,7 @@
           },
           "source_gates": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/SourceGate"
+              "$ref": "#/components/schemas/SourceGateView"
             },
             "title": "Source Gates",
             "type": "object"
@@ -98,10 +130,674 @@
         "title": "DataQualityRow",
         "type": "object"
       },
+      "DecisionAccountSnapshot": {
+        "additionalProperties": true,
+        "properties": {
+          "account_constraints": {
+            "additionalProperties": true,
+            "title": "Account Constraints",
+            "type": "object"
+          },
+          "position_actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Position Actions",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "t1_plan": {
+            "additionalProperties": true,
+            "title": "T1 Plan",
+            "type": "object"
+          }
+        },
+        "required": [
+          "report_id",
+          "account_constraints",
+          "position_actions",
+          "t1_plan"
+        ],
+        "title": "DecisionAccountSnapshot",
+        "type": "object"
+      },
+      "DecisionDataQualityResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionQualityObservation"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionDataQualityRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["report_id", "status"],
+        "title": "DecisionDataQualityResponse",
+        "type": "object"
+      },
+      "DecisionDataQualityRow": {
+        "additionalProperties": true,
+        "description": "One v2 source gate as shown by the read-only data-quality view.\n\n``allowed`` is not invented here: ``v2_pipeline`` blocks the whole decision\nwhenever a gate is not ``available``, so the same rule decides the flag.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Date"
+          },
+          "error_count": {
+            "default": 0,
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "evidence_count": {
+            "default": 0,
+            "title": "Evidence Count",
+            "type": "integer"
+          },
+          "gate_key": {
+            "title": "Gate Key",
+            "type": "string"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "source_identity": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Identity",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": ["gate_key", "status", "allowed"],
+        "title": "DecisionDataQualityRow",
+        "type": "object"
+      },
+      "DecisionDetail": {
+        "additionalProperties": true,
+        "properties": {
+          "account_constraints": {
+            "additionalProperties": true,
+            "title": "Account Constraints",
+            "type": "object"
+          },
+          "behavioral_reminders": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Behavioral Reminders",
+            "type": "array"
+          },
+          "canonical_objects": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Canonical Objects",
+            "type": "array"
+          },
+          "conflict_resolutions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Conflict Resolutions",
+            "type": "array"
+          },
+          "content_sha256": {
+            "default": "",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "data_integrity": {
+            "additionalProperties": true,
+            "title": "Data Integrity",
+            "type": "object"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "execution_plan": {
+            "additionalProperties": true,
+            "title": "Execution Plan",
+            "type": "object"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "input_manifest_hash": {
+            "title": "Input Manifest Hash",
+            "type": "string"
+          },
+          "lifecycle_scope": {
+            "additionalProperties": true,
+            "title": "Lifecycle Scope",
+            "type": "object"
+          },
+          "market_state": {
+            "additionalProperties": true,
+            "title": "Market State",
+            "type": "object"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "position_actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Position Actions",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "research_only": {
+            "title": "Research Only",
+            "type": "boolean"
+          },
+          "review_hooks": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {},
+                "type": "array"
+              }
+            ],
+            "title": "Review Hooks"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sector_state": {
+            "additionalProperties": true,
+            "title": "Sector State",
+            "type": "object"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session"
+          },
+          "source_dates": {
+            "additionalProperties": true,
+            "title": "Source Dates",
+            "type": "object"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          },
+          "strategy_candidates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Strategy Candidates",
+            "type": "array"
+          },
+          "t1_plan": {
+            "additionalProperties": true,
+            "title": "T1 Plan",
+            "type": "object"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          },
+          "transition_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Transition History",
+            "type": "array"
+          }
+        },
+        "required": [
+          "report_id",
+          "schema_version",
+          "input_manifest_hash",
+          "status",
+          "research_only",
+          "offline",
+          "data_integrity",
+          "market_state",
+          "sector_state",
+          "strategy_candidates",
+          "position_actions",
+          "execution_plan",
+          "t1_plan",
+          "review_hooks",
+          "canonical_objects",
+          "source_dates",
+          "evidence_refs",
+          "transition_history",
+          "account_constraints"
+        ],
+        "title": "DecisionDetail",
+        "type": "object"
+      },
+      "DecisionEvidence": {
+        "additionalProperties": true,
+        "properties": {
+          "data_integrity": {
+            "additionalProperties": true,
+            "title": "Data Integrity",
+            "type": "object"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "source_dates": {
+            "additionalProperties": true,
+            "title": "Source Dates",
+            "type": "object"
+          }
+        },
+        "required": [
+          "report_id",
+          "data_integrity",
+          "source_dates",
+          "evidence_refs"
+        ],
+        "title": "DecisionEvidence",
+        "type": "object"
+      },
+      "DecisionListResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "title": "DecisionListResponse",
+        "type": "object"
+      },
+      "DecisionQualityObservation": {
+        "additionalProperties": true,
+        "description": "One point-in-time fact, projected through a strict field allowlist.\n\nFacts carry ``raw_path`` (an absolute local path) and ``raw_content_hash``;\nneither may reach a read-only API response.",
+        "properties": {
+          "adjustment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "data_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Date"
+          },
+          "data_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Kind"
+          },
+          "fact_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fact Key"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "thscode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thscode"
+          }
+        },
+        "required": ["source"],
+        "title": "DecisionQualityObservation",
+        "type": "object"
+      },
+      "DecisionReviewHooks": {
+        "additionalProperties": true,
+        "properties": {
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "review_hooks": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {},
+                "type": "array"
+              }
+            ],
+            "title": "Review Hooks"
+          },
+          "transition_history": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Transition History",
+            "type": "array"
+          }
+        },
+        "required": ["report_id", "review_hooks", "transition_history"],
+        "title": "DecisionReviewHooks",
+        "type": "object"
+      },
       "DecisionStatus": {
         "enum": ["ready", "partial", "blocked"],
         "title": "DecisionStatus",
         "type": "string"
+      },
+      "DecisionSummary": {
+        "additionalProperties": true,
+        "description": "One v2 decision as listed by the read-only projection.\n\n``trade_date`` / ``session`` / ``generated_at`` come from the report id and\nare ``None`` for artifacts that were not produced by ``make_report_id``\n(hand-made validation directories): those have no knowable identity, so the\nprojection reports \"unknown\" instead of inventing a date.",
+        "properties": {
+          "content_sha256": {
+            "default": "",
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "input_manifest_hash": {
+            "title": "Input Manifest Hash",
+            "type": "string"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "boolean"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "research_only": {
+            "title": "Research Only",
+            "type": "boolean"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          }
+        },
+        "required": [
+          "report_id",
+          "schema_version",
+          "input_manifest_hash",
+          "status",
+          "research_only",
+          "offline"
+        ],
+        "title": "DecisionSummary",
+        "type": "object"
+      },
+      "DecisionTimeSeriesResponse": {
+        "additionalProperties": true,
+        "description": "Persistent v2 read-only time-series contract consumed by ECharts.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSeriesAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSeriesGap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TimeSeriesPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "source_status": {
+            "title": "Source Status",
+            "type": "string"
+          },
+          "thscode": {
+            "title": "Thscode",
+            "type": "string"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          }
+        },
+        "required": ["report_id", "thscode", "source_status"],
+        "title": "DecisionTimeSeriesResponse",
+        "type": "object"
       },
       "FinalAction": {
         "additionalProperties": true,
@@ -251,6 +947,128 @@
           "supported_review_schemas"
         ],
         "title": "MetaResponse",
+        "type": "object"
+      },
+      "MinuteBar": {
+        "additionalProperties": true,
+        "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "title": "MinuteBar",
+        "type": "object"
+      },
+      "MinuteBarListResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/MinuteBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "thscode": {
+            "title": "Thscode",
+            "type": "string"
+          },
+          "trade_date": {
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": ["thscode", "trade_date", "count"],
+        "title": "MinuteBarListResponse",
         "type": "object"
       },
       "OpportunityPool": {
@@ -769,7 +1587,18 @@
         "title": "ReviewSummaryCounts",
         "type": "object"
       },
-      "SourceGate": {
+      "SourceGateStatus": {
+        "enum": [
+          "available",
+          "unavailable",
+          "stale",
+          "conflict",
+          "single_source"
+        ],
+        "title": "SourceGateStatus",
+        "type": "string"
+      },
+      "SourceGateView": {
         "additionalProperties": true,
         "properties": {
           "allowed": {
@@ -799,19 +1628,8 @@
           }
         },
         "required": ["status", "allowed"],
-        "title": "SourceGate",
+        "title": "SourceGateView",
         "type": "object"
-      },
-      "SourceGateStatus": {
-        "enum": [
-          "available",
-          "unavailable",
-          "stale",
-          "conflict",
-          "single_source"
-        ],
-        "title": "SourceGateStatus",
-        "type": "string"
       },
       "SourceObservation": {
         "additionalProperties": true,
@@ -898,6 +1716,130 @@
         "title": "SourceObservation",
         "type": "object"
       },
+      "TimeSeriesAction": {
+        "additionalProperties": true,
+        "description": "A decision-level action annotation over the whole series.",
+        "properties": {
+          "action_type": {
+            "title": "Action Type",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          }
+        },
+        "required": ["label", "action_type"],
+        "title": "TimeSeriesAction",
+        "type": "object"
+      },
+      "TimeSeriesGap": {
+        "additionalProperties": true,
+        "description": "An explicit gap marker (e.g. overnight open gap vs prior close).",
+        "properties": {
+          "gap_type": {
+            "title": "Gap Type",
+            "type": "string"
+          },
+          "pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": ["time", "gap_type"],
+        "title": "TimeSeriesGap",
+        "type": "object"
+      },
+      "TimeSeriesPoint": {
+        "additionalProperties": true,
+        "description": "One read-only time-series sample (P3-3 / 784 contract).\n\n``price`` / ``vwap`` / ``ma5`` / ``ma20`` are server-computed from the\nfrozen ``minute_bars`` evidence. The browser must consume them verbatim and\nnever recompute, fill gaps, or infer actions.",
+        "properties": {
+          "ma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma20"
+          },
+          "ma5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma5"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "vwap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vwap"
+          }
+        },
+        "required": ["time"],
+        "title": "TimeSeriesPoint",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -943,6 +1885,456 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/decisions": {
+      "get": {
+        "operationId": "decisions_api_v1_decisions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "trade_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trade_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trade_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DecisionStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decisions"
+      }
+    },
+    "/api/v1/decisions/latest": {
+      "get": {
+        "operationId": "latest_decision_api_v1_decisions_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Latest Decision"
+      }
+    },
+    "/api/v1/decisions/{report_id}": {
+      "get": {
+        "operationId": "decision_detail_api_v1_decisions__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Detail"
+      }
+    },
+    "/api/v1/decisions/{report_id}/account": {
+      "get": {
+        "operationId": "decision_account_api_v1_decisions__report_id__account_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionAccountSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Account"
+      }
+    },
+    "/api/v1/decisions/{report_id}/candidates/{candidate_id}": {
+      "get": {
+        "operationId": "decision_candidate_api_v1_decisions__report_id__candidates__candidate_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Candidate"
+      }
+    },
+    "/api/v1/decisions/{report_id}/data-quality": {
+      "get": {
+        "operationId": "decision_data_quality_api_v1_decisions__report_id__data_quality_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDataQualityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Data Quality"
+      }
+    },
+    "/api/v1/decisions/{report_id}/evidence": {
+      "get": {
+        "operationId": "decision_evidence_api_v1_decisions__report_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionEvidence"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Evidence"
+      }
+    },
+    "/api/v1/decisions/{report_id}/review": {
+      "get": {
+        "operationId": "decision_review_api_v1_decisions__report_id__review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReviewHooks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Review"
+      }
+    },
+    "/api/v1/decisions/{report_id}/timeseries/{thscode}": {
+      "get": {
+        "operationId": "decision_timeseries_api_v1_decisions__report_id__timeseries__thscode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thscode",
+            "required": true,
+            "schema": {
+              "title": "Thscode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionTimeSeriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision Timeseries"
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "health_api_v1_health_get",
@@ -959,6 +2351,57 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/v1/market/minute-bars/{thscode}": {
+      "get": {
+        "operationId": "market_minute_bars_api_v1_market_minute_bars__thscode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thscode",
+            "required": true,
+            "schema": {
+              "title": "Thscode",
+              "type": "string"
+            }
+          },
+          {
+            "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+            "in": "query",
+            "name": "trade_date",
+            "required": true,
+            "schema": {
+              "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+              "format": "date",
+              "title": "Trade Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinuteBarListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Market Minute Bars"
       }
     },
     "/api/v1/meta": {
@@ -1292,6 +2735,456 @@
           }
         },
         "summary": "Review Detail"
+      }
+    },
+    "/api/v2/decisions": {
+      "get": {
+        "operationId": "v2_decisions_api_v2_decisions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "trade_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trade_date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trade_date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DecisionStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decisions"
+      }
+    },
+    "/api/v2/decisions/latest": {
+      "get": {
+        "operationId": "v2_latest_decision_api_v2_decisions_latest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V2 Latest Decision"
+      }
+    },
+    "/api/v2/decisions/{report_id}": {
+      "get": {
+        "operationId": "v2_decision_detail_api_v2_decisions__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Detail"
+      }
+    },
+    "/api/v2/decisions/{report_id}/account": {
+      "get": {
+        "operationId": "v2_decision_account_api_v2_decisions__report_id__account_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionAccountSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Account"
+      }
+    },
+    "/api/v2/decisions/{report_id}/candidates/{candidate_id}": {
+      "get": {
+        "operationId": "v2_decision_candidate_api_v2_decisions__report_id__candidates__candidate_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Candidate"
+      }
+    },
+    "/api/v2/decisions/{report_id}/data-quality": {
+      "get": {
+        "operationId": "v2_decision_data_quality_api_v2_decisions__report_id__data_quality_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionDataQualityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Data Quality"
+      }
+    },
+    "/api/v2/decisions/{report_id}/evidence": {
+      "get": {
+        "operationId": "v2_decision_evidence_api_v2_decisions__report_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionEvidence"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Evidence"
+      }
+    },
+    "/api/v2/decisions/{report_id}/review": {
+      "get": {
+        "operationId": "v2_decision_review_api_v2_decisions__report_id__review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionReviewHooks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Review"
+      }
+    },
+    "/api/v2/decisions/{report_id}/timeseries/{thscode}": {
+      "get": {
+        "operationId": "v2_decision_timeseries_api_v2_decisions__report_id__timeseries__thscode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "thscode",
+            "required": true,
+            "schema": {
+              "title": "Thscode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionTimeSeriesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Timeseries"
       }
     }
   }

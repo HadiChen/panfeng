@@ -1,0 +1,3 @@
+﻿transaction_id,symbol,side,quantity,price,fee,executed_at,role,strategy_id,reconciliation_source,holding_horizon,source_action_id
+REPLACE-DEAL-ID-001,600000.SH,buy,500,10.00,5,2026-09-14T10:00:00+08:00,core,REPLACE-STRATEGY-ID,REPLACE-SOURCE-LABEL,cycle_position,
+REPLACE-DEAL-ID-002,600000.SH,buy,500,11.00,5,2026-09-15T10:00:00+08:00,trading,REPLACE-STRATEGY-ID,REPLACE-SOURCE-LABEL,tactical_position,

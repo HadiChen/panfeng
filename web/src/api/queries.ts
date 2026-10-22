@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { dashboardApi } from "./client";
-import type { ReportFilters } from "./models";
+import type { DecisionFilters, ReportFilters } from "./models";
 
 const manualRefreshOptions = {
   refetchInterval: false as const,
@@ -46,6 +46,70 @@ export const dashboardQueries = {
       queryKey: ["dashboard", "data-quality", reportId],
       queryFn: ({ signal }) => dashboardApi.dataQuality(reportId, signal),
       enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisions: (filters: DecisionFilters = {}) =>
+    queryOptions({
+      queryKey: ["dashboard", "decisions", filters],
+      queryFn: ({ signal }) => dashboardApi.decisions(filters, signal),
+      ...manualRefreshOptions,
+    }),
+  latestDecision: () =>
+    queryOptions({
+      queryKey: ["dashboard", "decisions", "latest"],
+      queryFn: ({ signal }) => dashboardApi.latestDecision(signal),
+      ...manualRefreshOptions,
+    }),
+  decision: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision", reportId],
+      queryFn: ({ signal }) => dashboardApi.decision(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionCandidate: (reportId: string, candidateId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-candidate", reportId, candidateId],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionCandidate(reportId, candidateId, signal),
+      enabled: Boolean(reportId && candidateId),
+      ...manualRefreshOptions,
+    }),
+  decisionEvidence: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-evidence", reportId],
+      queryFn: ({ signal }) => dashboardApi.decisionEvidence(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionAccount: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-account", reportId],
+      queryFn: ({ signal }) => dashboardApi.decisionAccount(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionReview: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-review", reportId],
+      queryFn: ({ signal }) => dashboardApi.decisionReview(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionDataQuality: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-data-quality", reportId],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionDataQuality(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
+  decisionTimeseries: (reportId: string, thscode: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-timeseries", reportId, thscode],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionTimeseries(reportId, thscode, signal),
+      enabled: Boolean(reportId && thscode),
       ...manualRefreshOptions,
     }),
 };

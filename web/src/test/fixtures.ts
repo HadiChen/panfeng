@@ -1,6 +1,14 @@
 import type { ApiErrorBody } from "../api/client";
 import type {
+  CandidateDetail,
   DataQualityResponse,
+  DecisionAccountSnapshot,
+  DecisionDataQualityResponse,
+  DecisionDetail,
+  DecisionEvidence,
+  DecisionListResponse,
+  DecisionReviewHooks,
+  DecisionTimeSeriesResponse,
   HealthResponse,
   MetaResponse,
   ReportDetail,
@@ -231,6 +239,236 @@ export const dataQualityResponse: DataQualityResponse = {
       allowed: false,
       reason: "providers disagree",
     },
+  ],
+};
+
+export const decisionDetail: DecisionDetail = {
+  report_id: "decision-2026-09-04-close",
+  schema_version: 2,
+  input_manifest_hash: "sha256:decision",
+  status: "partial",
+  research_only: true,
+  offline: true,
+  trade_date: "2026-09-04",
+  session: "close",
+  generated_at: "2026-09-04T16:00:00+08:00",
+  data_integrity: {
+    status: "partial",
+    source_gates: {
+      intraday: { status: "single_source", allowed: false },
+    },
+    reason_codes: ["intraday_confirmation_missing"],
+  },
+  // v2 的 market_state 只有 status 和 trade_date。这里曾经写着 regime:
+  // "risk_on"，一个 v2 工件里从来不存在的字段 —— 它让 DecisionPage 读
+  // 空值的问题在测试里看不出来。
+  market_state: { status: "unknown", trade_date: "2026-09-04" },
+  sector_state: { stage: "rotation" },
+  strategy_candidates: [
+    {
+      candidate_id: "candidate-600460",
+      code: "600460.SH",
+      strategy_id: "trend_breakout_pullback",
+      signal_stage: "trend_reclaim",
+      classification: "tomorrow_confirm",
+      reason_codes: ["intraday_confirmation_missing"],
+      evidence_refs: ["#/canonical_objects/0"],
+      risk_overlay: {
+        status: "downgrade",
+        reason_codes: ["divergence_warning"],
+      },
+    },
+  ],
+  position_actions: [
+    {
+      action_type: "hold",
+      code: "600460.SH",
+      executable: false,
+      reason_codes: ["intraday_confirmation_missing"],
+    },
+  ],
+  execution_plan: {
+    action_type: "no_action",
+    entry_band: null,
+    no_chase: true,
+    pressure: null,
+    invalidation: null,
+    size: 0,
+    sellable_quantity: 500,
+    locked_quantity: 100,
+    intraday_evidence_status: "single_source",
+    next_day_plan: "flat_open",
+    // No ``next_day_paths``: no backend path emits it.  The fixture used to
+    // supply it, which is how the page kept reading a field the real payload
+    // never carries.  The next-day detail lives in ``t1_plan`` instead.
+    canonical_action: "no_action",
+    executable: false,
+    reason_codes: ["intraday_confirmation_missing"],
+  },
+  t1_plan: {
+    high_open: {
+      trigger: "追踪压力位，不追高",
+      wait: "等待换手确认",
+      cancel: "跌回区间内取消",
+      invalidation: "跌破失效位",
+      becomes_sellable: "次日可卖",
+    },
+    flat_open: {
+      trigger: "等待确认",
+      wait: "观察 VWAP 与 MA5",
+      cancel: "失守则取消",
+      invalidation: "跌破失效位",
+      becomes_sellable: "次日可卖",
+    },
+    low_open: {
+      trigger: "跌破失效位则减仓",
+      wait: "等待企稳",
+      cancel: "站回失效位上方",
+      invalidation: "继续新低",
+      becomes_sellable: "次日可卖",
+    },
+  },
+  review_hooks: { review_due: "2026-09-08", horizon: 3 },
+  canonical_objects: [
+    { object_type: "action_plan", object_id: "action-600460" },
+  ],
+  source_dates: { daily: "2026-09-04", intraday: "2026-09-04" },
+  evidence_refs: ["#/strategy_candidates/0"],
+  transition_history: [
+    { from: "candidate", to: "setup_confirmed", at: "2026-09-04" },
+  ],
+  account_constraints: {
+    cash_available: 100000,
+    sellable_quantity: 500,
+    locked_quantity: 100,
+  },
+  conflict_resolutions: [
+    {
+      conflict: "intraday_vs_daily",
+      resolution: "prefer_daily",
+      reason: "intraday single_source",
+    },
+  ],
+  lifecycle_scope: {
+    market_regime: "trend",
+    sector_stage: "rotation",
+    setup: "trend_reclaim_vwap",
+    position: "core",
+  },
+};
+
+export const decisionListResponse: DecisionListResponse = {
+  items: [
+    {
+      report_id: decisionDetail.report_id,
+      schema_version: decisionDetail.schema_version,
+      input_manifest_hash: decisionDetail.input_manifest_hash,
+      status: decisionDetail.status,
+      research_only: true,
+      offline: true,
+      trade_date: decisionDetail.trade_date,
+      session: decisionDetail.session,
+      generated_at: decisionDetail.generated_at,
+    },
+  ],
+};
+
+export const decisionDataQuality: DecisionDataQualityResponse = {
+  report_id: decisionDetail.report_id,
+  status: "blocked",
+  reason_codes: ["source_gate_conflict"],
+  rows: [
+    {
+      gate_key: "v2-point-in-time-source:2026-09-04:close",
+      status: "conflict",
+      allowed: false,
+      reason: "point-in-time source status is conflict",
+      reason_codes: ["source_gate_conflict"],
+      data_date: "2026-09-04",
+      last_success_at: "2026-09-04T01:48:13.669447Z",
+      source_identity: ["hithink:hithink-finance:forward"],
+      evidence_count: 3,
+      error_count: 0,
+    },
+  ],
+  observations: [
+    {
+      source: "hithink",
+      thscode: "600460.SH",
+      data_kind: "daily_history",
+      data_date: "2026-09-04",
+      checked_at: "2026-09-04T01:47:34.681920Z",
+      adjustment: "forward",
+      fact_key: "600460.SH:hithink:daily_history:2026-09-04:forward",
+      reason_codes: [],
+    },
+  ],
+};
+
+export const decisionCandidate: CandidateDetail = {
+  report_id: decisionDetail.report_id,
+  candidate_id: "candidate-600460",
+  index: 0,
+  candidate: decisionDetail.strategy_candidates[0],
+  evidence_refs: ["#/canonical_objects/0"],
+};
+
+export const decisionEvidence: DecisionEvidence = {
+  report_id: decisionDetail.report_id,
+  data_integrity: decisionDetail.data_integrity,
+  source_dates: decisionDetail.source_dates,
+  evidence_refs: decisionDetail.evidence_refs,
+};
+
+export const decisionAccount: DecisionAccountSnapshot = {
+  report_id: decisionDetail.report_id,
+  account_constraints: decisionDetail.account_constraints,
+  position_actions: decisionDetail.position_actions,
+  t1_plan: decisionDetail.t1_plan,
+};
+
+export const decisionReview: DecisionReviewHooks = {
+  report_id: decisionDetail.report_id,
+  review_hooks: decisionDetail.review_hooks,
+  transition_history: decisionDetail.transition_history,
+};
+
+export const decisionTimeseries: DecisionTimeSeriesResponse = {
+  report_id: decisionDetail.report_id,
+  thscode: "600460.SH",
+  trade_date: "2026-09-04",
+  source_status: "available",
+  points: [
+    {
+      time: "2026-09-04T02:00:00",
+      price: 10.5,
+      vwap: 10.5,
+      ma5: 10.5,
+      ma20: 10.5,
+      volume: 1000,
+    },
+    {
+      time: "2026-09-04T02:01:00",
+      price: 10.6,
+      vwap: 10.55,
+      ma5: 10.55,
+      ma20: 10.55,
+      volume: 1000,
+    },
+    {
+      time: "2026-09-04T02:02:00",
+      price: 10.7,
+      vwap: 10.6,
+      ma5: 10.6,
+      ma20: 10.6,
+      volume: 1000,
+    },
+  ],
+  actions: [
+    { time: null, label: "tomorrow_confirm", action_type: "tomorrow_confirm" },
+  ],
+  gaps: [
+    { time: "2026-09-04T02:00:00", gap_type: "overnight_open", pct: 0.05 },
   ],
 };
 

@@ -11,6 +11,7 @@ import {
   LoadingState,
   PageFrame,
   textValue,
+  V1ArchiveNotice,
 } from "./shared";
 
 export function ReviewsPage() {
@@ -60,6 +61,7 @@ export function ReviewsPage() {
         </Button>
       }
     >
+      <V1ArchiveNotice />
       <Card>
         <Space wrap>
           <span>当前日报</span>

@@ -7,7 +7,12 @@ import backtrader as bt
 import pandas as pd
 import pytest
 
-from panfeng.backtesting.analyzers import BacktestAnalyzer, build_backtest_report, summarize_equity, summarize_trades
+from panfeng.backtesting.analyzers import (
+    BacktestAnalyzer,
+    build_backtest_report,
+    summarize_equity,
+    summarize_trades,
+)
 from panfeng.backtesting.brokers import AShareBroker
 from panfeng.backtesting.reports import render_backtest_markdown
 
@@ -62,6 +67,73 @@ def test_trade_metrics_and_breakdowns_are_deterministic():
     assert result["by_regime"]["range"]["win_rate_pct"] == 0.0
 
 
+def test_profit_factor_and_mfe_mae_aggregates():
+    # 100/-40/-20：毛利 100、毛损 60 -> 盈亏比 5/3
+    result = summarize_trades(TRADES)
+    assert result["profit_factor"] == pytest.approx(100.0 / 60.0)
+    # 旧证据没有 MFE/MAE 字段：None（没测过），不是 0
+    assert result["average_mfe_pct"] is None
+    assert result["average_mae_pct"] is None
+
+    with_excursions = [
+        {**TRADES[0], "mfe_pct": 6.0, "mae_pct": -1.0},
+        {**TRADES[1], "mfe_pct": 1.0, "mae_pct": -3.0},
+    ]
+    result = summarize_trades(with_excursions)
+    assert result["average_mfe_pct"] == pytest.approx(3.5)
+    assert result["average_mae_pct"] == pytest.approx(-2.0)
+
+
+def test_profit_factor_none_when_no_losing_trades():
+    result = summarize_trades([TRADES[0]])
+    # 没有亏损交易时盈亏比无法定义：None，而不是伪造上界
+    assert result["profit_factor"] is None
+
+
+def test_report_includes_turnover_ratio_when_traded_value_supplied():
+    report = build_backtest_report(
+        metadata={
+            "strategy": "ma5_pullback_right_side",
+            "strategy_params": {},
+            "data_start": "2025-12-31",
+            "data_end": "2026-01-12",
+            "source": "hithink",
+            "adjust": "forward",
+            "start_cash": 100_000.0,
+            "end_cash": 101_000.0,
+            "end_value": 101_000.0,
+            "open_position_count": 0,
+            "traded_value": 50_000.0,
+        },
+        closed_trades=TRADES,
+        equity_curve=EQUITY,
+    )
+    # 平均权益 = (100000+101000+98000+99000+101000)/5 = 99800
+    assert report["performance"]["turnover_ratio"] == pytest.approx(50_000.0 / 99_800.0)
+    assert report["performance"]["profit_factor"] == pytest.approx(100.0 / 60.0)
+
+
+def test_report_turnover_ratio_none_without_traded_value():
+    report = build_backtest_report(
+        metadata={
+            "strategy": "ma5_pullback_right_side",
+            "strategy_params": {},
+            "data_start": "2025-12-31",
+            "data_end": "2026-01-12",
+            "source": "hithink",
+            "adjust": "forward",
+            "start_cash": 100_000.0,
+            "end_cash": 101_000.0,
+            "end_value": 101_000.0,
+            "open_position_count": 0,
+        },
+        closed_trades=TRADES,
+        equity_curve=EQUITY,
+    )
+    assert report["performance"]["turnover_ratio"] is None
+    json.dumps(report, allow_nan=False)
+
+
 def test_equity_metrics_include_worst_period_and_annual_returns():
     result = summarize_equity(EQUITY)
 
@@ -89,8 +161,14 @@ def test_drawdown_recovery_is_recorded_when_recovery_makes_a_new_high():
 @pytest.mark.parametrize(
     "equity",
     [
-        [{"date": "2026-01-02", "equity": 100.0}, {"date": "2026-01-01", "equity": 100.0}],
-        [{"date": "2026-01-01", "equity": 100.0}, {"date": "2026-01-01", "equity": 101.0}],
+        [
+            {"date": "2026-01-02", "equity": 100.0},
+            {"date": "2026-01-01", "equity": 100.0},
+        ],
+        [
+            {"date": "2026-01-01", "equity": 100.0},
+            {"date": "2026-01-01", "equity": 101.0},
+        ],
         [{"date": "2026-01-01", "equity": float("nan")}],
         [{"date": "2026-01-01", "equity": 0.0}],
     ],
@@ -130,7 +208,10 @@ def test_complete_report_contract_and_rejected_reasons():
     assert report["summary"]["total_return_pct"] == pytest.approx(1.0)
     assert report["summary"]["open_position_count"] == 1
     assert report["orders"]["rejected_count"] == 3
-    assert report["orders"]["rejected_reasons"] == {"limit-up | blocked": 1, "volume<=0": 2}
+    assert report["orders"]["rejected_reasons"] == {
+        "limit-up | blocked": 1,
+        "volume<=0": 2,
+    }
     assert report["assumptions"]["t_plus_one"] is True
     assert report["assumptions"]["next_bar_open_execution"] is True
     limitations = " ".join(report["data_limitations"])
@@ -296,7 +377,14 @@ def test_backtrader_analyzer_collects_closed_trade_and_daily_equity():
     assert len(analysis["closed_trades"]) == 1
     assert analysis["closed_trades"][0]["entry_regime"] == "trend"
     assert analysis["closed_trades"][0]["group"] == "metals"
-    assert [row["date"] for row in analysis["equity_curve"]] == sorted({row["date"] for row in analysis["equity_curve"]})
+    # P2-6：逐笔 MFE/MAE 与成交额被收集（入场后最高价 10.5 -> MFE > 0）
+    assert analysis["closed_trades"][0]["mfe_pct"] is not None
+    assert analysis["closed_trades"][0]["mfe_pct"] > 0
+    assert analysis["closed_trades"][0]["mae_pct"] is not None
+    assert analysis["traded_value"] > 0
+    assert [row["date"] for row in analysis["equity_curve"]] == sorted(
+        {row["date"] for row in analysis["equity_curve"]}
+    )
 
 
 def test_backtrader_analyzer_collects_end_cash_and_end_value_for_open_positions():

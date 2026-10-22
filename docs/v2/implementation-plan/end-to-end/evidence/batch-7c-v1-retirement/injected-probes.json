@@ -1,0 +1,1130 @@
+[
+  {
+    "ok": true,
+    "thscode": "600183.SH",
+    "tencent_code": "sh600183",
+    "eastmoney_code": "1.600183",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "conflict",
+      "allowed_for_signal": false,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.187,
+      "low_diff_pct": 0.0627
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 146.27,
+        "prev_close": 143.93,
+        "high": 149.71,
+        "high_time": "094300",
+        "low": 143.7,
+        "low_time": "131400",
+        "vwap": 146.7431,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 1.788,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 145.81,
+            "high": 146.27,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.315,
+            "last_vs_day_low_pct": 1.788,
+            "day_low": 143.7,
+            "day_high": 149.71,
+            "vwap": 146.1249,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 145.81,
+            "high": 146.73,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.315,
+            "last_vs_day_low_pct": 1.788,
+            "day_low": 143.7,
+            "day_high": 149.71,
+            "vwap": 146.1996,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 146.27,
+        "prev_close": null,
+        "high": 149.99,
+        "high_time": "094300",
+        "low": 143.61,
+        "low_time": "131400",
+        "vwap": 146.7439,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 1.852,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 145.76,
+            "high": 146.58,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.35,
+            "last_vs_day_low_pct": 1.852,
+            "day_low": 143.61,
+            "day_high": 149.99,
+            "vwap": 146.1247,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 145.76,
+            "high": 146.79,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.35,
+            "last_vs_day_low_pct": 1.852,
+            "day_low": 143.61,
+            "day_high": 149.99,
+            "vwap": 146.1996,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": false,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh600183",
+        "request": {
+          "code": "sh600183"
+        },
+        "collected_at": "2026-09-21T07:59:28.999313+00:00",
+        "path": "raw/600183.SH/tencent.response.json",
+        "sha256": "sha256:10afdfbec72afb7d1df95ecffeaa8a9600c5435e99a66f61784037be97c65ea7"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sh600183",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:28.999313+00:00",
+        "path": "raw/600183.SH/akshare.response.json",
+        "sha256": "sha256:97b6877eae3a44e3cb8a7266b7a2f28238e6f0ac14e14f3be92bc30a1303c7e6"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:32.503631+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "600584.SH",
+    "tencent_code": "sh600584",
+    "eastmoney_code": "1.600584",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "conflict",
+      "allowed_for_signal": false,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.342,
+      "low_diff_pct": 0.028
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 72.22,
+        "prev_close": 73.0,
+        "high": 73.1,
+        "high_time": "093000",
+        "low": 71.35,
+        "low_time": "131900",
+        "vwap": 72.1998,
+        "last_above_vwap": true,
+        "last_vs_low_pct": 1.219,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 72.09,
+            "high": 72.36,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.18,
+            "last_vs_day_low_pct": 1.219,
+            "day_low": 71.35,
+            "day_high": 73.1,
+            "vwap": 72.1802,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 71.85,
+            "high": 72.36,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.515,
+            "last_vs_day_low_pct": 1.219,
+            "day_low": 71.35,
+            "day_high": 73.1,
+            "vwap": 72.1273,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 72.22,
+        "prev_close": null,
+        "high": 73.35,
+        "high_time": "093100",
+        "low": 71.33,
+        "low_time": "132000",
+        "vwap": 72.1999,
+        "last_above_vwap": true,
+        "last_vs_low_pct": 1.248,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 72.07,
+            "high": 72.41,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.208,
+            "last_vs_day_low_pct": 1.248,
+            "day_low": 71.33,
+            "day_high": 73.35,
+            "vwap": 72.1801,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 71.8,
+            "high": 72.41,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.585,
+            "last_vs_day_low_pct": 1.248,
+            "day_low": 71.33,
+            "day_high": 73.35,
+            "vwap": 72.1274,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": false,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh600584",
+        "request": {
+          "code": "sh600584"
+        },
+        "collected_at": "2026-09-21T07:59:33.029736+00:00",
+        "path": "raw/600584.SH/tencent.response.json",
+        "sha256": "sha256:631a711c529c54327eadbe75061abda654d050ed932f38df5bebb8f9c5b06c9e"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sh600584",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:33.029736+00:00",
+        "path": "raw/600584.SH/akshare.response.json",
+        "sha256": "sha256:e25ec8646a8a5b84e360328c88ce7ba6c4f24e5854a4c97167d465921f4be651"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:35.584334+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "002185.SZ",
+    "tencent_code": "sz002185",
+    "eastmoney_code": "0.002185",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "conflict",
+      "allowed_for_signal": false,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.7491,
+      "low_diff_pct": 0.1096
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 18.55,
+        "prev_close": 18.03,
+        "high": 18.69,
+        "high_time": "093100",
+        "low": 18.26,
+        "low_time": "133000",
+        "vwap": 18.4793,
+        "last_above_vwap": true,
+        "last_vs_low_pct": 1.588,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 18.53,
+            "high": 18.64,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.108,
+            "last_vs_day_low_pct": 1.588,
+            "day_low": 18.26,
+            "day_high": 18.69,
+            "vwap": 18.5696,
+            "last_above_window_vwap": false
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 18.42,
+            "high": 18.64,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.706,
+            "last_vs_day_low_pct": 1.588,
+            "day_low": 18.26,
+            "day_high": 18.69,
+            "vwap": 18.5453,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 18.55,
+        "prev_close": null,
+        "high": 18.83,
+        "high_time": "093100",
+        "low": 18.24,
+        "low_time": "133000",
+        "vwap": 18.4784,
+        "last_above_vwap": true,
+        "last_vs_low_pct": 1.7,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 18.52,
+            "high": 18.66,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.162,
+            "last_vs_day_low_pct": 1.7,
+            "day_low": 18.24,
+            "day_high": 18.83,
+            "vwap": 18.5694,
+            "last_above_window_vwap": false
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 18.4,
+            "high": 18.66,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.815,
+            "last_vs_day_low_pct": 1.7,
+            "day_low": 18.24,
+            "day_high": 18.83,
+            "vwap": 18.5453,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": false,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz002185",
+        "request": {
+          "code": "sz002185"
+        },
+        "collected_at": "2026-09-21T07:59:36.061254+00:00",
+        "path": "raw/002185.SZ/tencent.response.json",
+        "sha256": "sha256:9a22582213d1017d7a8e468f2ad5f0b7195711d0bbaba0e2e07ca0a5d50a5dca"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sz002185",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:36.061254+00:00",
+        "path": "raw/002185.SZ/akshare.response.json",
+        "sha256": "sha256:ed34fc9a94102632c70a4abaeea885d2b06428a6f425d363ad7ea01a8cf4765d"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:38.373452+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "000426.SZ",
+    "tencent_code": "sz000426",
+    "eastmoney_code": "0.000426",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "conflict",
+      "allowed_for_signal": false,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.2228,
+      "low_diff_pct": 0.0
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 34.93,
+        "prev_close": 35.47,
+        "high": 35.91,
+        "high_time": "093300",
+        "low": 34.67,
+        "low_time": "140500",
+        "vwap": 35.249,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.75,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 34.82,
+            "high": 34.94,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.316,
+            "last_vs_day_low_pct": 0.75,
+            "day_low": 34.67,
+            "day_high": 35.91,
+            "vwap": 34.8661,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 34.82,
+            "high": 34.94,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.316,
+            "last_vs_day_low_pct": 0.75,
+            "day_low": 34.67,
+            "day_high": 35.91,
+            "vwap": 34.8598,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 34.93,
+        "prev_close": null,
+        "high": 35.99,
+        "high_time": "093400",
+        "low": 34.67,
+        "low_time": "140500",
+        "vwap": 35.2407,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.75,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 34.81,
+            "high": 34.94,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.345,
+            "last_vs_day_low_pct": 0.75,
+            "day_low": 34.67,
+            "day_high": 35.99,
+            "vwap": 34.8661,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 34.8,
+            "high": 34.94,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.374,
+            "last_vs_day_low_pct": 0.75,
+            "day_low": 34.67,
+            "day_high": 35.99,
+            "vwap": 34.8598,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": false,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz000426",
+        "request": {
+          "code": "sz000426"
+        },
+        "collected_at": "2026-09-21T07:59:38.857071+00:00",
+        "path": "raw/000426.SZ/tencent.response.json",
+        "sha256": "sha256:6aa5abd8a8a629e91d8f29cd6b0f898de56dfab383f87710a977ecfa47763f34"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sz000426",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:38.857071+00:00",
+        "path": "raw/000426.SZ/akshare.response.json",
+        "sha256": "sha256:e9a1d71aac9b0a3ba1b624671a80717399668ddf97bef26fed2fba509d14c939"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:41.236706+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "000603.SZ",
+    "tencent_code": "sz000603",
+    "eastmoney_code": "0.000603",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "available",
+      "allowed_for_signal": true,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.1423,
+      "low_diff_pct": 0.088
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 34.18,
+        "prev_close": 34.76,
+        "high": 35.13,
+        "high_time": "094700",
+        "low": 34.11,
+        "low_time": "135800",
+        "vwap": 34.5193,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.205,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 34.12,
+            "high": 34.18,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.176,
+            "last_vs_day_low_pct": 0.205,
+            "day_low": 34.11,
+            "day_high": 35.13,
+            "vwap": 34.1475,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 34.12,
+            "high": 34.18,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.176,
+            "last_vs_day_low_pct": 0.205,
+            "day_low": 34.11,
+            "day_high": 35.13,
+            "vwap": 34.1512,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 34.18,
+        "prev_close": null,
+        "high": 35.18,
+        "high_time": "094600",
+        "low": 34.08,
+        "low_time": "140000",
+        "vwap": 34.5214,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.293,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 34.11,
+            "high": 34.19,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.205,
+            "last_vs_day_low_pct": 0.293,
+            "day_low": 34.08,
+            "day_high": 35.18,
+            "vwap": 34.1474,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 34.11,
+            "high": 34.2,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.205,
+            "last_vs_day_low_pct": 0.293,
+            "day_low": 34.08,
+            "day_high": 35.18,
+            "vwap": 34.1512,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": true,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz000603",
+        "request": {
+          "code": "sz000603"
+        },
+        "collected_at": "2026-09-21T07:59:41.699741+00:00",
+        "path": "raw/000603.SZ/tencent.response.json",
+        "sha256": "sha256:ac7b64a73751c6de7acf85310d80f4d9e97ecfe570bd3feb7063628b823a6395"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sz000603",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:41.699741+00:00",
+        "path": "raw/000603.SZ/akshare.response.json",
+        "sha256": "sha256:0116505403695dd6bfc5e07931a4f809a6f39a2b6151d729d3ccb7517ed53ea6"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:44.228924+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "159652.SZ",
+    "tencent_code": "sz159652",
+    "eastmoney_code": "0.159652",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "available",
+      "allowed_for_signal": true,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.0637,
+      "low_diff_pct": 0.0646
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 236,
+        "last": 1.558,
+        "prev_close": 1.561,
+        "high": 1.571,
+        "high_time": "093300",
+        "low": 1.55,
+        "low_time": "131200",
+        "vwap": 1.5574,
+        "last_above_vwap": true,
+        "last_vs_low_pct": 0.516,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 1.556,
+            "high": 1.558,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.129,
+            "last_vs_day_low_pct": 0.516,
+            "day_low": 1.55,
+            "day_high": 1.571,
+            "vwap": 1.557,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 1.555,
+            "high": 1.558,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.193,
+            "last_vs_day_low_pct": 0.516,
+            "day_low": 1.55,
+            "day_high": 1.571,
+            "vwap": 1.5565,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 235,
+        "last": 1.558,
+        "prev_close": null,
+        "high": 1.572,
+        "high_time": "093400",
+        "low": 1.549,
+        "low_time": "131300",
+        "vwap": 1.5573,
+        "last_above_vwap": true,
+        "last_vs_low_pct": 0.581,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 1.556,
+            "high": 1.558,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.129,
+            "last_vs_day_low_pct": 0.581,
+            "day_low": 1.549,
+            "day_high": 1.572,
+            "vwap": 1.557,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 1.553,
+            "high": 1.558,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.322,
+            "last_vs_day_low_pct": 0.581,
+            "day_low": 1.549,
+            "day_high": 1.572,
+            "vwap": 1.5565,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": true,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz159652",
+        "request": {
+          "code": "sz159652"
+        },
+        "collected_at": "2026-09-21T07:59:44.654684+00:00",
+        "path": "raw/159652.SZ/tencent.response.json",
+        "sha256": "sha256:96997a71551a53bf67ed71d5a18d8996aba9cb9dafc7f029ca10831769d2c7de"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sz159652",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:44.654684+00:00",
+        "path": "raw/159652.SZ/akshare.response.json",
+        "sha256": "sha256:e177d0255bc050d5c8aa672d7e8af5dada9afff2b4b40f3dfc64f153d62fd9f4"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:46.852063+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "159516.SZ",
+    "tencent_code": "sz159516",
+    "eastmoney_code": "0.159516",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "available",
+      "allowed_for_signal": true,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.0,
+      "low_diff_pct": 0.0
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 0.724,
+        "prev_close": 0.729,
+        "high": 0.737,
+        "high_time": "093400",
+        "low": 0.719,
+        "low_time": "132800",
+        "vwap": 0.7261,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.695,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 0.722,
+            "high": 0.724,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.277,
+            "last_vs_day_low_pct": 0.695,
+            "day_low": 0.719,
+            "day_high": 0.737,
+            "vwap": 0.723,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 0.722,
+            "high": 0.725,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.277,
+            "last_vs_day_low_pct": 0.695,
+            "day_low": 0.719,
+            "day_high": 0.737,
+            "vwap": 0.723,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 0.724,
+        "prev_close": null,
+        "high": 0.737,
+        "high_time": "093100",
+        "low": 0.719,
+        "low_time": "130900",
+        "vwap": 0.7259,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.695,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 0.722,
+            "high": 0.724,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.277,
+            "last_vs_day_low_pct": 0.695,
+            "day_low": 0.719,
+            "day_high": 0.737,
+            "vwap": 0.723,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 0.721,
+            "high": 0.725,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.416,
+            "last_vs_day_low_pct": 0.695,
+            "day_low": 0.719,
+            "day_high": 0.737,
+            "vwap": 0.723,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": true,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz159516",
+        "request": {
+          "code": "sz159516"
+        },
+        "collected_at": "2026-09-21T07:59:47.273238+00:00",
+        "path": "raw/159516.SZ/tencent.response.json",
+        "sha256": "sha256:dc8156110a6c12e04ba5254c8c31d462212426da60743aedddd20ab7e192cb23"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sz159516",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:47.273238+00:00",
+        "path": "raw/159516.SZ/akshare.response.json",
+        "sha256": "sha256:5a75dd01b14dc6766cecf4918d196cac52c5e3025adaabad07ea00e12083d466"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:49.415347+00:00"
+  },
+  {
+    "ok": true,
+    "thscode": "002156.SZ",
+    "tencent_code": "sz002156",
+    "eastmoney_code": "0.002156",
+    "trade_date": "20260921",
+    "validation": {
+      "status": "available",
+      "allowed_for_signal": true,
+      "usable_sources": 2,
+      "last_diff_pct": 0.0,
+      "high_diff_pct": 0.1292,
+      "low_diff_pct": 0.0165
+    },
+    "sources": [
+      {
+        "source": "tencent",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "minute",
+        "points": 239,
+        "last": 61.18,
+        "prev_close": 61.38,
+        "high": 61.9,
+        "high_time": "093000",
+        "low": 60.71,
+        "low_time": "132000",
+        "vwap": 61.2774,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.774,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 61.06,
+            "high": 61.25,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.197,
+            "last_vs_day_low_pct": 0.774,
+            "day_low": 60.71,
+            "day_high": 61.9,
+            "vwap": 61.129,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 61.06,
+            "high": 61.28,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.197,
+            "last_vs_day_low_pct": 0.774,
+            "day_low": 60.71,
+            "day_high": 61.9,
+            "vwap": 61.1425,
+            "last_above_window_vwap": true
+          }
+        }
+      },
+      {
+        "source": "akshare",
+        "date": "20260921",
+        "quote_time": "151500",
+        "period": "akshare-1m",
+        "points": 238,
+        "last": 61.18,
+        "prev_close": null,
+        "high": 61.98,
+        "high_time": "093100",
+        "low": 60.7,
+        "low_time": "131000",
+        "vwap": 61.2735,
+        "last_above_vwap": false,
+        "last_vs_low_pct": 0.791,
+        "windows": {
+          "15m": {
+            "available": true,
+            "points": 15,
+            "start_time": "144400",
+            "end_time": "151500",
+            "low": 61.0,
+            "high": 61.29,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.295,
+            "last_vs_day_low_pct": 0.791,
+            "day_low": 60.7,
+            "day_high": 61.98,
+            "vwap": 61.1288,
+            "last_above_window_vwap": true
+          },
+          "30m": {
+            "available": true,
+            "points": 30,
+            "start_time": "142900",
+            "end_time": "151500",
+            "low": 61.0,
+            "high": 61.29,
+            "made_new_low": false,
+            "last_vs_window_low_pct": 0.295,
+            "last_vs_day_low_pct": 0.791,
+            "day_low": 60.7,
+            "day_high": 61.98,
+            "vwap": 61.1426,
+            "last_above_window_vwap": true
+          }
+        }
+      }
+    ],
+    "signal_ready": true,
+    "schema_version": 2,
+    "raw_provenance": {
+      "tencent": {
+        "source": "tencent",
+        "endpoint": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sz002156",
+        "request": {
+          "code": "sz002156"
+        },
+        "collected_at": "2026-09-21T07:59:49.936790+00:00",
+        "path": "raw/002156.SZ/tencent.response.json",
+        "sha256": "sha256:67a91f8165d7354325feb1010afdd6d0c116fe43cc2427870943b95721f9bad6"
+      },
+      "akshare": {
+        "source": "akshare",
+        "endpoint": "akshare.stock_zh_a_minute",
+        "request": {
+          "symbol": "sz002156",
+          "period": "1",
+          "trade_date": "20260921"
+        },
+        "collected_at": "2026-09-21T07:59:49.936790+00:00",
+        "path": "raw/002156.SZ/akshare.response.json",
+        "sha256": "sha256:5819d5724c854055e46ed0abbc10d6db769d3ed29770283ddb043487390759c9"
+      }
+    },
+    "artifact_type": "intraday_probe",
+    "generated_at": "2026-09-21T07:59:52.994385+00:00"
+  }
+]

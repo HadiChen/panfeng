@@ -1,0 +1,151 @@
+{
+  "generated_at": "2026-09-28T03:12:19.486678+00:00",
+  "method": "each case runs its target test file twice in one process: control (no sabotage, must pass) then sabotage (implementation patched at every binding a consumer uses, must fail with ExitCode.TESTS_FAILED)",
+  "results": [
+    {
+      "sabotage": "schema_version_downgraded",
+      "bug_class": "第二节 2：最新真实日报不得停留在 schema_version=1",
+      "target_file": "tests/test_decision_bundle.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "setup_conditions_all_pass",
+      "bug_class": "第二节 4：evaluate_setup 必须逐条件判断并输出状态 —— 一律 signal 等于没有判断",
+      "target_file": "tests/test_setup_evaluator.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "classification_flattened",
+      "bug_class": "第二节 6/7：hold_manage / starter_only / watch_only 等规范枚举必须被正确识别 —— 全部塌成 confirmed_entry 等于枚举无意义",
+      "target_file": "tests/test_v2_setup_integration.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "risk_overlay_cleared",
+      "bug_class": "第二节 8：风险覆盖必须输出规范 RiskOverlay —— 一律 NONE 等于没覆盖",
+      "target_file": "tests/test_risk_overlay.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "role_canonicalisation_noop",
+      "bug_class": "第二节 9：卖出 trading 仓不得消费 core 仓批次 —— 批次 11 的 bug：归一化失效使保护测试自洽、生产形同虚设",
+      "target_file": "tests/test_p1_position_and_t_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "strategy_filter_dropped",
+      "bug_class": "第二节 10：指定 strategy_id 卖出时只消费该策略批次",
+      "target_file": "tests/test_lot_ledger.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "t_exposure_double_counted",
+      "bug_class": "第二节 11：reduce / exit / T 不得被一律当作买入扣现金增暴露 —— T 净暴露为零，按买入腿记账会把持仓记两次",
+      "target_file": "tests/test_t_legs_in_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "sells_require_entry_band",
+      "bug_class": "第二节 12：exit / reduce 没有 entry_band 时不得被判为不可执行",
+      "target_file": "tests/test_v2_execution_plan.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "level_order_unchecked",
+      "bug_class": "第二节 14：买入计划必须校验 invalidation < entry_band.low <= entry_band.high < pressure",
+      "target_file": "tests/test_v2_execution_plan.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "band_clamped_to_price",
+      "bug_class": "第二节 13：no_chase=true 且价格位于禁追区时不得 executable=true —— 把禁追位夹到现价，区间跟着价格上移，正是要拒绝的「扩大入场区间」",
+      "target_file": "tests/test_entry_levels_in_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "scenarios_truncated",
+      "bug_class": "第二节 15：次日计划必须同时包含高开、平开、低开三套方案",
+      "target_file": "tests/test_execution_plans_in_chain.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "structure_rewritten_by_intraday",
+      "bug_class": "第二节 16：structure_stage 不得被分时 VWAP、15/30 分钟路径或市场顺风改写",
+      "target_file": "tests/test_structure.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "empty_sell_proposed",
+      "bug_class": "第二节 17：无可卖数量时卖出必须明确拒绝，不返回伪成功的 proposed_quantity=0",
+      "target_file": "tests/test_portfolio_budget.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "transaction_conflicts_ignored",
+      "bug_class": "第二节 18：重复 transaction_id 内容相同才幂等，内容不同必须拒绝并记录冲突",
+      "target_file": "tests/test_portfolio_persistence.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "probe_gate_always_allows",
+      "bug_class": "P0-3：2026-08-31 真实故障样本 —— 任一来源缺失、时间不在交易时段、日期不一致或 ETF 数据落后时仍必须失败即拒绝，禁止为了产生信号放宽门禁",
+      "target_file": "tests/test_20260831_failure_sample.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    },
+    {
+      "sabotage": "indicator_reports_available_without_value",
+      "bug_class": "第二节 19：指标要有真实数据生产器 —— 没有测量也要如实输出 unknown，不能拿空值编出可用值",
+      "target_file": "tests/test_atr_indicator.py",
+      "control_exit": 0,
+      "sabotage_exit": 1,
+      "caught": true,
+      "control_green": true
+    }
+  ],
+  "all_proven": true
+}

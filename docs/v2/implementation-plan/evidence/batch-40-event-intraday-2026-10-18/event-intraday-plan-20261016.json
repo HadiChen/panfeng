@@ -1,0 +1,4289 @@
+{
+  "as_of_date": "2026-10-16",
+  "auction_data_gap": "no auction snapshot source in DB: auction outcomes are data-gated and must be confirmed on T+1 09:25, never predicted by this artifact",
+  "events_digest": "sha256:99baca9f0eaff10101eeaa79f13d9e4bb975d5606237831baac2dd0a6975892e",
+  "generated_at": "2026-10-16T19:30:00+00:00",
+  "offline": true,
+  "rejected_counts": {},
+  "research_only": true,
+  "rows": [
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 11.9,
+        "limit_up_time": "09:37",
+        "seal_money": 172300270.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 11.9,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "深物业A",
+      "thscode": "000011.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 3.75,
+        "limit_up_time": "10:19",
+        "seal_money": 126364500.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 3.75,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "天健集团",
+      "thscode": "000090.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 14.75,
+        "limit_up_time": "11:16",
+        "seal_money": 72882420.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 14.75,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "中信海直",
+      "thscode": "000099.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 3.88,
+        "limit_up_time": "13:00",
+        "seal_money": 87439703.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 3.88,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "吉林化纤",
+      "thscode": "000420.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.43,
+        "limit_up_time": "09:33",
+        "seal_money": 305642260.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.43,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "国新健康",
+      "thscode": "000503.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 4.0,
+        "limit_up_price": 7.62,
+        "limit_up_time": "10:20",
+        "seal_money": 87914378.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 7.62,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "冰山冷热",
+      "thscode": "000530.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 4.47,
+        "limit_up_time": "09:25",
+        "seal_money": 158637170.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 4.47,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "粤宏远Ａ",
+      "thscode": "000573.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.77,
+        "limit_up_time": "09:49",
+        "seal_money": 78110882.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.77,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "甘化科工",
+      "thscode": "000576.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 4.61,
+        "limit_up_time": "09:25",
+        "seal_money": 87767485.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 4.61,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "华媒控股",
+      "thscode": "000607.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 10.93,
+        "limit_up_time": "10:41",
+        "seal_money": 83171835.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 10.93,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "襄阳轴承",
+      "thscode": "000678.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 5.36,
+        "limit_up_time": "09:58",
+        "seal_money": 48476124.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 5.36,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "厦门信达",
+      "thscode": "000701.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 17.72,
+        "limit_up_time": "11:07",
+        "seal_money": 31569952.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 17.72,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "中鼎股份",
+      "thscode": "000887.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 5.72,
+        "limit_up_time": "11:29",
+        "seal_money": 12706980.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 5.72,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "*ST广糖",
+      "thscode": "000911.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 2.0,
+        "limit_up_price": 14.71,
+        "limit_up_time": "09:41",
+        "seal_money": 53960693.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 14.71,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "皇台酒业",
+      "thscode": "000995.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 21.4,
+        "limit_up_time": "11:09",
+        "seal_money": 13740940.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 21.4,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "铭科精技",
+      "thscode": "001319.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 24.92,
+        "limit_up_time": "09:30",
+        "seal_money": 16826482.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 24.92,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "兴欣新材",
+      "thscode": "001358.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 15.87,
+        "limit_up_time": "11:09",
+        "seal_money": 101977446.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 15.87,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "宗申动力",
+      "thscode": "001696.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 2.17,
+        "limit_up_time": "09:53",
+        "seal_money": 6564684.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 2.17,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "星光股份",
+      "thscode": "002076.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 9.91,
+        "limit_up_time": "09:44",
+        "seal_money": 172862770.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 9.91,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "万丰奥威",
+      "thscode": "002085.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.26,
+        "limit_up_time": "13:00",
+        "seal_money": 86105577.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.26,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "神开股份",
+      "thscode": "002278.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 7.33,
+        "limit_up_time": "11:21",
+        "seal_money": 260357940.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 7.33,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "巨力索具",
+      "thscode": "002342.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 11.13,
+        "limit_up_time": "13:25",
+        "seal_money": 75906600.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 11.13,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "富临运业",
+      "thscode": "002357.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 16.93,
+        "limit_up_time": "09:31",
+        "seal_money": 193159450.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 16.93,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "汉王科技",
+      "thscode": "002362.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 3.61,
+        "limit_up_time": "09:31",
+        "seal_money": 374264960.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 3.61,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "誉衡药业",
+      "thscode": "002437.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 5.96,
+        "limit_up_time": "11:15",
+        "seal_money": 55251048.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 5.96,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "天汽模",
+      "thscode": "002510.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 7.41,
+        "limit_up_time": "11:16",
+        "seal_money": 541329610.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 7.41,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "天顺风能",
+      "thscode": "002531.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 2.54,
+        "limit_up_time": "09:54",
+        "seal_money": 27104340.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 2.54,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "林州重机",
+      "thscode": "002535.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.77,
+        "limit_up_time": "10:25",
+        "seal_money": 59252751.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.77,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "奥佳华",
+      "thscode": "002614.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 17.12,
+        "limit_up_time": "09:44",
+        "seal_money": 70296432.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 17.12,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "金达威",
+      "thscode": "002626.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 27.9,
+        "limit_up_time": "09:45",
+        "seal_money": 27626580.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 27.9,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "广东宏大",
+      "thscode": "002683.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 7.65,
+        "limit_up_time": "09:40",
+        "seal_money": 59750853.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 7.65,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "海洋王",
+      "thscode": "002724.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 10.88,
+        "limit_up_time": "13:03",
+        "seal_money": 142757570.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 10.88,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "王子新材",
+      "thscode": "002735.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 18.04,
+        "limit_up_time": "09:43",
+        "seal_money": 7035600.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 18.04,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "先锋电子",
+      "thscode": "002767.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 16.1,
+        "limit_up_time": "10:33",
+        "seal_money": 29743140.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 16.1,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "坚朗五金",
+      "thscode": "002791.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 2.0,
+        "limit_up_price": 25.58,
+        "limit_up_time": "09:25",
+        "seal_money": 896034150.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 25.58,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "崇达技术",
+      "thscode": "002815.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 20.12,
+        "limit_up_time": "09:30",
+        "seal_money": 405375450.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 20.12,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "星帅尔",
+      "thscode": "002860.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 20.58,
+        "limit_up_time": "10:29",
+        "seal_money": 58849251.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 20.58,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "金溢科技",
+      "thscode": "002869.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 2.0,
+        "limit_up_price": 14.31,
+        "limit_up_time": "09:25",
+        "seal_money": 99942943.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 14.31,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "东方嘉盛",
+      "thscode": "002889.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 24.15,
+        "limit_up_time": "11:07",
+        "seal_money": 69085905.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 24.15,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "宇环数控",
+      "thscode": "002903.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 11.98,
+        "limit_up_time": "09:40",
+        "seal_money": 46233216.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 11.98,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "金奥博",
+      "thscode": "002917.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 27.75,
+        "limit_up_time": "09:45",
+        "seal_money": 28278443.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 27.75,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "新兴装备",
+      "thscode": "002933.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 14.14,
+        "limit_up_time": "09:49",
+        "seal_money": 44990652.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 14.14,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "华阳国际",
+      "thscode": "002949.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 20.0,
+        "limit_up_time": "11:02",
+        "seal_money": 46734000.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 20.0,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "瑞玛精密",
+      "thscode": "002976.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 2.0,
+        "limit_up_price": 21.99,
+        "limit_up_time": "09:30",
+        "seal_money": 44426397.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 21.99,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "吉大正元",
+      "thscode": "003029.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 12.7,
+        "limit_up_time": "11:13",
+        "seal_money": 54808438.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 12.7,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "华力创通",
+      "thscode": "300045.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 9.6,
+        "limit_up_time": "10:56",
+        "seal_money": 88719360.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 9.6,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "金盾股份",
+      "thscode": "300411.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 11.81,
+        "limit_up_time": "09:39",
+        "seal_money": 42015717.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 11.81,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "晨曦航空",
+      "thscode": "300581.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 20.84,
+        "limit_up_time": "13:01",
+        "seal_money": 13729392.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 20.84,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "英搏尔",
+      "thscode": "300681.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 26.05,
+        "limit_up_time": "11:02",
+        "seal_money": 78634530.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 26.05,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "中科海讯",
+      "thscode": "300810.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 22.51,
+        "limit_up_time": "11:22",
+        "seal_money": 160699860.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 22.51,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "广联航空",
+      "thscode": "300900.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 38.57,
+        "limit_up_time": "09:32",
+        "seal_money": 128815160.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 38.57,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "泓博医药",
+      "thscode": "301230.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 33.0,
+        "limit_up_time": "13:13",
+        "seal_money": 4596900.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 33.0,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "佳力奇",
+      "thscode": "301586.SZ"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 16.28,
+        "limit_up_time": "09:49",
+        "seal_money": 32048531.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 16.28,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "长春一东",
+      "thscode": "600148.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 10.25,
+        "limit_up_time": "11:19",
+        "seal_money": 47608175.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 10.25,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "东安动力",
+      "thscode": "600178.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 2.53,
+        "limit_up_time": "09:30",
+        "seal_money": 52636144.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 2.53,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "中恒集团",
+      "thscode": "600252.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 38.61,
+        "limit_up_time": "11:17",
+        "seal_money": 200721810.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 38.61,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "洪都航空",
+      "thscode": "600316.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 6.9,
+        "limit_up_time": "09:42",
+        "seal_money": 22572170.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 6.9,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "亚星化学",
+      "thscode": "600319.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 44.44,
+        "limit_up_time": "11:22",
+        "seal_money": 262471530.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 44.44,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "航发科技",
+      "thscode": "600391.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 22.37,
+        "limit_up_time": "09:31",
+        "seal_money": 226337420.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 22.37,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "江淮汽车",
+      "thscode": "600418.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 15.33,
+        "limit_up_time": "09:55",
+        "seal_money": 23205021.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 15.33,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "航天晨光",
+      "thscode": "600501.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.46,
+        "limit_up_time": "09:31",
+        "seal_money": 75019896.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.46,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "神奇制药",
+      "thscode": "600613.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 19.31,
+        "limit_up_time": "11:23",
+        "seal_money": 165015920.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 19.31,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "华建集团",
+      "thscode": "600629.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 2.0,
+        "limit_up_price": 8.79,
+        "limit_up_time": "09:31",
+        "seal_money": 16052869.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.79,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "尖峰集团",
+      "thscode": "600668.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 20.3,
+        "limit_up_time": "11:00",
+        "seal_money": 69620880.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 20.3,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "均胜电子",
+      "thscode": "600699.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 11.3,
+        "limit_up_time": "09:45",
+        "seal_money": 52694951.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 11.3,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "爱旭股份",
+      "thscode": "600732.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 6.78,
+        "limit_up_time": "10:01",
+        "seal_money": 76438127.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 6.78,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "福建水泥",
+      "thscode": "600802.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 11.0,
+        "limit_up_price": 15.16,
+        "limit_up_time": "09:25",
+        "seal_money": 908271950.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 15.16,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "新华传媒",
+      "thscode": "600825.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.94,
+        "limit_up_time": "11:18",
+        "seal_money": 61377570.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.94,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "上工申贝",
+      "thscode": "600843.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 3.69,
+        "limit_up_time": "10:22",
+        "seal_money": 74303316.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 3.69,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "龙建股份",
+      "thscode": "600853.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 7.91,
+        "limit_up_time": "10:33",
+        "seal_money": 30989007.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 7.91,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "京城股份",
+      "thscode": "600860.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 6.82,
+        "limit_up_time": "11:00",
+        "seal_money": 74280030.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 6.82,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "海南橡胶",
+      "thscode": "601118.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 12.76,
+        "limit_up_time": "10:36",
+        "seal_money": 68502060.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 12.76,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "新城控股",
+      "thscode": "601155.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 31.92,
+        "limit_up_time": "09:38",
+        "seal_money": 207011100.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 31.92,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "长城军工",
+      "thscode": "601606.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 3.0,
+        "limit_up_price": 28.14,
+        "limit_up_time": "09:56",
+        "seal_money": 24915156.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 28.14,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "新华文轩",
+      "thscode": "601811.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.25,
+        "limit_up_time": "09:30",
+        "seal_money": 53070113.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.25,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "出版传媒",
+      "thscode": "601999.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 15.0,
+        "limit_up_time": "13:00",
+        "seal_money": 54866100.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 15.0,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "亚普股份",
+      "thscode": "603013.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 10.8,
+        "limit_up_time": "09:48",
+        "seal_money": 20304000.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 10.8,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "弘讯科技",
+      "thscode": "603015.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 6.24,
+        "limit_up_time": "10:08",
+        "seal_money": 15444624.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 6.24,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "莎普爱思",
+      "thscode": "603168.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 30.05,
+        "limit_up_time": "10:41",
+        "seal_money": 62003668.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 30.05,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "福斯达",
+      "thscode": "603173.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 20.49,
+        "limit_up_time": "11:08",
+        "seal_money": 13830750.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 20.49,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "润本股份",
+      "thscode": "603193.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 29.39,
+        "limit_up_time": "09:30",
+        "seal_money": 194847880.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 29.39,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "保隆科技",
+      "thscode": "603197.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 24.41,
+        "limit_up_time": "10:36",
+        "seal_money": 40610917.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 24.41,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "爱丽家居",
+      "thscode": "603221.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 14.43,
+        "limit_up_time": "13:09",
+        "seal_money": 6643572.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 14.43,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "浙江仙通",
+      "thscode": "603239.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 9.91,
+        "limit_up_time": "09:37",
+        "seal_money": 66767634.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 9.91,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "大业股份",
+      "thscode": "603278.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 10.88,
+        "limit_up_time": "13:00",
+        "seal_money": 29294400.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 10.88,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "旭升集团",
+      "thscode": "603305.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 32.8,
+        "limit_up_time": "10:46",
+        "seal_money": 34476113.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 32.8,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "丰倍生物",
+      "thscode": "603334.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 15.31,
+        "limit_up_time": "11:17",
+        "seal_money": 73011920.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 15.31,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "文灿股份",
+      "thscode": "603348.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 33.15,
+        "limit_up_time": "10:34",
+        "seal_money": 626186260.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 33.15,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "杭电股份",
+      "thscode": "603618.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 8.04,
+        "limit_up_time": "09:25",
+        "seal_money": 85237877.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.04,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "南威软件",
+      "thscode": "603636.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 7.55,
+        "limit_up_time": "09:52",
+        "seal_money": 29307975.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 7.55,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "天马科技",
+      "thscode": "603668.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 23.57,
+        "limit_up_time": "10:28",
+        "seal_money": 63495223.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 23.57,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "大千生态",
+      "thscode": "603955.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 2.0,
+        "limit_up_price": 8.38,
+        "limit_up_time": "09:25",
+        "seal_money": 111721154.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 8.38,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "读者传媒",
+      "thscode": "603999.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 11.26,
+        "limit_up_time": "13:16",
+        "seal_money": 30101358.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 11.26,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "长华集团",
+      "thscode": "605018.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 61.44,
+        "limit_up_time": "10:55",
+        "seal_money": 8297472.0
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 61.44,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "时空科技",
+      "thscode": "605178.SH"
+    },
+    {
+      "event_evidence": {
+        "continue_day_cnt": 1.0,
+        "limit_up_price": 24.98,
+        "limit_up_time": "09:48",
+        "seal_money": 5481960.9
+      },
+      "execution_window": {
+        "auction": {
+          "note": "outcome confirmed on T+1 09:25; not predicted",
+          "window": "09:15-09:25"
+        },
+        "observation": {
+          "window": "09:30-10:00"
+        },
+        "reclaim": {
+          "window": "10:00-14:55"
+        }
+      },
+      "fill_plan": {
+        "fill_basis": "next_open",
+        "price_ceiling": 24.98,
+        "price_ceiling_note": "limit-up price; chasing above it is forbidden",
+        "reference_price": null,
+        "status": "reference_missing",
+        "untradable_policy": "refuse_untradable"
+      },
+      "intraday_conditions": [
+        {
+          "name": "hold_above_open_vwap",
+          "predicate": "minute close >= vwap(session open .. t)"
+        },
+        {
+          "name": "volume_not_dry",
+          "predicate": "minute volume >= 0.5 * rolling mean(20)"
+        },
+        {
+          "name": "reclaim_after_break",
+          "predicate": "close re-seals limit price after any intraday break"
+        }
+      ],
+      "minute_validation": "unavailable",
+      "name": "司南导航",
+      "thscode": "688592.SH"
+    }
+  ],
+  "run_id": "event-plan-20261016",
+  "schema_version": 1,
+  "status": "complete"
+}

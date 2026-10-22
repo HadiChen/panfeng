@@ -47,6 +47,7 @@ def assert_root_contract(
     assert report["research_only"] is True
     assert report["mode"] == mode
     assert report["strategy"] == strategy
+    assert report["strategy_version"] == "1.0.0"
     assert report["selection"] == {
         "symbols": selection_symbols,
         "watchlist_groups": watchlist_groups,
@@ -456,11 +457,44 @@ def test_backtest_config_validation_rejects_invalid_values(kwargs, message):
         BacktestConfig(**{**base, **kwargs})
 
 
+def test_backtest_config_normalizes_and_deduplicates_allowed_market_regimes():
+    config = BacktestConfig(
+        strategy="ma5_pullback_right_side",
+        start=date(2026, 1, 1),
+        end=date(2026, 3, 31),
+        cash=100_000.0,
+        symbols=("600000.SH",),
+        allowed_market_regimes=(" range ", "trend", "range"),
+    )
+
+    assert config.allowed_market_regimes == ("range", "trend")
+
+
+@pytest.mark.parametrize(
+    "allowed_market_regimes",
+    [(), ("trend", "unknown"), ("",), "trend,range"],
+)
+def test_backtest_config_rejects_invalid_allowed_market_regimes(
+    allowed_market_regimes,
+):
+    with pytest.raises(ValueError, match="allowed_market_regimes"):
+        BacktestConfig(
+            strategy="ma5_pullback_right_side",
+            start=date(2026, 1, 1),
+            end=date(2026, 3, 31),
+            cash=100_000.0,
+            symbols=("600000.SH",),
+            allowed_market_regimes=allowed_market_regimes,
+        )
+
+
 def test_strategy_registry_exposes_expected_phase5_rules():
+    # 批次 39（TODO 734）：新增 mean_reversion_repair（均值回归修复）。
     assert set(BACKTEST_STRATEGIES) == {
         "ma5_pullback_right_side",
         "trend_breakout_pullback",
         "sector_prelaunch_starter",
+        "mean_reversion_repair",
     }
 
 
@@ -713,6 +747,15 @@ def test_run_backtest_returns_serializable_report_with_json_markdown_parity(
     assert report["assumptions"]["default_limit_pct"] == pytest.approx(
         DEFAULT_LIMIT_PCT
     )
+    assert config.allowed_market_regimes == ("trend", "range")
+    assert report["strategy_params"]["allowed_market_regimes"] == [
+        "trend",
+        "range",
+    ]
+    assert report["assumptions"]["allowed_market_regimes"] == [
+        "trend",
+        "range",
+    ]
     assert r"Strategy: ma5\_pullback\_right\_side" in markdown
     assert "Source / adjust: hithink / forward" in markdown
     json.dumps(report, allow_nan=False)
@@ -871,6 +914,7 @@ def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_bound
         source="hithink",
         adjust="forward",
         symbols=("600010.SH",),
+        allowed_market_regimes=("trend",),
         walk_forward_train_days=65,
         walk_forward_test_days=5,
     )
@@ -883,6 +927,7 @@ def test_run_backtest_walk_forward_preserves_breakout_state_across_segment_bound
     assert first_segment["segment"]["trading_start"] == trading_dates[65].isoformat()
     assert captured_closed_trades[0][0]["entry_date"] == trading_dates[66].isoformat()
     assert captured_closed_trades[0][0]["exit_date"] == trading_dates[69].isoformat()
+    assert captured_closed_trades[0][0]["entry_regime"] in config.allowed_market_regimes
     assert (
         captured_closed_trades[0][0]["entry_date"]
         > first_segment["segment"]["trading_start"]
@@ -975,6 +1020,8 @@ def test_run_backtest_walk_forward_returns_complete_segment_shape(end_to_end_db:
         "worst_period" in segment["performance"] for segment in report["segments"]
     )
     assert set(report["aggregate"]) == {"trade_count", "rejected_count", "segments"}
+    assert "lifecycle_scope" not in report
+    assert "lifecycle_scope" not in report["aggregate"]
 
 
 def test_run_backtest_sensitivity_returns_fixed_labels_and_wrapper_markdown(
@@ -1088,6 +1135,8 @@ def test_cli_main_writes_same_report_to_json_and_markdown(
             "2026-03-31",
             "--symbols",
             "600000.SH",
+            "--allowed-market-regimes",
+            "trend",
             "--output-json",
             str(output_json),
             "--output-markdown",
@@ -1099,6 +1148,9 @@ def test_cli_main_writes_same_report_to_json_and_markdown(
     report = json.loads(output_json.read_text(encoding="utf-8"))
     markdown = output_md.read_text(encoding="utf-8")
     assert report["strategy"] == "ma5_pullback_right_side"
+    assert report["strategy_version"] == "1.0.0"
+    assert report["strategy_params"]["allowed_market_regimes"] == ["trend"]
+    assert report["assumptions"]["allowed_market_regimes"] == ["trend"]
     assert "Backtest Research Report" in markdown
     assert "Strategy: ma5\\_pullback\\_right\\_side" in markdown
 
@@ -1128,43 +1180,87 @@ def test_cli_expected_errors_return_nonzero_without_traceback(
 
 
 def test_database_lock_serializes_independent_processes(tmp_path: Path):
+    """Two processes, one lock: the second must wait for the first.
+
+    The wait used to be measured from launching the second process, which also
+    measured interpreter startup - and startup alone could outlast the first
+    process's fixed hold, so a loaded machine made the wait vanish and the test
+    fail for being slow rather than for being wrong.
+
+    So the two processes now shake hands.  Every import happens before the
+    "pre" signal is written, so after that signal the second process has
+    nothing left to do but ask for the lock: the measured window starts there
+    instead of at launch.  And the first process holds until it sees that
+    signal, so a slow start can no longer let it release early.  Only the
+    holding process sleeps after acquiring; otherwise the second would carry
+    its own floor and the assertion could not tell a lock from no lock.
+    """
     db_path = tmp_path / "shared.duckdb"
+    pre_path = tmp_path / "second.pre"
+    hold_seconds = 0.3
     script = "\n".join(
         [
             "import sys, time",
             "from pathlib import Path",
             "from tools.backtest import _database_lock",
-            "with _database_lock(sys.argv[1]):",
-            "    Path(sys.argv[2]).write_text('ready')",
-            "    time.sleep(0.35)",
+            "db, ready, pre, role = sys.argv[1:5]",
+            # Imports are done by now, so writing "pre" means "about to lock".
+            "if role == 'signal':",
+            "    Path(pre).write_text('pre')",
+            "with _database_lock(db):",
+            "    Path(ready).write_text('ready')",
+            "    if role == 'hold':",
+            "        deadline = time.monotonic() + 10",
+            "        while not Path(pre).exists() and time.monotonic() < deadline:",
+            "            time.sleep(0.01)",
+            f"        time.sleep({hold_seconds})",
         ]
     )
     ready_path = tmp_path / "first.ready"
     first = subprocess.Popen(
-        [sys.executable, "-c", script, str(db_path), str(ready_path)]
+        [
+            sys.executable,
+            "-c",
+            script,
+            str(db_path),
+            str(ready_path),
+            str(pre_path),
+            "hold",
+        ]
     )
     try:
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 30
         while not ready_path.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert ready_path.exists()
-        started = time.monotonic()
-        second = subprocess.run(
+        second = subprocess.Popen(
             [
                 sys.executable,
                 "-c",
                 script,
                 str(db_path),
                 str(tmp_path / "second.ready"),
+                str(pre_path),
+                "signal",
             ],
-            check=True,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
         )
+        # Measure from the moment the second process is about to ask for the
+        # lock, not from launch: interpreter startup would otherwise count as
+        # lock waiting.
+        deadline = time.monotonic() + 30
+        while not pre_path.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert pre_path.exists()
+        started = time.monotonic()
+        stdout, stderr = second.communicate(timeout=30)
         elapsed = time.monotonic() - started
     finally:
-        assert first.wait(timeout=5) == 0
+        assert first.wait(timeout=30) == 0
 
-    assert second.stdout == ""
-    assert elapsed >= 0.2
+    assert second.returncode == 0, stderr
+    assert stdout == ""
+    assert elapsed >= hold_seconds - 0.1
     assert (tmp_path / ".shared.duckdb.backtest.lock").is_file()

@@ -1,0 +1,367 @@
+{
+  "trade_dates": [
+    "2026-09-12",
+    "2026-09-25"
+  ],
+  "tables": {
+    "daily_bars": {
+      "row_count": 17,
+      "rows": [
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "000426.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:31.162309",
+          "open": 36.45,
+          "high": 36.72,
+          "low": 34.81,
+          "close": 35.97,
+          "volume": 93438430
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "000603.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:29.3912",
+          "open": 33.12,
+          "high": 33.93,
+          "low": 32.01,
+          "close": 33.61,
+          "volume": 39944233
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "002156.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:40.318225",
+          "open": 57.01,
+          "high": 58.4,
+          "low": 56.22,
+          "close": 58.0,
+          "volume": 55013059
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "002185.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:34.674445",
+          "open": 16.01,
+          "high": 16.26,
+          "low": 15.6,
+          "close": 16.2,
+          "volume": 203894160
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "002837.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:42.667952",
+          "open": 61.08,
+          "high": 61.81,
+          "low": 59.38,
+          "close": 60.55,
+          "volume": 37621279
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "600183.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:36.475215",
+          "open": 143.55,
+          "high": 150.3,
+          "low": 138.43,
+          "close": 148.43,
+          "volume": 79621052
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "600584.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:38.434014",
+          "open": 66.5,
+          "high": 68.12,
+          "low": 65.5,
+          "close": 67.74,
+          "volume": 66541365
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "601899.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:32.924528",
+          "open": 32.5,
+          "high": 32.68,
+          "low": 31.45,
+          "close": 32.26,
+          "volume": 379901720
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "000426.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:59.990294",
+          "open": 33.44,
+          "high": 33.79,
+          "low": 32.71,
+          "close": 32.77,
+          "volume": 42814113
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "000603.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:54.246763",
+          "open": 32.66,
+          "high": 32.93,
+          "low": 32.04,
+          "close": 32.12,
+          "volume": 25919521
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "002156.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:10:26.383602",
+          "open": 62.49,
+          "high": 62.8,
+          "low": 61.0,
+          "close": 61.02,
+          "volume": 46276300
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "002185.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:10:10.245761",
+          "open": 18.03,
+          "high": 18.17,
+          "low": 17.58,
+          "close": 17.58,
+          "volume": 219584610
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "002837.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:10:31.688376",
+          "open": 60.7,
+          "high": 60.8,
+          "low": 57.0,
+          "close": 57.22,
+          "volume": 50944135
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "600183.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:10:15.479593",
+          "open": 142.6,
+          "high": 142.6,
+          "low": 137.0,
+          "close": 137.33,
+          "volume": 43602307
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "600360.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 14:04:45.75751",
+          "open": 11.25,
+          "high": 11.94,
+          "low": 11.22,
+          "close": 11.67,
+          "volume": 80959476
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "600584.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:10:20.828228",
+          "open": 70.98,
+          "high": 70.98,
+          "low": 68.78,
+          "close": 68.78,
+          "volume": 54011150
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "601899.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:10:05.22089",
+          "open": 30.99,
+          "high": 31.02,
+          "low": 29.99,
+          "close": 30.01,
+          "volume": 214513980
+        }
+      ],
+      "non_none_rows": 0
+    },
+    "index_daily_bars": {
+      "row_count": 8,
+      "rows": [
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "000001.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 15:42:07.502519",
+          "open": 3910.92,
+          "high": 3912.32,
+          "low": 3852.03,
+          "close": 3888.11,
+          "volume": 57912315000
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "000688.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:23.58481",
+          "open": 1548.7,
+          "high": 1556.68,
+          "low": 1516.2,
+          "close": 1553.39,
+          "volume": 997399100
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "399001.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:20.015952",
+          "open": 13483.628,
+          "high": 13522.302,
+          "low": 13263.3457,
+          "close": 13471.257,
+          "volume": 63608892000
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "399006.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:21.789476",
+          "open": 3310.0129,
+          "high": 3335.8144,
+          "low": 3261.1001,
+          "close": 3322.0389,
+          "volume": 17462432000
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "000001.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:30.033726",
+          "open": 3925.32,
+          "high": 3930.5,
+          "low": 3888.37,
+          "close": 3888.37,
+          "volume": 43853041000
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "000688.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:38.192692",
+          "open": 1652.69,
+          "high": 1653.39,
+          "low": 1621.87,
+          "close": 1621.87,
+          "volume": 614118100
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "399001.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:32.851808",
+          "open": 13575.07,
+          "high": 13577.858,
+          "low": 13316.9689,
+          "close": 13316.9689,
+          "volume": 52625266000
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "399006.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:35.490128",
+          "open": 3366.8904,
+          "high": 3371.6089,
+          "low": 3288.9476,
+          "close": 3288.9476,
+          "volume": 14620058000
+        }
+      ],
+      "non_none_rows": 0
+    },
+    "fund_daily_bars": {
+      "row_count": 6,
+      "rows": [
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "159516.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:27.515286",
+          "open": 0.656,
+          "high": 0.657,
+          "low": 0.632,
+          "close": 0.653,
+          "volume": 4276900300
+        },
+        {
+          "trade_date": "2026-09-12",
+          "thscode": "159652.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-12 13:27:25.335184",
+          "open": 1.59,
+          "high": 1.6,
+          "low": 1.544,
+          "close": 1.581,
+          "volume": 118032600
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "159516.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:48.880214",
+          "open": 0.714,
+          "high": 0.717,
+          "low": 0.7,
+          "close": 0.701,
+          "volume": 3207621700
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "159652.SZ",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 17:09:43.324978",
+          "open": 1.529,
+          "high": 1.532,
+          "low": 1.491,
+          "close": 1.493,
+          "volume": 100878800
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "513330.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 14:00:31.445122",
+          "open": 0.344,
+          "high": 0.348,
+          "low": 0.344,
+          "close": 0.347,
+          "volume": 2424016000
+        },
+        {
+          "trade_date": "2026-09-25",
+          "thscode": "588060.SH",
+          "adjust": "none",
+          "ingested_at": "2026-09-25 14:03:02.663926",
+          "open": 1.048,
+          "high": 1.053,
+          "low": 1.03,
+          "close": 1.031,
+          "volume": 334438600
+        }
+      ],
+      "non_none_rows": 0
+    }
+  }
+}

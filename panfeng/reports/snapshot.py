@@ -15,6 +15,11 @@ from types import MappingProxyType
 import pandas as pd
 
 from panfeng.config import load_watchlist
+from panfeng.contracts import (
+    CandidateClassification,
+    EvidenceStatus,
+)
+from panfeng.reports.signal_candidate import SignalScanCandidate
 from panfeng.data.source_status import (
     source_gate_from_dict,
     source_gate_to_dict,
@@ -60,6 +65,7 @@ PROBE_ROOT_KEYS = frozenset(
 PROBE_V1_KEYS = PROBE_ROOT_KEYS | frozenset(
     {"schema_version", "artifact_type", "generated_at"}
 )
+PROBE_V2_KEYS = PROBE_V1_KEYS | frozenset({"raw_provenance"})
 CANDIDATE_KEYS = frozenset(
     {
         "code",
@@ -85,6 +91,10 @@ GATE_KEYS = frozenset({"status", "allowed", "reason", "observations"})
 PROBE_VALIDATION_BASE_KEYS = frozenset(
     {"status", "allowed_for_signal", "usable_sources"}
 )
+PROBE_VALIDATION_FIELD_STATUS_KEYS = frozenset(
+    {"last", "high", "low", "vwap", "last_above_vwap", "new_low_15m", "new_low_30m"}
+)
+PROBE_VALIDATION_FIELD_STATUSES = frozenset({"available", "conflict"})
 PROBE_WINDOW_KEYS = frozenset(
     {
         "available",
@@ -100,6 +110,12 @@ PROBE_WINDOW_KEYS = frozenset(
         "day_high",
         "vwap",
         "last_above_window_vwap",
+        # 窗口量能摘要（2026-10-12，TODO 189 尾盘抢筹证据）：**可选键**——
+        # 旧工件不带它们仍然合法（闭合子集校验），新工件由 probe 生产。
+        "window_volume",
+        "day_volume",
+        "window_volume_share",
+        "last_vs_day_high_pct",
     }
 )
 PROBE_WINDOW_UNAVAILABLE_KEYS = frozenset({"available", "reason"})
@@ -123,9 +139,11 @@ PROBE_SOURCE_KEYS = frozenset(
     }
 )
 PROBE_ERROR_SOURCE_KEYS = frozenset({"source", "error"})
-CLASSIFICATIONS = frozenset(
-    {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
-)
+# P0-2: was a literal re-declaration of contracts.CandidateClassification.
+CLASSIFICATIONS = frozenset(status.value for status in CandidateClassification)
+# v1-legacy vocabulary, kept verbatim for byte-compatible historical artifacts
+# (contracts deliberately has no counterpart; the semantic source is the
+# legacy mapping in reports/compat.py).
 ACTION_STRENGTHS = frozenset(
     {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
 )
@@ -140,10 +158,22 @@ SIGNAL_STAGES = frozenset(
         "unavailable",
     }
 )
+# P0-2: was a literal subset re-declaration of contracts.EvidenceStatus
+# (deliberately without diverged/unknown: a probe validation never reports
+# those -- diverged is a cross-source verdict, unknown means "not probed").
 PROBE_VALIDATION_STATUSES = frozenset(
-    {"available", "stale", "unavailable", "conflict", "single_source"}
+    {
+        EvidenceStatus.AVAILABLE,
+        EvidenceStatus.STALE,
+        EvidenceStatus.UNAVAILABLE,
+        EvidenceStatus.CONFLICT,
+        EvidenceStatus.SINGLE_SOURCE,
+    }
 )
-PROBE_SOURCES = frozenset({"tencent", "eastmoney"})
+PROBE_SOURCES = frozenset({"tencent", "akshare"})
+LEGACY_PROBE_SOURCES = frozenset({"tencent", "eastmoney"})
+PROBE_V2_SOURCES = frozenset({"tencent", "eastmoney", "akshare"})
+PROBE_V2_ALLOWED_PAIRS = {frozenset({"tencent", "akshare"})}
 REVIEW_SUMMARY_KEYS = frozenset(
     {
         "total_count",
@@ -271,7 +301,8 @@ def build_report_snapshot(
         else None
     )
     if signal_artifact is not None:
-        assert signal_path is not None
+        if signal_path is None:
+            raise AssertionError("signal_path is None with signal_artifact")
         signal_descriptor = _local_artifact_descriptor(
             signal_path, project_root=project_root, artifact=signal_artifact
         )
@@ -1150,7 +1181,8 @@ def _build_opportunity_pool(
         "candidates": candidates,
     }
     blocked = any(
-        candidate.get("classification") == "reject" for candidate in candidates
+        SignalScanCandidate.from_mapping(candidate).classification == "reject"
+        for candidate in candidates
     )
     return pool, {
         "status": "ready" if not blocked else "partial",
@@ -1168,7 +1200,7 @@ def _signal_artifact_source_gates(signal_artifact: LocalArtifact) -> dict[str, A
                 required_sources = (
                     _daily_required_sources_from_raw_gate(source_status.get(key))
                     if key == "daily"
-                    else frozenset({"tencent", "eastmoney"})
+                    else frozenset({"tencent", "akshare"})
                 )
                 gates[f"opportunity_pool:{candidate['code']}:{key}"] = (
                     source_gate_to_dict(
@@ -1335,7 +1367,10 @@ def load_signal_artifact(path: Path, *, trade_date: date) -> LocalArtifact:
         raise ValueError("signal artifact trade_date does not match requested date")
     for index, candidate in enumerate(candidates):
         _validate_signal_candidate(
-            candidate, index=index, expected_trade_date=expected_trade_date
+            candidate,
+            index=index,
+            expected_trade_date=expected_trade_date,
+            allow_legacy_intraday_sources=schema_version in {0, 1},
         )
     return LocalArtifact(
         artifact_type=SIGNAL_ARTIFACT_TYPE,
@@ -1358,9 +1393,12 @@ def load_probe_artifact(path: Path, *, trade_date: date) -> LocalArtifact:
     if actual_trade_date != requested_trade_date:
         raise ValueError("probe artifact trade_date does not match requested date")
     all_sources_complete = _validate_probe_root(
-        content, expected_trade_date=requested_trade_date
+        content,
+        expected_trade_date=requested_trade_date,
+        artifact_path=raw_path,
+        schema_version=schema_version,
     )
-    if schema_version == 1:
+    if schema_version in {1, 2}:
         _aware_timestamp(
             content.get("generated_at"), field="probe artifact generated_at"
         )
@@ -1438,12 +1476,16 @@ def _detect_probe_version(content: Mapping[str, Any]) -> tuple[int, str]:
     schema_version = _non_negative_int(
         content.get("schema_version"), field="probe artifact schema_version"
     )
-    if schema_version != 1:
+    if schema_version not in {1, 2}:
         raise ValueError("unsupported probe artifact schema_version")
-    _require_exact_keys(content, PROBE_V1_KEYS, label="probe artifact")
+    _require_exact_keys(
+        content,
+        PROBE_V2_KEYS if schema_version == 2 else PROBE_V1_KEYS,
+        label="probe artifact",
+    )
     if content.get("artifact_type") != PROBE_ARTIFACT_TYPE:
         raise ValueError("probe artifact artifact_type must be intraday_probe")
-    return 1, VERSIONED_COMPATIBILITY
+    return schema_version, VERSIONED_COMPATIBILITY
 
 
 def _validate_signal_root(content: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -1487,7 +1529,12 @@ def _validate_signal_root(content: Mapping[str, Any]) -> list[dict[str, Any]]:
 def _infer_legacy_signal_trade_date(candidates: Sequence[Mapping[str, Any]]) -> str:
     observation_dates: set[str] = set()
     for index, candidate in enumerate(candidates):
-        _validate_signal_candidate(candidate, index=index, expected_trade_date=None)
+        _validate_signal_candidate(
+            candidate,
+            index=index,
+            expected_trade_date=None,
+            allow_legacy_intraday_sources=True,
+        )
         source_status = _mapping(
             candidate.get("source_status"),
             field=f"signal artifact candidate[{index}] source_status",
@@ -1499,7 +1546,8 @@ def _infer_legacy_signal_trade_date(candidates: Sequence[Mapping[str, Any]]) -> 
                     field=f"signal artifact candidate[{index}] {key}",
                 )
             )
-            assert gate is not None
+            if gate is None:
+                raise AssertionError("gate is None in gate iteration")
             for observation in gate.observations:
                 if observation.data_date is not None:
                     observation_dates.add(observation.data_date)
@@ -1509,7 +1557,11 @@ def _infer_legacy_signal_trade_date(candidates: Sequence[Mapping[str, Any]]) -> 
 
 
 def _validate_signal_candidate(
-    candidate: Mapping[str, Any], *, index: int, expected_trade_date: str | None
+    candidate: Mapping[str, Any],
+    *,
+    index: int,
+    expected_trade_date: str | None,
+    allow_legacy_intraday_sources: bool = False,
 ) -> None:
     _require_exact_keys(
         candidate, CANDIDATE_KEYS, label=f"signal artifact candidate[{index}]"
@@ -1594,10 +1646,22 @@ def _validate_signal_candidate(
         extra_sources=frozenset({"akshare"}),
         field=f"signal artifact candidate[{index}] daily",
     )
+    intraday_required_sources = frozenset({"tencent", "akshare"})
+    if allow_legacy_intraday_sources:
+        intraday_observations = source_status.get("intraday", {}).get(
+            "observations", []
+        )
+        available = {
+            str(item.get("source", "")).strip().lower()
+            for item in intraday_observations
+            if isinstance(item, Mapping) and item.get("status") == "available"
+        }
+        if available == {"tencent", "eastmoney"}:
+            intraday_required_sources = frozenset(available)
     _validate_signal_gate(
         source_status.get("intraday"),
         expected_trade_date=expected_trade_date,
-        required_sources=frozenset({"tencent", "eastmoney"}),
+        required_sources=intraday_required_sources,
         field=f"signal artifact candidate[{index}] intraday",
     )
 
@@ -1656,7 +1720,11 @@ def _validate_signal_gate(
 
 
 def _validate_probe_root(
-    content: Mapping[str, Any], *, expected_trade_date: str
+    content: Mapping[str, Any],
+    *,
+    expected_trade_date: str,
+    artifact_path: Path | None = None,
+    schema_version: int = 1,
 ) -> bool:
     _strict_bool(content.get("ok"), field="probe artifact ok")
     code = _string(content.get("thscode"), field="probe artifact thscode")
@@ -1674,6 +1742,11 @@ def _validate_probe_root(
             source,
             index=index,
             expected_trade_date=expected_trade_date,
+            allowed_sources=(
+                PROBE_V2_SOURCES
+                if schema_version == 2
+                else PROBE_SOURCES | LEGACY_PROBE_SOURCES
+            ),
         )
         if canonical in seen_sources:
             raise ValueError(
@@ -1706,21 +1779,129 @@ def _validate_probe_root(
         raise ValueError(
             "probe artifact validation allowed_for_signal does not match recomputed source status"
         )
+    payload_field_status = payload_validation["field_status"]
+    if payload_field_status is not None and (
+        payload_field_status != actual_validation.get("field_status")
+    ):
+        raise ValueError(
+            "probe artifact validation field_status does not match recomputed source status"
+        )
     if signal_ready != actual_validation["allowed_for_signal"]:
         raise ValueError(
             "probe artifact signal_ready must match recomputed allowed_for_signal"
         )
-    return (
-        seen_sources == PROBE_SOURCES
-        and set(usable_sources) == PROBE_SOURCES
-        and all_sources_time_verifiable
+    raw_complete = True
+    if schema_version == 2:
+        if artifact_path is None:
+            raise ValueError("v2 probe artifact path is required")
+        raw_complete = _validate_probe_raw_provenance(
+            content.get("raw_provenance"),
+            artifact_path=artifact_path,
+            required_sources=frozenset(usable_sources),
+        )
+    time_complete = all_sources_time_verifiable or schema_version == 2
+    source_pair = frozenset(usable_sources)
+    allowed_sources = (
+        source_pair in {PROBE_SOURCES, LEGACY_PROBE_SOURCES}
+        if schema_version == 1
+        else source_pair in PROBE_V2_ALLOWED_PAIRS
     )
+    return raw_complete and allowed_sources and time_complete
+
+
+def _validate_probe_raw_provenance(
+    value: Any,
+    *,
+    artifact_path: Path,
+    required_sources: frozenset[str],
+) -> bool:
+    provenance = _mapping(value, field="probe artifact raw_provenance")
+    source_names = set(provenance)
+    if not source_names.issubset(PROBE_V2_SOURCES) or not source_names:
+        raise ValueError("probe artifact raw_provenance sources are invalid")
+    complete = True
+    for source_name in sorted(source_names):
+        item = _mapping(
+            provenance.get(source_name),
+            field=f"probe artifact raw_provenance[{source_name}]",
+        )
+        base_keys = frozenset({"source", "endpoint", "request", "collected_at"})
+        allowed_item_keys = base_keys | frozenset({"path", "sha256", "error"})
+        actual_item_keys = set(item)
+        if not base_keys.issubset(actual_item_keys) or not actual_item_keys.issubset(
+            allowed_item_keys
+        ):
+            raise ValueError(
+                f"probe artifact raw_provenance[{source_name}] has an invalid shape"
+            )
+        canonical = _canonical_named_source(
+            item.get("source"),
+            allowed_sources=PROBE_V2_SOURCES,
+            field=f"probe artifact raw_provenance[{source_name}] source",
+        )
+        if canonical != source_name:
+            raise ValueError("probe raw provenance source identity mismatch")
+        _string(
+            item.get("endpoint"),
+            field=f"probe artifact raw_provenance[{source_name}] endpoint",
+        )
+        _mapping(
+            item.get("request"),
+            field=f"probe artifact raw_provenance[{source_name}] request",
+        )
+        _aware_timestamp(
+            item.get("collected_at"),
+            field=f"probe artifact raw_provenance[{source_name}] collected_at",
+        )
+        if "error" in item:
+            _string(
+                item.get("error"),
+                field=f"probe artifact raw_provenance[{source_name}] error",
+            )
+            if source_name in required_sources:
+                complete = False
+            continue
+        path_value = _string(
+            item.get("path"),
+            field=f"probe artifact raw_provenance[{source_name}] path",
+        )
+        digest = _string(
+            item.get("sha256"),
+            field=f"probe artifact raw_provenance[{source_name}] sha256",
+        )
+        if not digest.startswith("sha256:") or len(digest) != 71:
+            raise ValueError("probe raw provenance sha256 is invalid")
+        raw_path = Path(path_value)
+        resolved = (
+            raw_path if raw_path.is_absolute() else artifact_path.parent / raw_path
+        )
+        try:
+            resolved = resolved.resolve()
+            resolved.relative_to(artifact_path.parent.resolve())
+        except ValueError as exc:
+            raise ValueError(
+                "probe raw provenance path escapes artifact directory"
+            ) from exc
+        if not resolved.is_file():
+            raise ValueError("probe raw provenance path does not exist")
+        actual = "sha256:" + hashlib.sha256(resolved.read_bytes()).hexdigest()
+        if actual != digest:
+            raise ValueError("probe raw provenance content hash mismatch")
+    return complete
 
 
 def _validate_probe_validation(value: Any) -> dict[str, Any]:
     validation = _mapping(value, field="probe artifact validation")
     allowed_keys = PROBE_VALIDATION_BASE_KEYS | frozenset(
-        {"note", "last_diff_pct", "high_diff_pct", "low_diff_pct"}
+        {
+            "note",
+            "last_diff_pct",
+            "high_diff_pct",
+            "low_diff_pct",
+            "field_status",
+            # 批次 46：新低翻转经容忍合并的窗口清单（可选键，cross_validate 恒产）。
+            "new_low_merged_windows",
+        }
     )
     _require_exact_keys(
         validation, allowed_keys, label="probe artifact validation", allow_subset=True
@@ -1751,10 +1932,58 @@ def _validate_probe_validation(value: Any) -> dict[str, Any]:
                 raise ValueError(
                     "probe artifact validation is missing divergence metrics"
                 )
+    merged_windows = _validate_probe_merged_windows(
+        validation.get("new_low_merged_windows")
+    )
     return {
         "status": status,
         "allowed_for_signal": allowed_for_signal,
         "usable_sources": usable_sources,
+        "field_status": _validate_probe_field_status(validation.get("field_status")),
+        "new_low_merged_windows": merged_windows,
+    }
+
+
+def _validate_probe_merged_windows(value: Any) -> list[str]:
+    """批次 46 可选键：缺省 = 老工件（无合并语义），存在时必须是字符串列表。"""
+
+    if value is None:
+        return []
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
+        raise ValueError(
+            "probe artifact validation new_low_merged_windows must be a list"
+        )
+    names: list[str] = []
+    for item in value:
+        names.append(
+            _string(
+                item, field="probe artifact validation new_low_merged_windows entry"
+            )
+        )
+    return names
+
+
+def _validate_probe_field_status(value: Any) -> dict[str, str] | None:
+    """字段级白名单是可选键：缺失代表老工件，调用方必须回退到整体 status。
+
+    存在时必须**恰好**含全部字段 —— 少一个键就等于某个字段没人判定，
+    这正是 fail-closed 要挡的形状。
+    """
+    if value is None:
+        return None
+    field_status = _mapping(value, field="probe artifact validation field_status")
+    _require_exact_keys(
+        field_status,
+        PROBE_VALIDATION_FIELD_STATUS_KEYS,
+        label="probe artifact validation field_status",
+    )
+    return {
+        key: _enum(
+            field_status.get(key),
+            PROBE_VALIDATION_FIELD_STATUSES,
+            field=f"probe artifact validation field_status {key}",
+        )
+        for key in sorted(PROBE_VALIDATION_FIELD_STATUS_KEYS)
     }
 
 
@@ -1763,6 +1992,7 @@ def _validate_probe_source(
     *,
     index: int,
     expected_trade_date: str,
+    allowed_sources: frozenset[str] = PROBE_SOURCES,
 ) -> tuple[str, dict[str, Any] | None, bool]:
     if "error" in source:
         _require_exact_keys(
@@ -1770,7 +2000,7 @@ def _validate_probe_source(
         )
         canonical = _canonical_named_source(
             source.get("source"),
-            allowed_sources=PROBE_SOURCES,
+            allowed_sources=allowed_sources,
             field=f"probe artifact source[{index}] source",
         )
         _string(source.get("error"), field=f"probe artifact source[{index}] error")
@@ -1780,7 +2010,7 @@ def _validate_probe_source(
     )
     canonical = _canonical_named_source(
         source.get("source"),
-        allowed_sources=PROBE_SOURCES,
+        allowed_sources=allowed_sources,
         field=f"probe artifact source[{index}] source",
     )
     source_trade_date = _compact_trade_date(
@@ -1865,6 +2095,13 @@ def _validate_probe_source(
             "last": source["last"],
             "high": source["high"],
             "low": source["low"],
+            # cross_validate 的字段级判定（field_status）要读这三个。生产路径的
+            # summarize_source 会带上它们，校验路径缺了，重算结果就必然与 payload
+            # 对不上 —— cross_validate 的入参契约必须在两条路径上完全一致，
+            # 否则「工件自洽」校验本身就是假的。
+            "vwap": source.get("vwap"),
+            "last_above_vwap": source.get("last_above_vwap"),
+            "windows": source["windows"],
         },
         high_time_verifiable and low_time_verifiable,
     )
@@ -1877,7 +2114,11 @@ def _validate_probe_window(value: Any, *, field: str) -> time | None:
         _require_exact_keys(window, PROBE_WINDOW_UNAVAILABLE_KEYS, label=field)
         _string(window.get("reason"), field=f"{field} reason")
         return None
-    _require_exact_keys(window, PROBE_WINDOW_KEYS, label=field)
+    # 闭合子集校验：未知键仍然拒绝；量能摘要是可选键（旧工件兼容，
+    # 基础键的缺失由下方逐键 coercer 把关）。
+    unknown_window_keys = set(window.keys()) - PROBE_WINDOW_KEYS
+    if unknown_window_keys:
+        raise ValueError(f"{field} has an invalid shape")
     _non_negative_int(window.get("points"), field=f"{field} points")
     start_time = _probe_time(window.get("start_time"), field=f"{field} start_time")
     end_time = _probe_time(window.get("end_time"), field=f"{field} end_time")
@@ -1897,6 +2138,15 @@ def _validate_probe_window(value: Any, *, field: str) -> time | None:
     _optional_number(window.get("vwap"), field=f"{field} vwap")
     _strict_bool(
         window.get("last_above_window_vwap"), field=f"{field} last_above_window_vwap"
+    )
+    # 可选量能摘要：出现即校验类型，缺失即"证据不存在"。
+    _optional_number(window.get("window_volume"), field=f"{field} window_volume")
+    _optional_number(window.get("day_volume"), field=f"{field} day_volume")
+    _optional_number(
+        window.get("window_volume_share"), field=f"{field} window_volume_share"
+    )
+    _optional_number(
+        window.get("last_vs_day_high_pct"), field=f"{field} last_vs_day_high_pct"
     )
     return end_time
 

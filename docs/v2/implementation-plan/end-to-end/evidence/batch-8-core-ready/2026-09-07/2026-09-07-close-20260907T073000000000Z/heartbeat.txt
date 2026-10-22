@@ -1,0 +1,10 @@
+【运行状态】
+status=completed decision_status=ready trade_date=2026-09-07 session=close
+【失败层】
+none
+【数据完整性】
+{"facts":{"items":[{"as_of":"2026-09-07T06:31:25.453105+00:00","asset_type":"index","checked_at":"2026-09-07T06:31:25.453105+00:00","close":3926.92,"data_date":"2026-09-07","data_kind":"daily_history","effective_adjust":"none","fact_key":"0
+【最终动作】
+无可执行动作（报告不存在或未提供）
+【工件】
+{"run_dir":"data<path>:"data<path>

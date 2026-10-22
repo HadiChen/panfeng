@@ -2,16 +2,30 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timezone
+import hashlib
+import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 import pandas as pd
 
+from panfeng.contracts import (
+    CandidateClassification,
+    DecisionStatus,
+    Session,
+)
+from panfeng.data.facts import DailyBarFact, FrozenRunInputManifest
 from panfeng.data.source_status import SourceObservation, evaluate, observation_issue
+
+if TYPE_CHECKING:
+    # Imported for the annotation only.  ``panfeng.portfolio`` re-exports
+    # ``account``, which imports this module, so importing it at module level
+    # here would be circular.
+    from panfeng.portfolio.suspension import SuspensionCalendar, SuspensionWindow
 
 
 SCHEMA_SQL = """
@@ -76,6 +90,19 @@ CREATE TABLE IF NOT EXISTS limit_up_pool (
   ingested_at TIMESTAMP NOT NULL,
   PRIMARY KEY (trade_date, thscode, source)
 );
+CREATE TABLE IF NOT EXISTS limit_down_pool (
+  trade_date DATE NOT NULL,
+  thscode VARCHAR NOT NULL,
+  name VARCHAR,
+  last_price DOUBLE,
+  continue_day_cnt INTEGER,
+  seal_money DOUBLE,
+  limit_down_time VARCHAR,
+  source VARCHAR NOT NULL,
+  timestamp BIGINT,
+  ingested_at TIMESTAMP NOT NULL,
+  PRIMARY KEY (trade_date, thscode, source)
+);
 CREATE TABLE IF NOT EXISTS raw_ingestions (
   raw_path VARCHAR PRIMARY KEY,
   source VARCHAR NOT NULL,
@@ -133,6 +160,7 @@ CREATE TABLE IF NOT EXISTS source_status (
   effective_adjust VARCHAR,
   error_message VARCHAR,
   data_date DATE,
+  content_hash VARCHAR,
   PRIMARY KEY (thscode, data_kind, source)
 );
 """
@@ -162,6 +190,7 @@ DATA_TABLES = {
     "minute_bars",
     "sector_snapshots",
     "limit_up_pool",
+    "limit_down_pool",
 }
 ALL_TABLES = DATA_TABLES | {
     "symbols",
@@ -170,13 +199,18 @@ ALL_TABLES = DATA_TABLES | {
     "signals",
     "daily_reviews",
     "source_status",
+    "fact_provenance",
 }
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
 UTC = timezone.utc
-REPORT_SESSIONS = {"preopen", "intraday", "close"}
-DECISION_STATUSES = {"ready", "partial", "blocked"}
-CLASSIFICATIONS = {"today_actionable", "tomorrow_confirm", "watch_only", "reject"}
+# P0-2: these three were literal re-declarations of contracts vocabularies;
+# they now derive from the single source.  ACTION_STRENGTHS / SIGNAL_STAGES
+# are v1-legacy vocabularies kept verbatim for byte-compatible persistence
+# validation (no contracts counterpart).
+REPORT_SESSIONS = {session.value for session in Session}
+DECISION_STATUSES = {status.value for status in DecisionStatus}
+CLASSIFICATIONS = {status.value for status in CandidateClassification}
 ACTION_STRENGTHS = {"actionable", "small_watch", "hold_manage", "delete", "no_chase"}
 SIGNAL_STAGES = {
     "right_side_confirmed",
@@ -435,6 +469,106 @@ def _stored_daily_review_row(row: tuple[Any, ...]) -> dict[str, Any]:
     }
 
 
+def _migration_name(path: Path) -> str:
+    return path.name
+
+
+def _load_sql(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _fact_provenance_row(
+    manifest: FrozenRunInputManifest,
+    fact: DailyBarFact,
+) -> dict[str, Any]:
+    return {
+        "run_id": manifest.run_id,
+        "manifest_digest": manifest.digest,
+        "fact_key": fact.fact_key,
+        "thscode": fact.thscode,
+        "asset_type": fact.asset_type,
+        "data_kind": fact.data_kind,
+        "source": fact.source,
+        "requested_at": fact.requested_at,
+        "checked_at": fact.checked_at,
+        "as_of": fact.as_of,
+        "data_date": _iso_date(fact.data_date, field="data_date")
+        if fact.data_date is not None
+        else None,
+        "timezone": fact.timezone,
+        "requested_adjust": fact.requested_adjust,
+        "effective_adjust": fact.effective_adjust,
+        "raw_path": fact.raw_path,
+        "raw_content_hash": fact.raw_content_hash,
+        "reason_codes_json": json.dumps(list(fact.reason_codes), ensure_ascii=False),
+        "open": fact.open,
+        "high": fact.high,
+        "low": fact.low,
+        "close": fact.close,
+        "volume": fact.volume,
+        "turnover": fact.turnover,
+        "timestamp_ms": fact.timestamp_ms,
+    }
+
+
+def _stored_fact_provenance_row(row: tuple[Any, ...]) -> dict[str, Any]:
+    return {
+        "run_id": row[0],
+        "manifest_digest": row[1],
+        "fact_key": row[2],
+        "thscode": row[3],
+        "asset_type": row[4],
+        "data_kind": row[5],
+        "source": row[6],
+        "requested_at": row[7].replace(tzinfo=UTC) if row[7] is not None else None,
+        "checked_at": row[8].replace(tzinfo=UTC) if row[8] is not None else None,
+        "as_of": row[9].replace(tzinfo=UTC) if row[9] is not None else None,
+        "data_date": row[10],
+        "timezone": row[11],
+        "requested_adjust": row[12],
+        "effective_adjust": row[13],
+        "raw_path": row[14],
+        "raw_content_hash": row[15],
+        "reason_codes_json": row[16],
+        "open": row[17],
+        "high": row[18],
+        "low": row[19],
+        "close": row[20],
+        "volume": row[21],
+        "turnover": row[22],
+        "timestamp_ms": row[23],
+    }
+
+
+def _daily_bar_fact_from_stored(stored: Mapping[str, Any]) -> DailyBarFact:
+    return DailyBarFact(
+        fact_key=stored["fact_key"],
+        thscode=stored["thscode"],
+        asset_type=stored["asset_type"],
+        data_kind=stored["data_kind"],
+        source=stored["source"],
+        requested_at=stored["requested_at"],
+        checked_at=stored["checked_at"],
+        as_of=stored["as_of"],
+        data_date=(
+            stored["data_date"].isoformat() if stored["data_date"] is not None else None
+        ),
+        timezone=stored["timezone"],
+        requested_adjust=stored["requested_adjust"],
+        effective_adjust=stored["effective_adjust"],
+        raw_path=stored["raw_path"],
+        raw_content_hash=stored["raw_content_hash"],
+        reason_codes=tuple(json.loads(stored["reason_codes_json"])),
+        open=stored["open"],
+        high=stored["high"],
+        low=stored["low"],
+        close=stored["close"],
+        volume=stored["volume"],
+        turnover=stored["turnover"],
+        timestamp_ms=stored["timestamp_ms"],
+    )
+
+
 def _ensure_matching_row(
     existing: Mapping[str, Any], incoming: Mapping[str, Any], *, conflict_label: str
 ) -> None:
@@ -465,7 +599,8 @@ def _daily_bar_copy_schema_matches(
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
         [table],
     ).fetchone()
-    assert result is not None
+    if result is None:
+        raise AssertionError("duckdb fetchone returned no row")
     exists = result[0]
     if not exists:
         return False
@@ -518,7 +653,8 @@ def _migrate_daily_bar_copy_table(
                 ELSE NULL
             END"""
     ).fetchone()
-    assert result is not None
+    if result is None:
+        raise AssertionError("duckdb fetchone returned no row")
     issue = result[0]
     if issue is not None:
         raise ValueError(f"legacy {table} {issue}")
@@ -538,13 +674,144 @@ def _migrate_daily_bar_copy_table(
         raise
 
 
+_GAP_ISLAND_SQL = """
+WITH bounds AS (
+    SELECT thscode, min(trade_date) AS lo, max(trade_date) AS hi
+    FROM daily_bars
+    GROUP BY thscode
+),
+market AS (
+    SELECT trade_date, row_number() OVER (ORDER BY trade_date) AS seq
+    FROM (SELECT DISTINCT trade_date FROM daily_bars)
+),
+missing AS (
+    SELECT b.thscode, m.trade_date, m.seq
+    FROM bounds b
+    JOIN market m ON m.trade_date BETWEEN b.lo AND b.hi
+    WHERE NOT EXISTS (
+        SELECT 1 FROM daily_bars d
+        WHERE d.thscode = b.thscode AND d.trade_date = m.trade_date
+    )
+),
+islanded AS (
+    SELECT thscode, trade_date,
+           seq - row_number() OVER (PARTITION BY thscode ORDER BY seq) AS island
+    FROM missing
+)
+SELECT thscode, min(trade_date), max(trade_date), count(*)
+FROM islanded
+GROUP BY thscode, island
+ORDER BY thscode, min(trade_date)
+"""
+
+
+def infer_suspension_windows(
+    connection: duckdb.DuckDBPyConnection,
+) -> tuple[SuspensionWindow, ...]:
+    """Windows guessed from a symbol having no bar while the market traded.
+
+    Only inside the span the symbol is actually tracked for.  Without that
+    bound a symbol that was simply never fetched for three years reads as
+    suspended for three years.
+
+    Consecutive missing sessions collapse into one window (gap-and-islands over
+    a numbered market calendar, so weekends and holidays do not split a run).
+    """
+    from panfeng.portfolio.suspension import SOURCE_INFERRED, SuspensionWindow
+
+    rows = connection.execute(_GAP_ISLAND_SQL).fetchall()
+    return tuple(
+        SuspensionWindow(
+            symbol=str(symbol),
+            start_date=start,
+            end_date=end,
+            duration_kind="inferred_no_bar",
+            reason=f"no bar on {days} session(s) while the market traded",
+            source_kind=SOURCE_INFERRED,
+        )
+        for symbol, start, end, days in rows
+    )
+
+
+def load_suspension_calendar(
+    connection: duckdb.DuckDBPyConnection,
+    *,
+    infer_from_bars: bool = True,
+) -> SuspensionCalendar:
+    """Every suspension window known to ``connection``, in two kinds.
+
+    * ``reported`` - what the data source literally said, from
+      suspension_events.
+    * ``inferred`` - sessions where the market traded and this symbol had no
+      bar, inside the span it is tracked for.  A failed fetch looks identical,
+      so an inferred window is caution rather than evidence.
+
+    The two are kept distinguishable on each window instead of being blended,
+    so a reader can separate hard evidence from caution and a better data
+    source can replace the inferred half without disturbing the rest.
+
+    Inferring is on by default because being wrong here costs in one direction
+    only: without it, a suspended lot reads as sellable.
+
+    Takes a bare connection rather than a store so the portfolio layer can load
+    it from the same handle it replays the account with - no second connection,
+    and no chance of reading a different database.
+    """
+    from panfeng.portfolio.suspension import SuspensionCalendar, SuspensionWindow
+
+    rows = connection.execute(
+        """
+        SELECT symbol, start_date, end_date, expected_resume_date,
+               duration_kind, reason
+        FROM suspension_events
+        """
+    ).fetchall()
+    windows = [
+        SuspensionWindow(
+            symbol=str(row[0]),
+            start_date=row[1],
+            end_date=row[2],
+            expected_resume_date=row[3],
+            duration_kind=str(row[4] or ""),
+            reason=str(row[5] or ""),
+        )
+        for row in rows
+    ]
+    if not infer_from_bars:
+        return SuspensionCalendar(windows=tuple(windows))
+    # A reported window wins over an inferred one starting the same day: what
+    # the source said beats what we guessed.
+    reported = {(item.symbol, item.start_date) for item in windows}
+    for window in infer_suspension_windows(connection):
+        if (window.symbol, window.start_date) not in reported:
+            windows.append(window)
+    return SuspensionCalendar(windows=tuple(windows))
+
+
+def _sha256_file(raw_path: str) -> str | None:
+    """The digest the fact layer cites, or ``None`` if the file is gone.
+
+    Same spelling as the fact layer's own hash — ``sha256:<hex>`` — so the two
+    can be compared without a translation step that could disagree.
+    """
+    path = Path(raw_path)
+    try:
+        content = path.read_bytes()
+    except (OSError, ValueError):
+        return None
+    return "sha256:" + hashlib.sha256(content).hexdigest()
+
+
 class DuckDBStore:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, read_only: bool = False):
         self.path = Path(path)
+        self.read_only = read_only
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = duckdb.connect(str(self.path))
+        self.connection = duckdb.connect(str(self.path), read_only=read_only)
 
     def initialize(self) -> None:
+        if self.read_only:
+            return
         self.connection.execute(SCHEMA_SQL)
         for table in ("index_daily_bars", "fund_daily_bars"):
             if _daily_bar_copy_schema_matches(self.connection, table):
@@ -553,7 +820,8 @@ class DuckDBStore:
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
                 [table],
             ).fetchone()
-            assert result is not None
+            if result is None:
+                raise AssertionError("duckdb fetchone returned no row")
             if result[0]:
                 _migrate_daily_bar_copy_table(self.connection, table)
             else:
@@ -561,12 +829,117 @@ class DuckDBStore:
         self.connection.execute(
             "ALTER TABLE source_status ADD COLUMN IF NOT EXISTS data_date DATE"
         )
+        self.connection.execute(
+            "ALTER TABLE source_status ADD COLUMN IF NOT EXISTS content_hash VARCHAR"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "001_fact_provenance.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "002_portfolio.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "003_point_in_time_inputs.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "004_portfolio_fee.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "005_suspension.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "006_portfolio_annotations.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "007_position_states.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "008_raw_ingestion_digest.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "009_indicator_snapshots.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "010_extended_indicators.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "011_chip_indicators.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "012_p2_4_indicators.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "013_chip_source_observations.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "014_p2_5_research.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "015_sentiment_snapshots.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "016_position_profiles.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "017_operations_metrics.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "018_sector_memberships.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent
+            / "migrations"
+            / "019_stop_state_history.sql"
+        )
+
+    def _apply_sql_migration(self, migration_path: Path) -> None:
+        self.connection.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+        )
+        name = _migration_name(migration_path)
+        existing = self.connection.execute(
+            "SELECT 1 FROM schema_migrations WHERE name = ?",
+            [name],
+        ).fetchone()
+        if existing is None:
+            self.connection.execute(_load_sql(migration_path))
+            self.connection.execute(
+                "INSERT INTO schema_migrations VALUES (?, ?)",
+                [name, datetime.now(timezone.utc)],
+            )
+            return
+        # Already applied: do nothing.  The fall-through that used to be here
+        # re-executed the SQL on every open, which only went unnoticed because
+        # every earlier migration happened to be idempotent.  A migration that
+        # is not (an ALTER TABLE, say) failed on the second open of any store,
+        # and a migration whose application had crashed halfway would have been
+        # re-run anyway — which is the case this branch exists to handle, and
+        # the unrecorded one is handled by the branch above.
 
     def close(self) -> None:
         self.connection.close()
 
     def __enter__(self) -> "DuckDBStore":
-        self.initialize()
+        if not self.read_only:
+            self.initialize()
         return self
 
     def __exit__(self, *_: Any) -> None:
@@ -574,7 +947,15 @@ class DuckDBStore:
 
     def upsert_symbols(self, symbols: Iterable[Any], source: str = "config") -> None:
         rows = [
-            (s.thscode, s.ticker, s.market, s.asset_type, None, source, datetime.now())
+            (
+                s.thscode,
+                s.ticker,
+                s.market,
+                s.asset_type,
+                None,
+                source,
+                datetime.now(timezone.utc),
+            )
             for s in symbols
         ]
         if rows:
@@ -630,10 +1011,629 @@ class DuckDBStore:
         command: str,
         ok: bool,
         error_message: str | None = None,
+        content_hash: str | None = None,
     ) -> None:
+        """Record an ingestion, and how to recognise it again.
+
+        ``content_hash`` is the digest the fact layer cites as
+        ``raw:<digest>``.  Storing it here is what turns that citation into a
+        trace: without it, going from a report's raw reference back to the file
+        means re-hashing every artifact on disk.
+        """
         self.connection.execute(
-            "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?)",
-            [raw_path, source, command, datetime.now(), ok, error_message],
+            "INSERT OR REPLACE INTO raw_ingestions VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                raw_path,
+                source,
+                command,
+                datetime.now(timezone.utc),
+                ok,
+                error_message,
+                content_hash,
+            ],
+        )
+
+    def backfill_raw_ingestion_digests(self) -> int:
+        """Compute the digest for ingestions recorded before the column existed.
+
+        Older rows keep their provenance value but cannot be looked up by hash
+        until they are filled in.  A file that has since vanished is left NULL
+        rather than being guessed at.
+        """
+        rows = self.connection.execute(
+            "SELECT raw_path FROM raw_ingestions WHERE content_hash IS NULL"
+        ).fetchall()
+        filled = 0
+        for (raw_path,) in rows:
+            digest = _sha256_file(raw_path)
+            if digest is None:
+                continue
+            self.connection.execute(
+                "UPDATE raw_ingestions SET content_hash = ? WHERE raw_path = ?",
+                [digest, raw_path],
+            )
+            filled += 1
+        return filled
+
+    def resolve_raw_path(self, content_hash: str) -> str | None:
+        """The file backing a ``raw:<digest>`` evidence reference."""
+        row = self.connection.execute(
+            "SELECT raw_path FROM raw_ingestions WHERE content_hash = ? LIMIT 1",
+            [content_hash],
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    _INDICATOR_SNAPSHOT_COLUMNS = (
+        "thscode",
+        "trade_date",
+        "algorithm_version",
+        "session",
+        "close",
+        "ma5",
+        "ma10",
+        "ma20",
+        "ma60",
+        "ma5_slope_pct_5d",
+        "ma20_slope_pct_5d",
+        "ma60_slope_pct_5d",
+        "ma5_slope_state",
+        "ma20_slope_state",
+        "ma60_slope_state",
+        "ma5_ma20_cross",
+        "ma20_ma60_cross",
+        "ma_convergence_score",
+        "distance_ma5_pct",
+        "distance_ma20_pct",
+        "distance_ma60_pct",
+        "structure_stage",
+        "structure_transition",
+        "structure_rule",
+        "acceleration_risk",
+        "macd_dif",
+        "macd_dea",
+        "macd_histogram",
+        "macd_cross",
+        "macd_above_zero_axis",
+        "macd_histogram_state",
+        "rsi6",
+        "rsi14",
+        "rsi_state",
+        "relative_strength",
+        "macd_divergence_kind",
+        "rsi_divergence_kind",
+        "relative_strength_divergence_kind",
+        "extended_indicators_json",
+        # --- P2-3 筹码分布（与 009/010 同表同纪律持久化）---
+        "chip_status",
+        "chip_source",
+        "chip_adjustment_mode",
+        "chip_algorithm_version",
+        "chip_input_digest",
+        "chip_price_low",
+        "chip_price_high",
+        "chip_dense_zone_low",
+        "chip_dense_zone_high",
+        "chip_dense_zone_share",
+        "chip_dense_zone_shift",
+        "chip_price_vs_dense_zone",
+        "chip_context_json",
+        # --- P2-4 布林/VWAP/顶部结构/ATR/量价/VCP/锚定 VWAP ---
+        "bollinger_upper",
+        "bollinger_lower",
+        "bollinger_percent_b",
+        "bollinger_middle",
+        "bollinger_bandwidth",
+        "bollinger_bandwidth_state",
+        "bollinger_ride_upper_days",
+        "bollinger_outside_band",
+        "vwap_20",
+        "vwap_distance_pct",
+        "top_structure",
+        "top_structure_position",
+        "top_structure_volume_ratio",
+        "high_volume_stalling",
+        "atr",
+        "atr_pct",
+        "volume_price_state",
+        "vcp_clues_met",
+        "vcp_ma_convergence",
+        "vcp_bollinger_squeeze",
+        "vcp_range_contraction",
+        "vcp_volume_contraction",
+        "vcp_breakout_moderate_volume",
+        "anchored_vwap",
+        "anchored_vwap_kind",
+        "anchored_vwap_date",
+        "anchored_vwap_distance_pct",
+        "computed_at",
+    )
+
+    def record_indicator_snapshots(
+        self, rows: Iterable[Mapping[str, Any]], *, computed_at: datetime | None = None
+    ) -> int:
+        """Persist derived indicator snapshots; the first write for a date wins.
+
+        These are derived, recomputable features, but a later refresh of the
+        same trade date must not rewrite the stage a previous run recorded -
+        downstream reads "the previous trade date's classification" against
+        this table, so silent rewrites would move that anchor.  An anti-join
+        keeps the write append-only.
+        """
+
+        stamp = computed_at or datetime.now(timezone.utc)
+        columns = self._INDICATOR_SNAPSHOT_COLUMNS
+        placeholders = ", ".join(["?"] * (len(columns) - 1))
+        written = 0
+        for row in rows:
+            values = [row.get(column) for column in columns[:-1]]
+            values.append(stamp)
+            self.connection.execute(
+                f"""
+                INSERT INTO indicator_snapshots ({", ".join(columns)})
+                SELECT {placeholders}, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM indicator_snapshots
+                    WHERE thscode = ?
+                      AND trade_date = ?
+                      AND algorithm_version = ?
+                )
+                """,
+                [
+                    *values,
+                    row.get("thscode"),
+                    row.get("trade_date"),
+                    row.get("algorithm_version"),
+                ],
+            )
+            written += 1
+        return written
+
+    def read_previous_indicator_snapshot(
+        self, *, thscode: str, before_date: str
+    ) -> Mapping[str, Any] | None:
+        """The latest snapshot for a symbol strictly before ``before_date``."""
+
+        cursor = self.connection.execute(
+            """
+            SELECT * FROM indicator_snapshots
+            WHERE thscode = ? AND trade_date < CAST(? AS DATE)
+            ORDER BY trade_date DESC
+            LIMIT 1
+            """,
+            [thscode, before_date],
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return None
+        names = [item[0] for item in cursor.description]
+        return dict(zip(names, rows[0]))
+
+    def read_minute_bars(
+        self, *, thscode: str, trade_date: str
+    ) -> tuple[str | None, "pd.DataFrame | None"]:
+        """One session's minute bars from the single provider that carries ``low``.
+
+        Returns ``(source, frame)``.  ``minute_bars`` can hold several providers
+        for the same minute and their coverage is not equal — ``tencent`` rows
+        carry no ``high``/``low`` at all — so this picks the provider with the
+        most low-carrying bars and returns only that provider's rows.  Mixing two
+        providers would both double-count every minute and hide the coverage gap,
+        which the intraday VWAP producer deliberately rejects.
+
+        Fail-closed for an auxiliary reading: an unreadable table yields
+        ``(None, None)`` rather than raising, because nothing that consumes these
+        readings is allowed to move a decision.
+        """
+
+        try:
+            counts = self.connection.execute(
+                """
+                SELECT source, COUNT(*) AS bars FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = CAST(? AS DATE)
+                  AND low IS NOT NULL
+                GROUP BY source
+                ORDER BY bars DESC, source ASC
+                """,
+                [thscode, trade_date],
+            ).fetchall()
+            if not counts:
+                return None, None
+            source = counts[0][0]
+            cursor = self.connection.execute(
+                """
+                SELECT timestamp, high, low, close, volume, turnover, source
+                FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = CAST(? AS DATE)
+                  AND source = ? AND low IS NOT NULL
+                ORDER BY timestamp
+                """,
+                [thscode, trade_date, source],
+            )
+            rows = cursor.fetchall()
+        except duckdb.Error:
+            return None, None
+        if not rows:
+            return None, None
+        names = [item[0] for item in cursor.description]
+        frame = pd.DataFrame(rows, columns=names)
+        return source, frame
+
+    _CHIP_SOURCE_COLUMNS = (
+        "thscode",
+        "source",
+        "algorithm_or_endpoint",
+        "algorithm_version",
+        "adjustment_mode",
+        "data_date",
+        "status",
+        "profit_ratio",
+        "avg_cost",
+        "cost_90_low",
+        "cost_90_high",
+        "concentration_90",
+        "raw_path",
+        "content_hash",
+        "fetched_at",
+        "error",
+    )
+
+    def record_chip_source_observations(
+        self, rows: Iterable[Mapping[str, Any]], *, computed_at: datetime | None = None
+    ) -> int:
+        """Append one row per upstream chip observation; never overwrite.
+
+        Each row is a point-in-time observation of an external chip source with
+        its own caliber identity and raw reference.  Appending (instead of
+        upserting) is what keeps the observation history replayable: a later
+        fetch must not erase what the earlier fetch saw, including failures.
+        """
+
+        stamp = computed_at or datetime.now(timezone.utc)
+        columns = (*self._CHIP_SOURCE_COLUMNS, "computed_at")
+        fetched_index = self._CHIP_SOURCE_COLUMNS.index("fetched_at")
+        placeholders = ", ".join(["?"] * len(columns))
+        written = 0
+        for row in rows:
+            values = [row.get(column) for column in columns[:-1]]
+            # fetched_at 来自 record.to_dict() 的 ISO 字符串：先归一为 aware
+            # datetime，不让隐式 VARCHAR 转换悄悄丢掉偏移。
+            raw_fetched_at = values[fetched_index]
+            values[fetched_index] = (
+                None
+                if raw_fetched_at is None
+                else _aware_timestamp(raw_fetched_at, field="fetched_at")
+            )
+            values.append(stamp)
+            self.connection.execute(
+                f"INSERT INTO chip_source_observations ({', '.join(columns)}) "
+                f"VALUES ({placeholders})",
+                values,
+            )
+            written += 1
+        return written
+
+    def read_latest_chip_source_observation(
+        self,
+        *,
+        thscode: str,
+        source: str,
+        endpoint: str,
+        adjustment_mode: str,
+        before: datetime | None = None,
+    ) -> Mapping[str, Any] | None:
+        """The newest observation for an exact caliber identity, optional as-of."""
+
+        query = """
+            SELECT * FROM chip_source_observations
+            WHERE thscode = ? AND source = ?
+              AND algorithm_or_endpoint = ? AND adjustment_mode = ?
+        """
+        parameters: list[Any] = [thscode, source, endpoint, adjustment_mode]
+        if before is not None:
+            query += " AND fetched_at < ?"
+            parameters.append(before)
+        query += " ORDER BY fetched_at DESC, computed_at DESC LIMIT 1"
+        cursor = self.connection.execute(query, parameters)
+        rows = cursor.fetchall()
+        if not rows:
+            return None
+        names = [item[0] for item in cursor.description]
+        return dict(zip(names, rows[0]))
+
+    # ------------------------------------------------------------------
+    # Sentiment snapshots (P2-5): append-only, one row per observation run.
+    # ------------------------------------------------------------------
+
+    def record_sentiment_snapshot(
+        self, payload: Mapping[str, Any], *, computed_at: datetime | None = None
+    ) -> int:
+        stamp = _aware_timestamp(
+            computed_at or datetime.now(timezone.utc), field="computed_at"
+        )
+        try:
+            self.connection.execute(
+                """
+                INSERT INTO sentiment_snapshots (
+                    trade_date, status, limit_up_count, limit_down_count,
+                    limit_break_count, break_rate_pct, max_ladder_days,
+                    ladder_ge_2, ladder_ge_3, seal_money_total, errors_json,
+                    algorithm, algorithm_version, pools_json, computed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    payload["trade_date"],
+                    payload["status"],
+                    payload.get("limit_up_count"),
+                    payload.get("limit_down_count"),
+                    payload.get("limit_break_count"),
+                    payload.get("break_rate_pct"),
+                    payload.get("max_ladder_days"),
+                    payload.get("ladder_ge_2"),
+                    payload.get("ladder_ge_3"),
+                    payload.get("seal_money_total"),
+                    json.dumps(list(payload.get("errors", ()))),
+                    payload["algorithm"],
+                    payload["algorithm_version"],
+                    json.dumps(payload["pools"]),
+                    stamp,
+                ],
+            )
+        except duckdb.ConstraintException as exc:
+            raise ValueError(
+                "sentiment snapshot rewrite conflict: "
+                f"{payload.get('trade_date')} at {stamp.isoformat()} already exists"
+            ) from exc
+        return 1
+
+    def read_latest_sentiment_snapshot(
+        self, *, trade_date: str
+    ) -> Mapping[str, Any] | None:
+        cursor = self.connection.execute(
+            """
+            SELECT * FROM sentiment_snapshots
+            WHERE trade_date = ? ORDER BY computed_at DESC LIMIT 1
+            """,
+            [trade_date],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        names = [item[0] for item in cursor.description]
+        record = dict(zip(names, row))
+        return {
+            "trade_date": record["trade_date"],
+            "status": record["status"],
+            "limit_up_count": record["limit_up_count"],
+            "limit_down_count": record["limit_down_count"],
+            "limit_break_count": record["limit_break_count"],
+            "break_rate_pct": record["break_rate_pct"],
+            "max_ladder_days": record["max_ladder_days"],
+            "ladder_ge_2": record["ladder_ge_2"],
+            "ladder_ge_3": record["ladder_ge_3"],
+            "seal_money_total": record["seal_money_total"],
+            "errors": json.loads(record["errors_json"]),
+            "algorithm": record["algorithm"],
+            "algorithm_version": record["algorithm_version"],
+            "pools": json.loads(record["pools_json"]),
+            "computed_at": record["computed_at"].astimezone(timezone.utc).isoformat(),
+        }
+
+    # ------------------------------------------------------------------
+    # Research-layer persistence (P2-5): theses and sector views.  Append /
+    # identity-checked: the same (thesis_id, version) with different content
+    # must fail rather than silently rewrite a frozen research artifact.
+    # ------------------------------------------------------------------
+
+    def record_research_thesis(
+        self, payload: Mapping[str, Any], *, computed_at: datetime | None = None
+    ) -> int:
+        stamp = computed_at or datetime.now(timezone.utc)
+        try:
+            self.connection.execute(
+                """
+                INSERT INTO research_theses (
+                    thesis_id, version, title, scope, horizon,
+                    assumptions_json, invalidation_conditions_json, status,
+                    created_at, evidence_refs_json, research_only, computed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    payload["thesis_id"],
+                    payload["version"],
+                    payload["title"],
+                    payload["scope"],
+                    payload["horizon"],
+                    json.dumps(list(payload["assumptions"])),
+                    json.dumps(list(payload["invalidation_conditions"])),
+                    payload["status"],
+                    _aware_timestamp(payload["created_at"], field="created_at"),
+                    json.dumps(list(payload["evidence_refs"])),
+                    bool(payload.get("research_only", True)),
+                    stamp,
+                ],
+            )
+        except duckdb.ConstraintException as exc:
+            # 冻结研究工件的同版本重写必须显式语义化：任何上游宽泛的
+            # except Exception 都不能把它当普通失败吞掉。
+            raise ValueError(
+                "research artifact rewrite conflict: "
+                f"{payload.get('thesis_id')} version {payload.get('version')} already exists"
+            ) from exc
+        return 1
+
+    def read_research_thesis(
+        self, *, thesis_id: str, version: int | None = None
+    ) -> Mapping[str, Any] | None:
+        if version is None:
+            cursor = self.connection.execute(
+                """
+                SELECT * FROM research_theses
+                WHERE thesis_id = ? ORDER BY version DESC LIMIT 1
+                """,
+                [thesis_id],
+            )
+        else:
+            cursor = self.connection.execute(
+                """
+                SELECT * FROM research_theses
+                WHERE thesis_id = ? AND version = ?
+                """,
+                [thesis_id, version],
+            )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        names = [item[0] for item in cursor.description]
+        record = dict(zip(names, row))
+        return {
+            "object_type": "research_thesis",
+            "thesis_id": record["thesis_id"],
+            "version": record["version"],
+            "title": record["title"],
+            "scope": record["scope"],
+            "horizon": record["horizon"],
+            "assumptions": json.loads(record["assumptions_json"]),
+            "invalidation_conditions": json.loads(
+                record["invalidation_conditions_json"]
+            ),
+            "status": record["status"],
+            "created_at": record["created_at"].isoformat(),
+            "evidence_refs": json.loads(record["evidence_refs_json"]),
+            "research_only": record["research_only"],
+        }
+
+    def record_sector_view(
+        self, payload: Mapping[str, Any], *, computed_at: datetime | None = None
+    ) -> int:
+        stamp = computed_at or datetime.now(timezone.utc)
+        try:
+            self.connection.execute(
+                """
+                INSERT INTO sector_views (
+                    view_id, thesis_id, sector_id, version, trade_date,
+                    market_regime, sector_stage, relative_strength,
+                    breadth_evidence_json, core_symbols_json, source_gate_json,
+                    evidence_refs_json, status, as_of, generated_at,
+                    research_only, computed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    payload["view_id"],
+                    payload["thesis_id"],
+                    payload["sector_id"],
+                    payload["version"],
+                    payload["trade_date"],
+                    payload["market_regime"],
+                    payload["sector_stage"],
+                    payload.get("relative_strength"),
+                    json.dumps(list(payload["breadth_evidence"])),
+                    json.dumps(list(payload["core_symbols"])),
+                    json.dumps(payload["source_gate"]),
+                    json.dumps(list(payload["evidence_refs"])),
+                    payload["status"],
+                    _aware_timestamp(payload["as_of"], field="as_of"),
+                    _aware_timestamp(payload["generated_at"], field="generated_at"),
+                    bool(payload.get("research_only", True)),
+                    stamp,
+                ],
+            )
+        except duckdb.ConstraintException as exc:
+            raise ValueError(
+                "research artifact rewrite conflict: "
+                f"sector view {payload.get('view_id')} already exists"
+            ) from exc
+        return 1
+
+    def read_sector_view(self, *, view_id: str) -> Mapping[str, Any] | None:
+        cursor = self.connection.execute(
+            "SELECT * FROM sector_views WHERE view_id = ?",
+            [view_id],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        names = [item[0] for item in cursor.description]
+        record = dict(zip(names, row))
+        return {
+            "object_type": "sector_view",
+            "view_id": record["view_id"],
+            "thesis_id": record["thesis_id"],
+            "sector_id": record["sector_id"],
+            "version": record["version"],
+            "trade_date": record["trade_date"],
+            "market_regime": record["market_regime"],
+            "sector_stage": record["sector_stage"],
+            "relative_strength": record["relative_strength"],
+            "breadth_evidence": json.loads(record["breadth_evidence_json"]),
+            "core_symbols": json.loads(record["core_symbols_json"]),
+            "source_gate": json.loads(record["source_gate_json"]),
+            "evidence_refs": json.loads(record["evidence_refs_json"]),
+            "status": record["status"],
+            "as_of": record["as_of"].isoformat(),
+            "generated_at": record["generated_at"].isoformat(),
+            "research_only": record["research_only"],
+        }
+
+    def upsert_suspension_events(self, events: Iterable[Mapping[str, Any]]) -> int:
+        """Record suspension windows, closing open ones as evidence arrives.
+
+        A window may be *closed* by a later observation (``end_date`` goes from
+        NULL to a date) but is never reopened: resuming is one-way, and a row
+        that flipped back to open would silently re-lock lots that had already
+        unlocked.  That is why an existing ``end_date`` wins over a new one.
+        """
+        rows = [self._suspension_row(event) for event in events]
+        if not rows:
+            return 0
+        self.connection.executemany(
+            """
+            INSERT INTO suspension_events (
+                symbol, start_date, end_date, expected_resume_date,
+                duration_kind, reason, source, observed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (symbol, start_date) DO UPDATE SET
+                end_date = COALESCE(suspension_events.end_date, excluded.end_date),
+                expected_resume_date = COALESCE(
+                    excluded.expected_resume_date,
+                    suspension_events.expected_resume_date
+                ),
+                duration_kind = excluded.duration_kind,
+                reason = excluded.reason,
+                source = excluded.source,
+                observed_at = excluded.observed_at
+            """,
+            rows,
+        )
+        return len(rows)
+
+    def load_suspension_calendar(self) -> SuspensionCalendar:
+        """Every persisted suspension window, as a per-symbol calendar."""
+        return load_suspension_calendar(self.connection)
+
+    @staticmethod
+    def _suspension_row(event: Mapping[str, Any]) -> tuple[Any, ...]:
+        if not isinstance(event, Mapping):
+            raise ValueError("suspension event must be an object")
+        start = _iso_date(event.get("start_date"), field="start_date")
+        raw_end = event.get("end_date")
+        end = None if raw_end is None else _iso_date(raw_end, field="end_date")
+        if end is not None and end < start:
+            raise ValueError("suspension event ends before it starts")
+        raw_resume = event.get("expected_resume_date")
+        resume = (
+            None
+            if raw_resume is None
+            else _iso_date(raw_resume, field="expected_resume_date")
+        )
+        return (
+            _symbol(event.get("symbol"), field="symbol"),
+            start,
+            end,
+            resume,
+            str(event.get("duration_kind") or ""),
+            str(event.get("reason") or ""),
+            str(event.get("source") or ""),
+            _aware_timestamp(event.get("observed_at"), field="observed_at"),
         )
 
     def write_source_status(
@@ -649,6 +1649,7 @@ class DuckDBStore:
             "unavailable",
             "conflict",
             "single_source",
+            "diverged",
         }:
             raise ValueError(f"unsupported source status: {observation.status}")
         issue = observation_issue(observation)
@@ -667,25 +1668,347 @@ class DuckDBStore:
         if last_success_at is not None and last_success_at > observation.checked_at:
             raise ValueError("last_success_at cannot be after checked_at")
 
-        self.connection.execute(
-            """INSERT OR REPLACE INTO source_status
-            (thscode, data_kind, source, status, checked_at, last_success_at,
-             provider, requested_adjust, effective_adjust, error_message, data_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        values = [
+            thscode,
+            data_kind,
+            source,
+            observation.status,
+            _naive_utc(observation.checked_at),
+            _naive_utc(last_success_at),
+            observation.provider,
+            observation.requested_adjust,
+            observation.effective_adjust,
+            observation.error_message,
+            observation.data_date,
+            observation.content_hash,
+        ]
+        observation_bytes = json.dumps(
             [
-                thscode,
-                data_kind,
-                source,
-                observation.status,
-                _naive_utc(observation.checked_at),
-                _naive_utc(last_success_at),
-                observation.provider,
-                observation.requested_adjust,
-                observation.effective_adjust,
-                observation.error_message,
-                observation.data_date,
+                value.isoformat() if isinstance(value, datetime) else value
+                for value in values
             ],
-        )
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        observation_id = "sha256:" + hashlib.sha256(observation_bytes).hexdigest()
+
+        def _body() -> None:
+            same_time = self.connection.execute(
+                """SELECT observation_id FROM source_status_history
+                   WHERE thscode = ? AND data_kind = ? AND source = ? AND checked_at = ?""",
+                [thscode, data_kind, source, _naive_utc(observation.checked_at)],
+            ).fetchone()
+            if same_time is not None and same_time[0] != observation_id:
+                raise ValueError("immutable source status history conflict")
+            history = self.connection.execute(
+                "SELECT thscode, data_kind, source, status, checked_at, last_success_at, provider, requested_adjust, effective_adjust, error_message, data_date, content_hash FROM source_status_history WHERE observation_id = ?",
+                [observation_id],
+            ).fetchone()
+            if same_time is None and history is None:
+                self.connection.execute(
+                    """INSERT INTO source_status_history
+                    (observation_id, thscode, data_kind, source, status, checked_at,
+                     last_success_at, provider, requested_adjust, effective_adjust,
+                     error_message, data_date, content_hash, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [observation_id, *values, datetime.now(timezone.utc)],
+                )
+            self.connection.execute(
+                """INSERT OR REPLACE INTO source_status
+                (thscode, data_kind, source, status, checked_at, last_success_at,
+                 provider, requested_adjust, effective_adjust, error_message, data_date,
+                 content_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                values,
+            )
+
+        _execute_transaction(self.connection, _body)
+
+    def write_source_status_history(
+        self,
+        thscode: str,
+        data_kind: str,
+        observation: SourceObservation,
+    ) -> None:
+        """Append an immutable historical observation without changing current state."""
+
+        if not isinstance(observation, SourceObservation):
+            raise ValueError("observation must be a SourceObservation")
+        issue = observation_issue(observation)
+        if issue is not None:
+            raise ValueError(issue)
+        source = observation.source.strip().lower()
+        values = [
+            thscode,
+            data_kind,
+            source,
+            observation.status,
+            _naive_utc(observation.checked_at),
+            _naive_utc(observation.last_success_at),
+            observation.provider,
+            observation.requested_adjust,
+            observation.effective_adjust,
+            observation.error_message,
+            observation.data_date,
+            observation.content_hash,
+        ]
+        observation_bytes = json.dumps(
+            [
+                value.isoformat() if isinstance(value, datetime) else value
+                for value in values
+            ],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        observation_id = "sha256:" + hashlib.sha256(observation_bytes).hexdigest()
+
+        def _body() -> None:
+            same_time = self.connection.execute(
+                """SELECT observation_id FROM source_status_history
+                   WHERE thscode = ? AND data_kind = ? AND source = ? AND checked_at = ?""",
+                [thscode, data_kind, source, _naive_utc(observation.checked_at)],
+            ).fetchone()
+            if same_time is not None and same_time[0] != observation_id:
+                raise ValueError("immutable source status history conflict")
+            if same_time is not None:
+                return
+            self.connection.execute(
+                """INSERT INTO source_status_history
+                (observation_id, thscode, data_kind, source, status, checked_at,
+                 last_success_at, provider, requested_adjust, effective_adjust,
+                 error_message, data_date, content_hash, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                [observation_id, *values, datetime.now(timezone.utc)],
+            )
+
+        _execute_transaction(self.connection, _body)
+
+    def write_operations_metrics(
+        self, rows: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Persist operations metric rows (P3-2 / TODO:754).
+
+        Identity is ``(trade_date, session, metric_key, run_id)``.  Replaying
+        the same key with the same value and detail is an idempotent no-op;
+        the same key with different content raises (history is never
+        overwritten).  Returns the rows that were actually inserted.
+        """
+
+        prepared: list[tuple[Any, ...]] = []
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise ValueError("operations metric rows must be mappings")
+            trade_date = str(row.get("trade_date", "")).strip()
+            session = str(row.get("session", "")).strip()
+            metric_key = str(row.get("metric_key", "")).strip()
+            run_id = str(row.get("run_id", "")).strip()
+            if not trade_date or not session or not metric_key or not run_id:
+                raise ValueError(
+                    "operations metrics require trade_date, session, metric_key, run_id"
+                )
+            metric_value = row.get("metric_value")
+            if metric_value is not None:
+                if isinstance(metric_value, bool):
+                    raise ValueError("operations metric values must be numeric or null")
+                metric_value = float(metric_value)
+                if metric_value != metric_value or metric_value in {
+                    float("inf"),
+                    float("-inf"),
+                }:
+                    raise ValueError("operations metric values must be finite")
+            detail = row.get("detail", {})
+            if not isinstance(detail, Mapping):
+                raise ValueError("operations metric detail must be an object")
+            detail_json = json.dumps(
+                detail, ensure_ascii=False, sort_keys=True, allow_nan=False
+            )
+            created_at = row.get("created_at")
+            if created_at is None:
+                created_at = datetime.now(timezone.utc)
+            if not isinstance(created_at, datetime):
+                raise ValueError("operations metrics created_at must be a datetime")
+            if created_at.tzinfo is None or created_at.utcoffset() is None:
+                raise ValueError("operations metrics created_at must be timezone-aware")
+            prepared.append(
+                (
+                    trade_date,
+                    session,
+                    metric_key,
+                    metric_value,
+                    detail_json,
+                    run_id,
+                    _naive_utc(created_at),
+                )
+            )
+
+        inserted: list[dict[str, Any]] = []
+
+        def _body() -> None:
+            for values in prepared:
+                existing = self.connection.execute(
+                    """SELECT metric_value, detail_json FROM operations_metrics
+                       WHERE trade_date = ? AND session = ? AND metric_key = ? AND run_id = ?""",
+                    [values[0], values[1], values[2], values[5]],
+                ).fetchone()
+                if existing is not None:
+                    existing_value = existing[0]
+                    existing_detail = str(existing[1])
+                    same_value = (existing_value is None and values[3] is None) or (
+                        existing_value is not None
+                        and values[3] is not None
+                        and float(existing_value) == values[3]
+                    )
+                    if not same_value or existing_detail != values[4]:
+                        raise ValueError(
+                            "immutable operations metrics conflict: "
+                            f"{values[0]}/{values[1]}/{values[2]}/{values[5]}"
+                        )
+                    continue
+                self.connection.execute(
+                    """INSERT INTO operations_metrics
+                       (trade_date, session, metric_key, metric_value, detail_json,
+                        run_id, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    list(values),
+                )
+                inserted.append(
+                    {
+                        "trade_date": values[0],
+                        "session": values[1],
+                        "metric_key": values[2],
+                        "metric_value": values[3],
+                        "detail": json.loads(values[4]),
+                        "run_id": values[5],
+                    }
+                )
+
+        _execute_transaction(self.connection, _body)
+        return inserted
+
+    def load_operations_metrics(
+        self,
+        *,
+        trade_date: str | None = None,
+        session: str | None = None,
+        metric_key: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if trade_date is not None:
+            clauses.append("trade_date = ?")
+            params.append(trade_date)
+        if session is not None:
+            clauses.append("session = ?")
+            params.append(session)
+        if metric_key is not None:
+            clauses.append("metric_key = ?")
+            params.append(metric_key)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self.connection.execute(
+            f"""SELECT trade_date, session, metric_key, metric_value, detail_json,
+                       run_id, created_at
+                FROM operations_metrics {where}
+                ORDER BY trade_date, session, metric_key, run_id""",
+            params,
+        ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                detail = json.loads(str(row[4]))
+            except json.JSONDecodeError:
+                detail = {"_raw": str(row[4])}
+            created_at = row[6]
+            result.append(
+                {
+                    "trade_date": row[0],
+                    "session": row[1],
+                    "metric_key": row[2],
+                    "metric_value": row[3],
+                    "detail": detail,
+                    "run_id": row[5],
+                    "created_at": created_at.isoformat()
+                    if isinstance(created_at, datetime)
+                    else str(created_at),
+                }
+            )
+        return result
+
+    def write_sector_memberships(self, rows: Sequence[Mapping[str, Any]]) -> int:
+        """Persist sector memberships (batch 36); idempotent per (as_of, code, sector)."""
+
+        from panfeng.screening.sector_map import SectorMapBlockedError
+
+        written = 0
+
+        def _body() -> None:
+            nonlocal written
+            for row in rows:
+                if not isinstance(row, Mapping):
+                    raise SectorMapBlockedError(
+                        "sector membership rows must be objects"
+                    )
+                as_of = row.get("as_of_date")
+                thscode = str(row.get("thscode", "")).strip()
+                sector_type = str(row.get("sector_type", "")).strip()
+                sector_code = str(row.get("sector_code", "")).strip()
+                sector_name = row.get("sector_name")
+                source = str(row.get("source", "")).strip() or "hithink"
+                if not as_of or not thscode or not sector_type or not sector_code:
+                    raise SectorMapBlockedError(
+                        "sector membership requires as_of_date/thscode/sector_type/sector_code"
+                    )
+                existing = self.connection.execute(
+                    """SELECT sector_name, source FROM sector_memberships
+                       WHERE as_of_date = ? AND thscode = ? AND sector_type = ? AND sector_code = ?""",
+                    [as_of, thscode, sector_type, sector_code],
+                ).fetchone()
+                if existing is not None:
+                    if (existing[0] or None) != (sector_name or None) or existing[
+                        1
+                    ] != source:
+                        raise SectorMapBlockedError(
+                            f"immutable sector membership conflict: {as_of}/{thscode}/{sector_code}"
+                        )
+                    continue
+                self.connection.execute(
+                    """INSERT INTO sector_memberships
+                       (as_of_date, thscode, sector_type, sector_code, sector_name,
+                        source, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        as_of,
+                        thscode,
+                        sector_type,
+                        sector_code,
+                        sector_name,
+                        source,
+                        datetime.now(timezone.utc),
+                    ],
+                )
+                written += 1
+
+        _execute_transaction(self.connection, _body)
+        return written
+
+    def load_sector_memberships(
+        self, *, thscode: str, as_of_date: str
+    ) -> list[dict[str, Any]]:
+        rows = self.connection.execute(
+            """SELECT sector_type, sector_code, sector_name, source
+               FROM sector_memberships
+               WHERE thscode = ? AND as_of_date = ?
+               ORDER BY sector_type, sector_code""",
+            [thscode, as_of_date],
+        ).fetchall()
+        return [
+            {
+                "sector_type": row[0],
+                "sector_code": row[1],
+                "sector_name": row[2],
+                "source": row[3],
+            }
+            for row in rows
+        ]
 
     def index_daily_report(
         self, run: Mapping[str, Any], signals: Iterable[Mapping[str, Any]]
@@ -845,6 +2168,7 @@ class DuckDBStore:
             effective_adjust=row[6],
             error_message=row[7],
             data_date=row[8].isoformat() if row[8] else None,
+            content_hash=row[9],
         )
 
     def read_source_status(self, thscode: str, data_kind: str) -> list[tuple[Any, ...]]:
@@ -857,10 +2181,91 @@ class DuckDBStore:
             [thscode, data_kind],
         ).fetchall()
 
+    def read_source_status_as_of(
+        self,
+        thscode: str,
+        data_kind: str,
+        *,
+        checked_at: datetime,
+    ) -> list[SourceObservation]:
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        rows = self.connection.execute(
+            """SELECT source, status, checked_at, last_success_at, provider,
+                      requested_adjust, effective_adjust, error_message, data_date,
+                      content_hash
+               FROM (
+                   SELECT *, ROW_NUMBER() OVER (
+                       PARTITION BY source ORDER BY checked_at DESC, observation_id DESC
+                   ) AS point_in_time_rank
+                   FROM source_status_history
+                   WHERE thscode = ? AND data_kind = ? AND checked_at <= ?
+               )
+               WHERE point_in_time_rank = 1
+               ORDER BY source""",
+            [thscode, data_kind, _naive_utc(checked_at)],
+        ).fetchall()
+        return [self._source_observation_from_storage_row(row) for row in rows]
+
+    def write_universe_snapshot(self, manifest: FrozenRunInputManifest) -> None:
+        if not isinstance(manifest, FrozenRunInputManifest):
+            raise ValueError("universe snapshot must be a FrozenRunInputManifest")
+        payload = manifest.payload
+        if payload.get("artifact_type") != "point_in_time_universe":
+            raise ValueError("universe snapshot artifact type is invalid")
+        as_of_value = payload.get("as_of")
+        if not isinstance(as_of_value, str):
+            raise ValueError("universe snapshot as_of is invalid")
+        as_of_date = date.fromisoformat(as_of_value)
+        manifest_json = json.dumps(
+            manifest.to_dict(),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        existing = self.connection.execute(
+            "SELECT manifest_digest, manifest_json FROM universe_snapshots WHERE as_of_date = ?",
+            [as_of_date],
+        ).fetchone()
+        if existing is not None:
+            if existing != (manifest.digest, manifest_json):
+                raise ValueError("immutable point-in-time universe conflict")
+            return
+        self.connection.execute(
+            "INSERT INTO universe_snapshots VALUES (?, ?, ?, ?)",
+            [as_of_date, manifest.digest, manifest_json, datetime.now(timezone.utc)],
+        )
+
+    def read_universe_snapshot(self, as_of_date: date) -> FrozenRunInputManifest | None:
+        row = self.connection.execute(
+            "SELECT manifest_json FROM universe_snapshots WHERE as_of_date = ?",
+            [as_of_date],
+        ).fetchone()
+        if row is None:
+            return None
+        value = json.loads(row[0])
+        if not isinstance(value, Mapping):
+            raise ValueError("persisted universe snapshot is invalid")
+        return FrozenRunInputManifest.from_dict(value)
+
+    def _read_source_observation_rows(
+        self, thscode: str, data_kind: str
+    ) -> list[tuple[Any, ...]]:
+        return self.connection.execute(
+            """SELECT source, status, checked_at, last_success_at, provider,
+                      requested_adjust, effective_adjust, error_message, data_date,
+                      content_hash
+               FROM source_status
+               WHERE thscode = ? AND data_kind = ?
+               ORDER BY source""",
+            [thscode, data_kind],
+        ).fetchall()
+
     def read_all_source_status(self) -> list[tuple[str, str, SourceObservation]]:
         rows = self.connection.execute(
             """SELECT thscode, data_kind, source, status, checked_at, last_success_at, provider,
-                      requested_adjust, effective_adjust, error_message, data_date
+                      requested_adjust, effective_adjust, error_message, data_date,
+                      content_hash
                FROM source_status
                ORDER BY thscode, data_kind, source"""
         ).fetchall()
@@ -877,14 +2282,195 @@ class DuckDBStore:
         require_dual: bool = False,
         conflict: bool = False,
     ):
-        rows = self.read_source_status(thscode, data_kind)
+        rows = self._read_source_observation_rows(thscode, data_kind)
         observations = [self._source_observation_from_storage_row(row) for row in rows]
         return evaluate(observations, require_dual=require_dual, conflict=conflict)
+
+    def write_fact_provenance(
+        self,
+        manifest: FrozenRunInputManifest,
+        facts: Iterable[DailyBarFact],
+    ) -> None:
+        rows = [_fact_provenance_row(manifest, fact) for fact in facts]
+        if len({row["fact_key"] for row in rows}) != len(rows):
+            raise ValueError("duplicate fact_key")
+
+        def _body() -> None:
+            for row in rows:
+                existing = self.connection.execute(
+                    """SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                              requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                              effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                              high, low, close, volume, turnover, timestamp_ms
+                       FROM fact_provenance
+                       WHERE run_id = ? AND fact_key = ?""",
+                    [row["run_id"], row["fact_key"]],
+                ).fetchone()
+                if existing is not None:
+                    _ensure_matching_row(
+                        _stored_fact_provenance_row(existing),
+                        row,
+                        conflict_label="fact provenance",
+                    )
+                    continue
+                conflicting = self.connection.execute(
+                    """SELECT 1 FROM fact_provenance
+                       WHERE fact_key = ? AND checked_at = ?
+                         AND (close IS DISTINCT FROM ? OR raw_content_hash IS DISTINCT FROM ?)
+                       LIMIT 1""",
+                    [
+                        row["fact_key"],
+                        _naive_utc(row["checked_at"]),
+                        row["close"],
+                        row["raw_content_hash"],
+                    ],
+                ).fetchone()
+                if conflicting is not None:
+                    raise ValueError("immutable fact provenance history conflict")
+                self.connection.execute(
+                    """INSERT INTO fact_provenance
+                    (run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                     requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                     effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                     high, low, close, volume, turnover, timestamp_ms, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        row["run_id"],
+                        row["manifest_digest"],
+                        row["fact_key"],
+                        row["thscode"],
+                        row["asset_type"],
+                        row["data_kind"],
+                        row["source"],
+                        _naive_utc(row["requested_at"]),
+                        _naive_utc(row["checked_at"]),
+                        _naive_utc(row["as_of"]),
+                        row["data_date"],
+                        row["timezone"],
+                        row["requested_adjust"],
+                        row["effective_adjust"],
+                        row["raw_path"],
+                        row["raw_content_hash"],
+                        row["reason_codes_json"],
+                        row["open"],
+                        row["high"],
+                        row["low"],
+                        row["close"],
+                        row["volume"],
+                        row["turnover"],
+                        row["timestamp_ms"],
+                        datetime.now(timezone.utc),
+                    ],
+                )
+
+        _execute_transaction(self.connection, _body)
+
+    def read_fact_provenance(self, run_id: str) -> list[DailyBarFact]:
+        rows = self.connection.execute(
+            """SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                      requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                      effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                      high, low, close, volume, turnover, timestamp_ms
+               FROM fact_provenance
+               WHERE run_id = ?
+               ORDER BY fact_key""",
+            [run_id],
+        ).fetchall()
+        return [
+            _daily_bar_fact_from_stored(_stored_fact_provenance_row(row))
+            for row in rows
+        ]
+
+    def read_fact_provenance_as_of(
+        self,
+        *,
+        thscodes: tuple[str, ...],
+        data_date: date,
+        checked_at: datetime,
+    ) -> list[DailyBarFact]:
+        if not thscodes:
+            return []
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        normalized = tuple(sorted({str(value).strip().upper() for value in thscodes}))
+        if any(not value for value in normalized):
+            raise ValueError("thscodes must contain non-empty strings")
+        placeholders = ",".join("?" for _ in normalized)
+        rows = self.connection.execute(
+            f"""SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                       requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                       effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                       high, low, close, volume, turnover, timestamp_ms
+                FROM (
+                    SELECT *, ROW_NUMBER() OVER (
+                        PARTITION BY fact_key ORDER BY checked_at DESC, run_id DESC
+                    ) AS point_in_time_rank
+                    FROM fact_provenance
+                    WHERE thscode IN ({placeholders})
+                      AND data_date = ?
+                      AND checked_at <= ?
+                )
+                WHERE point_in_time_rank = 1
+                ORDER BY fact_key""",
+            [*normalized, data_date, _naive_utc(checked_at)],
+        ).fetchall()
+        return [
+            _daily_bar_fact_from_stored(_stored_fact_provenance_row(row))
+            for row in rows
+        ]
+
+    def read_fact_history_as_of(
+        self,
+        *,
+        thscode: str,
+        end_date: date,
+        checked_at: datetime,
+        source: str,
+        adjust: str,
+    ) -> list[DailyBarFact]:
+        if checked_at.tzinfo is None or checked_at.utcoffset() is None:
+            raise ValueError("checked_at must be timezone-aware")
+        rows = self.connection.execute(
+            """SELECT run_id, manifest_digest, fact_key, thscode, asset_type, data_kind, source,
+                      requested_at, checked_at, as_of, data_date, timezone, requested_adjust,
+                      effective_adjust, raw_path, raw_content_hash, reason_codes_json, open,
+                      high, low, close, volume, turnover, timestamp_ms
+               FROM (
+                   SELECT *, ROW_NUMBER() OVER (
+                       PARTITION BY fact_key ORDER BY checked_at DESC, run_id DESC
+                   ) AS point_in_time_rank
+                   FROM fact_provenance
+                   WHERE thscode = ?
+                     AND data_kind = 'daily_history'
+                    AND data_date <= ?
+                    AND checked_at <= ?
+                    AND requested_at <= ?
+                    AND as_of <= ?
+                     AND source = ?
+                     AND effective_adjust = ?
+               )
+               WHERE point_in_time_rank = 1
+               ORDER BY data_date, fact_key""",
+            [
+                thscode,
+                end_date,
+                _naive_utc(checked_at),
+                _naive_utc(checked_at),
+                _naive_utc(checked_at),
+                source.lower(),
+                adjust,
+            ],
+        ).fetchall()
+        return [
+            _daily_bar_fact_from_stored(_stored_fact_provenance_row(row))
+            for row in rows
+        ]
 
     def count(self, table: str) -> int:
         if table not in ALL_TABLES:
             raise ValueError(f"unsupported table: {table}")
         _validate_identifier(table, "table")
         result = self.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
-        assert result is not None
+        if result is None:
+            raise AssertionError("duckdb count returned no row")
         return int(result[0])

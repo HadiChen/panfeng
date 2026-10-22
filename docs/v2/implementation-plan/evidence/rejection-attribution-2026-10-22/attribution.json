@@ -1,0 +1,1843 @@
+{
+ "summary": {
+  "since": "2026-09-24",
+  "n_days": 12,
+  "n_candidate_days": 96,
+  "days": [
+   {
+    "day": "2026-09-28",
+    "report": "2026-09-28-close-20260928T093222000000Z",
+    "market": "unknown",
+    "sectors_retreat": 0,
+    "sectors_total": 0,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-08",
+    "report": "2026-10-08-close-20261008T093159000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-09",
+    "report": "2026-10-09-close-20261009T093208000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-12",
+    "report": "2026-10-12-close-20261012T095700000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-13",
+    "report": "2026-10-13-close-20261013T093203000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-14",
+    "report": "2026-10-14-close-20261014T093210000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-15",
+    "report": "2026-10-15-close-20261015T093247000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-16",
+    "report": "2026-10-16-close-20261016T093240000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-19",
+    "report": "2026-10-19-close-20261019T093214000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-20",
+    "report": "2026-10-20-close-20261020T093221000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-21",
+    "report": "2026-10-21-close-20261021T093222000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   },
+   {
+    "day": "2026-10-22",
+    "report": "2026-10-22-intraday-20261022T063152000000Z",
+    "market": "weak",
+    "sectors_retreat": 4,
+    "sectors_total": 4,
+    "candidates": 8
+   }
+  ],
+  "market_state_days": {
+   "unknown": 1,
+   "weak": 11
+  },
+  "routing_counter": {
+   "null": 24,
+   "watch_or_reject": 72
+  },
+  "routed_to_offensive_setup_candidate_days": 24,
+  "structure_rule_counter": {
+   "null": 24,
+   "hard_breakdown": 72
+  },
+  "failed_condition_freq": {
+   "condition_failed:core_setup_unconfirmed": 72
+  },
+  "veto_freq": {
+   "source_conflict": 72,
+   "missing_core_evidence": 72
+  },
+  "market_env_rejection_share_pct": 75.0,
+  "symbols_stable_watch_or_reject": [
+   "000426.SZ",
+   "000603.SZ",
+   "002156.SZ",
+   "002185.SZ",
+   "002837.SZ",
+   "600183.SH",
+   "600584.SH",
+   "601899.SH"
+  ],
+  "note_on_veto": "watch_or_reject 的 veto(source_conflict/missing_core_evidence) 来自 SETUP_SPECS 的静态模板声明（setup_evaluator.py），是占位语义，不代表当日真实发生数据冲突；不计入规则/数据类否决。"
+ },
+ "candidate_records": [
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-09-28",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": null,
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "unknown"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-08",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-09",
+   "symbol": null,
+   "setup_type": null,
+   "structure_rule": null,
+   "structure_transition": null,
+   "classification": "watch_only",
+   "stage": null,
+   "failed_conditions": [],
+   "vetoes": [],
+   "trigger_price": null,
+   "invalidation_price": null,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 34.4825,
+   "invalidation_price": 30.24,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 32.8745,
+   "invalidation_price": 28.52,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 58.726,
+   "invalidation_price": 53.21,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.738999999999997,
+   "invalidation_price": 15.22,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 58.811,
+   "invalidation_price": 48.85,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 141.0085,
+   "invalidation_price": 120.0,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 67.537,
+   "invalidation_price": 59.99,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-12",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_candidate",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.455000000000002,
+   "invalidation_price": 29.37,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 34.126,
+   "invalidation_price": 30.24,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 32.585499999999996,
+   "invalidation_price": 28.52,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 58.459500000000006,
+   "invalidation_price": 53.21,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.6995,
+   "invalidation_price": 15.22,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 58.035000000000004,
+   "invalidation_price": 48.85,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 139.728,
+   "invalidation_price": 120.0,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 67.0975,
+   "invalidation_price": 59.99,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-13",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.3315,
+   "invalidation_price": 29.37,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 33.7045,
+   "invalidation_price": 29.29,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 32.29,
+   "invalidation_price": 28.52,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 58.129999999999995,
+   "invalidation_price": 51.73,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.637,
+   "invalidation_price": 14.72,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 57.248000000000005,
+   "invalidation_price": 47.26,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 138.3955,
+   "invalidation_price": 119.63,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 66.60249999999999,
+   "invalidation_price": 58.65,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-14",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.1375,
+   "invalidation_price": 29.37,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 33.166000000000004,
+   "invalidation_price": 27.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.877500000000005,
+   "invalidation_price": 27.05,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 57.7,
+   "invalidation_price": 49.75,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.537,
+   "invalidation_price": 14.17,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 56.36,
+   "invalidation_price": 44.67,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 136.71800000000002,
+   "invalidation_price": 114.61,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 66.048,
+   "invalidation_price": 57.5,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-15",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.8865,
+   "invalidation_price": 29.37,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 32.668,
+   "invalidation_price": 27.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.4995,
+   "invalidation_price": 27.05,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 57.21650000000001,
+   "invalidation_price": 48.67,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.419500000000003,
+   "invalidation_price": 14.03,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 55.541,
+   "invalidation_price": 44.67,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 135.1,
+   "invalidation_price": 114.6,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 65.49249999999999,
+   "invalidation_price": 56.96,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-16",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.677,
+   "invalidation_price": 29.37,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 32.309000000000005,
+   "invalidation_price": 27.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.189,
+   "invalidation_price": 27.05,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 56.699,
+   "invalidation_price": 47.65,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.304,
+   "invalidation_price": 13.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 54.7365,
+   "invalidation_price": 44.46,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 133.56,
+   "invalidation_price": 114.6,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 64.925,
+   "invalidation_price": 56.34,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-19",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.553500000000003,
+   "invalidation_price": 29.37,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.964999999999996,
+   "invalidation_price": 27.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.871999999999996,
+   "invalidation_price": 27.05,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 56.265499999999996,
+   "invalidation_price": 47.65,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.2215,
+   "invalidation_price": 13.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 53.97800000000001,
+   "invalidation_price": 44.46,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 132.12150000000003,
+   "invalidation_price": 114.6,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 64.4735,
+   "invalidation_price": 56.34,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-20",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.394,
+   "invalidation_price": 29.06,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.634000000000004,
+   "invalidation_price": 27.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.586000000000002,
+   "invalidation_price": 27.05,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 55.783500000000004,
+   "invalidation_price": 47.65,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.116000000000003,
+   "invalidation_price": 13.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 53.243500000000004,
+   "invalidation_price": 44.46,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 130.5585,
+   "invalidation_price": 114.6,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 63.994499999999995,
+   "invalidation_price": 56.34,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-21",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.253500000000003,
+   "invalidation_price": 28.87,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "000426.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 31.200499999999998,
+   "invalidation_price": 27.83,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "000603.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.1235,
+   "invalidation_price": 26.02,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "002156.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 55.233999999999995,
+   "invalidation_price": 47.65,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "002185.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 16.057499999999997,
+   "invalidation_price": 13.89,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "002837.SZ",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 52.342499999999994,
+   "invalidation_price": 44.01,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "600183.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 128.419,
+   "invalidation_price": 111.69,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "600584.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 63.4735,
+   "invalidation_price": 56.34,
+   "market": "weak"
+  },
+  {
+   "day": "2026-10-22",
+   "symbol": "601899.SH",
+   "setup_type": "watch_or_reject",
+   "structure_rule": "hard_breakdown",
+   "structure_transition": "stage_confirmed",
+   "classification": "watch_only",
+   "stage": "breakdown",
+   "failed_conditions": [
+    "condition_failed:core_setup_unconfirmed"
+   ],
+   "vetoes": [
+    "source_conflict",
+    "missing_core_evidence"
+   ],
+   "trigger_price": 30.0365,
+   "invalidation_price": 27.83,
+   "market": "weak"
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from copy import deepcopy
 import importlib
 import json
@@ -8,6 +9,8 @@ from datetime import date, datetime, timezone
 import shutil
 from pathlib import Path
 import threading
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -24,7 +27,18 @@ GENERATED_AT = "2026-08-26T07:10:00+00:00"
 REPORT_ID = "2026-08-26-close-20260826T071000123456Z"
 
 
-def _gate_dict(*, sources: list[str], checked_at: datetime, data_date: str, status: str = "available") -> dict[str, object]:
+@contextmanager
+def _fake_open_snapshot_store(path: Path):
+    yield SimpleNamespace(path=Path(path), read_only=True)
+
+
+def _gate_dict(
+    *,
+    sources: list[str],
+    checked_at: datetime,
+    data_date: str,
+    status: str = "available",
+) -> dict[str, Any]:
     observations = []
     for source in sources:
         observations.append(
@@ -39,7 +53,9 @@ def _gate_dict(*, sources: list[str], checked_at: datetime, data_date: str, stat
     gate = evaluate(observations, require_dual=len(sources) > 1)
     payload = source_gate_to_dict(
         gate,
-        required_sources=frozenset({"hithink"} if len(sources) == 1 else {"tencent", "eastmoney"}),
+        required_sources=frozenset(
+            {"hithink"} if len(sources) == 1 else {"tencent", "akshare"}
+        ),
         expected_data_date=data_date,
     )
     payload["status"] = status
@@ -53,11 +69,11 @@ def _candidate(
     signal_stage: str,
     action_strength: str,
     reason_codes: list[str],
-    daily_gate: dict[str, object],
-    intraday_gate: dict[str, object],
+    daily_gate: dict[str, Any],
+    intraday_gate: dict[str, Any],
     entry_band: dict[str, float] | None = None,
-    t1_plan: dict[str, object] | None = None,
-) -> dict[str, object]:
+    t1_plan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     return {
         "code": code,
         "name": f"name-{code}",
@@ -79,12 +95,12 @@ def _candidate(
 
 def _snapshot(
     *,
-    candidates: list[dict[str, object]],
-    data_integrity: dict[str, object] | None = None,
-    market_state: dict[str, object] | None = None,
-    sector_rotation: dict[str, object] | None = None,
-    fixed_watchlist: tuple[dict[str, object], ...] = (),
-    review: dict[str, object] | None = None,
+    candidates: list[dict[str, Any]],
+    data_integrity: dict[str, Any] | None = None,
+    market_state: dict[str, Any] | None = None,
+    sector_rotation: dict[str, Any] | None = None,
+    fixed_watchlist: tuple[dict[str, Any], ...] = (),
+    review: dict[str, Any] | None = None,
 ) -> ReportSnapshot:
     inputs = {
         "project_root": "<project>",
@@ -155,9 +171,14 @@ def _snapshot(
         },
         opportunity_pool={
             "candidate_count": len(candidates),
-            "actionable_count": sum(item["classification"] == "today_actionable" for item in candidates),
+            "actionable_count": sum(
+                item["classification"] == "today_actionable" for item in candidates
+            ),
             "blocked_count": sum(
-                any(code in {"daily_source_blocked", "intraday_confirmation_missing"} for code in item["reason_codes"])
+                any(
+                    code in {"daily_source_blocked", "intraday_confirmation_missing"}
+                    for code in item["reason_codes"]
+                )
                 for item in candidates
             ),
             "candidates": tuple(candidates),
@@ -200,8 +221,23 @@ def test_root_contract_and_finite_json():
         "final_actions",
         "review",
         "warnings",
+        "artifact_header",
     }
     assert report["schema_version"] == 1
+    # P3-2 / TODO:761: 每个新日报工件必须带完整公共头
+    header = report["artifact_header"]
+    assert header["run_id"] == REPORT_ID
+    assert header["schema_version"] == 1
+    assert header["status"] == report["decision_status"]
+    assert set(header) == {
+        "schema_version",
+        "run_id",
+        "upstream",
+        "algorithm_version",
+        "created_at",
+        "status",
+        "errors",
+    }
     assert report["report_type"] == "daily_decision_report"
     assert report["research_only"] is True
     assert report["offline"] is True
@@ -238,12 +274,18 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
         action_strength="actionable",
         reason_codes=["range_ma5_pullback"],
         daily_gate=akshare_gate,
-        intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=checked, data_date=TRADE_DATE_TEXT),
+        intraday_gate=_gate_dict(
+            sources=["tencent", "akshare"],
+            checked_at=checked,
+            data_date=TRADE_DATE_TEXT,
+        ),
         entry_band={"low": 10.1, "high": 10.5},
         t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
     )
 
-    report = build_daily_report(_snapshot(candidates=[candidate]), report_id=REPORT_ID, session="close")
+    report = build_daily_report(
+        _snapshot(candidates=[candidate]), report_id=REPORT_ID, session="close"
+    )
 
     assert report["decision_status"] == "ready"
     assert report["final_actions"][0]["executable"] is True
@@ -262,8 +304,16 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="pre_launch",
                         action_strength="small_watch",
                         reason_codes=["sector_prelaunch"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                        intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
+                        intraday_gate=_gate_dict(
+                            sources=["tencent", "akshare"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                     ),
                     _candidate(
                         "600183.SH",
@@ -271,8 +321,16 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="retreat",
                         action_strength="delete",
                         reason_codes=["retreat"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                        intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
+                        intraday_gate=_gate_dict(
+                            sources=["tencent", "akshare"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                     ),
                 ]
             ),
@@ -288,10 +346,22 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="right_side_confirmed",
                         action_strength="actionable",
                         reason_codes=["range_ma5_pullback"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                        intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
+                        intraday_gate=_gate_dict(
+                            sources=["tencent", "akshare"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                         entry_band={"low": 10.1, "high": 10.5},
-                        t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                        t1_plan={
+                            "buy_day": "today",
+                            "sell_earliest": "next_trading_day",
+                            "note": "ok",
+                        },
                     )
                 ],
                 data_integrity={
@@ -314,10 +384,22 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="right_side_confirmed",
                         action_strength="actionable",
                         reason_codes=["range_ma5_pullback"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                        intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
+                        intraday_gate=_gate_dict(
+                            sources=["tencent", "akshare"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                         entry_band={"low": 10.1, "high": 10.5},
-                        t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                        t1_plan={
+                            "buy_day": "today",
+                            "sell_earliest": "next_trading_day",
+                            "note": "ok",
+                        },
                     ),
                     _candidate(
                         "600183.SH",
@@ -325,7 +407,11 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="right_side_confirmed",
                         action_strength="small_watch",
                         reason_codes=["intraday_confirmation_missing"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                         intraday_gate={
                             "status": "single_source",
                             "allowed": False,
@@ -346,7 +432,13 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                     "blocked_sections": ("opportunity_pool",),
                     "reason_codes": ("signal_artifact_missing",),
                     "source_gates": {},
-                    "failed_ingestions": ({"section": "opportunity_pool", "status": "blocked", "reason": "signal_artifact_missing"},),
+                    "failed_ingestions": (
+                        {
+                            "section": "opportunity_pool",
+                            "status": "blocked",
+                            "reason": "signal_artifact_missing",
+                        },
+                    ),
                 },
             ),
             "blocked",
@@ -361,7 +453,11 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="right_side_confirmed",
                         action_strength="small_watch",
                         reason_codes=["intraday_confirmation_missing", "alpha"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                         intraday_gate={
                             "status": "single_source",
                             "allowed": False,
@@ -375,8 +471,16 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
                         signal_stage="pre_launch",
                         action_strength="small_watch",
                         reason_codes=["sector_prelaunch"],
-                        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                        intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                        daily_gate=_gate_dict(
+                            sources=["hithink"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
+                        intraday_gate=_gate_dict(
+                            sources=["tencent", "akshare"],
+                            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                            data_date=TRADE_DATE_TEXT,
+                        ),
                     ),
                 ]
             ),
@@ -384,11 +488,16 @@ def test_akshare_daily_source_can_back_an_executable_candidate():
         ),
     ],
 )
-def test_decision_status_matrix(label: str, snapshot: ReportSnapshot, expected_status: str):
+def test_decision_status_matrix(
+    label: str, snapshot: ReportSnapshot, expected_status: str
+):
     report = build_daily_report(snapshot, report_id=REPORT_ID, session="close")
 
     assert report["decision_status"] == expected_status, label
-    assert report["opportunity_pool"]["candidate_count"] == snapshot.opportunity_pool["candidate_count"]
+    assert (
+        report["opportunity_pool"]["candidate_count"]
+        == snapshot.opportunity_pool["candidate_count"]
+    )
 
 
 def test_priority_and_non_executable_actions():
@@ -400,10 +509,22 @@ def test_priority_and_non_executable_actions():
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["range_ma5_pullback"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 10.1, "high": 10.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "ok",
+                },
             ),
             _candidate(
                 "600183.SH",
@@ -411,8 +532,16 @@ def test_priority_and_non_executable_actions():
                 signal_stage="pre_launch",
                 action_strength="small_watch",
                 reason_codes=["sector_prelaunch"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
             ),
             _candidate(
                 "159652.SZ",
@@ -420,8 +549,16 @@ def test_priority_and_non_executable_actions():
                 signal_stage="right_side_confirmed",
                 action_strength="small_watch",
                 reason_codes=["actionable_cap"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
             ),
         ]
     )
@@ -429,7 +566,11 @@ def test_priority_and_non_executable_actions():
     report = build_daily_report(snapshot, report_id=REPORT_ID, session="close")
     actions = report["final_actions"]
 
-    assert [item["action_type"] for item in actions] == ["actionable", "watch", "confirm"]
+    assert [item["action_type"] for item in actions] == [
+        "actionable",
+        "watch",
+        "confirm",
+    ]
     assert [item["code"] for item in actions] == ["002185.SZ", "600183.SH", "159652.SZ"]
     assert actions[0]["executable"] is True
     assert "entry_band" in actions[0]
@@ -451,10 +592,22 @@ def test_final_actions_deep_copy_attached_nested_values():
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["range_ma5_pullback"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 10.1, "high": 10.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "ok",
+                },
             )
         ]
     )
@@ -569,13 +722,18 @@ def test_final_actions_deep_copy_attached_nested_values():
                     "close": None,
                     "signal_classification": "not_evaluated",
                     "watch_status": "unavailable",
-                    "reason_codes": ("signal_not_evaluated", "watchlist_data_unavailable"),
+                    "reason_codes": (
+                        "signal_not_evaluated",
+                        "watchlist_data_unavailable",
+                    ),
                 },
             ),
         ),
     ],
 )
-def test_fixed_watchlist_mapping_contract_is_preserved(label: str, fixed_watchlist: tuple[dict[str, object], ...]):
+def test_fixed_watchlist_mapping_contract_is_preserved(
+    label: str, fixed_watchlist: tuple[dict[str, Any], ...]
+):
     report = build_daily_report(
         _snapshot(candidates=[], fixed_watchlist=fixed_watchlist),
         report_id=REPORT_ID,
@@ -614,7 +772,11 @@ def test_more_than_two_today_actionable_candidates_still_caps_executable_actions
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["first_blocked"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 intraday_gate={
                     "status": "single_source",
                     "allowed": False,
@@ -628,7 +790,11 @@ def test_more_than_two_today_actionable_candidates_still_caps_executable_actions
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["second_blocked"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 intraday_gate={
                     "status": "single_source",
                     "allowed": False,
@@ -642,10 +808,22 @@ def test_more_than_two_today_actionable_candidates_still_caps_executable_actions
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["third"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 30.1, "high": 30.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "ok",
+                },
             ),
             _candidate(
                 "300001.SZ",
@@ -653,8 +831,16 @@ def test_more_than_two_today_actionable_candidates_still_caps_executable_actions
                 signal_stage="pre_launch",
                 action_strength="small_watch",
                 reason_codes=["fill"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
             ),
         ]
     )
@@ -679,10 +865,22 @@ def test_more_than_two_executable_today_actionable_caps_third_to_non_executable(
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["one"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 10.1, "high": 10.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "ok",
+                },
             ),
             _candidate(
                 "600183.SH",
@@ -690,10 +888,22 @@ def test_more_than_two_executable_today_actionable_caps_third_to_non_executable(
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["two"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 20.1, "high": 20.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "ok",
+                },
             ),
             _candidate(
                 "159652.SZ",
@@ -701,10 +911,22 @@ def test_more_than_two_executable_today_actionable_caps_third_to_non_executable(
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["three"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 30.1, "high": 30.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "ok",
+                },
             ),
             _candidate(
                 "300001.SZ",
@@ -712,8 +934,16 @@ def test_more_than_two_executable_today_actionable_caps_third_to_non_executable(
                 signal_stage="pre_launch",
                 action_strength="small_watch",
                 reason_codes=["fill"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
             ),
         ]
     )
@@ -740,10 +970,22 @@ def test_malformed_source_status_is_rejected_without_attribute_error():
                     signal_stage="right_side_confirmed",
                     action_strength="actionable",
                     reason_codes=["range_ma5_pullback"],
-                    daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                    intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                    daily_gate=_gate_dict(
+                        sources=["hithink"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
+                    intraday_gate=_gate_dict(
+                        sources=["tencent", "akshare"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
                     entry_band={"low": 10.1, "high": 10.5},
-                    t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "ok"},
+                    t1_plan={
+                        "buy_day": "today",
+                        "sell_earliest": "next_trading_day",
+                        "note": "ok",
+                    },
                 ),
                 "source_status": "broken",
             }
@@ -764,8 +1006,16 @@ def test_healthy_no_op_returns_single_no_action():
                     signal_stage="pre_launch",
                     action_strength="small_watch",
                     reason_codes=["sector_prelaunch"],
-                    daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                    intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                    daily_gate=_gate_dict(
+                        sources=["hithink"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
+                    intraday_gate=_gate_dict(
+                        sources=["tencent", "akshare"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
                 ),
                 _candidate(
                     "600183.SH",
@@ -773,8 +1023,16 @@ def test_healthy_no_op_returns_single_no_action():
                     signal_stage="retreat",
                     action_strength="delete",
                     reason_codes=["retreat"],
-                    daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                    intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                    daily_gate=_gate_dict(
+                        sources=["hithink"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
+                    intraday_gate=_gate_dict(
+                        sources=["tencent", "akshare"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
                 ),
             ]
         ),
@@ -807,7 +1065,11 @@ def test_blocked_no_action_is_distinct_from_healthy_no_op():
                     signal_stage="right_side_confirmed",
                     action_strength="small_watch",
                     reason_codes=["intraday_confirmation_missing", "alpha"],
-                    daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                    daily_gate=_gate_dict(
+                        sources=["hithink"],
+                        checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                        data_date=TRADE_DATE_TEXT,
+                    ),
                     intraday_gate={
                         "status": "single_source",
                         "allowed": False,
@@ -837,7 +1099,11 @@ def test_report_is_independent_from_input_mutation_and_reason_order_is_stable():
         signal_stage="right_side_confirmed",
         action_strength="small_watch",
         reason_codes=["beta", "alpha"],
-        daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+        daily_gate=_gate_dict(
+            sources=["hithink"],
+            checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+            data_date=TRADE_DATE_TEXT,
+        ),
         intraday_gate={
             "status": "single_source",
             "allowed": False,
@@ -851,7 +1117,10 @@ def test_report_is_independent_from_input_mutation_and_reason_order_is_stable():
     raw_candidate["classification"] = "reject"
     raw_candidate["reason_codes"][0] = "mutated"
 
-    assert report["opportunity_pool"]["candidates"][0]["classification"] == "tomorrow_confirm"
+    assert (
+        report["opportunity_pool"]["candidates"][0]["classification"]
+        == "tomorrow_confirm"
+    )
     assert report["final_actions"][0]["reason_codes"] == ["beta", "alpha"]
 
 
@@ -864,10 +1133,22 @@ def test_daily_markdown_renderer_preserves_parity_escapes_and_optional_sections(
                 signal_stage="right_side_confirmed",
                 action_strength="actionable",
                 reason_codes=["alpha|beta", "gamma`delta", "line\nbreak"],
-                daily_gate=_gate_dict(sources=["hithink"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
-                intraday_gate=_gate_dict(sources=["tencent", "eastmoney"], checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC), data_date=TRADE_DATE_TEXT),
+                daily_gate=_gate_dict(
+                    sources=["hithink"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
+                intraday_gate=_gate_dict(
+                    sources=["tencent", "akshare"],
+                    checked_at=datetime(2026, 8, 26, 8, tzinfo=UTC),
+                    data_date=TRADE_DATE_TEXT,
+                ),
                 entry_band={"low": 10.1, "high": 10.5},
-                t1_plan={"buy_day": "today", "sell_earliest": "next_trading_day", "note": "plan|`<>\nline"},
+                t1_plan={
+                    "buy_day": "today",
+                    "sell_earliest": "next_trading_day",
+                    "note": "plan|`<>\nline",
+                },
             ),
         ],
         fixed_watchlist=(),
@@ -910,12 +1191,23 @@ def test_daily_markdown_renderer_preserves_parity_escapes_and_optional_sections(
         "blocked_count": 0,
     }
     report["opportunity_pool"]["candidates"][0]["name"] = "name|`<>()[]\nline"
-    report["opportunity_pool"]["candidates"][0]["reason_codes"] = ["alpha|beta", "gamma`delta", "line\nbreak"]
-    report["opportunity_pool"]["candidates"][0]["source_status"]["daily"]["reason"] = "daily|reason"
-    report["opportunity_pool"]["candidates"][0]["source_status"]["intraday"]["reason"] = "intraday|reason"
+    report["opportunity_pool"]["candidates"][0]["reason_codes"] = [
+        "alpha|beta",
+        "gamma`delta",
+        "line\nbreak",
+    ]
+    report["opportunity_pool"]["candidates"][0]["source_status"]["daily"]["reason"] = (
+        "daily|reason"
+    )
+    report["opportunity_pool"]["candidates"][0]["source_status"]["intraday"][
+        "reason"
+    ] = "intraday|reason"
     report["final_actions"][0]["summary"] = "可执行 `today` | <buy>\nnext"
     report["final_actions"][0]["reason_codes"] = ["reason|1", "reason`2", "reason\n3"]
-    report["final_actions"][0]["evidence_refs"] = ["#/opportunity_pool/candidates/0", "#/opportunity_pool/candidates/0/source_status/daily"]
+    report["final_actions"][0]["evidence_refs"] = [
+        "#/opportunity_pool/candidates/0",
+        "#/opportunity_pool/candidates/0/source_status/daily",
+    ]
     report["warnings"] = ["warn|`<>()[]\nline"]
     before = deepcopy(report)
 
@@ -949,7 +1241,9 @@ def test_daily_markdown_renderer_preserves_parity_escapes_and_optional_sections(
 
 
 def test_daily_markdown_renderer_handles_missing_optional_opportunity_pool():
-    report = build_daily_report(_snapshot(candidates=[]), report_id=REPORT_ID, session="close")
+    report = build_daily_report(
+        _snapshot(candidates=[]), report_id=REPORT_ID, session="close"
+    )
     report["opportunity_pool"] = None
 
     markdown = render_daily_markdown(report)
@@ -961,7 +1255,9 @@ def test_daily_markdown_renderer_handles_missing_optional_opportunity_pool():
 
 
 def test_daily_markdown_renderer_rejects_non_mapping_candidate_rows():
-    report = build_daily_report(_snapshot(candidates=[]), report_id=REPORT_ID, session="close")
+    report = build_daily_report(
+        _snapshot(candidates=[]), report_id=REPORT_ID, session="close"
+    )
     report["opportunity_pool"] = {
         "candidate_count": 1,
         "actionable_count": 0,
@@ -1013,8 +1309,16 @@ def test_report_artifacts_validate_identifiers_and_project_relative_paths(tmp_pa
     report_id = artifacts.make_report_id(TRADE_DATE, "close", now)
 
     assert report_id == "2026-08-26-close-20260826T071000123456Z"
-    assert artifacts.validate_report_id(report_id, trade_date=TRADE_DATE, session="close") == report_id
-    assert artifacts.project_relative_path(tmp_path / "bundle" / "report.json", project_root=tmp_path) == "bundle/report.json"
+    assert (
+        artifacts.validate_report_id(report_id, trade_date=TRADE_DATE, session="close")
+        == report_id
+    )
+    assert (
+        artifacts.project_relative_path(
+            tmp_path / "bundle" / "report.json", project_root=tmp_path
+        )
+        == "bundle/report.json"
+    )
 
     invalid_ids = [
         "",
@@ -1028,11 +1332,15 @@ def test_report_artifacts_validate_identifiers_and_project_relative_paths(tmp_pa
         with pytest.raises(ValueError):
             artifacts.validate_report_id(raw, trade_date=TRADE_DATE, session="close")
 
-    outside = artifacts.project_relative_path(tmp_path.parent / "outside.json", project_root=tmp_path)
+    outside = artifacts.project_relative_path(
+        tmp_path.parent / "outside.json", project_root=tmp_path
+    )
     assert outside.startswith("external/")
 
 
-def test_atomic_write_immutable_uses_same_directory_temp_and_replace(tmp_path, monkeypatch):
+def test_atomic_write_immutable_uses_same_directory_temp_and_replace(
+    tmp_path, monkeypatch
+):
     artifacts = importlib.import_module("panfeng.reports.artifacts")
     target = tmp_path / "nested" / "report.json"
     calls: list[tuple[Path, Path]] = []
@@ -1083,10 +1391,17 @@ def test_write_daily_bundle_is_idempotent_and_conflict_safe(tmp_path, monkeypatc
     mutated_report = dict(report)
     mutated_report["decision_status"] = "partial"
     with pytest.raises(ValueError):
-        artifacts.write_daily_bundle(run_dir, snapshot.to_dict(), mutated_report, markdown)
+        artifacts.write_daily_bundle(
+            run_dir, snapshot.to_dict(), mutated_report, markdown
+        )
 
     assert len(calls) == 3
-    assert json.loads((run_dir / "report.json").read_text(encoding="utf-8"))["decision_status"] == "ready"
+    assert (
+        json.loads((run_dir / "report.json").read_text(encoding="utf-8"))[
+            "decision_status"
+        ]
+        == "ready"
+    )
 
     for name in ("snapshot.json.tmp", "report.json.tmp", "report.md.tmp"):
         (run_dir / name).write_text("temp", encoding="utf-8")
@@ -1139,7 +1454,9 @@ def test_write_daily_bundle_rolls_back_when_mid_write_fails(tmp_path, monkeypatc
     assert len(calls) == 2
 
 
-def test_write_daily_bundle_concurrent_conflicting_writers_keep_single_consistent_bundle(tmp_path, monkeypatch):
+def test_write_daily_bundle_concurrent_conflicting_writers_keep_single_consistent_bundle(
+    tmp_path, monkeypatch
+):
     artifacts = importlib.import_module("panfeng.reports.artifacts")
     snapshot = _snapshot(candidates=[])
     report = build_daily_report(snapshot, report_id=REPORT_ID, session="close")
@@ -1172,14 +1489,29 @@ def test_write_daily_bundle_concurrent_conflicting_writers_keep_single_consisten
 
     results: dict[str, object] = {}
 
-    def writer(name: str, snapshot_payload: dict[str, object], report_payload: dict[str, object], markdown_payload: str) -> None:
+    def writer(
+        name: str,
+        snapshot_payload: dict[str, object],
+        report_payload: dict[str, object],
+        markdown_payload: str,
+    ) -> None:
         try:
-            results[name] = artifacts.write_daily_bundle(run_dir, snapshot_payload, report_payload, markdown_payload)
+            results[name] = artifacts.write_daily_bundle(
+                run_dir, snapshot_payload, report_payload, markdown_payload
+            )
         except Exception as exc:  # pragma: no cover - asserted via result type
             results[name] = exc
 
-    first = threading.Thread(target=writer, name="writer-a", args=("writer_a", snapshot.to_dict(), report, markdown))
-    second = threading.Thread(target=writer, name="writer-b", args=("writer_b", snapshot_alt, report_alt, markdown_alt))
+    first = threading.Thread(
+        target=writer,
+        name="writer-a",
+        args=("writer_a", snapshot.to_dict(), report, markdown),
+    )
+    second = threading.Thread(
+        target=writer,
+        name="writer-b",
+        args=("writer_b", snapshot_alt, report_alt, markdown_alt),
+    )
 
     first.start()
     assert first_started.wait(timeout=1)
@@ -1191,14 +1523,22 @@ def test_write_daily_bundle_concurrent_conflicting_writers_keep_single_consisten
 
     assert isinstance(results["writer_a"], dict)
     assert isinstance(results["writer_b"], Exception)
-    assert any(token in str(results["writer_b"]) for token in ("immutable bundle conflict", "bundle lock busy"))
-    assert json.loads((run_dir / "snapshot.json").read_text(encoding="utf-8")) == snapshot.to_dict()
+    assert any(
+        token in str(results["writer_b"])
+        for token in ("immutable bundle conflict", "bundle lock busy")
+    )
+    assert (
+        json.loads((run_dir / "snapshot.json").read_text(encoding="utf-8"))
+        == snapshot.to_dict()
+    )
     assert json.loads((run_dir / "report.json").read_text(encoding="utf-8")) == report
     assert (run_dir / "report.md").read_text(encoding="utf-8") == markdown
     assert not list(run_dir.glob("*.tmp"))
 
 
-def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(tmp_path, monkeypatch):
+def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(
+    tmp_path, monkeypatch
+):
     artifacts = importlib.import_module("panfeng.reports.artifacts")
     snapshot = _snapshot(candidates=[])
     report = build_daily_report(snapshot, report_id=REPORT_ID, session="close")
@@ -1211,11 +1551,25 @@ def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(tmp_path
     original_atomic = artifacts.atomic_write_immutable
     original_wait = artifacts._lock_wait
 
+    # The timeouts below only synchronise the two threads; nothing here is a
+    # timing assertion.  One second was not enough under a loaded machine -
+    # starting a thread and reaching the lock could take longer, and the test
+    # then failed for taking its time rather than for being wrong.
+    handshake_timeout = 30.0
+
+    # The handshake deliberately makes writer-a *hold the bundle lock* until
+    # writer-b shows up.  The production lock budget is only 1 second, so on a
+    # loaded machine writer-b hit `_BundleBusyError` roughly half the time and
+    # the test failed for being slow instead of for being wrong.  Widen the
+    # budget to match the handshake: this test is about idempotency, not about
+    # how fast the lock is surrendered.
+    monkeypatch.setattr(artifacts, "LOCK_TIMEOUT_SECONDS", handshake_timeout)
+
     def blocking_atomic(path: Path, content: bytes) -> None:
         write_calls.append((threading.current_thread().name, path.name))
         if threading.current_thread().name == "writer-a" and not first_started.is_set():
             first_started.set()
-            assert second_waiting.wait(timeout=1)
+            assert second_waiting.wait(timeout=handshake_timeout)
         original_atomic(path, content)
 
     def waiting_lock(path: Path) -> None:
@@ -1230,7 +1584,9 @@ def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(tmp_path
 
     def writer(name: str) -> None:
         try:
-            results[name] = artifacts.write_daily_bundle(run_dir, snapshot.to_dict(), report, markdown)
+            results[name] = artifacts.write_daily_bundle(
+                run_dir, snapshot.to_dict(), report, markdown
+            )
         except Exception as exc:  # pragma: no cover - asserted via result type
             results[name] = exc
 
@@ -1238,22 +1594,27 @@ def test_write_daily_bundle_concurrent_identical_writers_are_idempotent(tmp_path
     second = threading.Thread(target=writer, name="writer-b", args=("writer_b",))
 
     first.start()
-    assert first_started.wait(timeout=1)
+    assert first_started.wait(timeout=handshake_timeout)
     second.start()
-    first.join(timeout=1)
-    second.join(timeout=1)
+    first.join(timeout=handshake_timeout)
+    second.join(timeout=handshake_timeout)
 
     assert isinstance(results["writer_a"], dict)
     assert isinstance(results["writer_b"], dict)
     assert len(write_calls) == 3
-    assert json.loads((run_dir / "snapshot.json").read_text(encoding="utf-8")) == snapshot.to_dict()
+    assert (
+        json.loads((run_dir / "snapshot.json").read_text(encoding="utf-8"))
+        == snapshot.to_dict()
+    )
     assert json.loads((run_dir / "report.json").read_text(encoding="utf-8")) == report
     assert (run_dir / "report.md").read_text(encoding="utf-8") == markdown
     assert not list(run_dir.glob("*.tmp"))
 
 
 @pytest.mark.parametrize("status", ["ready", "partial", "blocked"])
-def test_daily_report_cli_indexes_only_after_bundle_exists(tmp_path, monkeypatch, status, capsys):
+def test_daily_report_cli_indexes_only_after_bundle_exists(
+    tmp_path, monkeypatch, status, capsys
+):
     module = importlib.import_module("tools.daily_report")
     snapshot = _cli_snapshot(status)
     output_root = tmp_path / "daily"
@@ -1264,8 +1625,8 @@ def test_daily_report_cli_indexes_only_after_bundle_exists(tmp_path, monkeypatch
     probe_path = tmp_path / "probe.json"
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
-    signal_path.write_text("{\"signal\": true}\n", encoding="utf-8")
-    probe_path.write_text("{\"probe\": true}\n", encoding="utf-8")
+    signal_path.write_text('{"signal": true}\n', encoding="utf-8")
+    probe_path.write_text('{"probe": true}\n', encoding="utf-8")
 
     build_calls: list[dict[str, object]] = []
 
@@ -1287,31 +1648,38 @@ def test_daily_report_cli_indexes_only_after_bundle_exists(tmp_path, monkeypatch
             return False
 
         def index_daily_report(self, run, signals):
-            assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "snapshot.json").exists()
+            assert (
+                output_root / TRADE_DATE_TEXT / REPORT_ID / "snapshot.json"
+            ).exists()
             assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "report.json").exists()
             assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "report.md").exists()
             self.calls.append((dict(run), [dict(item) for item in signals]))
 
     fake_store = FakeStore(db_path)
     monkeypatch.setattr(module, "DuckDBStore", lambda path: fake_store)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     exit_code = module.main(
-            [
-                "--db",
-                str(db_path),
-                "--watchlist",
-                str(watchlist_path),
-                "--signal-json",
-                str(signal_path),
-                "--probe-json",
-                str(probe_path),
-                "--output-root",
-                str(output_root),
-                "--date",
-                TRADE_DATE_TEXT,
-                "--session",
-                "close",
-                "--generated-at",
+        [
+            "--db",
+            str(db_path),
+            "--watchlist",
+            str(watchlist_path),
+            "--signal-json",
+            str(signal_path),
+            "--probe-json",
+            str(probe_path),
+            "--output-root",
+            str(output_root),
+            "--date",
+            TRADE_DATE_TEXT,
+            "--session",
+            "close",
+            "--generated-at",
             "2026-08-26T07:10:00.123456+00:00",
             "--report-id",
             REPORT_ID,
@@ -1331,14 +1699,110 @@ def test_daily_report_cli_indexes_only_after_bundle_exists(tmp_path, monkeypatch
     assert isinstance(run["json_path"], str) and run["json_path"]
     assert isinstance(run["markdown_path"], str) and run["markdown_path"]
     assert signals == []
-    payload = json.loads((output_root / TRADE_DATE_TEXT / REPORT_ID / "report.json").read_text(encoding="utf-8"))
+    payload = json.loads(
+        (output_root / TRADE_DATE_TEXT / REPORT_ID / "report.json").read_text(
+            encoding="utf-8"
+        )
+    )
     assert payload["decision_status"] == status
     assert payload["final_actions"][0]["action_type"] == "no_action"
     assert payload["final_actions"][0]["executable"] is False
     assert json.loads(stdout)["decision_status"] == status
 
 
-def test_daily_report_cli_accepts_trade_date_alias_and_rejects_conflicts(tmp_path, monkeypatch, capsys):
+def test_daily_report_cli_builds_from_read_only_snapshot_and_indexes_with_fresh_writer_store(
+    tmp_path, monkeypatch, capsys
+):
+    module = importlib.import_module("tools.daily_report")
+    snapshot = _cli_snapshot("blocked")
+    output_root = tmp_path / "daily"
+    db_path = tmp_path / "panfeng.duckdb"
+    db_path.write_bytes(b"live-db")
+    snapshot_db_path = tmp_path / "snapshots" / "daily-report-snapshot.duckdb"
+    snapshot_db_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_db_path.write_bytes(b"snapshot-db")
+    watchlist_path = tmp_path / "watchlist.yaml"
+    watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
+
+    created_stores = []
+    build_calls = []
+    index_calls = []
+
+    class FakeStore:
+        def __init__(self, path: Path, *, read_only: bool = False):
+            self.path = Path(path)
+            self.read_only = read_only
+            self.connection = object()
+            created_stores.append((self.path, self.read_only))
+
+        def close(self):
+            return None
+
+        def index_daily_report(self, run, signals):
+            index_calls.append(
+                {
+                    "path": self.path,
+                    "read_only": self.read_only,
+                    "run": dict(run),
+                    "signals": [dict(item) for item in signals],
+                }
+            )
+
+    def fake_build_report_snapshot(store, **kwargs):
+        build_calls.append(
+            {
+                "path": store.path,
+                "read_only": store.read_only,
+                "kwargs": kwargs,
+            }
+        )
+        return snapshot
+
+    monkeypatch.setattr(module, "build_report_snapshot", fake_build_report_snapshot)
+    monkeypatch.setattr(module, "DuckDBStore", FakeStore)
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(snapshot_db_path),
+    )
+
+    exit_code = module.main(
+        [
+            "--db",
+            str(db_path),
+            "--watchlist",
+            str(watchlist_path),
+            "--output-root",
+            str(output_root),
+            "--date",
+            TRADE_DATE_TEXT,
+            "--session",
+            "close",
+            "--generated-at",
+            "2026-08-26T07:10:00.123456+00:00",
+            "--report-id",
+            REPORT_ID,
+        ]
+    )
+    stdout = capsys.readouterr().out.strip()
+
+    assert exit_code == 0
+    assert build_calls == [
+        {
+            "path": snapshot_db_path,
+            "read_only": True,
+            "kwargs": build_calls[0]["kwargs"],
+        }
+    ]
+    assert index_calls and index_calls[0]["path"] == db_path
+    assert index_calls[0]["read_only"] is False
+    assert created_stores == [(db_path, False)]
+    assert json.loads(stdout)["indexed"] is True
+
+
+def test_daily_report_cli_accepts_trade_date_alias_and_rejects_conflicts(
+    tmp_path, monkeypatch, capsys
+):
     module = importlib.import_module("tools.daily_report")
     snapshot = _cli_snapshot("blocked")
     db_path = tmp_path / "panfeng.duckdb"
@@ -1347,7 +1811,14 @@ def test_daily_report_cli_accepts_trade_date_alias_and_rejects_conflicts(tmp_pat
     output_root = tmp_path / "daily"
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
-    monkeypatch.setattr(module, "build_report_snapshot", lambda *args, **kwargs: snapshot)
+    monkeypatch.setattr(
+        module, "build_report_snapshot", lambda *args, **kwargs: snapshot
+    )
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
@@ -1404,7 +1875,9 @@ def test_daily_report_cli_accepts_trade_date_alias_and_rejects_conflicts(tmp_pat
     assert "--date" in conflict_stderr or "conflict" in conflict_stderr
 
 
-def test_daily_report_cli_preserves_bundle_when_index_fails(tmp_path, monkeypatch, capsys):
+def test_daily_report_cli_preserves_bundle_when_index_fails(
+    tmp_path, monkeypatch, capsys
+):
     module = importlib.import_module("tools.daily_report")
     snapshot = _cli_snapshot("blocked")
     output_root = tmp_path / "daily"
@@ -1414,7 +1887,14 @@ def test_daily_report_cli_preserves_bundle_when_index_fails(tmp_path, monkeypatc
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
 
-    monkeypatch.setattr(module, "build_report_snapshot", lambda *args, **kwargs: snapshot)
+    monkeypatch.setattr(
+        module, "build_report_snapshot", lambda *args, **kwargs: snapshot
+    )
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
@@ -1427,7 +1907,9 @@ def test_daily_report_cli_preserves_bundle_when_index_fails(tmp_path, monkeypatc
             return False
 
         def index_daily_report(self, run, signals):
-            assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "snapshot.json").exists()
+            assert (
+                output_root / TRADE_DATE_TEXT / REPORT_ID / "snapshot.json"
+            ).exists()
             assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "report.json").exists()
             assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "report.md").exists()
             raise RuntimeError("index failed")
@@ -1435,18 +1917,18 @@ def test_daily_report_cli_preserves_bundle_when_index_fails(tmp_path, monkeypatc
     monkeypatch.setattr(module, "DuckDBStore", lambda path: FakeStore(path))
 
     exit_code = module.main(
-            [
-                "--db",
-                str(db_path),
-                "--watchlist",
-                str(watchlist_path),
-                "--output-root",
-                str(output_root),
-                "--date",
-                TRADE_DATE_TEXT,
-                "--session",
-                "close",
-                "--generated-at",
+        [
+            "--db",
+            str(db_path),
+            "--watchlist",
+            str(watchlist_path),
+            "--output-root",
+            str(output_root),
+            "--date",
+            TRADE_DATE_TEXT,
+            "--session",
+            "close",
+            "--generated-at",
             "2026-08-26T07:10:00.123456+00:00",
             "--report-id",
             REPORT_ID,
@@ -1462,7 +1944,9 @@ def test_daily_report_cli_preserves_bundle_when_index_fails(tmp_path, monkeypatc
     assert (output_root / TRADE_DATE_TEXT / REPORT_ID / "report.md").exists()
 
 
-def test_daily_report_cli_rejects_malformed_signal_json_without_traceback(tmp_path, capsys):
+def test_daily_report_cli_rejects_malformed_signal_json_without_traceback(
+    tmp_path, capsys
+):
     module = importlib.import_module("tools.daily_report")
     db_path = tmp_path / "panfeng.duckdb"
     db_path.write_bytes(b"")
@@ -1472,7 +1956,7 @@ def test_daily_report_cli_rejects_malformed_signal_json_without_traceback(tmp_pa
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
     signal_path.write_text(
-        "{\"schema_version\": 1, \"artifact_type\": \"signal_scan\", \"trade_date\": \"2026-08-26\", \"candidate_count\": NaN, \"actionable_count\": 0, \"blocked_count\": 0, \"candidates\": []}\n",
+        '{"schema_version": 1, "artifact_type": "signal_scan", "trade_date": "2026-08-26", "candidate_count": NaN, "actionable_count": 0, "blocked_count": 0, "candidates": []}\n',
         encoding="utf-8",
     )
 
@@ -1502,7 +1986,9 @@ def test_daily_report_cli_rejects_malformed_signal_json_without_traceback(tmp_pa
     assert not output_root.exists() or not any(output_root.iterdir())
 
 
-def test_daily_report_cli_rejects_invalid_report_input_without_creating_db(tmp_path, capsys):
+def test_daily_report_cli_rejects_invalid_report_input_without_creating_db(
+    tmp_path, capsys
+):
     module = importlib.import_module("tools.daily_report")
     db_path = tmp_path / "missing.duckdb"
     watchlist_path = tmp_path / "watchlist.yaml"
@@ -1577,7 +2063,14 @@ def test_daily_report_cli_does_not_touch_network_or_fetch_layers(tmp_path, monke
     output_root = tmp_path / "daily"
 
     watchlist_path.write_text("group_a:\n  - 002185.SZ\n", encoding="utf-8")
-    monkeypatch.setattr(module, "build_report_snapshot", lambda *args, **kwargs: snapshot)
+    monkeypatch.setattr(
+        module, "build_report_snapshot", lambda *args, **kwargs: snapshot
+    )
+    monkeypatch.setattr(
+        module,
+        "open_snapshot_store",
+        lambda *_args, **_kwargs: _fake_open_snapshot_store(db_path),
+    )
 
     class FakeStore:
         def __init__(self, path: Path):
@@ -1660,7 +2153,11 @@ def test_daily_report_cli_real_duckdb_smoke_writes_blocked_report(tmp_path, caps
     stdout = capsys.readouterr().out.strip()
 
     assert exit_code == 0
-    payload = json.loads((output_root / TRADE_DATE_TEXT / report_id / "report.json").read_text(encoding="utf-8"))
+    payload = json.loads(
+        (output_root / TRADE_DATE_TEXT / report_id / "report.json").read_text(
+            encoding="utf-8"
+        )
+    )
     assert payload["schema_version"] == 1
     assert payload["decision_status"] == "blocked"
     assert payload["offline"] is True

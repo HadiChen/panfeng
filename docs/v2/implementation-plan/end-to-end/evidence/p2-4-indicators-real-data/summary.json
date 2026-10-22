@@ -1,0 +1,43 @@
+{
+  "adjust": "forward",
+  "note": "bollinger states are facts (no verdict); vcp clues are auxiliary-only; anchored vwap is unknown without a real anchor day",
+  "rows": [
+    {
+      "anchored_vwap_kind": "stage_low_reversal",
+      "anchored_vwap_status": "ok",
+      "atr_pct": 0.05542402183561008,
+      "bars": 130,
+      "bollinger_bandwidth_state": "expansion",
+      "bollinger_ride_upper_days": 0,
+      "data_date": "2026-10-13T00:00:00",
+      "symbol": "000426.SZ",
+      "vcp_clues_met": 0,
+      "vcp_status": "ok"
+    },
+    {
+      "anchored_vwap_kind": "stage_low_reversal",
+      "anchored_vwap_status": "ok",
+      "atr_pct": 0.06693001159232083,
+      "bars": 130,
+      "bollinger_bandwidth_state": "expansion",
+      "bollinger_ride_upper_days": 0,
+      "data_date": "2026-10-13T00:00:00",
+      "symbol": "000603.SZ",
+      "vcp_clues_met": 0,
+      "vcp_status": "ok"
+    },
+    {
+      "anchored_vwap_kind": "stage_low_reversal",
+      "anchored_vwap_status": "ok",
+      "atr_pct": 0.05628023689173256,
+      "bars": 130,
+      "bollinger_bandwidth_state": "expansion",
+      "bollinger_ride_upper_days": 0,
+      "data_date": "2026-10-13T00:00:00",
+      "symbol": "002156.SZ",
+      "vcp_clues_met": 1,
+      "vcp_status": "ok"
+    }
+  ],
+  "source": "hithink"
+}

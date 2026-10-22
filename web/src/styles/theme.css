@@ -1,3 +1,6 @@
+@layer theme, base, semi, components, utilities;
+@import "tailwindcss";
+
 :root {
   --canvas: #f4f3ef;
   --surface: #fffefa;
@@ -740,5 +743,278 @@ pre {
   *::before {
     scroll-behavior: auto;
     transition-duration: 0.01ms;
+  }
+}
+
+.panfeng-shell .panfeng-sider {
+  transition:
+    width 0.2s ease,
+    flex-basis 0.2s ease,
+    max-width 0.2s ease,
+    transform 0.2s ease;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed {
+  flex: 0 0 76px;
+  width: 76px;
+  max-width: 76px;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark strong {
+  display: none;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .semi-navigation {
+  padding-top: 8px;
+}
+
+.panfeng-shell .panfeng-sider.is-collapsed .semi-navigation-item {
+  margin-inline: 10px;
+}
+
+.query-panel {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 18px;
+  padding: 18px 20px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgb(23 37 42 / 5%);
+}
+
+.query-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 16px;
+  align-items: end;
+}
+
+.query-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.query-field-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.query-control {
+  width: 100%;
+}
+
+.query-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.query-panel-actions .semi-button {
+  min-width: 96px;
+}
+
+.decision-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.decision-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 28px;
+  padding: 28px 32px;
+  color: #f7fbf8;
+  background: var(--nav);
+  border: 1px solid #1e4a50;
+  border-radius: 10px;
+}
+
+.decision-hero h1 {
+  margin: 8px 0;
+  color: #f7fbf8;
+  font-family: "Songti SC", "STSong", "Iowan Old Style", serif;
+  font-size: 34px;
+  font-weight: 600;
+}
+
+.decision-hero .semi-typography {
+  color: #b7cbc8;
+  font-size: 12px;
+}
+
+.decision-hero .semi-tag-orange-light {
+  color: #ffe0b2;
+  background: #70451e;
+}
+
+.decision-hero .semi-tag-orange-light .semi-tag-content {
+  color: inherit;
+}
+
+.decision-hero .semi-tag-red-light {
+  color: #ffd4d1;
+  background: #6f2424;
+}
+
+.decision-hero .semi-tag-red-light .semi-tag-content {
+  color: inherit;
+}
+
+.decision-hero .eyebrow {
+  color: #a9d1c5;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.decision-hero-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding-left: 24px;
+  color: #9bbab6;
+  font-size: 12px;
+  border-left: 1px solid rgb(220 239 231 / 25%);
+}
+
+.decision-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.decision-candidate-card {
+  margin-bottom: 18px;
+}
+
+.decision-gate-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.decision-gate-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--surface-muted);
+  border-radius: 6px;
+}
+
+.decision-gate-row code {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decision-gate-row span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.decision-json {
+  /* Read-only JSON evidence block. It expands to fit its content instead of
+     scrolling in a fixed-height box: a nested scroll region that is not
+     keyboard-focusable trips axe scrollable-region-focusable, and Biome's
+     noNoninteractiveTabindex forbids tabindex on a non-interactive <pre>.
+     Letting it grow keeps the whole page the single scroll surface. */
+  margin: 0;
+  padding: 14px;
+  color: var(--ink);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.decision-json + .decision-json {
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .query-panel {
+    padding: 16px;
+  }
+
+  .query-panel-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .query-panel-actions {
+    justify-content: stretch;
+  }
+
+  .query-panel-actions .semi-button {
+    flex: 1 1 0;
+  }
+
+  .decision-hero,
+  .decision-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .decision-hero {
+    padding: 22px 20px;
+  }
+
+  .decision-hero h1 {
+    font-size: 29px;
+  }
+
+  .decision-hero-meta {
+    padding-top: 14px;
+    padding-left: 0;
+    border-top: 1px solid rgb(220 239 231 / 25%);
+    border-left: 0;
+  }
+
+  .decision-gate-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .decision-gate-row span {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .panfeng-shell .panfeng-sider.is-collapsed {
+    flex: 0 0 248px;
+    width: 248px;
+    max-width: 248px;
+  }
+
+  .panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark {
+    justify-content: flex-start;
+    padding-inline: 24px;
+  }
+
+  .panfeng-shell .panfeng-sider.is-collapsed .panfeng-mark strong {
+    display: block;
   }
 }

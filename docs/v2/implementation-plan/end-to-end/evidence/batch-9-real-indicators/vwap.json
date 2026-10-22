@@ -1,0 +1,22 @@
+{
+  "name": "vwap",
+  "status": "ok",
+  "algorithm": "vwap_typical_price",
+  "algorithm_version": "1.0.0",
+  "parameters": {
+    "window": 20
+  },
+  "window": 20,
+  "input_digest": "b3be22c5da83cff17101189e6dd508e4b5baf926559e0a03c43e784fb2c238cd",
+  "adjustment_mode": "forward",
+  "data_date": "2026-09-23",
+  "calculated_at": "2026-09-23T09:56:52.648456+00:00",
+  "confidence": 1.0,
+  "values": {
+    "vwap": 17.074548645082235,
+    "distance_pct": 7.58703132859022,
+    "typical_price": 18.27,
+    "traded_volume": 4556039953.0
+  },
+  "error": null
+}

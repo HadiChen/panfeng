@@ -1,0 +1,10 @@
+{
+  "command": "python tools/build_candidate_pool.py sector-map --as-of 2026-10-19",
+  "artifact": "data/screening/sector-map-20261019.json",
+  "indices": 320,
+  "memberships": 10282,
+  "db_inserted": 10282,
+  "digest": "sha256:ed7aa9cbc08282fcc8356b46e83acf0f85169bea07f5a3f825b226be1bb4475d",
+  "finished_at_utc": "2026-10-19T07:05:19Z",
+  "note": "全量反查首次进生产库；批次 36 冒烟只进过临时 root + --max-indices 2"
+}

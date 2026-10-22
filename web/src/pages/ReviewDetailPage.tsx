@@ -20,6 +20,7 @@ import {
   LoadingState,
   PageFrame,
   stringList,
+  V1ArchiveNotice,
 } from "./shared";
 
 export function ReviewDetailPage() {
@@ -46,6 +47,7 @@ export function ReviewDetailPage() {
       }
     >
       <Space vertical align="start" spacing="medium" className="page-stack">
+        <V1ArchiveNotice />
         <Card title={`${review.window_start} 至 ${review.window_end}`}>
           <Space wrap>
             <Typography.Text>

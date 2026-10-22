@@ -1,0 +1,386 @@
+{
+  "candidate_count": 5,
+  "actionable_count": 0,
+  "blocked_count": 0,
+  "candidates": [
+    {
+      "code": "600183.SH",
+      "name": "600183.SH",
+      "signal_stage": "acceleration_climax",
+      "action_strength": "no_chase",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": true,
+      "pressure": 153.4,
+      "invalidation": 125.47,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 152.38,
+        "low": 145.99,
+        "ma5": 148.386,
+        "ma20": 140.8165,
+        "ma60": 140.418333,
+        "rsi6": 66.002299,
+        "rsi14": 58.816357,
+        "volume_ratio_5": 0.984233,
+        "volume_5_vs_prev5_ratio": 0.897331,
+        "distance_ma5_pct": 2.691629,
+        "distance_ma20_pct": 8.211751,
+        "high_20": 153.4,
+        "low_20": 125.47,
+        "prior_high_20": 153.4,
+        "relative_strength": 12.23811
+      },
+      "source_status": {
+        "daily": {
+          "status": "available",
+          "allowed": true,
+          "reason": "required source coverage is available",
+          "observations": [
+            {
+              "source": "akshare",
+              "status": "available",
+              "checked_at": "2026-09-14T01:48:38.044226+00:00",
+              "last_success_at": "2026-09-14T01:48:38.044226+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "effective_adjust": "qfq",
+              "error": null,
+              "data_date": "2026-09-14"
+            },
+            {
+              "source": "hithink",
+              "status": "available",
+              "checked_at": "2026-09-15T03:25:36.559805+00:00",
+              "last_success_at": "2026-09-15T03:25:36.559805+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "effective_adjust": "forward",
+              "error": null,
+              "data_date": "2026-09-15"
+            }
+          ]
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "overextended",
+        "no_chase"
+      ]
+    },
+    {
+      "code": "000426.SZ",
+      "name": "000426.SZ",
+      "signal_stage": "retreat",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 42.18,
+      "invalidation": 35.41,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 35.83,
+        "low": 34.96,
+        "ma5": 36.91,
+        "ma20": 38.68,
+        "ma60": 35.475833,
+        "rsi6": 33.087016,
+        "rsi14": 44.06658,
+        "volume_ratio_5": 0.473262,
+        "volume_5_vs_prev5_ratio": 0.920726,
+        "distance_ma5_pct": -2.926036,
+        "distance_ma20_pct": -7.368149,
+        "high_20": 42.18,
+        "low_20": 35.41,
+        "prior_high_20": 42.18,
+        "relative_strength": -4.481404
+      },
+      "source_status": {
+        "daily": {
+          "status": "available",
+          "allowed": true,
+          "reason": "required source coverage is available",
+          "observations": [
+            {
+              "source": "akshare",
+              "status": "available",
+              "checked_at": "2026-09-14T01:48:33.205126+00:00",
+              "last_success_at": "2026-09-14T01:48:33.205126+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "effective_adjust": "qfq",
+              "error": null,
+              "data_date": "2026-09-14"
+            },
+            {
+              "source": "hithink",
+              "status": "available",
+              "checked_at": "2026-09-15T03:25:28.154394+00:00",
+              "last_success_at": "2026-09-15T03:25:28.154394+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "effective_adjust": "forward",
+              "error": null,
+              "data_date": "2026-09-15"
+            }
+          ]
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "retreat"
+      ]
+    },
+    {
+      "code": "000603.SZ",
+      "name": "000603.SZ",
+      "signal_stage": "retreat",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 39.86,
+      "invalidation": 31.29,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 33.36,
+        "low": 32.93,
+        "ma5": 34.198,
+        "ma20": 35.711,
+        "ma60": 28.936,
+        "rsi6": 31.271725,
+        "rsi14": 47.920451,
+        "volume_ratio_5": 0.429152,
+        "volume_5_vs_prev5_ratio": 0.628386,
+        "distance_ma5_pct": -2.450436,
+        "distance_ma20_pct": -6.583406,
+        "high_20": 39.86,
+        "low_20": 31.29,
+        "prior_high_20": 39.86,
+        "relative_strength": 3.811544
+      },
+      "source_status": {
+        "daily": {
+          "status": "available",
+          "allowed": true,
+          "reason": "required source coverage is available",
+          "observations": [
+            {
+              "source": "akshare",
+              "status": "available",
+              "checked_at": "2026-09-14T01:48:31.889751+00:00",
+              "last_success_at": "2026-09-14T01:48:31.889751+00:00",
+              "provider": "stock_zh_a_hist_tx",
+              "requested_adjust": "qfq",
+              "effective_adjust": "qfq",
+              "error": null,
+              "data_date": "2026-09-11"
+            },
+            {
+              "source": "hithink",
+              "status": "available",
+              "checked_at": "2026-09-15T03:25:24.222499+00:00",
+              "last_success_at": "2026-09-15T03:25:24.222499+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "effective_adjust": "forward",
+              "error": null,
+              "data_date": "2026-09-15"
+            }
+          ]
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "retreat"
+      ]
+    },
+    {
+      "code": "002156.SZ",
+      "name": "002156.SZ",
+      "signal_stage": "retreat",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 64.56,
+      "invalidation": 56.78,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 57.61,
+        "low": 56.45,
+        "ma5": 57.816,
+        "ma20": 60.504,
+        "ma60": 65.402167,
+        "rsi6": 38.238489,
+        "rsi14": 42.285737,
+        "volume_ratio_5": 0.704145,
+        "volume_5_vs_prev5_ratio": 0.682445,
+        "distance_ma5_pct": -0.356303,
+        "distance_ma20_pct": -4.783155,
+        "high_20": 64.56,
+        "low_20": 56.78,
+        "prior_high_20": 70.66,
+        "relative_strength": -15.534107
+      },
+      "source_status": {
+        "daily": {
+          "status": "available",
+          "allowed": true,
+          "reason": "required source coverage is available",
+          "observations": [
+            {
+              "source": "akshare",
+              "status": "available",
+              "checked_at": "2026-09-14T01:48:40.739542+00:00",
+              "last_success_at": "2026-09-14T01:48:40.739542+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "effective_adjust": "qfq",
+              "error": null,
+              "data_date": "2026-09-14"
+            },
+            {
+              "source": "hithink",
+              "status": "available",
+              "checked_at": "2026-09-15T03:25:41.059852+00:00",
+              "last_success_at": "2026-09-15T03:25:41.059852+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "effective_adjust": "forward",
+              "error": null,
+              "data_date": "2026-09-15"
+            }
+          ]
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "retreat"
+      ]
+    },
+    {
+      "code": "002185.SZ",
+      "name": "002185.SZ",
+      "signal_stage": "retreat",
+      "action_strength": "delete",
+      "classification": "reject",
+      "entry_band": null,
+      "no_chase": false,
+      "pressure": 17.42,
+      "invalidation": 15.57,
+      "t1_plan": {
+        "buy_day": "none",
+        "sell_earliest": "not_applicable",
+        "note": "non-executable classification; wait for required confirmation"
+      },
+      "market_regime": "weak",
+      "sector_stage": "retreat",
+      "indicators": {
+        "close": 16.28,
+        "low": 15.86,
+        "ma5": 16.206,
+        "ma20": 16.545,
+        "ma60": 18.508667,
+        "rsi6": 49.91225,
+        "rsi14": 44.839181,
+        "volume_ratio_5": 0.706641,
+        "volume_5_vs_prev5_ratio": 1.121132,
+        "distance_ma5_pct": 0.456621,
+        "distance_ma20_pct": -1.601692,
+        "high_20": 17.42,
+        "low_20": 15.57,
+        "prior_high_20": 18.7,
+        "relative_strength": -10.00656
+      },
+      "source_status": {
+        "daily": {
+          "status": "available",
+          "allowed": true,
+          "reason": "required source coverage is available",
+          "observations": [
+            {
+              "source": "akshare",
+              "status": "available",
+              "checked_at": "2026-09-14T01:48:36.757828+00:00",
+              "last_success_at": "2026-09-14T01:48:36.757828+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "effective_adjust": "qfq",
+              "error": null,
+              "data_date": "2026-09-14"
+            },
+            {
+              "source": "hithink",
+              "status": "available",
+              "checked_at": "2026-09-15T03:25:33.335916+00:00",
+              "last_success_at": "2026-09-15T03:25:33.335916+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "effective_adjust": "forward",
+              "error": null,
+              "data_date": "2026-09-15"
+            }
+          ]
+        },
+        "intraday": {
+          "status": "unavailable",
+          "allowed": false,
+          "reason": "persisted intraday confirmation is unavailable",
+          "observations": []
+        }
+      },
+      "reason_codes": [
+        "retreat"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "artifact_type": "signal_scan",
+  "trade_date": "2026-09-15"
+}

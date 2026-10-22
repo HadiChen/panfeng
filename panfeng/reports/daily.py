@@ -8,15 +8,15 @@ from datetime import datetime
 from typing import Any
 
 from panfeng.data.source_status import source_gate_from_dict, source_gate_to_dict
+from panfeng.reports.artifact_header import build_artifact_header
+from panfeng.reports.signal_candidate import SIGNAL_ACTION_TYPES
 from panfeng.reports.snapshot import ReportSnapshot
 
 
 REPORT_TYPE = "daily_decision_report"
-ACTION_TYPES = {
-    "today_actionable": "actionable",
-    "tomorrow_confirm": "confirm",
-    "watch_only": "watch",
-}
+# 词表单点化（P0-3 批次②）：classification 词表与动作映射由
+# reports.signal_candidate 统一定义，此处保留原名向后兼容。
+ACTION_TYPES = SIGNAL_ACTION_TYPES
 MAX_FINAL_ACTIONS = 3
 MAX_EXECUTABLE_ACTIONS = 2
 
@@ -26,6 +26,8 @@ def build_daily_report(
     *,
     report_id: str,
     session: str,
+    run_id: str | None = None,
+    upstream: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     if not isinstance(snapshot, ReportSnapshot):
         raise ValueError("snapshot must be a ReportSnapshot")
@@ -46,7 +48,9 @@ def build_daily_report(
         if _action_type_for(str(candidate.get("classification", ""))) is not None
     ]
     has_executable = any(action["executable"] for action in candidate_actions)
-    has_blocking_candidate = any(action["blocked_by_source"] for action in candidate_actions)
+    has_blocking_candidate = any(
+        action["blocked_by_source"] for action in candidate_actions
+    )
     decision_status = _decision_status(
         str(data_integrity.get("status", "ready")),
         has_executable=has_executable,
@@ -61,9 +65,23 @@ def build_daily_report(
             "report_id": report_id,
             "session": session,
             "decision_status": decision_status,
-            "final_actions": _final_actions(report, candidate_actions, decision_status=decision_status),
+            "final_actions": _final_actions(
+                report, candidate_actions, decision_status=decision_status
+            ),
             "warnings": [],
         }
+    )
+    # 公共头（P3-2 / TODO:761）：schema_version/run_id/上游/算法版本/created_at/
+    # 状态/错误。run_id 缺省取 report_id（v1 报告路径中两者同为该次运行身份）。
+    report["artifact_header"] = build_artifact_header(
+        schema_version=report["schema_version"],
+        run_id=run_id or report_id,
+        upstream=upstream,
+        created_at=datetime.fromisoformat(
+            _validated_generated_at(snapshot.generated_at).replace("Z", "+00:00")
+        ),
+        status=decision_status,
+        errors=tuple(report.get("warnings", ())),
     )
     return report
 
@@ -72,7 +90,9 @@ def _candidate_rows(opportunity_pool: Mapping[str, Any]) -> Sequence[Mapping[str
     candidates = opportunity_pool.get("candidates", [])
     if not isinstance(candidates, Sequence):
         return ()
-    return tuple(candidate for candidate in candidates if isinstance(candidate, Mapping))
+    return tuple(
+        candidate for candidate in candidates if isinstance(candidate, Mapping)
+    )
 
 
 def _action_type_for(classification: str) -> str | None:
@@ -117,11 +137,16 @@ def _build_candidate_action(
     )
     intraday_allowed = _gate_allowed(
         source_status.get("intraday"),
-        required_sources=frozenset({"tencent", "eastmoney"}),
+        required_sources=frozenset({"tencent", "akshare"}),
         expected_data_date=trade_date,
     )
-    blocked_by_source = classification in {"today_actionable", "tomorrow_confirm"} and not (daily_allowed and intraday_allowed)
-    executable = classification == "today_actionable" and daily_allowed and intraday_allowed
+    blocked_by_source = classification in {
+        "today_actionable",
+        "tomorrow_confirm",
+    } and not (daily_allowed and intraday_allowed)
+    executable = (
+        classification == "today_actionable" and daily_allowed and intraday_allowed
+    )
     reason_codes = _unique_codes(*_reason_codes(candidate))
     return {
         "index": index,
@@ -207,14 +232,18 @@ def _final_actions(
     actions: list[dict[str, Any]] = []
     executable_count = 0
     for rank, action in enumerate(selected[:MAX_FINAL_ACTIONS], start=1):
-        executable = bool(action["executable"]) and executable_count < MAX_EXECUTABLE_ACTIONS
+        executable = (
+            bool(action["executable"]) and executable_count < MAX_EXECUTABLE_ACTIONS
+        )
         if executable:
             executable_count += 1
         actions.append(_format_action(action, rank=rank, executable=executable))
     return actions
 
 
-def _selected_actions(candidate_actions: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+def _selected_actions(
+    candidate_actions: Sequence[Mapping[str, Any]],
+) -> list[Mapping[str, Any]]:
     selected: list[Mapping[str, Any]] = []
     for action in candidate_actions:
         if action["classification"] != "today_actionable":
@@ -245,9 +274,15 @@ def _format_action(
         "code": candidate.get("code"),
         "classification": action["classification"],
         "executable": executable,
-        "summary": _action_summary(action["classification"], executable=executable, blocked_by_source=bool(action["blocked_by_source"])),
+        "summary": _action_summary(
+            action["classification"],
+            executable=executable,
+            blocked_by_source=bool(action["blocked_by_source"]),
+        ),
         "reason_codes": list(action["reason_codes"]),
-        "evidence_refs": _evidence_refs(action["classification"], action["index"], executable=executable),
+        "evidence_refs": _evidence_refs(
+            action["classification"], action["index"], executable=executable
+        ),
     }
     if executable:
         payload["entry_band"] = deepcopy(candidate.get("entry_band"))
@@ -255,7 +290,9 @@ def _format_action(
     return payload
 
 
-def _action_summary(classification: str, *, executable: bool, blocked_by_source: bool) -> str:
+def _action_summary(
+    classification: str, *, executable: bool, blocked_by_source: bool
+) -> str:
     if classification == "today_actionable":
         if executable:
             return "可执行：保留买入候选，按现有 entry_band 与 T+1 计划执行。"
@@ -320,7 +357,9 @@ def _validated_generated_at(value: Any) -> str:
     return parsed.isoformat()
 
 
-def _blocked_reason_codes(report: Mapping[str, Any], candidate_actions: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
+def _blocked_reason_codes(
+    report: Mapping[str, Any], candidate_actions: Sequence[Mapping[str, Any]]
+) -> tuple[str, ...]:
     codes: list[str] = []
     data_integrity = report.get("data_integrity", {})
     codes.extend(_reason_codes_from_value(data_integrity.get("reason_codes")))
@@ -341,9 +380,9 @@ def _unique_codes(*groups: Sequence[str]) -> tuple[str, ...]:
     ordered: list[str] = []
     for group in groups:
         if isinstance(group, (str, bytes)):
-            items = (group,)
+            items: tuple[str, ...] = (group,)
         else:
-            items = group
+            items = tuple(group)
         for code in items:
             if code not in seen:
                 seen.add(code)

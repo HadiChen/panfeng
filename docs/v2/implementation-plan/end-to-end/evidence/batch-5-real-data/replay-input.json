@@ -1,0 +1,169 @@
+{
+  "artifact_type": "batch_5_conflict_replay_input",
+  "candidates": [
+    {
+      "candidate_id": "600183.SH:2026-09-15:trend_reclaim_vwap",
+      "classification": "watch_only",
+      "code": "600183.SH",
+      "evidence_refs": [
+        "fact:600183.SH:2026-09-15"
+      ],
+      "invalidation_price": 125.47,
+      "name": "600183.SH",
+      "reason_codes": [
+        "missing_required:intraday_vwap,new_low_15m,new_low_30m",
+        "condition_unknown:reclaimed_vwap",
+        "condition_unknown:intraday_not_making_new_low",
+        "condition_failed:market_tailwind",
+        "condition_failed:sector_sync"
+      ],
+      "setup_evaluation": {
+        "conditions": [
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "trend_structure",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "ma5_and_ma20_turn_up",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "price_at_ma60",
+            "reason_code": null,
+            "required": true,
+            "state": "passed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "reclaimed_vwap",
+            "reason_code": "condition_unknown:reclaimed_vwap",
+            "required": true,
+            "state": "unknown"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "intraday_not_making_new_low",
+            "reason_code": "condition_unknown:intraday_not_making_new_low",
+            "required": true,
+            "state": "unknown"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "market_tailwind",
+            "reason_code": "condition_failed:market_tailwind",
+            "required": true,
+            "state": "failed"
+          },
+          {
+            "evidence_refs": [
+              "fact:600183.SH:2026-09-15"
+            ],
+            "name": "sector_sync",
+            "reason_code": "condition_failed:sector_sync",
+            "required": true,
+            "state": "failed"
+          }
+        ],
+        "invalidation_price": 125.47,
+        "no_chase": false,
+        "reason_codes": [
+          "missing_required:intraday_vwap,new_low_15m,new_low_30m",
+          "condition_unknown:reclaimed_vwap",
+          "condition_unknown:intraday_not_making_new_low",
+          "condition_failed:market_tailwind",
+          "condition_failed:sector_sync"
+        ],
+        "required": [
+          "close",
+          "intraday_vwap",
+          "market_context_direction",
+          "ma5_slope_pct_5d",
+          "ma20_slope_pct_5d",
+          "ma60_slope_pct_5d",
+          "new_low_15m",
+          "new_low_30m",
+          "invalidation_price"
+        ],
+        "setup_type": "trend_reclaim_vwap",
+        "status": "reject",
+        "supporting": [
+          "volume_ratio_5",
+          "anchored_vwap",
+          "sector_sync"
+        ],
+        "t1_required": true,
+        "trigger_price": 148.386,
+        "veto": [
+          "vwap_failure",
+          "sector_retreat"
+        ]
+      },
+      "setup_status": "reject",
+      "setup_type": "trend_reclaim_vwap",
+      "strategy_id": "v2_trend_reclaim_vwap",
+      "strategy_version": "batch4",
+      "structure_rule": "trend_reclaim",
+      "structure_stage": "trend_reclaim",
+      "structure_transition": "stage_candidate",
+      "trigger_price": 148.386
+    },
+    {
+      "action_type": "no_action",
+      "candidate_id": "600183.SH:2026-09-15:acceleration_climax_diagnostic",
+      "classification": "watch_only",
+      "code": "600183.SH",
+      "evidence_refs": [
+        "fact:600183.SH:2026-09-15",
+        "artifact:signal-scan:sha256:bbf85257f0a33bc489141f7bb9f46d488441ac5e44fdf3ce2a62d78af401ee35"
+      ],
+      "high_position": true,
+      "name": "600183.SH",
+      "reason_codes": [
+        "overextended",
+        "no_chase"
+      ],
+      "sector_retreat": true,
+      "setup_status": "watch",
+      "setup_type": "watch_or_reject",
+      "strategy_id": "acceleration_climax_diagnostic",
+      "strategy_version": "legacy-observation-adapter-v1",
+      "structure_stage": "trend_reclaim"
+    }
+  ],
+  "generated_at": "2026-09-15T12:36:56.488840+08:00",
+  "limitations": [
+    "第二个候选将已持久化的旧扫描观察单向适配为规范冲突输入，不代表旧链重新进入生产决策。",
+    "两个真实观察都不可执行；本证据不声明 setup 正例或真实交易动作。"
+  ],
+  "schema_version": 1,
+  "source_artifacts": [
+    {
+      "path": "data/reports/automation/2026-09-15/2026-09-15-intraday-20260915T043656488840Z/signal-input-final.json",
+      "sha256": "cf996b6a52dbf4e4ff8bc4f2c805a5a104b0d077ad00c707be4fa8df8d6ec816"
+    },
+    {
+      "path": "data/reports/automation/2026-09-15/2026-09-15-intraday-20260915T043656488840Z/signal-scan.json",
+      "sha256": "bbf85257f0a33bc489141f7bb9f46d488441ac5e44fdf3ce2a62d78af401ee35"
+    }
+  ],
+  "trade_date": "2026-09-15"
+}

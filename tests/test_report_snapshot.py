@@ -38,7 +38,7 @@ def ready_intraday():
     return evaluate(
         [
             observe("tencent", ok=True, checked_at=checked, data_date="2026-08-25"),
-            observe("eastmoney", ok=True, checked_at=checked, data_date="2026-08-25"),
+            observe("akshare", ok=True, checked_at=checked, data_date="2026-08-25"),
         ],
         require_dual=True,
     )
@@ -142,7 +142,7 @@ def legacy_probe_result():
                 },
             },
             {
-                "source": "eastmoney",
+                "source": "akshare",
                 "date": "20260825",
                 "quote_time": None,
                 "period": "trends-1m",
@@ -584,6 +584,45 @@ def test_load_probe_artifact_detects_legacy_v0_as_diagnostic_only(tmp_path):
     assert artifact.sha256 == digest
     assert artifact.content["trade_date"] == "20260825"
     assert artifact.content == payload
+
+
+def test_load_probe_artifact_v2_verifies_raw_provider_provenance(tmp_path):
+    module = load_snapshot_module()
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    raw_files = {}
+    provenance = {}
+    for source in ("tencent", "akshare"):
+        raw_path = raw_dir / f"{source}.response.json"
+        content = f'{{"source":"{source}","date":"20260825"}}'.encode()
+        raw_path.write_bytes(content)
+        raw_files[source] = raw_path
+        provenance[source] = {
+            "source": source,
+            "path": f"raw/{raw_path.name}",
+            "sha256": "sha256:" + hashlib.sha256(content).hexdigest(),
+            "endpoint": f"https://example.test/{source}",
+            "request": {"code": "002185.SZ"},
+            "collected_at": "2026-08-26T00:00:00+00:00",
+        }
+    import tools.a_share_intraday_probe as probe_module
+
+    payload = probe_module.build_probe_artifact(
+        legacy_probe_result(),
+        generated_at=datetime(2026, 8, 26, tzinfo=UTC),
+        raw_provenance=provenance,
+    )
+    path = tmp_path / "probe-v2.json"
+    write_json(path, payload)
+
+    artifact = module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
+
+    assert artifact.schema_version == 2
+    assert artifact.audit_capability == "complete"
+
+    raw_files["tencent"].write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="content hash"):
+        module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
 
 
 def test_load_probe_artifact_rejects_wrong_trade_date_and_legacy_timestamp_gate(
@@ -1051,7 +1090,7 @@ def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_
     )
     eastmoney_summary = probe_module.summarize_source(
         {
-            "source": "eastmoney",
+            "source": "akshare",
             "date": "20260825",
             "period": "trends-1m",
             "quote_time": None,
@@ -1091,6 +1130,78 @@ def test_probe_producer_round_trip_allows_quote_extrema_but_downgrades_v1_audit_
     assert artifact.content == payload
 
 
+def _probe_round_trip_payload(tmp_path, module, tmp_name: str):
+    """生产形状的 probe v1 载荷 + load 往返（批次 46 校验用例的底座）。"""
+    import tools.a_share_intraday_probe as probe_module
+
+    points = [
+        probe_module.MinutePoint(
+            time=f"{14 + ((31 + index) // 60):02d}{(31 + index) % 60:02d}00",
+            price=10.0 + (0.01 * (index % 5)),
+            volume=100 + index,
+            amount=(100 + index) * (10.0 + (0.01 * (index % 5))),
+        )
+        for index in range(30)
+    ]
+    summaries = [
+        probe_module.summarize_source(
+            {
+                "source": source,
+                "date": "20260825",
+                "quote_time": "150000",
+                "points": points,
+                "last_price": points[-1].price,
+                "prev_close": 9.8,
+                "high": 10.5,
+                "low": 9.5,
+            },
+            cumulative=False,
+        )
+        for source in ("tencent", "akshare")
+    ]
+    result = {
+        "ok": True,
+        "thscode": "002185.SZ",
+        "tencent_code": "sz002185",
+        "eastmoney_code": "0.002185",
+        "trade_date": "20260825",
+        "validation": probe_module.cross_validate(summaries, expected_date="20260825"),
+        "sources": summaries,
+        "signal_ready": True,
+    }
+    payload = probe_module.build_probe_artifact(
+        result, generated_at=datetime(2026, 8, 26, 0, 0, tzinfo=UTC)
+    )
+    path = tmp_path / tmp_name
+    write_json(path, payload)
+    return path
+
+
+def test_load_probe_artifact_accepts_new_low_merged_windows_key(tmp_path):
+    """批次 46：validation 可携带 new_low_merged_windows（可选键）。"""
+    module = load_snapshot_module()
+    path = _probe_round_trip_payload(tmp_path, module, "probe-merged-ok-v1.json")
+
+    artifact = module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
+
+    assert artifact.content["validation"]["new_low_merged_windows"] == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["15m", {"15m": True}, [15], [None], [["15m"]]],
+)
+def test_load_probe_artifact_rejects_malformed_new_low_merged_windows(tmp_path, value):
+    module = load_snapshot_module()
+    path = _probe_round_trip_payload(tmp_path, module, "probe-merged-bad-v1.json")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["validation"]["new_low_merged_windows"] = value
+    write_json(path, payload)
+
+    with pytest.raises(ValueError, match="new_low_merged_windows"):
+        module.load_probe_artifact(path, trade_date=date(2026, 8, 25))
+
+
 def test_legacy_probe_allows_quote_extrema_and_stays_diagnostic_only(tmp_path):
     module = load_snapshot_module()
     import tools.a_share_intraday_probe as probe_module
@@ -1119,7 +1230,7 @@ def test_legacy_probe_allows_quote_extrema_and_stays_diagnostic_only(tmp_path):
     )
     eastmoney_summary = probe_module.summarize_source(
         {
-            "source": "eastmoney",
+            "source": "akshare",
             "date": "20260825",
             "period": "trends-1m",
             "quote_time": None,

@@ -8,9 +8,14 @@ import os
 import subprocess
 import time
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from .raw_cache import RawCache
+
+# 上游没有时区概念，但"当天"必须按交易日口径（北京时间）判断，否则 UTC 已跨日时
+# 会把当天请求误判成历史请求。
+_SHANGHAI = timezone(timedelta(hours=8), name="Asia/Shanghai")
 
 
 class DataSourceError(RuntimeError):
@@ -24,6 +29,20 @@ class HithinkResponse:
     raw_path: str
 
 
+def _request_key_end_date(request_key: str) -> date | None:
+    """从 request_key 末段解析 end_date（如 ``history:X:2026-10-09:2026-10-16``）。
+
+    解析不出合法 ISO 日期时返回 ``None``——那意味着无法判断是否为当天请求，
+    调用方应沿用原有长 TTL 行为，不做任何猜测。
+    """
+
+    tail = request_key.rsplit(":", 1)[-1]
+    try:
+        return date.fromisoformat(tail)
+    except ValueError:
+        return None
+
+
 class HithinkClient:
     def __init__(
         self,
@@ -35,6 +54,7 @@ class HithinkClient:
         max_retries: int = 2,
         backoff_seconds: float = 1.0,
         index_history_cache_ttl_seconds: float = 86400,
+        index_history_same_day_cache_ttl_seconds: float = 0,
         sleep=time.sleep,
         wall_time=time.time,
     ):
@@ -43,6 +63,7 @@ class HithinkClient:
             or max_retries < 0
             or backoff_seconds < 0
             or index_history_cache_ttl_seconds < 0
+            or index_history_same_day_cache_ttl_seconds < 0
         ):
             raise ValueError("Hithink retry and cache settings must be non-negative")
         self.executable = executable
@@ -52,6 +73,14 @@ class HithinkClient:
         self.max_retries = max_retries
         self.backoff_seconds = backoff_seconds
         self.index_history_cache_ttl_seconds = index_history_cache_ttl_seconds
+        # 当天 bar 收盘前会持续变化。2026-10-16 preopen 轮在开盘前抓的 index.history
+        # 没有当天 bar，被默认 24h TTL 缓存后全天命中，导致当天 intraday 轮全部拿不到
+        # 当天 daily_history 事实行（signal_input 报 "point-in-time fact provenance is
+        # missing"）。因此 end_date 落在今天（北京时间）的请求默认不读缓存，每次直打
+        # 上游；需要缓冲时可显式调大该值。
+        self.index_history_same_day_cache_ttl_seconds = (
+            index_history_same_day_cache_ttl_seconds
+        )
         self._sleep = sleep
         self._wall_time = wall_time
 
@@ -62,7 +91,7 @@ class HithinkClient:
                 "hithink",
                 command_name,
                 request_key,
-                max_age_seconds=self.index_history_cache_ttl_seconds,
+                max_age_seconds=self._index_history_max_age(request_key),
             )
             if cached is not None:
                 path, envelope = cached
@@ -98,8 +127,19 @@ class HithinkClient:
                 if attempt >= self.max_retries or not self._retryable(exc):
                     raise
                 self._sleep(self.backoff_seconds * (2**attempt))
-        assert last_error is not None
+        if last_error is None:
+            raise AssertionError("last_error is None after retry loop")
         raise last_error
+
+    def _index_history_max_age(self, request_key: str) -> float:
+        """end_date 覆盖今天（含未来日期，同样未定型）的请求用独立的短 TTL。"""
+
+        end_date = _request_key_end_date(request_key)
+        if end_date is not None:
+            today = datetime.fromtimestamp(self._wall_time(), _SHANGHAI).date()
+            if end_date >= today:
+                return self.index_history_same_day_cache_ttl_seconds
+        return self.index_history_cache_ttl_seconds
 
     def _run_once(
         self, args: list[str], command_name: str, request_key: str

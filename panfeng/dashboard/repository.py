@@ -10,7 +10,7 @@ from typing import Any, Self
 import duckdb
 
 
-REPORT_SESSIONS = ("preopen", "intraday", "close")
+REPORT_SESSIONS = ("preopen", "intraday", "close", "offline", "review")
 DECISION_STATUSES = ("ready", "partial", "blocked")
 MAX_PAGE_SIZE = 500
 
@@ -304,6 +304,67 @@ class ReadOnlyReportRepository:
         if self._connection is None:
             raise RuntimeError("repository is closed")
         return self._connection
+
+    def read_minute_bars(
+        self, *, thscode: str, trade_date: date
+    ) -> list[dict[str, Any]]:
+        """``minute_bars`` 证据行（TODO 189 数据基建的只读出口）。
+
+        表缺失或无行返回空表——证据缺失是空，不是错误。
+        """
+
+        connection = self._ensure_open()
+        try:
+            rows = connection.execute(
+                """
+                SELECT timestamp, open, high, low, close, volume, turnover, source
+                FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = ?
+                ORDER BY timestamp, source
+                """,
+                [thscode, trade_date],
+            ).fetchall()
+        except duckdb.Error:
+            return []
+        return [
+            {
+                "timestamp": row[0].isoformat() if row[0] is not None else None,
+                "open": row[1],
+                "high": row[2],
+                "low": row[3],
+                "close": row[4],
+                "volume": row[5],
+                "turnover": row[6],
+                "source": row[7],
+            }
+            for row in rows
+        ]
+
+    def read_prior_close(self, *, thscode: str, trade_date: date) -> float | None:
+        """Last ``close`` strictly before ``trade_date`` for ``thscode``.
+
+        Read-only; used to express the overnight gap at the open. Missing prior
+        data is ``None`` (gap unknown), never an error.
+        """
+
+        connection = self._ensure_open()
+        try:
+            rows = connection.execute(
+                """
+                SELECT close FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) < ?
+                ORDER BY timestamp DESC LIMIT 1
+                """,
+                [thscode, trade_date],
+            ).fetchall()
+        except duckdb.Error:
+            return None
+        if not rows or rows[0][0] is None:
+            return None
+        try:
+            return float(rows[0][0])
+        except (TypeError, ValueError):
+            return None
 
     def list_reports(
         self,

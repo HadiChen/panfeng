@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import argparse
 import json
 import sys
@@ -14,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config
 from panfeng.data.source_status import (
-    SourceGate,
+    SourceGateVerdict,
     source_gate_to_dict,
     source_observation_to_dict,
 )
@@ -22,7 +24,10 @@ from panfeng.storage.duckdb_store import DuckDBStore
 
 
 def _required_sources(
-    data_kind: str, *, asset_type: str | None = None, gate: SourceGate | None = None
+    data_kind: str,
+    *,
+    asset_type: str | None = None,
+    gate: SourceGateVerdict | None = None,
 ) -> frozenset[str]:
     if data_kind == "daily_history" and asset_type == "etf" and gate is not None:
         available = {
@@ -35,14 +40,14 @@ def _required_sources(
     return {
         "daily_history": frozenset({"hithink"}),
         "daily_snapshot": frozenset({"hithink"}),
-        "intraday": frozenset({"tencent", "eastmoney"}),
+        "intraday": frozenset({"tencent", "akshare"}),
     }.get(data_kind, frozenset())
 
 
 def summarize_signal_gate(
     thscode: str,
     data_kind: str,
-    gate: SourceGate,
+    gate: SourceGateVerdict,
     *,
     asset_type: str | None = None,
 ) -> dict[str, object]:
@@ -85,6 +90,17 @@ def summarize_signal_gate(
         "reason": shared["reason"],
         "data_date": verified_date,
     }
+
+
+def build_holdings_report(store: DuckDBStore, *, min_rows: int) -> dict[str, Any]:
+    """Whether every held symbol has bars to price against.
+
+    Shared with the fetch tool so the report and the fetcher can never disagree
+    about which holdings are short - one definition, two consumers.
+    """
+    from tools.fetch_holdings_coverage import build_report
+
+    return build_report(store, min_rows=min_rows)
 
 
 def build_coverage_report(
@@ -158,6 +174,12 @@ def build_coverage_report(
         ],
         "source_status": source_status,
         "source_gates": source_gates,
+        # A table-count report cannot see this: it knows how many rows exist,
+        # not whether the symbols the account actually holds are among them.
+        # Holdings without bars cannot be priced, so the holdings side of a
+        # decision has nothing to work from - and nothing in the counts above
+        # would say so.
+        "holdings_coverage": build_holdings_report(store, min_rows=60),
     }
 
 

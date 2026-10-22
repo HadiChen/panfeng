@@ -33,7 +33,13 @@ def _table(headers: list[str], rows: list[list[Any]]) -> list[str]:
 
 def _breakdown_rows(values: Mapping[str, Mapping[str, Any]]) -> list[list[Any]]:
     return [
-        [key, item.get("trade_count", 0), item.get("win_rate_pct", 0.0), item.get("net_pnl", 0.0), item.get("average_net_pnl", 0.0)]
+        [
+            key,
+            item.get("trade_count", 0),
+            item.get("win_rate_pct", 0.0),
+            item.get("net_pnl", 0.0),
+            item.get("average_net_pnl", 0.0),
+        ]
         for key, item in sorted(values.items())
     ]
 
@@ -55,51 +61,139 @@ def render_backtest_markdown(report: Mapping[str, Any]) -> str:
         "## Summary",
         "",
         *_table(
-            ["Start cash", "End cash", "End value", "Return %", "Open positions", "Trades", "Win rate %", "Avg net PnL", "Max drawdown %"],
-            [[
-                summary.get("start_cash"), summary.get("end_cash"), summary.get("end_value"), summary.get("total_return_pct"),
-                summary.get("open_position_count"), performance.get("trade_count"), performance.get("win_rate_pct"),
-                performance.get("average_net_pnl"), performance.get("max_drawdown_pct"),
-            ]],
+            [
+                "Start cash",
+                "End cash",
+                "End value",
+                "Return %",
+                "Open positions",
+                "Trades",
+                "Win rate %",
+                "Avg net PnL",
+                "Max drawdown %",
+            ],
+            [
+                [
+                    summary.get("start_cash"),
+                    summary.get("end_cash"),
+                    summary.get("end_value"),
+                    summary.get("total_return_pct"),
+                    summary.get("open_position_count"),
+                    performance.get("trade_count"),
+                    performance.get("win_rate_pct"),
+                    performance.get("average_net_pnl"),
+                    performance.get("max_drawdown_pct"),
+                ]
+            ],
         ),
         "",
         "## Risk And Holding",
         "",
         *_table(
-            ["Max consecutive losses", "Average holding days", "Peak date", "Trough date", "Recovery date"],
-            [[
-                performance.get("max_consecutive_losses"), performance.get("average_holding_days"),
-                performance.get("worst_period", {}).get("peak_date"),
-                performance.get("worst_period", {}).get("trough_date"),
-                performance.get("worst_period", {}).get("recovery_date"),
-            ]],
+            [
+                "Max consecutive losses",
+                "Average holding days",
+                "Peak date",
+                "Trough date",
+                "Recovery date",
+            ],
+            [
+                [
+                    performance.get("max_consecutive_losses"),
+                    performance.get("average_holding_days"),
+                    performance.get("worst_period", {}).get("peak_date"),
+                    performance.get("worst_period", {}).get("trough_date"),
+                    performance.get("worst_period", {}).get("recovery_date"),
+                ]
+            ],
         ),
     ]
 
     annual_rows = [
-        [year, item.get("trade_count", 0), item.get("win_rate_pct", 0.0), item.get("net_pnl", 0.0), item.get("return_pct", 0.0)]
+        [
+            year,
+            item.get("trade_count", 0),
+            item.get("win_rate_pct", 0.0),
+            item.get("net_pnl", 0.0),
+            item.get("return_pct", 0.0),
+        ]
         for year, item in sorted(report.get("annual", {}).items())
     ]
-    lines.extend(["", "## Annual", "", *_table(["Year", "Trades", "Win rate %", "Net PnL", "Return %"], annual_rows)])
-    for title, key in (("By Symbol", "by_symbol"), ("By Group", "by_group"), ("By Market Regime", "by_regime")):
-        lines.extend([
-            "", f"## {title}", "",
-            *_table([title.removeprefix("By "), "Trades", "Win rate %", "Net PnL", "Average net PnL"], _breakdown_rows(report.get(key, {}))),
-        ])
+    lines.extend(
+        [
+            "",
+            "## Annual",
+            "",
+            *_table(
+                ["Year", "Trades", "Win rate %", "Net PnL", "Return %"], annual_rows
+            ),
+        ]
+    )
+    for title, key in (
+        ("By Symbol", "by_symbol"),
+        ("By Group", "by_group"),
+        ("By Market Regime", "by_regime"),
+    ):
+        lines.extend(
+            [
+                "",
+                f"## {title}",
+                "",
+                *_table(
+                    [
+                        title.removeprefix("By "),
+                        "Trades",
+                        "Win rate %",
+                        "Net PnL",
+                        "Average net PnL",
+                    ],
+                    _breakdown_rows(report.get(key, {})),
+                ),
+            ]
+        )
 
     reasons = report.get("orders", {}).get("rejected_reasons", {})
-    lines.extend([
-        "", "## Rejected Orders", "",
-        *_table(["Reason", "Count"], [[reason, count] for reason, count in sorted(reasons.items())]),
-        "", "## Execution Assumptions", "",
-        *_table(["Assumption", "Value"], [[key, value] for key, value in sorted(report.get("assumptions", {}).items())]),
-        "", "## Data Limitations", "",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Rejected Orders",
+            "",
+            *_table(
+                ["Reason", "Count"],
+                [[reason, count] for reason, count in sorted(reasons.items())],
+            ),
+            "",
+            "## Execution Assumptions",
+            "",
+            *_table(
+                ["Assumption", "Value"],
+                [
+                    [key, value]
+                    for key, value in sorted(report.get("assumptions", {}).items())
+                ],
+            ),
+            "",
+            "## Data Limitations",
+            "",
+        ]
+    )
     limitations = report.get("data_limitations", [])
     lines.extend(f"- {_cell(item)}" for item in limitations)
     parameters = report.get("strategy_params", {})
-    parameter_rows = [[key, value] for key, value in sorted(parameters.items())] if isinstance(parameters, Mapping) else []
-    lines.extend(["", "## Strategy Parameters", "", *_table(["Parameter", "Value"], parameter_rows), ""])
+    parameter_rows = (
+        [[key, value] for key, value in sorted(parameters.items())]
+        if isinstance(parameters, Mapping)
+        else []
+    )
+    lines.extend(
+        [
+            "",
+            "## Strategy Parameters",
+            "",
+            *_table(["Parameter", "Value"], parameter_rows),
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 

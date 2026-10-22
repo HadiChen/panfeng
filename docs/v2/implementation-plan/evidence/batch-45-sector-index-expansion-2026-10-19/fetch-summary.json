@@ -1,0 +1,12 @@
+{
+  "command": "python tools/fetch_sector_indices.py --date 2026-10-19 --start-date 2022-01-04",
+  "derived_watchlist": "data/screening/sector-index-watchlist-industry.yaml",
+  "watchlist_status": "unchanged (dry-run 先行写入，正式运行逐字节一致)",
+  "delegate": "tools/fetch_hithink.py --no-limit-up-pool --no-limit-down-pool --symbol-source sector_catalog",
+  "indices": 320,
+  "coverage": {"history": 370552, "snapshot": 320, "limit_up_pool": 0, "limit_down_pool": 0},
+  "symbols": 320,
+  "errors": [],
+  "duration": "1h13m (640 次 CLI 调用，含限流)",
+  "finished_at_utc": "2026-10-19T08:18:55Z"
+}

@@ -1,29 +1,82 @@
+import { Spin } from "@douyinfe/semi-ui";
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { DataQualityPage } from "../pages/DataQualityPage";
-import { OverviewPage } from "../pages/OverviewPage";
-import { ReportDetailPage } from "../pages/ReportDetailPage";
-import { ReportsPage } from "../pages/ReportsPage";
-import { ReviewDetailPage } from "../pages/ReviewDetailPage";
-import { ReviewsPage } from "../pages/ReviewsPage";
 import { AppShell } from "./AppShell";
+
+// P3-3 / 785: route-level code splitting. Each page is a separate async chunk so
+// the entry stays small and a page's code only loads when its route is visited.
+const OverviewPage = lazy(() =>
+  import("../pages/OverviewPage").then((m) => ({ default: m.OverviewPage })),
+);
+const DecisionPage = lazy(() =>
+  import("../pages/DecisionPage").then((m) => ({ default: m.DecisionPage })),
+);
+const ReportsPage = lazy(() =>
+  import("../pages/ReportsPage").then((m) => ({ default: m.ReportsPage })),
+);
+const ReportDetailPage = lazy(() =>
+  import("../pages/ReportDetailPage").then((m) => ({
+    default: m.ReportDetailPage,
+  })),
+);
+const ReviewsPage = lazy(() =>
+  import("../pages/ReviewsPage").then((m) => ({ default: m.ReviewsPage })),
+);
+const ReviewDetailPage = lazy(() =>
+  import("../pages/ReviewDetailPage").then((m) => ({
+    default: m.ReviewDetailPage,
+  })),
+);
+const DataQualityPage = lazy(() =>
+  import("../pages/DataQualityPage").then((m) => ({
+    default: m.DataQualityPage,
+  })),
+);
+const DecisionTimeseriesPage = lazy(() =>
+  import("../pages/DecisionTimeseriesPage").then((m) => ({
+    default: m.DecisionTimeseriesPage,
+  })),
+);
+
+function RouteFallback() {
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        padding: "48px 0",
+      }}
+    >
+      <Spin size="large" />
+    </div>
+  );
+}
 
 export function DashboardRouter() {
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route path="/" element={<OverviewPage />} />
-        <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/reports/:reportId" element={<ReportDetailPage />} />
-        <Route path="/reports/:reportId/reviews" element={<ReviewsPage />} />
-        <Route path="/reviews" element={<ReviewsPage />} />
-        <Route
-          path="/reports/:reportId/data-quality"
-          element={<DataQualityPage />}
-        />
-        <Route path="/data-quality" element={<DataQualityPage />} />
-        <Route path="/reviews/:reviewId" element={<ReviewDetailPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/" element={<OverviewPage />} />
+          <Route path="/decisions" element={<DecisionPage />} />
+          <Route path="/decisions/:reportId" element={<DecisionPage />} />
+          <Route
+            path="/decisions/:reportId/timeseries"
+            element={<DecisionTimeseriesPage />}
+          />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports/:reportId" element={<ReportDetailPage />} />
+          <Route path="/reports/:reportId/reviews" element={<ReviewsPage />} />
+          <Route path="/reviews" element={<ReviewsPage />} />
+          <Route
+            path="/decisions/:reportId/data-quality"
+            element={<DataQualityPage />}
+          />
+          <Route path="/data-quality" element={<DataQualityPage />} />
+          <Route path="/reviews/:reviewId" element={<ReviewDetailPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }

@@ -1,0 +1,237 @@
+{
+  "as_of_date": "2026-10-16",
+  "constraint_boundaries": {
+    "budget": "downstream",
+    "execution": "downstream",
+    "note": "model outputs probability/rank/risk only; it never routes around structure, budget, position or execution constraints",
+    "position": "downstream",
+    "structure_invalidation": "downstream"
+  },
+  "generated_at": "2026-10-16T19:30:00+00:00",
+  "offline": true,
+  "readiness": {
+    "failed_gates": [
+      "feature_stability"
+    ],
+    "feature_stability": {
+      "evaluated_features": [
+        "ret_5d",
+        "ret_20d",
+        "distance_ma5_pct",
+        "distance_ma20_pct",
+        "distance_ma60_pct",
+        "vol_20d",
+        "atr_pct_20",
+        "volume_ratio_20"
+      ],
+      "high_missing_features": [],
+      "missing_rate": {
+        "atr_pct_20": 0.0312,
+        "distance_ma20_pct": 0.0312,
+        "distance_ma5_pct": 0.0066,
+        "distance_ma60_pct": 0.097,
+        "ret_20d": 0.0329,
+        "ret_5d": 0.0082,
+        "vol_20d": 0.0329,
+        "volume_ratio_20": 0.0312
+      },
+      "psi": {
+        "atr_pct_20": 0.5877265802108749,
+        "distance_ma20_pct": 0.11366579361876156,
+        "distance_ma5_pct": 0.09923846531364641,
+        "distance_ma60_pct": 0.23750968528174235,
+        "ret_20d": 0.15630544339571115,
+        "ret_5d": 0.1121852031651121,
+        "vol_20d": 0.5890401196377867,
+        "volume_ratio_20": 0.015841284596532005
+      },
+      "psi_threshold": 0.25,
+      "status": "available",
+      "unstable_features": [
+        "atr_pct_20",
+        "vol_20d"
+      ]
+    },
+    "folds": [
+      {
+        "embargo_days": 1,
+        "fold": 1,
+        "n_test": 2307,
+        "n_test_positives": 668,
+        "n_train": 2264,
+        "n_train_positives": 627,
+        "purge_days": 5,
+        "test_end": "2024-05-27",
+        "test_start": "2023-03-16",
+        "train_end": "2023-03-07",
+        "train_start": "2022-01-04"
+      },
+      {
+        "embargo_days": 1,
+        "fold": 2,
+        "n_test": 2313,
+        "n_test_positives": 717,
+        "n_train": 4571,
+        "n_train_positives": 1310,
+        "purge_days": 5,
+        "test_end": "2025-08-01",
+        "test_start": "2024-05-28",
+        "train_end": "2024-05-17",
+        "train_start": "2022-01-04"
+      },
+      {
+        "embargo_days": 1,
+        "fold": 3,
+        "n_test": 5733,
+        "n_test_positives": 2295,
+        "n_train": 6875,
+        "n_train_positives": 2024,
+        "purge_days": 5,
+        "test_end": "2026-10-15",
+        "test_start": "2025-08-04",
+        "train_end": "2025-07-24",
+        "train_start": "2022-01-04"
+      }
+    ],
+    "label_clarity": {
+      "alignment_violations": 0,
+      "bounds": [
+        0.01,
+        0.9
+      ],
+      "n_labelled": 12665,
+      "positive_rate": 0.3422029214370312
+    },
+    "label_columns": [
+      "forward_return_5d"
+    ],
+    "min_positives_per_fold": 20,
+    "min_samples_per_fold": 200,
+    "ready": false
+  },
+  "research_only": true,
+  "rows": [],
+  "run_id": "ml-readiness-20261016",
+  "schema_version": 1,
+  "validation": {
+    "features": [
+      "ret_5d",
+      "ret_20d",
+      "distance_ma5_pct",
+      "distance_ma20_pct",
+      "distance_ma60_pct",
+      "vol_20d",
+      "atr_pct_20",
+      "volume_ratio_20"
+    ],
+    "future_leakage": {
+      "violations": [],
+      "whitelisted_label_columns": [
+        "forward_return_5d"
+      ]
+    },
+    "label_definition": {
+      "horizon_days": 5,
+      "target": "forward 5d return > 3.00%",
+      "threshold": 0.03
+    },
+    "model_status": "not enabled: readiness gate failed or lookahead violation",
+    "stability_recheck": {
+      "dropped_features": [
+        "atr_pct_20",
+        "vol_20d"
+      ],
+      "enabled_by_recheck": false,
+      "note": "diagnostic only: dropping drifted features does NOT enable the model; the primary gate still failed",
+      "readiness": {
+        "failed_gates": [],
+        "feature_stability": {
+          "evaluated_features": [
+            "ret_5d",
+            "ret_20d",
+            "distance_ma5_pct",
+            "distance_ma20_pct",
+            "distance_ma60_pct",
+            "volume_ratio_20"
+          ],
+          "high_missing_features": [],
+          "missing_rate": {
+            "distance_ma20_pct": 0.0312,
+            "distance_ma5_pct": 0.0066,
+            "distance_ma60_pct": 0.097,
+            "ret_20d": 0.0329,
+            "ret_5d": 0.0082,
+            "volume_ratio_20": 0.0312
+          },
+          "psi": {
+            "distance_ma20_pct": 0.11366579361876156,
+            "distance_ma5_pct": 0.09923846531364641,
+            "distance_ma60_pct": 0.23750968528174235,
+            "ret_20d": 0.15630544339571115,
+            "ret_5d": 0.1121852031651121,
+            "volume_ratio_20": 0.015841284596532005
+          },
+          "psi_threshold": 0.25,
+          "status": "available",
+          "unstable_features": []
+        },
+        "folds": [
+          {
+            "embargo_days": 1,
+            "fold": 1,
+            "n_test": 2307,
+            "n_test_positives": 668,
+            "n_train": 2264,
+            "n_train_positives": 627,
+            "purge_days": 5,
+            "test_end": "2024-05-27",
+            "test_start": "2023-03-16",
+            "train_end": "2023-03-07",
+            "train_start": "2022-01-04"
+          },
+          {
+            "embargo_days": 1,
+            "fold": 2,
+            "n_test": 2313,
+            "n_test_positives": 717,
+            "n_train": 4571,
+            "n_train_positives": 1310,
+            "purge_days": 5,
+            "test_end": "2025-08-01",
+            "test_start": "2024-05-28",
+            "train_end": "2024-05-17",
+            "train_start": "2022-01-04"
+          },
+          {
+            "embargo_days": 1,
+            "fold": 3,
+            "n_test": 5733,
+            "n_test_positives": 2295,
+            "n_train": 6875,
+            "n_train_positives": 2024,
+            "purge_days": 5,
+            "test_end": "2026-10-15",
+            "test_start": "2025-08-04",
+            "train_end": "2025-07-24",
+            "train_start": "2022-01-04"
+          }
+        ],
+        "label_clarity": {
+          "alignment_violations": 0,
+          "bounds": [
+            0.01,
+            0.9
+          ],
+          "n_labelled": 12665,
+          "positive_rate": 0.3422029214370312
+        },
+        "label_columns": [
+          "forward_return_5d"
+        ],
+        "min_positives_per_fold": 20,
+        "min_samples_per_fold": 200,
+        "ready": true
+      }
+    }
+  }
+}

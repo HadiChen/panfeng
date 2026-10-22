@@ -3,46 +3,48 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { server } from "../test/server";
 import { DataQualityPage } from "./DataQualityPage";
-import { dataQualityRows, reportDetail, reportId } from "./pageTestFixtures";
+import {
+  decisionDetail,
+  decisionId,
+  decisionQuality,
+} from "./pageTestFixtures";
 import { LocationProbe, renderPage, setupPageServer } from "./pageTestUtils";
 
 setupPageServer();
 
 describe("DataQualityPage", () => {
-  it("binds the page to an explicit report and labels evidence as frozen", async () => {
+  it("binds the page to an explicit decision bundle and labels evidence as frozen", async () => {
     const urls: string[] = [];
     server.use(
-      http.get("*/api/v1/reports/:reportId/data-quality", ({ request }) => {
+      http.get("*/api/v1/decisions/:reportId/data-quality", ({ request }) => {
         urls.push(new URL(request.url).pathname);
-        return HttpResponse.json({
-          report_id: reportId,
-          rows: dataQualityRows,
-        });
+        return HttpResponse.json(decisionQuality);
       }),
     );
     renderPage({
-      route: `/data-quality?report_id=${reportId}`,
+      route: `/data-quality?report_id=${decisionId}`,
       path: "/data-quality",
       element: <DataQualityPage />,
     });
 
     expect(
-      await screen.findByText("仅展示选中日报的冻结证据"),
+      await screen.findByText("仅展示选中决策包的冻结证据"),
     ).toBeInTheDocument();
-    expect(screen.getByText(reportId)).toBeInTheDocument();
-    expect(urls).toEqual([`/api/v1/reports/${reportId}/data-quality`]);
-    expect(screen.queryByText(/当前数据源状态/)).not.toBeInTheDocument();
-    expect(screen.getByText("2026-08-31T15:05:02+08:00")).toBeInTheDocument();
-    expect(screen.getByText("controlled mismatch")).toBeInTheDocument();
+    expect(screen.getByText(decisionId)).toBeInTheDocument();
+    expect(urls).toEqual([`/api/v1/decisions/${decisionId}/data-quality`]);
+    expect(screen.getByText("2026-09-04T01:47:34.681920Z")).toBeInTheDocument();
+    expect(
+      screen.getByText("600460.SH:hithink:daily_history:2026-09-04:forward"),
+    ).toBeInTheDocument();
   });
 
-  it("resolves latest report context and preserves it in the URL", async () => {
+  it("resolves latest decision context and preserves it in the URL", async () => {
     server.use(
-      http.get("*/api/v1/reports/latest", () =>
-        HttpResponse.json(reportDetail),
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json(decisionDetail),
       ),
-      http.get("*/api/v1/reports/:reportId/data-quality", () =>
-        HttpResponse.json({ report_id: reportId, rows: dataQualityRows }),
+      http.get("*/api/v1/decisions/:reportId/data-quality", () =>
+        HttpResponse.json(decisionQuality),
       ),
     );
     renderPage({
@@ -56,38 +58,72 @@ describe("DataQualityPage", () => {
       ),
     });
 
-    await screen.findByText("仅展示选中日报的冻结证据");
+    await screen.findByText("仅展示选中决策包的冻结证据");
     await waitFor(() =>
       expect(screen.getByTestId("location")).toHaveTextContent(
-        `report_id=${reportId}`,
+        `report_id=${decisionId}`,
       ),
     );
   });
 
-  it("filters only the selected report's frozen rows by gate, symbol, kind, source and status", async () => {
+  it("filters gate rows by gate key and status", async () => {
     server.use(
-      http.get("*/api/v1/reports/:reportId/data-quality", () =>
-        HttpResponse.json({ report_id: reportId, rows: dataQualityRows }),
+      http.get("*/api/v1/decisions/:reportId/data-quality", () =>
+        HttpResponse.json(decisionQuality),
       ),
     );
     renderPage({
-      route: `/data-quality?report_id=${reportId}`,
+      route: `/data-quality?report_id=${decisionId}`,
       path: "/data-quality",
       element: <DataQualityPage />,
     });
-    await screen.findByText("market:000001.SH:daily");
+    await screen.findByText("v2-point-in-time-source:2026-09-04:close");
 
-    fireEvent.change(screen.getByLabelText("标的代码"), {
-      target: { value: "600460.SH" },
+    expect(
+      screen.getByText("v2-point-in-time-source:2026-09-03:close"),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Gate Key"), {
+      target: { value: "2026-09-03" },
     });
     fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
 
     expect(
-      screen.queryByText("market:000001.SH:daily"),
+      screen.queryByText("v2-point-in-time-source:2026-09-04:close"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("watchlist:600460.SH:daily")).toBeInTheDocument();
     expect(
-      screen.getByText("仅筛选当前报告的冻结行，不查询可变状态。"),
+      screen.getByText("v2-point-in-time-source:2026-09-03:close"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("仅筛选当前决策包的冻结行，不查询可变状态。"),
+    ).toBeInTheDocument();
+  });
+
+  it("filters point-in-time facts by symbol, kind and source", async () => {
+    server.use(
+      http.get("*/api/v1/decisions/:reportId/data-quality", () =>
+        HttpResponse.json(decisionQuality),
+      ),
+    );
+    renderPage({
+      route: `/data-quality?report_id=${decisionId}`,
+      path: "/data-quality",
+      element: <DataQualityPage />,
+    });
+    await screen.findByText(
+      "600460.SH:hithink:daily_history:2026-09-04:forward",
+    );
+
+    fireEvent.change(screen.getByLabelText("标的代码"), {
+      target: { value: "000001.SH" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));
+
+    expect(
+      screen.queryByText("600460.SH:hithink:daily_history:2026-09-04:forward"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("000001.SH:tencent:quote:2026-09-04:none"),
     ).toBeInTheDocument();
   });
 });

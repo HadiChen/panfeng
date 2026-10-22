@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timezone
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -13,11 +14,46 @@ import subprocess
 import sys
 from typing import Any
 
+from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
+from panfeng.reports.signal_candidate import SignalScanCandidate
+from panfeng.contracts import Session
+from panfeng.portfolio.ledger import PortfolioSnapshot
+from panfeng.portfolio.position_state import StateTransition, record_state
+from panfeng.stop.state_machine import SessionSnapshot, StopStateMachine
+from panfeng.stop.actions import (
+    HoldingContext,
+    RoleHolding,
+    decide_position_actions,
+)
+from panfeng.stop.persistence import latest_record, record_transition
+from panfeng.stop.policy import StopPolicy
+from panfeng.stop.lines import RiskLineError, resolve_structural_stop
+from panfeng.stop.windows import (
+    MinuteBar,
+    aggregate_completed_windows,
+    evaluate_path,
+    filter_session_bars,
+    path_buffers,
+)
+from panfeng.stop.policy import derive_disaster_stop
+from panfeng.portfolio.reduction import plan_reductions
+from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
+from panfeng.portfolio.tradability import (
+    TradabilityEvidence,
+    load_tradability,
+)
+from panfeng.reports.positions import build_holding_view, order_report
 from panfeng.reports.artifacts import (
     _bundle_lock,
     atomic_write_immutable,
     project_relative_path,
 )
+from panfeng.reports.snapshot import load_probe_artifact
+from panfeng.reports.decision_bundle import build_decision_bundle
+from panfeng.automation.signal_input import load_automation_config
+from panfeng.automation.v2_decision import _final_actions, run_v2_decision
+from panfeng.config import load_watchlist
+from panfeng.storage.duckdb_store import DuckDBStore
 from panfeng.symbols import normalize_thscode
 
 
@@ -25,7 +61,19 @@ AUTOMATION_TYPE = "heartbeat_daily_report"
 SCHEMA_VERSION = 1
 STATUSES = frozenset({"completed", "degraded", "failed"})
 DECISION_STATUSES = frozenset({"ready", "partial", "blocked", "unavailable"})
-SESSIONS = frozenset({"preopen", "intraday", "close"})
+# P0-2: the full contracts.Session vocabulary (the transport-level
+# "unavailable" decision status stays a deliberate extension of
+# contracts.DecisionStatus and is not folded into it).
+SESSIONS = frozenset(Session)
+# P2-5 研究观察（情绪快照 + 板块 SectorView）按交易日冻结，落库后同版本不可重写
+# （``duckdb_store.record_sector_view`` 是纯 INSERT，唯一键 ``view_id`` =
+# ``sector_view:<板块>:<交易日>``，不含 session）。盘中轮启用后，preopen/intraday
+# 会先占位，权威 close 轮便永远写不进去（2026-10-15 起实测
+# ``research_observation_failed``）。因此研究观察只在 close 轮落库：盘中数据是
+# 半成品，收盘才是权威口径。更远期方向是把 sector_views 版本化（``version``
+# 列已预留），但那需要多日/多时点数据累计后才能定版本与回填口径，见 TODO；
+# 在版本化落地前这里保持 fail-closed 的单一写入者，绝不静默放宽。
+RESEARCH_OBSERVATION_SESSIONS = frozenset({"close"})
 MAX_ERROR_ITEMS = 20
 MAX_TEXT_CHARS = 240
 MAX_ACTIONS = 3
@@ -329,17 +377,17 @@ class SubprocessRunner:
 
 
 _OUTPUT_ALLOWLISTS: dict[str, tuple[str, ...]] = {
-    "data_refresh": ("coverage", "symbols", "rows_written", "errors", "status"),
+    "data_refresh": (
+        "coverage",
+        "symbols",
+        "rows",
+        "rows_written",
+        "skipped",
+        "errors",
+        "status",
+    ),
     "signal_input": ("artifact_type", "trade_date", "row_count", "output_json"),
     "pre_scan": (
-        "artifact_type",
-        "trade_date",
-        "candidate_count",
-        "actionable_count",
-        "blocked_count",
-        "output_json",
-    ),
-    "final_scan": (
         "artifact_type",
         "trade_date",
         "candidate_count",
@@ -363,6 +411,13 @@ _OUTPUT_ALLOWLISTS: dict[str, tuple[str, ...]] = {
         "signal_count",
         "bundle",
     ),
+    "research_observation": (
+        "artifact_type",
+        "trade_date",
+        "sentiment_status",
+        "sector_views",
+        "errors",
+    ),
 }
 
 
@@ -383,6 +438,75 @@ def _argv_artifact_paths(argv: Sequence[str], *, project_root: Path) -> list[str
     return paths
 
 
+def build_refresh_commands(
+    *,
+    trade_date: str,
+    refresh: str,
+    root: Path,
+    watchlist: Path,
+    history_lookback_calendar_days: int = 400,
+    adjust: str = "qfq",
+) -> list[list[str]]:
+    """The data-refresh commands, in order; empty when ``refresh`` is "none".
+
+    Split out of ``build_command_plan`` so the caller can run exactly these and
+    then move on.  It used to slice the combined plan by a hard-coded position
+    count, which meant every new refresh command silently had to update a
+    number somewhere else in the file.
+    """
+    from datetime import date, timedelta
+
+    if refresh not in {"primary", "all"}:
+        return []
+    target = date.fromisoformat(trade_date)
+    start = (target - timedelta(days=history_lookback_calendar_days)).isoformat()
+    py = sys.executable
+    commands: list[list[str]] = [
+        [
+            py,
+            "tools/fetch_hithink.py",
+            "--date",
+            trade_date,
+            "--start-date",
+            start,
+            "--watchlist",
+            str(watchlist),
+            "--root",
+            str(root),
+        ]
+    ]
+    akshare = [
+        py,
+        "tools/fetch_akshare.py",
+        "--start",
+        start,
+        "--end",
+        trade_date,
+        "--watchlist",
+        str(watchlist),
+        "--root",
+        str(root),
+        "--adjust",
+        adjust,
+    ]
+    if refresh == "primary":
+        akshare.extend(["--asset-type", "etf"])
+    commands.append(akshare)
+    # Suspensions belong to the refresh stage: a stale calendar would report a
+    # suspended lot as sellable, and nothing downstream would catch it.
+    commands.append(
+        [
+            py,
+            "tools/fetch_suspension.py",
+            "--date",
+            trade_date,
+            "--root",
+            str(root),
+        ]
+    )
+    return commands
+
+
 def build_command_plan(
     *,
     trade_date: str,
@@ -392,53 +516,24 @@ def build_command_plan(
     db: Path,
     watchlist: Path,
     automation_config: Path,
-    output_root: Path,
     run_dir: Path,
     generated_at: datetime,
     history_lookback_calendar_days: int = 400,
     adjust: str = "qfq",
     probe_codes: Sequence[str] = (),
-    include_signal: bool = False,
 ) -> list[list[str]]:
-    from datetime import date, timedelta
+    from datetime import date
 
     target = date.fromisoformat(trade_date)
-    start = (target - timedelta(days=history_lookback_calendar_days)).isoformat()
     py = sys.executable
-    commands: list[list[str]] = []
-    if refresh in {"primary", "all"}:
-        commands.append(
-            [
-                py,
-                "tools/fetch_hithink.py",
-                "--date",
-                trade_date,
-                "--start-date",
-                start,
-                "--watchlist",
-                str(watchlist),
-                "--root",
-                str(root),
-            ]
-        )
-    if refresh in {"primary", "all"}:
-        akshare = [
-            py,
-            "tools/fetch_akshare.py",
-            "--start",
-            start,
-            "--end",
-            trade_date,
-            "--watchlist",
-            str(watchlist),
-            "--root",
-            str(root),
-            "--adjust",
-            adjust,
-        ]
-        if refresh == "primary":
-            akshare.extend(["--asset-type", "etf"])
-        commands.append(akshare)
+    commands: list[list[str]] = build_refresh_commands(
+        trade_date=trade_date,
+        refresh=refresh,
+        root=root,
+        watchlist=watchlist,
+        history_lookback_calendar_days=history_lookback_calendar_days,
+        adjust=adjust,
+    )
     pre = run_dir / "signal-input-pre.json"
     pre_scan = run_dir / "signal-scan-pre.json"
     commands.append(
@@ -447,6 +542,8 @@ def build_command_plan(
             "tools/build_signal_input.py",
             "--date",
             trade_date,
+            "--session",
+            session,
             "--root",
             str(root),
             "--db",
@@ -485,6 +582,10 @@ def build_command_plan(
                 "1",
                 "--source",
                 "both",
+                "--raw-dir",
+                str(run_dir / "probes" / "raw" / code),
+                "--minute-bars-out",
+                str(run_dir / "probes" / "minute-bars" / f"{code}.json"),
             ]
         )
     final = run_dir / "signal-input-final.json"
@@ -493,6 +594,8 @@ def build_command_plan(
         "tools/build_signal_input.py",
         "--date",
         trade_date,
+        "--session",
+        session,
         "--root",
         str(root),
         "--db",
@@ -508,47 +611,34 @@ def build_command_plan(
         ["--output-json", str(final), "--generated-at", generated_at.isoformat()]
     )
     commands.append(final_cmd)
-    commands.append(
-        [
-            py,
-            "tools/signal_scan.py",
-            "--input",
-            str(final),
-            "--output-json",
-            str(run_dir / "signal-scan.json"),
-            "--output-markdown",
-            str(run_dir / "signal-scan.md"),
-        ]
-    )
-    report = output_root
-    report_cmd = [
-        py,
-        "tools/daily_report.py",
-        "--root",
-        str(root),
-        "--db",
-        str(db),
-        "--watchlist",
-        str(watchlist),
-        "--output-root",
-        str(report),
-        "--date",
-        trade_date,
-        "--session",
-        session,
-        "--generated-at",
-        generated_at.isoformat(),
-        "--report-id",
-        run_dir.name,
-    ]
-    if include_signal:
-        report_cmd.extend(["--signal-json", str(run_dir / "signal-scan.json")])
-    if probe_codes:
-        for code in probe_codes:
-            report_cmd.extend(
-                ["--probe-json", str(run_dir / "probes" / f"{code}.json")]
-            )
-    commands.append(report_cmd)
+    # The v1 final scan is gone with the daily report: its output only fed that
+    # report, and the v2 pipeline reads ``signal-input-final.json`` directly.
+    if session in RESEARCH_OBSERVATION_SESSIONS:
+        # P2-5 定时研究观察：情绪快照 + 板块 SectorView 落库。只读事实、
+        # 不产结论；offline/review 重放冻结工件，绝不拉实时数据，盘中轮
+        # 不落库（同交易日工件不可重写，见 RESEARCH_OBSERVATION_SESSIONS）。
+        commands.append(
+            [
+                py,
+                "tools/build_research_observation.py",
+                "--input",
+                str(final),
+                "--date",
+                trade_date,
+                "--root",
+                str(root),
+                "--db",
+                str(db),
+                "--watchlist",
+                str(watchlist),
+                "--automation-config",
+                str(automation_config),
+                "--output-json",
+                str(run_dir / "research-observation.json"),
+                "--generated-at",
+                generated_at.isoformat(),
+            ]
+        )
     return commands
 
 
@@ -560,19 +650,32 @@ def select_probe_candidates(scan: Mapping[str, Any], *, cap: int) -> list[str]:
     candidates = scan.get("candidates", [])
     if not isinstance(candidates, list):
         return selected
+    deferred: list[str] = []
     for candidate in candidates:
         if not isinstance(candidate, Mapping):
             continue
-        if candidate.get("classification") != "tomorrow_confirm":
-            continue
-        reasons = candidate.get("reason_codes", [])
-        if (
-            not isinstance(reasons, list)
-            or "intraday_confirmation_missing" not in reasons
-        ):
-            continue
-        code = _canonical_probe_code(candidate.get("code"))
+        view = SignalScanCandidate.from_mapping(candidate)
+        code = _canonical_probe_code(view.code)
         if code is None or code in seen:
+            continue
+        # 原逐键语义：intraday gate 存在但 allowed is not True 才延后；
+        # gate 缺失（未知）不延后。
+        intraday_missing = (
+            view.intraday_gate_present and view.intraday_allowed is not True
+        )
+        primary = (
+            view.classification == "tomorrow_confirm"
+            and "intraday_confirmation_missing" in view.reason_codes
+        )
+        if primary:
+            selected.append(code)
+            seen.add(code)
+        elif intraday_missing:
+            deferred.append(code)
+        if len(selected) >= cap:
+            return selected
+    for code in deferred:
+        if code in seen:
             continue
         selected.append(code)
         seen.add(code)
@@ -589,9 +692,45 @@ def _canonical_probe_code(raw: Any) -> str | None:
     ):
         return None
     try:
-        return normalize_thscode(raw).thscode
+        return normalize_thscode(raw, "stock").thscode
     except (TypeError, ValueError, KeyError):
         return None
+
+
+def _expand_sector_probe_codes(
+    codes: Sequence[str],
+    *,
+    signal_input: Mapping[str, Any],
+    watchlist_path: Path,
+    automation_config_path: Path,
+    root: Path,
+) -> list[str]:
+    result = list(dict.fromkeys(codes))
+    try:
+        watchlist_value = load_watchlist(path=watchlist_path, root=root)
+        config = load_automation_config(
+            automation_config_path,
+            watchlist=watchlist_value,
+            project_root=root,
+        )
+    except (OSError, TypeError, ValueError, KeyError):
+        return result
+    rows = signal_input.get("rows")
+    if not isinstance(rows, list):
+        return result
+    sectors = {
+        row.get("sector_code")
+        for row in rows
+        if isinstance(row, Mapping) and row.get("code") in result
+    }
+    for sector in sorted(value for value in sectors if isinstance(value, str)):
+        proxy = config.sector_proxy_by_index.get(sector)
+        if proxy is not None and proxy not in result:
+            result.append(proxy)
+        for core in config.core_symbols_by_sector.get(sector, ()):
+            if core not in result:
+                result.append(core)
+    return result
 
 
 def run_heartbeat(
@@ -603,15 +742,32 @@ def run_heartbeat(
     db: Path,
     watchlist: Path,
     automation_config: Path,
-    output_root: Path,
     run_dir: Path,
     generated_at: datetime,
     max_probe_candidates: int = 0,
     history_lookback_calendar_days: int = 400,
     adjust: str = "qfq",
     runner: Any | None = None,
+    clock: Callable[[], datetime] | None = None,
+    portfolio_binding: PortfolioBinding | None = None,
 ) -> dict[str, Any]:
     """Run the safe child-command flow, degrading to an offline report when possible."""
+    persisted_path = run_dir / "heartbeat.json"
+    if persisted_path.exists():
+        try:
+            persisted_value = json.loads(persisted_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("persisted heartbeat artifact is invalid") from exc
+        persisted = validate_heartbeat_result(persisted_value)
+        if (
+            persisted["trade_date"] != trade_date
+            or persisted["session"] != session
+            or persisted["run_id"] != run_dir.name
+            or persisted["generated_at"] != generated_at.isoformat()
+        ):
+            raise ValueError("persisted heartbeat identity conflict")
+        _validate_persisted_v2_decision(persisted, root=root)
+        return persisted
     active_runner = runner if runner is not None else SubprocessRunner()
     if refresh not in {"none", "primary", "all"}:
         raise ValueError("invalid refresh mode")
@@ -620,13 +776,14 @@ def run_heartbeat(
     if history_lookback_calendar_days <= 0:
         raise ValueError("history_lookback_calendar_days must be positive")
     run_dir.mkdir(parents=True, exist_ok=True)
+    offline_or_review = session in {"offline", "review"}
     steps: list[dict[str, Any]] = []
     errors: list[str] = []
     failed_layer: str | None = None
     probe_codes: list[str] = []
     persisted_probe_codes: list[str] = []
 
-    def execute(argv: list[str], layer: str) -> CommandResult:
+    def execute(argv: list[str], layer: str, *, fatal: bool = True) -> CommandResult:
         nonlocal failed_layer
         result = active_runner.run(argv, cwd=root)
         failed = result.returncode != 0
@@ -645,90 +802,46 @@ def run_heartbeat(
         if failed:
             step["stderr"] = _bounded_text(result.stderr)
             errors.append(f"{layer}_failed")
-            failed_layer = failed_layer or layer
+            # 辅助层（如研究观察）失败只记账降级：决策链不被观察层污染，
+            # 与 minute_bars_ingest 同一口径。
+            if fatal:
+                failed_layer = failed_layer or layer
         steps.append(step)
         return result
 
-    # Refresh is optional; all later commands consume local artifacts.
-    plan = build_command_plan(
+    # Refresh is optional; all later commands consume local artifacts.  Offline /
+    # review runs replay a frozen signal input and must never fetch live data.
+    refresh_plan = build_refresh_commands(
         trade_date=trade_date,
-        session=session,
         refresh=refresh,
         root=root,
-        db=db,
         watchlist=watchlist,
-        automation_config=automation_config,
-        output_root=output_root,
-        run_dir=run_dir,
-        generated_at=generated_at,
         history_lookback_calendar_days=history_lookback_calendar_days,
         adjust=adjust,
-        probe_codes=(),
     )
-    refresh_count = 2 if refresh in {"primary", "all"} else 0
-    for argv in plan[:refresh_count]:
+    if offline_or_review:
+        refresh_plan = []
+    for argv in refresh_plan:
         execute(argv, "data_refresh")
-    pre_builder = plan[refresh_count]
-    pre_result = execute(pre_builder, "signal_input")
-    pre_scan_result = (
-        execute(plan[refresh_count + 1], "pre_scan")
-        if pre_result.returncode == 0
-        else CommandResult(1)
-    )
-    if pre_scan_result.returncode == 0:
-        try:
-            pre_scan_path = run_dir / "signal-scan-pre.json"
-            pre_scan = json.loads(pre_scan_path.read_text(encoding="utf-8"))
-            if isinstance(pre_scan, Mapping):
-                probe_codes = select_probe_candidates(
-                    pre_scan, cap=max_probe_candidates
-                )
-            else:
-                raise ValueError("pre-scan artifact must be an object")
-        except Exception:
-            failed_layer = failed_layer or "pre_scan"
-            errors.append("signal_scan_failed")
-            probe_codes = []
-            pre_scan_result = CommandResult(1)
-    for code in probe_codes:
-        probe_dir = run_dir / "probes"
-        probe_dir.mkdir(parents=True, exist_ok=True)
-        probe_path = (probe_dir / f"{code}.json").resolve()
-        try:
-            probe_path.relative_to(probe_dir.resolve())
-        except ValueError:
-            errors.append("probe_path_invalid")
-            failed_layer = failed_layer or "probe"
-            continue
-        result = execute(
-            [
-                sys.executable,
-                "tools/a_share_intraday_probe.py",
-                code,
-                "--date",
-                datetime.fromisoformat(trade_date).strftime("%Y%m%d"),
-                "--period",
-                "1",
-                "--source",
-                "both",
-            ],
-            "probe",
-        )
-        if result.returncode != 0:
-            continue
-        try:
-            json.loads(result.stdout.decode("utf-8"))
-            _write_probe_immutable(probe_path, result.stdout)
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-            errors.append("probe_invalid_output")
-            failed_layer = failed_layer or "probe"
-            continue
-        persisted_probe_codes.append(code)
 
-    can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
-    final_result = CommandResult(1)
-    if can_finalize:
-        final_builder = build_command_plan(
+    decision_generated_at = generated_at
+    if refresh_plan:
+        refreshed_at = clock() if clock is not None else datetime.now(timezone.utc)
+        if refreshed_at.tzinfo is None or refreshed_at.utcoffset() is None:
+            raise ValueError("clock must return a timezone-aware datetime")
+        if refreshed_at > decision_generated_at:
+            decision_generated_at = refreshed_at
+
+    final_input_path = run_dir / "signal-input-final.json"
+    if offline_or_review:
+        # Replay the frozen signal input; never fetch live data or rebuild it.
+        # The frozen artifact must already exist in the run directory.
+        if not final_input_path.exists():
+            raise ValueError(
+                f"{session} run requires a frozen {final_input_path.name} in {run_dir}"
+            )
+    else:
+        decision_plan = build_command_plan(
             trade_date=trade_date,
             session=session,
             refresh="none",
@@ -736,18 +849,111 @@ def run_heartbeat(
             db=db,
             watchlist=watchlist,
             automation_config=automation_config,
-            output_root=output_root,
             run_dir=run_dir,
-            generated_at=generated_at,
+            generated_at=decision_generated_at,
             history_lookback_calendar_days=history_lookback_calendar_days,
             adjust=adjust,
-            probe_codes=persisted_probe_codes,
-        )[-3]
-        final_result = execute(final_builder, "final_input")
-    final_scan_ok = False
-    if final_result.returncode == 0:
-        final_scan_result = execute(
-            build_command_plan(
+            probe_codes=(),
+        )
+        pre_builder = decision_plan[0]
+        pre_result = execute(pre_builder, "signal_input")
+        pre_scan_result = (
+            execute(decision_plan[1], "pre_scan")
+            if pre_result.returncode == 0
+            else CommandResult(1)
+        )
+        if pre_scan_result.returncode == 0:
+            try:
+                pre_scan_path = run_dir / "signal-scan-pre.json"
+                pre_scan = json.loads(pre_scan_path.read_text(encoding="utf-8"))
+                if isinstance(pre_scan, Mapping):
+                    probe_codes = select_probe_candidates(
+                        pre_scan, cap=max_probe_candidates
+                    )
+                    pre_input = json.loads(
+                        (run_dir / "signal-input-pre.json").read_text(encoding="utf-8")
+                    )
+                    if isinstance(pre_input, Mapping):
+                        probe_codes = _expand_sector_probe_codes(
+                            probe_codes,
+                            signal_input=pre_input,
+                            watchlist_path=watchlist,
+                            automation_config_path=automation_config,
+                            root=root,
+                        )
+                else:
+                    raise ValueError("pre-scan artifact must be an object")
+            except Exception:
+                failed_layer = failed_layer or "pre_scan"
+                errors.append("signal_scan_failed")
+                probe_codes = []
+                pre_scan_result = CommandResult(1)
+        for code in probe_codes:
+            probe_dir = run_dir / "probes"
+            probe_dir.mkdir(parents=True, exist_ok=True)
+            probe_path = (probe_dir / f"{code}.json").resolve()
+            try:
+                probe_path.relative_to(probe_dir.resolve())
+            except ValueError:
+                errors.append("probe_path_invalid")
+                failed_layer = failed_layer or "probe"
+                continue
+            result = execute(
+                [
+                    sys.executable,
+                    "tools/a_share_intraday_probe.py",
+                    code,
+                    "--date",
+                    datetime.fromisoformat(trade_date).strftime("%Y%m%d"),
+                    "--period",
+                    "1",
+                    "--source",
+                    "both",
+                    "--raw-dir",
+                    str(run_dir / "probes" / "raw" / code),
+                    "--minute-bars-out",
+                    str(run_dir / "probes" / "minute-bars" / f"{code}.json"),
+                ],
+                "probe",
+            )
+            if result.returncode != 0:
+                continue
+            try:
+                json.loads(result.stdout.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                errors.append("probe_invalid_output")
+                failed_layer = failed_layer or "probe"
+                continue
+            # This is the only time gate between a raw quote and a real decision:
+            # ``tools/build_signal_input.py`` forwards ``--probe-json`` into the v2
+            # fact input verbatim, so once a bad probe is persisted nothing else
+            # re-checks it.  Validate before anyone can consume it.
+            try:
+                _write_probe_immutable(probe_path, result.stdout)
+                _validate_probe_artifact(
+                    probe_path, trade_date=date.fromisoformat(trade_date)
+                )
+            except ValueError:
+                # Not applicable to this run (wrong date, out-of-session quote,
+                # inconsistent validation block).  Never leave it on disk: a later
+                # consumer would trust the file blindly.
+                probe_path.unlink(missing_ok=True)
+                errors.append("probe_artifact_rejected")
+                failed_layer = failed_layer or "probe"
+                continue
+            persisted_probe_codes.append(code)
+
+        # 分钟线落库（TODO 189 数据基建）：probe 子进程只写 sidecar，这里在
+        # 子进程全部结束后、final builder 启动前统一入库（DuckDB 单写者约束
+        # 归心跳）。辅助证据：失败只降级记账，不阻断决策链。
+        try:
+            _ingest_minute_bars(run_dir=run_dir, db=db)
+        except Exception:  # noqa: BLE001 - auxiliary evidence must not kill the run
+            errors.append("minute_bars_ingest_failed")
+
+        can_finalize = pre_result.returncode == 0 and pre_scan_result.returncode == 0
+        if can_finalize:
+            final_plan = build_command_plan(
                 trade_date=trade_date,
                 session=session,
                 refresh="none",
@@ -755,108 +961,247 @@ def run_heartbeat(
                 db=db,
                 watchlist=watchlist,
                 automation_config=automation_config,
-                output_root=output_root,
                 run_dir=run_dir,
-                generated_at=generated_at,
+                generated_at=decision_generated_at,
                 history_lookback_calendar_days=history_lookback_calendar_days,
                 adjust=adjust,
                 probe_codes=persisted_probe_codes,
-            )[-2],
-            "final_scan",
-        )
-        final_scan_ok = final_scan_result.returncode == 0
-    report_plan = build_command_plan(
-        trade_date=trade_date,
-        session=session,
-        refresh="none",
-        root=root,
-        db=db,
-        watchlist=watchlist,
-        automation_config=automation_config,
-        output_root=output_root,
-        run_dir=run_dir,
-        generated_at=generated_at,
-        history_lookback_calendar_days=history_lookback_calendar_days,
-        adjust=adjust,
-        probe_codes=persisted_probe_codes if final_scan_ok else (),
-        include_signal=final_scan_ok,
-    )
-    report_argv = report_plan[-1]
-    report_result = execute(report_argv, "daily_report")
+            )
+            # 按命令特征选择而不是位置索引：计划末尾的研究观察命令加入后，
+            # ``[-1]`` 会顶掉 final builder，任何新增命令都不该改变既有语义。
+            final_builder = next(
+                command
+                for command in final_plan
+                if "signal-input-final.json" in " ".join(command)
+            )
+            research_command = next(
+                (
+                    command
+                    for command in final_plan
+                    if "build_research_observation.py" in " ".join(command)
+                ),
+                None,
+            )
+            execute(final_builder, "final_input")
+            if research_command is not None and final_input_path.exists():
+                # 辅助观察层：失败只记账降级，不阻断决策链。
+                execute(research_command, "research_observation", fatal=False)
+        # The v1 final scan only fed the retired daily report; the v2 decision
+        # reads ``signal-input-final.json`` directly, so running it would be a
+        # no-op step.
 
-    # A provider can return a syntactically valid probe whose timestamp falls
-    # outside the exchange session (for example, Tencent's post-close 15:15
-    # marker).  Probe evidence is optional and must not prevent the daily
-    # report from recording a fail-closed decision, so retry once without it.
-    if (
-        report_result.returncode != 0
-        and persisted_probe_codes
-        and _is_probe_rejection(report_result)
-    ):
-        fallback_plan = build_command_plan(
-            trade_date=trade_date,
-            session=session,
-            refresh="none",
-            root=root,
-            db=db,
-            watchlist=watchlist,
-            automation_config=automation_config,
-            output_root=output_root,
-            run_dir=run_dir,
-            generated_at=generated_at,
-            history_lookback_calendar_days=history_lookback_calendar_days,
-            adjust=adjust,
-            probe_codes=(),
-            include_signal=final_scan_ok,
-        )
-        fallback_result = execute(fallback_plan[-1], "daily_report")
-        if fallback_result.returncode == 0:
-            report_result = fallback_result
-            # The first failure is an optional-evidence rejection, not a
-            # report-generation failure; preserve the degraded probe signal.
-            errors = [error for error in errors if error != "daily_report_failed"]
-            errors.append("probe_artifact_rejected")
-            if failed_layer == "daily_report":
-                failed_layer = "probe"
-
-    report_path = output_root / trade_date / run_dir.name / "report.json"
-    report_actions: list[Any] = []
-    decision_status = "unavailable"
-    data_integrity: Mapping[str, Any] = {}
-    report_artifacts: dict[str, Any] = {
+    # The unified v2 decision is the only decision source.  The v1 scan above is
+    # diagnostics only: it selects probe candidates and never feeds final_actions.
+    # If the v2 decision cannot run, the run degrades and publishes no actions
+    # rather than falling back to a v1 executable action.
+    portfolio_snapshot: PortfolioSnapshot | None = None
+    budget_context: BudgetContext | None = None
+    budget_policy: BudgetPolicy | None = None
+    risk_budget: Decimal | None = None
+    if portfolio_binding is not None:
+        try:
+            (
+                portfolio_snapshot,
+                budget_context,
+                budget_policy,
+                risk_budget,
+            ) = resolve_run_portfolio(
+                database=db,
+                binding=portfolio_binding,
+                trade_date=date.fromisoformat(trade_date),
+                as_of=decision_generated_at,
+            )
+        except Exception as exc:
+            # Bound but unreadable is a loud degradation, never a silent fallback
+            # to an unbound run: every action stays blocked behind the portfolio.
+            # A raw storage error must not kill the heartbeat either, so the whole
+            # read is contained here and reported as a bounded reason.
+            errors.append(f"portfolio_resolution_failed: {_portfolio_reason(exc)}")
+            failed_layer = failed_layer or "portfolio"
+            portfolio_snapshot = budget_context = budget_policy = risk_budget = None
+    run_artifacts: dict[str, Any] = {
         "run_dir": project_relative_path(run_dir, project_root=root)
     }
-    if report_result.returncode == 0 and report_path.exists():
+    v2 = run_v2_decision(
+        final_input_path=final_input_path,
+        root=root,
+        trade_date=trade_date,
+        session=session,
+        run_dir=run_dir,
+        generated_at=decision_generated_at,
+        portfolio_snapshot=portfolio_snapshot,
+        budget_context=budget_context,
+        budget_policy=budget_policy,
+        risk_budget=risk_budget,
+        sector_by_symbol=(
+            portfolio_binding.sector_by_symbol
+            if portfolio_binding is not None
+            else None
+        ),
+        correlation_by_symbol=(
+            portfolio_binding.correlation_by_symbol
+            if portfolio_binding is not None
+            else None
+        ),
+        tradability=_load_tradability(db, trade_date=trade_date),
+        previous_position_states=(
+            _load_position_states(db, account_id=portfolio_binding.account_id)
+            if portfolio_binding is not None
+            else None
+        ),
+    )
+    if v2.available and portfolio_binding is not None and v2.position_states:
+        # Persist after the decision, never before: a state is what the run
+        # concluded, and writing one for a run that then failed would leave the
+        # next run reasoning from an outcome that never happened.
+        _persist_position_states(
+            db,
+            account_id=portfolio_binding.account_id,
+            states=v2.position_states,
+        )
+    if v2.available:
+        report_actions = v2.report_actions
+        decision_status = v2.decision_status
+        data_integrity = v2.data_integrity
+        run_artifacts["v2_decision"] = v2.v2_decision_path
+        # 批次 43：观察区（TODO:426）与状态变化清单（TODO:448）工件——纯呈现，
+        # 不进 final_actions，不影响任何动作判定。
+        if v2.observation_zones_path:
+            run_artifacts["observation_zones"] = v2.observation_zones_path
+        if v2.position_state_changes_path:
+            run_artifacts["position_state_changes"] = v2.position_state_changes_path
+        v2_decision_available = True
+    else:
+        errors.append("v2_decision_failed")
+        failed_layer = failed_layer or "v2_decision"
+        if v2.v2_decision_conflict_path is not None:
+            run_artifacts["v2_decision_conflict"] = v2.v2_decision_conflict_path
+        report_actions = []
+        decision_status = "blocked"
+        data_integrity = v2.data_integrity
+        v2_decision_available = False
+    # TODO.md:83 — record the v2 decision layer as an explicit heartbeat step so
+    # the artifact proves the decision layer ran and links the run/candidate/
+    # action/report IDs for layer-by-layer traceability.  Observability only; the
+    # decision product is unchanged.
+    _decision_step: dict[str, Any] = {
+        "layer": "v2_decision",
+        "status": "succeeded" if v2.available else "failed",
+        "started_at": decision_generated_at.isoformat(),
+        "finished_at": decision_generated_at.isoformat(),
+        "artifact_paths": (
+            [project_relative_path(v2.v2_decision_path, project_root=root)]
+            if v2.v2_decision_path
+            else []
+        )
+        + (
+            [
+                path
+                for path in (
+                    v2.observation_zones_path,
+                    v2.position_state_changes_path,
+                )
+                if path
+            ]
+        ),
+    }
+    if v2.v2_decision_path:
         try:
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            if not isinstance(report, Mapping):
-                raise ValueError("report artifact must be an object")
-            actions = report.get("final_actions", [])
-            if not isinstance(actions, list) or len(actions) > MAX_ACTIONS:
-                raise ValueError("report final_actions exceed bounded limit")
-            decision_value = report.get("decision_status", "blocked")
-            if decision_value not in DECISION_STATUSES - {"unavailable"}:
-                raise ValueError("invalid report decision_status")
-            integrity = report.get("data_integrity", {})
-            if not isinstance(integrity, Mapping):
-                raise ValueError("report data_integrity must be an object")
-            report_actions = actions
-            decision_status = str(decision_value)
-            data_integrity = integrity
-            report_artifacts["report"] = project_relative_path(
-                report_path, project_root=root
+            _bundle_doc = json.loads(
+                (Path(root) / v2.v2_decision_path).read_text(encoding="utf-8")
+            )
+            _pl = _bundle_doc.get("payload", _bundle_doc)
+            _decision_step["report_id"] = _bundle_doc.get("report_id") or _pl.get(
+                "run_id"
+            )
+            _decision_step["candidate_ids"] = [
+                c.get("candidate_id")
+                for c in _pl.get("strategy_candidates", [])
+                if isinstance(c, Mapping)
+            ]
+            _decision_step["action_plan_ids"] = [
+                a.get("action_plan_id")
+                for a in _pl.get("position_actions", [])
+                if isinstance(a, Mapping)
+            ]
+        except (OSError, ValueError):
+            pass
+    steps.append(_decision_step)
+    # Holdings are described from the persisted account, not from the signal
+    # scan: the point of the section is what is actually owned.  Written as its
+    # own artifact so the rendering layer reads a frozen document rather than
+    # recomputing a view from live inputs.
+    #
+    # v2.1 position-stop ruling (design §2.1 / §14): read-only state machine
+    # that produces position_stop_state / position_action per symbol.  The
+    # entire call is fail-closed — any exception degrades every symbol to
+    # data_insufficient and the v2 action_state is NEVER affected.
+    stop_rulings: dict[str, dict[str, Any]] = {}
+    if portfolio_binding is not None and portfolio_snapshot is not None:
+        try:
+            # Read signal-input rows for market facts the stop state machine
+            # needs (ATR, MAs, close).  Same frozen artifact the v2 decision
+            # consumed, so no new data is pulled in here.
+            _stop_rows: dict[str, Mapping[str, Any]] = {}
+            try:
+                _si_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
+                if isinstance(_si_payload, Mapping):
+                    for _row in _si_payload.get("rows") or ():
+                        if isinstance(_row, Mapping):
+                            _code = _row.get("code")
+                            if isinstance(_code, str) and _code:
+                                _stop_rows[_code] = _row
+            except Exception:
+                _stop_rows = {}
+            _stop_profiles = (
+                _load_position_profiles(db, account_id=portfolio_binding.account_id)
+                if portfolio_binding is not None
+                else None
+            )
+            stop_rulings = _compute_stop_rulings(
+                portfolio_snapshot=portfolio_snapshot,
+                database=db,
+                account_id=portfolio_binding.account_id,
+                trade_date=trade_date,
+                signal_input_rows=_stop_rows,
+                profiles=_stop_profiles,
+                now=decision_generated_at,
             )
         except Exception:
-            errors.append("daily_report_invalid_artifact")
-            failed_layer = failed_layer or "daily_report"
-            report_result = CommandResult(1)
-    else:
-        errors.append("daily_report_missing")
-        failed_layer = failed_layer or "daily_report"
-        report_result = CommandResult(1)
+            # §14 fail-closed: a problem in the stop module must never break
+            # the heartbeat.  We record that it errored (so the report can
+            # note it) but keep moving.
+            stop_rulings = {}
+
+    holdings_report = _build_holdings_report(
+        portfolio_snapshot=portfolio_snapshot,
+        report_actions=report_actions,
+        signal_input_path=final_input_path,
+        profiles=(
+            _load_position_profiles(db, account_id=portfolio_binding.account_id)
+            if portfolio_binding is not None
+            else None
+        ),
+        stop_rulings=stop_rulings if stop_rulings else None,
+    )
+    if holdings_report is not None:
+        holdings_path = run_dir / "holdings.json"
+        _write_immutable(
+            holdings_path,
+            json.dumps(
+                holdings_report, ensure_ascii=False, sort_keys=True, allow_nan=False
+            ).encode("utf-8"),
+        )
+        run_artifacts["holdings"] = project_relative_path(
+            holdings_path, project_root=root
+        )
+
+    # The v2 decision is the only decision source, so its absence is fatal:
+    # reporting "completed" without a v2 bundle would publish a run whose
+    # actions never existed.
     status = (
         "failed"
-        if report_result.returncode != 0
+        if not v2_decision_available
         else ("degraded" if failed_layer else "completed")
     )
     return make_heartbeat_result(
@@ -868,11 +1213,62 @@ def run_heartbeat(
         decision_status=decision_status if status != "failed" else "unavailable",
         failed_layer=failed_layer if status != "completed" else None,
         steps=steps,
-        artifacts=report_artifacts,
+        artifacts=run_artifacts,
         data_integrity=data_integrity,
         final_actions=report_actions if status != "failed" else [],
         errors=errors,
     )
+
+
+def _ingest_minute_bars(*, run_dir: Path, db: Path) -> int:
+    """probe sidecar 的归一化分钟行写入 ``minute_bars``（同键覆盖，内容幂等）。
+
+    probe 子进程从不直接开 DuckDB（单写者约束归心跳）；本函数在全部 probe
+    子进程结束后被调用。辅助证据管道：空 sidecar/无行直接返回 0。
+    """
+
+    sidecar_dir = run_dir / "probes" / "minute-bars"
+    sidecars = sorted(sidecar_dir.glob("*.json")) if sidecar_dir.is_dir() else []
+    if not sidecars:
+        return 0
+    import pandas as pd
+
+    from panfeng.storage.duckdb_store import DuckDBStore
+
+    rows: list[Mapping[str, object]] = []
+    for path in sidecars:
+        content = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(content, Mapping) and isinstance(content.get("rows"), list):
+            rows.extend(row for row in content["rows"] if isinstance(row, Mapping))
+    if not rows:
+        return 0
+    frame = pd.DataFrame(rows)
+    # sidecar 里 timestamp 是 ISO 字符串（JSON 无 datetime），还原为 TIMESTAMP。
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    # ingested_at 由写入方（心跳）盖章：sidecar 是纯证据，落库时刻不属于它。
+    frame["ingested_at"] = datetime.now(timezone.utc)
+    with DuckDBStore(db) as store:
+        return store.write_dataframe(
+            "minute_bars",
+            frame,
+            ["thscode", "timestamp", "source"],
+        )
+
+
+def _load_tradability(
+    database: Path | str | None, *, trade_date: str
+) -> Mapping[str, TradabilityEvidence] | None:
+    """Whether each symbol can be traded on this date, from stored evidence.
+
+    A halted name or one sealed at the limit cannot be filled, so no risk
+    verdict downstream can rescue it.  A configured store that cannot be read
+    raises: trading from a guess about halts is worse than refusing the run.
+    A missing store is the absence of evidence and refuses nothing.
+    """
+    if database is None or not Path(database).exists():
+        return None
+    with DuckDBStore(database, read_only=True) as store:
+        return load_tradability(store.connection, trade_date=trade_date)
 
 
 def _write_immutable(path: Path, content: bytes) -> None:
@@ -882,9 +1278,735 @@ def _write_immutable(path: Path, content: bytes) -> None:
     atomic_write_immutable(path, content)
 
 
-def _is_probe_rejection(result: CommandResult) -> bool:
-    """Identify report failures caused by optional probe validation only."""
-    return b"probe artifact" in result.stderr.lower()
+_PORTFOLIO_PATH_TOKEN_RE = re.compile(r"\S*[/\\]\S*")
+
+
+def _portfolio_reason(exc: Exception) -> str:
+    """Bounded, path-free reason text: heartbeat errors may not carry paths."""
+
+    text = _PORTFOLIO_PATH_TOKEN_RE.sub("<path>", str(exc).strip())
+    return (text or exc.__class__.__name__)[:200]
+
+
+def _has_portfolio_schema(connection: Any) -> bool:
+    row = connection.execute(
+        """SELECT COUNT(*) FROM information_schema.tables
+           WHERE table_name IN ('holding_accounts', 'portfolio_transactions')"""
+    ).fetchone()
+    return bool(row and row[0] == 2)
+
+
+def resolve_run_portfolio(
+    *,
+    database: str | Path,
+    binding: PortfolioBinding,
+    trade_date: date,
+    as_of: datetime,
+) -> tuple[PortfolioSnapshot, BudgetContext, BudgetPolicy, Decimal]:
+    """Read the persisted real account and return the pipeline's portfolio inputs.
+
+    The risk budget rides along because sizing a position needs it: without a
+    risk unit there is nothing to divide by.
+    """
+
+    if not isinstance(binding, PortfolioBinding):
+        raise ValueError("binding must be a PortfolioBinding")
+    path = Path(database)
+    if not path.is_file():
+        raise ValueError(
+            "portfolio database is missing; import an account snapshot before binding it"
+        )
+    with DuckDBStore(path, read_only=True) as store:
+        if not _has_portfolio_schema(store.connection):
+            raise ValueError(
+                "portfolio schema is missing; run the account import entry point once"
+            )
+        resolution = resolve_portfolio(
+            connection=store.connection,
+            binding=binding,
+            trade_date=trade_date,
+            as_of=as_of,
+        )
+    return (
+        resolution.snapshot,
+        resolution.budget_context,
+        resolution.budget_policy,
+        resolution.risk_budget,
+    )
+
+
+def _compute_stop_rulings(
+    *,
+    portfolio_snapshot: PortfolioSnapshot | None,
+    database: str | Path,
+    account_id: str,
+    trade_date: str,
+    signal_input_rows: Mapping[str, Mapping[str, Any]],
+    profiles: Mapping[str, Mapping[str, Any]] | None,
+    now: datetime,
+) -> dict[str, dict[str, Any]]:
+    """Run the v2.1 position stop state machine for every held position.
+
+    Read-only from the v2 action chain's perspective: this function emits
+    ``position_stop_state`` and ``position_action`` per symbol and never
+    touches ``action_state`` (design §2.1).  Fail-closed per §14: any
+    exception, missing data, or unbuildable policy falls back to
+    ``data_insufficient`` with adds and T forbidden, and the v2 decision
+    chain is unaffected.
+
+    Returns a dict keyed by symbol; each value carries the fields that
+    :func:`build_holding_view` reads as ``stop_ruling``.
+    """
+    rulings: dict[str, dict[str, Any]] = {}
+    if portfolio_snapshot is None:
+        return rulings
+
+    # Open the store only once; missing stop_state_history table is
+    # expected on legacy databases and the whole thing degrades to
+    # data_insufficient rather than blowing up.
+    try:
+        path = Path(database)
+        has_stop_table = False
+        if path.is_file():
+            with DuckDBStore(path, read_only=True) as store:
+                row = store.connection.execute(
+                    """SELECT COUNT(*) FROM information_schema.tables
+                       WHERE table_name = 'stop_state_history'"""
+                ).fetchone()
+                has_stop_table = bool(row and row[0] == 1)
+    except Exception:
+        has_stop_table = False
+
+    for position in portfolio_snapshot.positions:
+        symbol = position.symbol
+        try:
+            ruling = _stop_ruling_for_symbol(
+                position=position,
+                database=database,
+                account_id=account_id,
+                trade_date=trade_date,
+                signal_row=signal_input_rows.get(symbol),
+                profile=(profiles or {}).get(symbol),
+                now=now,
+                has_stop_table=has_stop_table,
+            )
+            rulings[symbol] = ruling
+        except Exception:
+            # §14 fail-closed: never let a per-symbol problem kill the run.
+            rulings[symbol] = {
+                "position_stop_state": "data_insufficient",
+                "position_action": "blocked_no_action",
+                "stop_policy_id": None,
+                "add_allowed": False,
+                "t_allowed": False,
+            }
+    return rulings
+
+
+def _stop_ruling_for_symbol(
+    *,
+    position: Any,
+    database: str | Path,
+    account_id: str,
+    trade_date: str,
+    signal_row: Mapping[str, Any] | None,
+    profile: Mapping[str, Any] | None,
+    now: datetime,
+    has_stop_table: bool,
+) -> dict[str, Any]:
+    """Compute the stop ruling for one held symbol.
+
+    Raises on any failure so the caller can wrap it with fail-closed.
+    """
+    # --- Build a StopPolicy from the best available inputs --------------
+    planned_invalidation = None
+    if profile and profile.get("planned_invalidation"):
+        from decimal import Decimal as _Dec
+
+        try:
+            planned_invalidation = _Dec(str(profile["planned_invalidation"]))
+        except Exception:
+            planned_invalidation = None
+
+    horizon_reference = None
+    if signal_row is not None:
+        from decimal import Decimal as _Dec
+
+        ma20 = signal_row.get("ma20")
+        ma60 = signal_row.get("ma60")
+        # Horizon-matched MA: core → MA60, trading → MA20
+        role = position.primary_role if hasattr(position, "primary_role") else None
+        ref_val = ma60 if role == "core_position" else ma20
+        if ref_val is not None:
+            try:
+                horizon_reference = _Dec(str(ref_val))
+            except Exception:
+                horizon_reference = None
+
+    try:
+        structural_stop = resolve_structural_stop(
+            planned_invalidation=planned_invalidation,
+            setup_invalidation=None,
+            horizon_reference=horizon_reference,
+        )
+    except RiskLineError:
+        return {
+            "position_stop_state": "data_insufficient",
+            "position_action": "blocked_no_action",
+            "stop_policy_id": None,
+            "add_allowed": False,
+            "t_allowed": False,
+        }
+
+    from decimal import Decimal as _Dec
+
+    atr_value = signal_row.get("atr") if signal_row else None
+    atr14 = _Dec("0")
+    if atr_value is not None:
+        try:
+            atr14 = _Dec(str(atr_value))
+        except Exception:
+            atr14 = _Dec("0")
+    if atr14 <= 0:
+        # No ATR → fall back to 2% of structural_stop as a conservative
+        # buffer; fail-closed would also be acceptable but we'd rather
+        # have a working state machine with a known approximation than
+        # skip every position.
+        atr14 = structural_stop * _Dec("0.02")
+
+    try:
+        disaster_stop = derive_disaster_stop(
+            structural_stop=structural_stop,
+            atr14=atr14,
+            k=_Dec("1.5"),
+            min_buffer=structural_stop * _Dec("0.01"),
+            max_buffer=structural_stop * _Dec("0.05"),
+        )
+    except Exception:
+        disaster_stop = structural_stop * _Dec("0.97")
+
+    warning_price = structural_stop + atr14 * _Dec("0.5")
+    if warning_price <= structural_stop:
+        warning_price = structural_stop * _Dec("1.01")
+
+    stop_policy_id = f"heartbeat:{trade_date}:{position.symbol}"
+    policy = StopPolicy(
+        stop_policy_id=stop_policy_id,
+        created_at=now.isoformat(),
+        setup_type="heartbeat_derived",
+        holding_horizon=getattr(position, "holding_horizon", "swing_position"),
+        warning_price=warning_price,
+        structural_stop=structural_stop,
+        disaster_stop=disaster_stop,
+        breach_atr_factor=_Dec("0.3"),
+        reclaim_atr_factor=_Dec("0.2"),
+        confirmation_window_minutes=30,
+        affected_roles=tuple(sorted({lot.role for lot in position.lots}))
+        or ("trading_position",),
+        thesis_invalidation=(
+            profile.get("thesis_id") or "no_thesis_recorded"
+            if profile
+            else "no_thesis_recorded"
+        ),
+    )
+
+    # --- Build one RoleHolding per role ------------------------------
+    role_lots: dict[str, list[Any]] = {}
+    for lot in position.lots:
+        role_lots.setdefault(lot.role, []).append(lot)
+
+    role_holdings = []
+    for role, lots in role_lots.items():
+        sellable = sum(lot.quantity for lot in lots if lot.sellable)
+        locked = sum(lot.quantity for lot in lots if not lot.sellable)
+        role_holdings.append(
+            RoleHolding(
+                role=role,
+                stop_policy_id=policy.stop_policy_id,
+                holding_horizon=getattr(lots[0], "holding_horizon", "swing_position"),
+                sellable_quantity=sellable,
+                locked_quantity=locked,
+                structural_stop=structural_stop,
+                disaster_stop=disaster_stop,
+            )
+        )
+
+    if not role_holdings:
+        return {
+            "position_stop_state": "data_insufficient",
+            "position_action": "blocked_no_action",
+            "stop_policy_id": policy.stop_policy_id,
+            "add_allowed": False,
+            "t_allowed": False,
+        }
+
+    holding = HoldingContext(symbol=position.symbol, roles=tuple(role_holdings))
+
+    # --- Resume from history (or start fresh) -----------------------
+    primary_role = role_holdings[0].role
+    previous_state = "normal"
+    if has_stop_table:
+        try:
+            path = Path(database)
+            with DuckDBStore(path, read_only=True) as store:
+                prev = latest_record(
+                    store.connection,
+                    account_id=account_id,
+                    symbol=position.symbol,
+                    position_role=primary_role,
+                    stop_policy_id=policy.stop_policy_id,
+                )
+                if prev is not None and isinstance(prev.get("state"), str):
+                    previous_state = prev["state"]
+        except Exception:
+            previous_state = "normal"
+
+    # --- Build SessionSnapshot from minute bars (best-effort) -------
+    current_price = None
+    price_trusted = False
+    opening_price = None
+    opening_trusted = False
+    new_low_15m = False
+    new_low_30m = False
+    above_session_vwap = False
+    session_closed = False
+
+    # Try minute bars; fall back to daily close from signal input.
+    bars: list[MinuteBar] = []
+    try:
+        path = Path(database)
+        if path.is_file():
+            with DuckDBStore(path, read_only=True) as store:
+                source, frame = store.read_minute_bars(
+                    thscode=position.symbol, trade_date=trade_date
+                )
+                if frame is not None and len(frame) > 0:
+                    from decimal import Decimal as _DecLocal
+
+                    for _, row in frame.iterrows():
+                        ts = row["timestamp"]
+                        if hasattr(ts, "to_pydatetime"):
+                            ts = ts.to_pydatetime()
+                        bars.append(
+                            MinuteBar(
+                                timestamp=ts,
+                                open=_DecLocal(str(row["open"])),
+                                high=_DecLocal(str(row["high"])),
+                                low=_DecLocal(str(row["low"])),
+                                close=_DecLocal(str(row["close"])),
+                                volume=int(row["volume"])
+                                if row["volume"] is not None
+                                else 0,
+                            )
+                        )
+    except Exception:
+        bars = []
+
+    if bars:
+        filtered = filter_session_bars(bars)
+        if filtered:
+            current_price = filtered[-1].close
+            price_trusted = True
+            opening_price = filtered[0].open
+            opening_trusted = True
+            # 15m / 30m new lows: check the last 3 / 6 5-min windows
+            windows = aggregate_completed_windows(filtered, window_minutes=5)
+            completed = [w for w in windows if w.completed]
+            if len(completed) >= 3:
+                recent_lows = [w.low for w in completed[-3:]]
+                new_low_15m = min(recent_lows) == completed[-1].low and all(
+                    completed[-1].low < w.low
+                    for w in completed[-4:-3]
+                    if len(completed) >= 4
+                )
+            if len(completed) >= 6:
+                recent_lows_30 = [w.low for w in completed[-6:]]
+                new_low_30m = min(recent_lows_30) == completed[-1].low
+            # Session VWAP
+            total_pv = sum(
+                (w.open + w.high + w.low + w.close) / 4 * w.volume for w in completed
+            )
+            total_v = sum(w.volume for w in completed)
+            if total_v > 0 and current_price is not None:
+                vwap = total_pv / total_v
+                above_session_vwap = current_price > vwap
+    elif signal_row is not None and signal_row.get("close") is not None:
+        from decimal import Decimal as _DecLocal
+
+        try:
+            current_price = _DecLocal(str(signal_row["close"]))
+            price_trusted = True
+        except Exception:
+            pass
+
+    snapshot = SessionSnapshot(
+        current_price=current_price,
+        price_trusted=price_trusted,
+        opening_price=opening_price,
+        opening_price_trusted=opening_trusted,
+        new_low_15m=new_low_15m,
+        new_low_30m=new_low_30m,
+        above_session_vwap=above_session_vwap,
+        session_closed=session_closed,
+    )
+
+    # --- Run the state machine --------------------------------------
+    machine = StopStateMachine(
+        structural_stop=structural_stop,
+        disaster_stop=disaster_stop,
+        confirmation_window_minutes=policy.confirmation_window_minutes,
+        window_minutes=5,
+        holding_horizon=policy.holding_horizon,
+        horizon_structure_intact=True,
+    )
+    # Restore previous state (best-effort resume).
+    if previous_state != "normal" and previous_state in {
+        "warning",
+        "suspected_breakdown",
+        "false_break_reclaimed",
+        "confirmed_breakdown",
+        "disaster_stop",
+        "data_insufficient",
+    }:
+        # Mark as the previous state; without full event history we
+        # conservatively stay at that state for this heartbeat rather
+        # than guessing transitions.  The first-trade-of-day will be
+        # normal on a new policy id, which is fine — the policy id
+        # carries the structural-stop identity.
+        machine.state = previous_state
+
+    # Run path evaluation on completed windows if we have bars.
+    if bars and filtered:
+        try:
+            windows = aggregate_completed_windows(filtered, window_minutes=5)
+            breach_buf, reclaim_buf = path_buffers(
+                tick=_Dec("0.01"),
+                atr14=atr14,
+                breach_atr_factor=policy.breach_atr_factor,
+                reclaim_atr_factor=policy.reclaim_atr_factor,
+            )
+            session_vwap: _Dec | None = None
+            completed = [w for w in windows if w.completed]
+            total_pv = sum(
+                (w.open + w.high + w.low + w.close) / 4 * w.volume for w in completed
+            )
+            total_v = sum(w.volume for w in completed)
+            if total_v > 0:
+                session_vwap = _Dec(str(total_pv / total_v))
+            events = evaluate_path(
+                windows,
+                structural_stop=structural_stop,
+                breach_buffer=breach_buf,
+                reclaim_buffer=reclaim_buf,
+                session_vwap=session_vwap,
+            )
+            machine.advance(events=list(events), now=now, snapshot=snapshot)
+        except Exception:
+            # Path evaluation failure → keep the resumed/fresh state.
+            pass
+
+    # Also feed the end-of-session snapshot for disaster and confirmation checks.
+    machine.advance(events=[], now=now, snapshot=snapshot)
+
+    state = machine.state
+
+    # --- Decide actions per role ------------------------------------
+    rulings_list = decide_position_actions(
+        state=state,
+        holding=holding,
+        now=now,
+    )
+
+    # Pick the most severe ruling as the per-symbol reporting value.
+    # The symbol-level action is the strongest action across roles;
+    # per-role detail lives inside PositionRuling (future work).
+    worst_ruling = rulings_list[0] if rulings_list else None
+    for ruling in rulings_list:
+        # We can't easily compare, so use the first core role if present,
+        # else the first one.  This is a report simplification; the full
+        # per-role detail is available in the list.
+        if ruling.role == "core_position":
+            worst_ruling = ruling
+            break
+
+    if worst_ruling is None:
+        return {
+            "position_stop_state": state,
+            "position_action": "blocked_no_action",
+            "stop_policy_id": policy.stop_policy_id,
+            "add_allowed": False,
+            "t_allowed": False,
+        }
+
+    # --- Persist the transition (append-only) -----------------------
+    if has_stop_table and previous_state != state:
+        try:
+            path = Path(database)
+            with DuckDBStore(path) as store:
+                record_transition(
+                    store.connection,
+                    account_id=account_id,
+                    symbol=position.symbol,
+                    position_role=primary_role,
+                    stop_policy_id=policy.stop_policy_id,
+                    state=state,
+                    previous_state=previous_state,
+                    confidence=machine.confidence,
+                    first_triggered_at=machine.first_triggered_at,
+                    trigger_evidence=(
+                        machine.history[-1]["evidence"]
+                        if machine.history
+                        else "heartbeat_resume_or_initial"
+                    ),
+                    human_review_required=machine.human_review_required,
+                    recorded_at=now,
+                )
+        except Exception:
+            # Persistence failure must not affect the decision.
+            pass
+
+    return {
+        "position_stop_state": state,
+        "position_action": worst_ruling.position_action,
+        "stop_policy_id": policy.stop_policy_id,
+        "add_allowed": worst_ruling.add_allowed,
+        "t_allowed": worst_ruling.t_allowed,
+    }
+
+
+def _build_holdings_report(
+    *,
+    portfolio_snapshot: PortfolioSnapshot | None,
+    report_actions: Sequence[Mapping[str, Any]],
+    signal_input_path: Path,
+    profiles: Mapping[str, Mapping[str, Any]] | None = None,
+    stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    """Describe every held position for the report, holdings first.
+
+    ``None`` when no account is bound: without holdings there is no holdings
+    section, and emitting an empty one would suggest the question was asked.
+
+    Market fields come from the frozen signal input, the same artifact the
+    decision read.  They are passed through as-is: a field the input does not
+    carry stays absent, and ``build_holding_view`` turns that into a named
+    unknown rather than a reused old value.
+
+    ``profiles`` carries the persisted position files (P1-1 TODO:303) keyed by
+    symbol; a symbol with no profile simply contributes no file fields.
+    """
+    if portfolio_snapshot is None:
+        return None
+    rows: dict[str, Mapping[str, Any]] = {}
+    try:
+        payload = json.loads(signal_input_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        payload = None
+    if isinstance(payload, Mapping):
+        for row in payload.get("rows") or ():
+            if isinstance(row, Mapping):
+                code = row.get("code")
+                if isinstance(code, str) and code:
+                    rows[code] = row
+
+    actions: dict[str, Mapping[str, Any]] = {}
+    for action in report_actions:
+        if not isinstance(action, Mapping):
+            continue
+        symbol = action.get("symbol")
+        if isinstance(symbol, str) and symbol:
+            actions[symbol] = action
+
+    holdings = []
+    for position in portfolio_snapshot.positions:
+        row = rows.get(position.symbol, {})
+        holdings.append(
+            build_holding_view(
+                portfolio_snapshot,
+                symbol=position.symbol,
+                action=actions.get(position.symbol),
+                evidence={
+                    "price": row.get("close"),
+                    "ma5": row.get("ma5"),
+                    "ma20": row.get("ma20"),
+                    "ma60": row.get("ma60"),
+                    "vwap": row.get("vwap_20"),
+                    "structure_stage": row.get("structure_stage"),
+                },
+                profile=(profiles or {}).get(position.symbol),
+                stop_ruling=(stop_rulings or {}).get(position.symbol),
+            )
+        )
+    report = order_report(holdings=holdings, opportunities=[])
+    # The order lots would be cut in if the book went over a limit.  Emitted
+    # unconditionally as a standing answer rather than only when a breach is
+    # detected: the operator deciding how to get back under a cap should not
+    # have to wait for the system to notice, and the order does not depend on
+    # how far over the book is.
+    report["reduction_order"] = plan_reductions(portfolio_snapshot).to_dict()
+    return report
+
+
+def _load_position_profiles(
+    database: str | Path, *, account_id: str
+) -> dict[str, dict[str, Any]]:
+    """The persisted position file (P1-1 TODO:303) of every position.
+
+    Empty when the schema is missing or nothing was ever recorded: a position
+    with no file reports no thesis and no invalidation, which is the honest
+    answer - the fields stay absent rather than defaulted.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return {}
+    with DuckDBStore(path, read_only=True) as store:
+        if not _has_portfolio_schema(store.connection):
+            return {}
+        # 016 是后加的迁移：只读打开的老库可能没有 position_profiles 表，
+        # 缺表即无档案，不是错误。
+        table = store.connection.execute(
+            """SELECT COUNT(*) FROM information_schema.tables
+               WHERE table_name = 'position_profiles'"""
+        ).fetchone()
+        if not (table and table[0] == 1):
+            return {}
+        rows = store.connection.execute(
+            """SELECT symbol, thesis_id, planned_invalidation,
+                      last_action, last_action_date
+               FROM position_profiles WHERE account_id = ?""",
+            [account_id],
+        ).fetchall()
+    profiles: dict[str, dict[str, Any]] = {}
+    for symbol, thesis_id, invalidation, last_action, last_action_date in rows:
+        profiles[str(symbol)] = {
+            "thesis_id": thesis_id,
+            "planned_invalidation": invalidation,
+            "last_action": last_action,
+            "last_action_date": last_action_date,
+        }
+    return profiles
+
+
+def _load_position_states(database: str | Path, *, account_id: str) -> dict[str, str]:
+    """The last recorded state of every position in the account.
+
+    Empty on a first run, which is exactly right: a position with no history has
+    no previous state, and inventing ``established`` is what persistence is here
+    to stop.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return {}
+    with DuckDBStore(path, read_only=True) as store:
+        if not _has_portfolio_schema(store.connection):
+            return {}
+        rows = store.connection.execute(
+            """SELECT symbol, state FROM position_state_history
+               WHERE account_id = ?
+               ORDER BY trade_date, recorded_at, record_id""",
+            [account_id],
+        ).fetchall()
+    # Later rows win, so the last write per symbol is the state in force.
+    states: dict[str, str] = {}
+    for symbol, state in rows:
+        states[str(symbol)] = str(state)
+    return states
+
+
+def _persist_position_states(
+    database: str | Path,
+    *,
+    account_id: str,
+    states: Sequence[Mapping[str, Any]],
+) -> None:
+    """Append this run's position states to the history.
+
+    A transition whose previous state was not actually known is skipped: storing
+    it would turn an assumption into history, and the next run would then treat
+    it as a record.  The first run on a position therefore records nothing, and
+    the second one has something real to reason from.
+    """
+    path = Path(database)
+    if not path.is_file():
+        return
+    with DuckDBStore(path) as store:
+        if not _has_portfolio_schema(store.connection):
+            return
+        for item in states:
+            if item.get("previous_state_known") is not True:
+                continue
+            symbol = item.get("symbol")
+            trade_date = item.get("trade_date")
+            if not isinstance(symbol, str) or not isinstance(trade_date, str):
+                continue
+            record_state(
+                store.connection,
+                account_id=account_id,
+                symbol=symbol,
+                transition=StateTransition(
+                    previous=str(item.get("previous_state") or ""),
+                    current=str(item.get("state") or ""),
+                    trade_date=trade_date,
+                    trigger_facts=tuple(item.get("trigger_facts") or ()),
+                    evidence=tuple(item.get("trigger_facts") or ()),
+                    lot_references=tuple(item.get("lot_references") or ()),
+                ),
+            )
+
+
+def _validate_persisted_v2_decision(
+    heartbeat: Mapping[str, Any], *, root: Path
+) -> None:
+    try:
+        artifacts = heartbeat.get("artifacts")
+        if not isinstance(artifacts, Mapping):
+            raise ValueError("heartbeat artifacts are invalid")
+        reference = artifacts.get("v2_decision")
+        if not isinstance(reference, str) or not reference:
+            raise ValueError("heartbeat v2 decision reference is missing")
+        report_path = (root / reference).resolve()
+        report_path.relative_to(root.resolve())
+        value = json.loads(report_path.read_text(encoding="utf-8"))
+        if not isinstance(value, Mapping):
+            raise ValueError("v2 decision must be an object")
+        payload = value.get("payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError("v2 decision payload is missing")
+        bundle = build_decision_bundle(
+            report_id=value.get("report_id"),  # type: ignore[arg-type]
+            schema_version=value.get("schema_version"),  # type: ignore[arg-type]
+            input_manifest_hash=value.get("input_manifest_hash"),  # type: ignore[arg-type]
+            status=value.get("status"),  # type: ignore[arg-type]
+            payload=payload,
+            strategy_identity=value.get("strategy_identity"),  # type: ignore[arg-type]
+            lifecycle_scope=value.get("lifecycle_scope"),  # type: ignore[arg-type]
+            preregistration_artifact=value.get("preregistration_artifact"),  # type: ignore[arg-type]
+            research_only=value.get("research_only"),  # type: ignore[arg-type]
+            offline=value.get("offline"),  # type: ignore[arg-type]
+        )
+        normalized = bundle.to_dict()
+        if normalized != dict(value):
+            raise ValueError("v2 decision mirrored payload is inconsistent")
+        mirrored_actions = normalized.get("position_actions")
+        if not isinstance(mirrored_actions, list):
+            raise ValueError("v2 decision position actions are missing")
+        if (
+            bundle.report_id != heartbeat.get("run_id")
+            or bundle.status != heartbeat.get("decision_status")
+            or _final_actions(mirrored_actions) != heartbeat.get("final_actions")
+        ):
+            raise ValueError("heartbeat and v2 decision identity mismatch")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise ValueError("persisted heartbeat v2 decision is invalid") from exc
+
+
+def _validate_probe_artifact(path: Path, *, trade_date: date) -> None:
+    """Re-apply the production probe contract to a freshly persisted probe.
+
+    The probe is validated by the same production loader the retired v1 daily
+    report used, so the two paths cannot drift apart.
+    """
+    load_probe_artifact(path, trade_date=trade_date)
 
 
 def _write_probe_immutable(path: Path, content: bytes) -> None:

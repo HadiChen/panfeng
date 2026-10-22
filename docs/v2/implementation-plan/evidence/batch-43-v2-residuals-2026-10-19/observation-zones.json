@@ -1,0 +1,182 @@
+{
+  "generated_at": "2026-10-19T03:00:00+00:00",
+  "trade_date": "2026-10-16",
+  "zones": [
+    {
+      "close": 27.66,
+      "close_above_ma": false,
+      "day_low": 27.06,
+      "ma_value": 28.279999999999994,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "000603.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 27.66,
+      "close_above_ma": false,
+      "day_low": 27.06,
+      "ma_value": 31.4995,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "000603.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 28.72,
+      "close_above_ma": false,
+      "day_low": 28.08,
+      "ma_value": 29.288,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "000426.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 28.72,
+      "close_above_ma": false,
+      "day_low": 28.08,
+      "ma_value": 32.668,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "000426.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 29.92,
+      "close_above_ma": false,
+      "day_low": 29.15,
+      "ma_value": 29.98,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "601899.SH",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 29.92,
+      "close_above_ma": false,
+      "day_low": 29.15,
+      "ma_value": 30.677,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "601899.SH",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 14.03,
+      "close_above_ma": false,
+      "day_low": 13.94,
+      "ma_value": 14.685999999999998,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "002185.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 14.03,
+      "close_above_ma": false,
+      "day_low": 13.94,
+      "ma_value": 16.419500000000003,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "002185.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 114.6,
+      "close_above_ma": false,
+      "day_low": 112.66,
+      "ma_value": 118.276,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "600183.SH",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 114.6,
+      "close_above_ma": false,
+      "day_low": 112.66,
+      "ma_value": 135.1,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "600183.SH",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 56.96,
+      "close_above_ma": false,
+      "day_low": 56.5,
+      "ma_value": 58.652,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "600584.SH",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 56.96,
+      "close_above_ma": false,
+      "day_low": 56.5,
+      "ma_value": 65.49249999999999,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "600584.SH",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 48.67,
+      "close_above_ma": false,
+      "day_low": 48.05,
+      "ma_value": 51.436,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "002156.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 48.67,
+      "close_above_ma": false,
+      "day_low": 48.05,
+      "ma_value": 57.21650000000001,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "002156.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    },
+    {
+      "close": 44.7,
+      "close_above_ma": false,
+      "day_low": 44.25,
+      "ma_value": 46.886,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "002837.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma5"
+    },
+    {
+      "close": 44.7,
+      "close_above_ma": false,
+      "day_low": 44.25,
+      "ma_value": 55.541,
+      "no_auto_buy": true,
+      "note": "algorithmic observation zone, not a buy trigger",
+      "symbol": "002837.SZ",
+      "trade_date": "2026-10-16",
+      "zone_basis": "ma20"
+    }
+  ]
+}

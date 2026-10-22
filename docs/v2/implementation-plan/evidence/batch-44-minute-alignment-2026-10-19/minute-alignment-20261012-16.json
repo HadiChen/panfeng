@@ -1,0 +1,621 @@
+{
+  "schema_version": "minute-alignment-1",
+  "artifact_type": "minute_alignment_diagnosis",
+  "research_only": true,
+  "offline": true,
+  "generated_at": "2026-10-19T04:00:00+00:00",
+  "sample_days": [
+    "2026-10-12",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-15",
+    "2026-10-16"
+  ],
+  "symbols": 12,
+  "per_day": {
+    "2026-10-12": {
+      "offset_diagnosis": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "max_offset_minutes": 2,
+        "alignment_status": "aligned",
+        "best_offset_minutes": 0,
+        "offset_stats": {
+          "-2": {
+            "matched": 2779,
+            "agree": 1082,
+            "agree_ratio": 0.3893
+          },
+          "-1": {
+            "matched": 2803,
+            "agree": 1437,
+            "agree_ratio": 0.5127
+          },
+          "0": {
+            "matched": 2803,
+            "agree": 2639,
+            "agree_ratio": 0.9415
+          },
+          "1": {
+            "matched": 2780,
+            "agree": 1500,
+            "agree_ratio": 0.5396
+          },
+          "2": {
+            "matched": 2768,
+            "agree": 1132,
+            "agree_ratio": 0.409
+          }
+        }
+      },
+      "session_density": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "buckets": {
+          "open_30": {
+            "compared": 358,
+            "mismatched": 41,
+            "mismatch_density_bps": 1145.25
+          },
+          "mid": {
+            "compared": 2099,
+            "mismatched": 114,
+            "mismatch_density_bps": 543.12
+          },
+          "tail_30": {
+            "compared": 346,
+            "mismatched": 9,
+            "mismatch_density_bps": 260.12
+          }
+        },
+        "compared_total": 2803,
+        "mismatch_total": 164
+      },
+      "band_classification": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "noise_ceiling_bps": 30.0,
+        "compared_total": 2803,
+        "bands": {
+          "tick_consistent": 2639,
+          "snapshot_noise": 163,
+          "true_anomaly": 1
+        },
+        "true_anomaly_rows": [
+          {
+            "thscode": "000603.SZ",
+            "timestamp": "2026-10-12T09:34:00",
+            "close_akshare_or_primary": 30.7,
+            "close_tencent_or_secondary": 30.82,
+            "diff_bps": 38.94
+          }
+        ]
+      }
+    },
+    "2026-10-13": {
+      "offset_diagnosis": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "max_offset_minutes": 2,
+        "alignment_status": "aligned",
+        "best_offset_minutes": 0,
+        "offset_stats": {
+          "-2": {
+            "matched": 2808,
+            "agree": 869,
+            "agree_ratio": 0.3095
+          },
+          "-1": {
+            "matched": 2832,
+            "agree": 1230,
+            "agree_ratio": 0.4343
+          },
+          "0": {
+            "matched": 2832,
+            "agree": 2626,
+            "agree_ratio": 0.9273
+          },
+          "1": {
+            "matched": 2808,
+            "agree": 1303,
+            "agree_ratio": 0.464
+          },
+          "2": {
+            "matched": 2796,
+            "agree": 896,
+            "agree_ratio": 0.3205
+          }
+        }
+      },
+      "session_density": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "buckets": {
+          "open_30": {
+            "compared": 360,
+            "mismatched": 52,
+            "mismatch_density_bps": 1444.44
+          },
+          "mid": {
+            "compared": 2124,
+            "mismatched": 146,
+            "mismatch_density_bps": 687.38
+          },
+          "tail_30": {
+            "compared": 348,
+            "mismatched": 8,
+            "mismatch_density_bps": 229.89
+          }
+        },
+        "compared_total": 2832,
+        "mismatch_total": 206
+      },
+      "band_classification": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "noise_ceiling_bps": 30.0,
+        "compared_total": 2832,
+        "bands": {
+          "tick_consistent": 2626,
+          "snapshot_noise": 203,
+          "true_anomaly": 3
+        },
+        "true_anomaly_rows": [
+          {
+            "thscode": "300499.SZ",
+            "timestamp": "2026-10-13T09:36:00",
+            "close_akshare_or_primary": 27.08,
+            "close_tencent_or_secondary": 26.98,
+            "diff_bps": 37.06
+          },
+          {
+            "thscode": "301018.SZ",
+            "timestamp": "2026-10-13T09:33:00",
+            "close_akshare_or_primary": 76.11,
+            "close_tencent_or_secondary": 75.81,
+            "diff_bps": 39.57
+          },
+          {
+            "thscode": "301018.SZ",
+            "timestamp": "2026-10-13T09:53:00",
+            "close_akshare_or_primary": 75.24,
+            "close_tencent_or_secondary": 75.01,
+            "diff_bps": 30.66
+          }
+        ]
+      }
+    },
+    "2026-10-14": {
+      "offset_diagnosis": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "max_offset_minutes": 2,
+        "alignment_status": "aligned",
+        "best_offset_minutes": 0,
+        "offset_stats": {
+          "-2": {
+            "matched": 2826,
+            "agree": 1160,
+            "agree_ratio": 0.4105
+          },
+          "-1": {
+            "matched": 2850,
+            "agree": 1505,
+            "agree_ratio": 0.5281
+          },
+          "0": {
+            "matched": 2850,
+            "agree": 2703,
+            "agree_ratio": 0.9484
+          },
+          "1": {
+            "matched": 2826,
+            "agree": 1549,
+            "agree_ratio": 0.5481
+          },
+          "2": {
+            "matched": 2814,
+            "agree": 1205,
+            "agree_ratio": 0.4282
+          }
+        }
+      },
+      "session_density": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "buckets": {
+          "open_30": {
+            "compared": 360,
+            "mismatched": 44,
+            "mismatch_density_bps": 1222.22
+          },
+          "mid": {
+            "compared": 2146,
+            "mismatched": 82,
+            "mismatch_density_bps": 382.11
+          },
+          "tail_30": {
+            "compared": 344,
+            "mismatched": 21,
+            "mismatch_density_bps": 610.47
+          }
+        },
+        "compared_total": 2850,
+        "mismatch_total": 147
+      },
+      "band_classification": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "noise_ceiling_bps": 30.0,
+        "compared_total": 2850,
+        "bands": {
+          "tick_consistent": 2703,
+          "snapshot_noise": 143,
+          "true_anomaly": 4
+        },
+        "true_anomaly_rows": [
+          {
+            "thscode": "159516.SZ",
+            "timestamp": "2026-10-14T09:42:00",
+            "close_akshare_or_primary": 0.615,
+            "close_tencent_or_secondary": 0.613,
+            "diff_bps": 32.63
+          },
+          {
+            "thscode": "300499.SZ",
+            "timestamp": "2026-10-14T10:55:00",
+            "close_akshare_or_primary": 28.0,
+            "close_tencent_or_secondary": 28.1,
+            "diff_bps": 35.59
+          },
+          {
+            "thscode": "301018.SZ",
+            "timestamp": "2026-10-14T09:39:00",
+            "close_akshare_or_primary": 79.07,
+            "close_tencent_or_secondary": 79.34,
+            "diff_bps": 34.03
+          },
+          {
+            "thscode": "600584.SH",
+            "timestamp": "2026-10-14T14:24:00",
+            "close_akshare_or_primary": 59.03,
+            "close_tencent_or_secondary": 59.3,
+            "diff_bps": 45.53
+          }
+        ]
+      }
+    },
+    "2026-10-15": {
+      "offset_diagnosis": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "max_offset_minutes": 2,
+        "alignment_status": "aligned",
+        "best_offset_minutes": 0,
+        "offset_stats": {
+          "-2": {
+            "matched": 2783,
+            "agree": 738,
+            "agree_ratio": 0.2652
+          },
+          "-1": {
+            "matched": 2807,
+            "agree": 1051,
+            "agree_ratio": 0.3744
+          },
+          "0": {
+            "matched": 2807,
+            "agree": 2580,
+            "agree_ratio": 0.9191
+          },
+          "1": {
+            "matched": 2783,
+            "agree": 1121,
+            "agree_ratio": 0.4028
+          },
+          "2": {
+            "matched": 2771,
+            "agree": 807,
+            "agree_ratio": 0.2912
+          }
+        }
+      },
+      "session_density": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "buckets": {
+          "open_30": {
+            "compared": 360,
+            "mismatched": 55,
+            "mismatch_density_bps": 1527.78
+          },
+          "mid": {
+            "compared": 2104,
+            "mismatched": 151,
+            "mismatch_density_bps": 717.68
+          },
+          "tail_30": {
+            "compared": 343,
+            "mismatched": 21,
+            "mismatch_density_bps": 612.24
+          }
+        },
+        "compared_total": 2807,
+        "mismatch_total": 227
+      },
+      "band_classification": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "noise_ceiling_bps": 30.0,
+        "compared_total": 2807,
+        "bands": {
+          "tick_consistent": 2580,
+          "snapshot_noise": 223,
+          "true_anomaly": 4
+        },
+        "true_anomaly_rows": [
+          {
+            "thscode": "159511.SZ",
+            "timestamp": "2026-10-15T14:38:00",
+            "close_akshare_or_primary": 2.002,
+            "close_tencent_or_secondary": 1.994,
+            "diff_bps": 40.12
+          },
+          {
+            "thscode": "159516.SZ",
+            "timestamp": "2026-10-15T14:14:00",
+            "close_akshare_or_primary": 0.588,
+            "close_tencent_or_secondary": 0.59,
+            "diff_bps": 33.9
+          },
+          {
+            "thscode": "301018.SZ",
+            "timestamp": "2026-10-15T14:57:00",
+            "close_akshare_or_primary": 74.12,
+            "close_tencent_or_secondary": 74.35,
+            "diff_bps": 30.93
+          },
+          {
+            "thscode": "600584.SH",
+            "timestamp": "2026-10-15T14:50:00",
+            "close_akshare_or_primary": 57.71,
+            "close_tencent_or_secondary": 57.53,
+            "diff_bps": 31.29
+          }
+        ]
+      }
+    },
+    "2026-10-16": {
+      "offset_diagnosis": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "max_offset_minutes": 2,
+        "alignment_status": "aligned",
+        "best_offset_minutes": 0,
+        "offset_stats": {
+          "-2": {
+            "matched": 2830,
+            "agree": 1044,
+            "agree_ratio": 0.3689
+          },
+          "-1": {
+            "matched": 2854,
+            "agree": 1389,
+            "agree_ratio": 0.4867
+          },
+          "0": {
+            "matched": 2854,
+            "agree": 2672,
+            "agree_ratio": 0.9362
+          },
+          "1": {
+            "matched": 2830,
+            "agree": 1453,
+            "agree_ratio": 0.5134
+          },
+          "2": {
+            "matched": 2818,
+            "agree": 1077,
+            "agree_ratio": 0.3822
+          }
+        }
+      },
+      "session_density": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "buckets": {
+          "open_30": {
+            "compared": 360,
+            "mismatched": 52,
+            "mismatch_density_bps": 1444.44
+          },
+          "mid": {
+            "compared": 2148,
+            "mismatched": 106,
+            "mismatch_density_bps": 493.48
+          },
+          "tail_30": {
+            "compared": 346,
+            "mismatched": 24,
+            "mismatch_density_bps": 693.64
+          }
+        },
+        "compared_total": 2854,
+        "mismatch_total": 182
+      },
+      "band_classification": {
+        "status": "available",
+        "tolerance_bps": 10.0,
+        "noise_ceiling_bps": 30.0,
+        "compared_total": 2854,
+        "bands": {
+          "tick_consistent": 2672,
+          "snapshot_noise": 182,
+          "true_anomaly": 0
+        },
+        "true_anomaly_rows": []
+      }
+    }
+  },
+  "whole_sample": {
+    "offset_diagnosis": {
+      "status": "available",
+      "tolerance_bps": 10.0,
+      "max_offset_minutes": 2,
+      "alignment_status": "aligned",
+      "best_offset_minutes": 0,
+      "offset_stats": {
+        "-2": {
+          "matched": 14026,
+          "agree": 4893,
+          "agree_ratio": 0.3489
+        },
+        "-1": {
+          "matched": 14146,
+          "agree": 6612,
+          "agree_ratio": 0.4674
+        },
+        "0": {
+          "matched": 14146,
+          "agree": 13220,
+          "agree_ratio": 0.9345
+        },
+        "1": {
+          "matched": 14027,
+          "agree": 6926,
+          "agree_ratio": 0.4938
+        },
+        "2": {
+          "matched": 13967,
+          "agree": 5117,
+          "agree_ratio": 0.3664
+        }
+      }
+    },
+    "session_density": {
+      "status": "available",
+      "tolerance_bps": 10.0,
+      "buckets": {
+        "open_30": {
+          "compared": 1798,
+          "mismatched": 244,
+          "mismatch_density_bps": 1357.06
+        },
+        "mid": {
+          "compared": 10621,
+          "mismatched": 599,
+          "mismatch_density_bps": 563.98
+        },
+        "tail_30": {
+          "compared": 1727,
+          "mismatched": 83,
+          "mismatch_density_bps": 480.6
+        }
+      },
+      "compared_total": 14146,
+      "mismatch_total": 926
+    },
+    "band_classification": {
+      "status": "available",
+      "tolerance_bps": 10.0,
+      "noise_ceiling_bps": 30.0,
+      "compared_total": 14146,
+      "bands": {
+        "tick_consistent": 13220,
+        "snapshot_noise": 914,
+        "true_anomaly": 12
+      },
+      "true_anomaly_rows": [
+        {
+          "thscode": "000603.SZ",
+          "timestamp": "2026-10-12T09:34:00",
+          "close_akshare_or_primary": 30.7,
+          "close_tencent_or_secondary": 30.82,
+          "diff_bps": 38.94
+        },
+        {
+          "thscode": "159511.SZ",
+          "timestamp": "2026-10-15T14:38:00",
+          "close_akshare_or_primary": 2.002,
+          "close_tencent_or_secondary": 1.994,
+          "diff_bps": 40.12
+        },
+        {
+          "thscode": "159516.SZ",
+          "timestamp": "2026-10-14T09:42:00",
+          "close_akshare_or_primary": 0.615,
+          "close_tencent_or_secondary": 0.613,
+          "diff_bps": 32.63
+        },
+        {
+          "thscode": "159516.SZ",
+          "timestamp": "2026-10-15T14:14:00",
+          "close_akshare_or_primary": 0.588,
+          "close_tencent_or_secondary": 0.59,
+          "diff_bps": 33.9
+        },
+        {
+          "thscode": "300499.SZ",
+          "timestamp": "2026-10-13T09:36:00",
+          "close_akshare_or_primary": 27.08,
+          "close_tencent_or_secondary": 26.98,
+          "diff_bps": 37.06
+        },
+        {
+          "thscode": "300499.SZ",
+          "timestamp": "2026-10-14T10:55:00",
+          "close_akshare_or_primary": 28.0,
+          "close_tencent_or_secondary": 28.1,
+          "diff_bps": 35.59
+        },
+        {
+          "thscode": "301018.SZ",
+          "timestamp": "2026-10-13T09:33:00",
+          "close_akshare_or_primary": 76.11,
+          "close_tencent_or_secondary": 75.81,
+          "diff_bps": 39.57
+        },
+        {
+          "thscode": "301018.SZ",
+          "timestamp": "2026-10-13T09:53:00",
+          "close_akshare_or_primary": 75.24,
+          "close_tencent_or_secondary": 75.01,
+          "diff_bps": 30.66
+        },
+        {
+          "thscode": "301018.SZ",
+          "timestamp": "2026-10-14T09:39:00",
+          "close_akshare_or_primary": 79.07,
+          "close_tencent_or_secondary": 79.34,
+          "diff_bps": 34.03
+        },
+        {
+          "thscode": "301018.SZ",
+          "timestamp": "2026-10-15T14:57:00",
+          "close_akshare_or_primary": 74.12,
+          "close_tencent_or_secondary": 74.35,
+          "diff_bps": 30.93
+        },
+        {
+          "thscode": "600584.SH",
+          "timestamp": "2026-10-14T14:24:00",
+          "close_akshare_or_primary": 59.03,
+          "close_tencent_or_secondary": 59.3,
+          "diff_bps": 45.53
+        },
+        {
+          "thscode": "600584.SH",
+          "timestamp": "2026-10-15T14:50:00",
+          "close_akshare_or_primary": 57.71,
+          "close_tencent_or_secondary": 57.53,
+          "diff_bps": 31.29
+        }
+      ]
+    }
+  },
+  "verdict": {
+    "systematic_shift": "aligned",
+    "true_anomaly_total": 12,
+    "conclusion": "see per-day diagnosis"
+  }
+}

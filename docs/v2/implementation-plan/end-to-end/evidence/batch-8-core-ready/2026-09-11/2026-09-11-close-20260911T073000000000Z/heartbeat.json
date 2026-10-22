@@ -1,0 +1,44 @@
+{
+  "artifacts": {
+    "run_dir": "data/reports/automation/2026-09-11/2026-09-11-close-20260911T073000000000Z"
+  },
+  "automation_type": "heartbeat_daily_report",
+  "data_integrity": {
+    "reason_codes": [
+      "v2_decision_failed"
+    ],
+    "status": "blocked"
+  },
+  "decision_status": "unavailable",
+  "errors": [
+    "signal_input_failed",
+    "v2_decision_failed"
+  ],
+  "failed_layer": "signal_input",
+  "final_actions": [],
+  "generated_at": "2026-09-11T07:30:00+00:00",
+  "research_only": true,
+  "run_id": "2026-09-11-close-20260911T073000000000Z",
+  "schema_version": 1,
+  "session": "close",
+  "status": "failed",
+  "steps": [
+    {
+      "artifact_paths": [
+        "data/reports/automation/2026-09-11/2026-09-11-close-20260911T073000000000Z/signal-input-pre.json"
+      ],
+      "finished_at": "2026-09-11T07:30:00+00:00",
+      "layer": "signal_input",
+      "reason_code": "signal_input_failed",
+      "returncode": 2,
+      "started_at": "2026-09-11T07:30:00+00:00",
+      "status": "failed",
+      "stderr": "error: 000001.SH point-in-time fact provenance is missing\n",
+      "stdout_summary": {
+        "returncode": 2,
+        "stderr": "error: 000001.SH point-in-time fact provenance is missing\n"
+      }
+    }
+  ],
+  "trade_date": "2026-09-11"
+}

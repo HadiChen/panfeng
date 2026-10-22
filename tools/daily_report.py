@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -23,6 +26,7 @@ from panfeng.reports.daily import build_daily_report
 from panfeng.reports.render import render_daily_markdown
 from panfeng.reports.snapshot import build_report_snapshot
 from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.write_coordinator import open_snapshot_store, writer_lease
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -31,13 +35,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--db", default=None, help="DuckDB path")
     parser.add_argument("--watchlist", default=None, help="watchlist YAML path")
     parser.add_argument("--signal-json", default=None, help="optional signal JSON path")
-    parser.add_argument("--probe-json", action="append", default=[], help="optional probe JSON path")
+    parser.add_argument(
+        "--probe-json", action="append", default=[], help="optional probe JSON path"
+    )
     parser.add_argument("--output-root", default=None, help="daily output root")
-    parser.add_argument("--date", dest="date", default=None, type=_iso_date, help="ISO trade date")
-    parser.add_argument("--trade-date", dest="trade_date_legacy", default=None, type=_iso_date, help=argparse.SUPPRESS)
-    parser.add_argument("--session", default="close", choices=sorted({"preopen", "intraday", "close"}))
-    parser.add_argument("--generated-at", default=None, type=_aware_timestamp, help="UTC timestamp override")
+    parser.add_argument(
+        "--date", dest="date", default=None, type=_iso_date, help="ISO trade date"
+    )
+    parser.add_argument(
+        "--trade-date",
+        dest="trade_date_legacy",
+        default=None,
+        type=_iso_date,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--session", default="close", choices=sorted({"preopen", "intraday", "close"})
+    )
+    parser.add_argument(
+        "--generated-at",
+        default=None,
+        type=_aware_timestamp,
+        help="UTC timestamp override",
+    )
     parser.add_argument("--report-id", default=None, help="explicit report identifier")
+    parser.add_argument(
+        "--run-id",
+        dest="run_id",
+        default=None,
+        help="heartbeat run identifier for the artifact header (TODO:761)",
+    )
     return parser.parse_args(argv)
 
 
@@ -48,13 +75,36 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
         project_root = Path(args.root).resolve() if args.root else Path.cwd().resolve()
         config = load_config(project_root)
         db_path = Path(args.db).expanduser() if args.db else config.storage.database
-        watchlist_path = Path(args.watchlist).expanduser() if args.watchlist else project_root / "configs" / "watchlist.yaml"
-        output_root = Path(args.output_root).expanduser() if args.output_root else config.storage.reports_directory / "daily"
+        watchlist_path = (
+            Path(args.watchlist).expanduser()
+            if args.watchlist
+            else project_root / "configs" / "watchlist.yaml"
+        )
+        output_root = (
+            Path(args.output_root).expanduser()
+            if args.output_root
+            else config.storage.reports_directory / "daily"
+        )
         generated_at = args.generated_at or now or datetime.now(timezone.utc)
-        report_id = _report_id(args.report_id, trade_date=trade_date, session=args.session, generated_at=generated_at)
-        run_dir = resolve_report_run_dir(output_root, trade_date=trade_date, session=args.session, report_id=report_id)
+        report_id = _report_id(
+            args.report_id,
+            trade_date=trade_date,
+            session=args.session,
+            generated_at=generated_at,
+        )
+        run_dir = resolve_report_run_dir(
+            output_root,
+            trade_date=trade_date,
+            session=args.session,
+            report_id=report_id,
+        )
         existing_summary = _existing_report_summary(
-            run_dir, project_root=project_root, report_id=report_id, trade_date=trade_date, session=args.session, generated_at=generated_at
+            run_dir,
+            project_root=project_root,
+            report_id=report_id,
+            trade_date=trade_date,
+            session=args.session,
+            generated_at=generated_at,
         )
         if existing_summary is not None:
             print(json.dumps(existing_summary, ensure_ascii=False))
@@ -63,10 +113,11 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
         probe_paths = tuple(Path(path).expanduser() for path in args.probe_json)
         _require_existing_database(db_path)
 
-        store = DuckDBStore(db_path)
-        try:
+        with open_snapshot_store(
+            db_path, owner="daily_report:migrate"
+        ) as snapshot_store:
             snapshot = build_report_snapshot(
-                store,
+                snapshot_store,
                 project_root=project_root,
                 trade_date=trade_date,
                 generated_at=generated_at,
@@ -74,28 +125,45 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
                 signal_path=signal_path,
                 probe_paths=probe_paths,
             )
-            snapshot_payload = snapshot.to_dict()
-            report = build_daily_report(snapshot, report_id=report_id, session=args.session)
-            markdown = render_daily_markdown(report)
-            bundle = write_daily_bundle(run_dir, snapshot_payload, report, markdown)
-            run_row = {
-                "report_id": report_id,
-                "trade_date": trade_date,
-                "session": args.session,
-                "generated_at": generated_at,
-                "decision_status": report["decision_status"],
-                "schema_version": report["schema_version"],
-                "input_digest": bundle["input_digest"],
-                "snapshot_path": project_relative_path(bundle["snapshot_path"], project_root=project_root),
-                "json_path": project_relative_path(bundle["report_path"], project_root=project_root),
-                "markdown_path": project_relative_path(bundle["markdown_path"], project_root=project_root),
-            }
-            signals = _signal_rows(report, snapshot_payload)
-            store.index_daily_report(run_row, signals)
-        finally:
-            close = getattr(store, "close", None)
-            if callable(close):
-                close()
+        snapshot_payload = snapshot.to_dict()
+        report = build_daily_report(
+            snapshot,
+            report_id=report_id,
+            session=args.session,
+            run_id=args.run_id or os.environ.get("PANFENG_RUN_ID") or None,
+            upstream=_upstream_descriptors(
+                project_root, signal_path=signal_path, probe_paths=probe_paths
+            ),
+        )
+        markdown = render_daily_markdown(report)
+        bundle = write_daily_bundle(run_dir, snapshot_payload, report, markdown)
+        run_row = {
+            "report_id": report_id,
+            "trade_date": trade_date,
+            "session": args.session,
+            "generated_at": generated_at,
+            "decision_status": report["decision_status"],
+            "schema_version": report["schema_version"],
+            "input_digest": bundle["input_digest"],
+            "snapshot_path": project_relative_path(
+                bundle["snapshot_path"], project_root=project_root
+            ),
+            "json_path": project_relative_path(
+                bundle["report_path"], project_root=project_root
+            ),
+            "markdown_path": project_relative_path(
+                bundle["markdown_path"], project_root=project_root
+            ),
+        }
+        signals = _signal_rows(report, snapshot_payload)
+        with writer_lease(db_path, owner="daily_report"):
+            store = DuckDBStore(db_path)
+            try:
+                store.index_daily_report(run_row, signals)
+            finally:
+                close = getattr(store, "close", None)
+                if callable(close):
+                    close()
 
         summary = {
             "report_id": report_id,
@@ -105,10 +173,18 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
             "indexed": True,
             "signal_count": len(signals),
             "bundle": {
-                "run_dir": project_relative_path(bundle["run_dir"], project_root=project_root),
-                "snapshot": project_relative_path(bundle["snapshot_path"], project_root=project_root),
-                "report": project_relative_path(bundle["report_path"], project_root=project_root),
-                "markdown": project_relative_path(bundle["markdown_path"], project_root=project_root),
+                "run_dir": project_relative_path(
+                    bundle["run_dir"], project_root=project_root
+                ),
+                "snapshot": project_relative_path(
+                    bundle["snapshot_path"], project_root=project_root
+                ),
+                "report": project_relative_path(
+                    bundle["report_path"], project_root=project_root
+                ),
+                "markdown": project_relative_path(
+                    bundle["markdown_path"], project_root=project_root
+                ),
             },
         }
         print(json.dumps(summary, ensure_ascii=False))
@@ -118,12 +194,39 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
         return 2
 
 
-def _signal_rows(report: dict[str, object], snapshot: dict[str, object]) -> list[dict[str, object]]:
+def _upstream_descriptors(
+    project_root: Path,
+    *,
+    signal_path: Path | None,
+    probe_paths: tuple[Path, ...],
+) -> list[dict[str, str]]:
+    """Upstream artifact paths + digests for the artifact header (TODO:761)."""
+
+    descriptors: list[dict[str, str]] = []
+    for path in (signal_path, *probe_paths):
+        if path is None or not path.is_file():
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        descriptors.append(
+            {
+                "path": project_relative_path(path, project_root=project_root),
+                "sha256": f"sha256:{digest}",
+            }
+        )
+    return descriptors
+
+
+def _signal_rows(
+    report: dict[str, object], snapshot: dict[str, object]
+) -> list[dict[str, object]]:
     inputs = snapshot.get("inputs")
     if not isinstance(inputs, dict):
         return []
     signal_artifact = inputs.get("signal_artifact")
-    if not isinstance(signal_artifact, dict) or signal_artifact.get("status") != "present":
+    if (
+        not isinstance(signal_artifact, dict)
+        or signal_artifact.get("status") != "present"
+    ):
         return []
     artifact_path = signal_artifact.get("path")
     if not isinstance(artifact_path, str) or not artifact_path:
@@ -131,14 +234,19 @@ def _signal_rows(report: dict[str, object], snapshot: dict[str, object]) -> list
 
     report_id = str(report["report_id"])
     trade_date = date.fromisoformat(str(report["trade_date"]))
+    final_actions = cast(list[object], report.get("final_actions", []))
     executable_codes = {
         str(action.get("code"))
-        for action in report.get("final_actions", [])
-        if isinstance(action, dict) and action.get("executable") is True and action.get("code") is not None
+        for action in final_actions
+        if isinstance(action, dict)
+        and action.get("executable") is True
+        and action.get("code") is not None
     }
     rows = []
     opportunity_pool = report.get("opportunity_pool")
-    candidates = opportunity_pool.get("candidates") if isinstance(opportunity_pool, dict) else []
+    candidates = (
+        opportunity_pool.get("candidates") if isinstance(opportunity_pool, dict) else []
+    )
     if not isinstance(candidates, list):
         return []
     for candidate in candidates:
@@ -191,7 +299,11 @@ def _existing_report_summary(
     ):
         raise ValueError("immutable report identity conflict")
     opportunity_pool = report.get("opportunity_pool", {})
-    candidates = opportunity_pool.get("candidates", []) if isinstance(opportunity_pool, dict) else []
+    candidates = (
+        opportunity_pool.get("candidates", [])
+        if isinstance(opportunity_pool, dict)
+        else []
+    )
     return {
         "report_id": report_id,
         "trade_date": trade_date.isoformat(),
@@ -231,7 +343,7 @@ def _resolve_trade_date(args: argparse.Namespace) -> date:
     if date_value is None and legacy_value is None:
         raise ValueError("--date is required")
     if date_value is None:
-        return legacy_value
+        return cast(date, legacy_value)
     if legacy_value is None:
         return date_value
     if date_value != legacy_value:

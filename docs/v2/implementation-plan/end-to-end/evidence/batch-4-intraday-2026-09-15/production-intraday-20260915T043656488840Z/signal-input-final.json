@@ -1,0 +1,3375 @@
+{
+  "artifact_type": "signal_input",
+  "fact_input": {
+    "digest": "sha256:7770f7bb01ef8e5907b738ab593bc1bfe35a524df80c1ad7a6bb955cc2da302f",
+    "payload": {
+      "artifact_type": "v2_frozen_fact_input",
+      "facts": [
+        {
+          "as_of": "2026-09-15T03:25:11.531839+00:00",
+          "asset_type": "index",
+          "checked_at": "2026-09-15T03:25:11.531839+00:00",
+          "close": 3885.33,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "000001.SH:hithink:daily_history:2026-09-14:none",
+          "high": 3895.51,
+          "low": 3867.02,
+          "open": 3867.02,
+          "raw_content_hash": "sha256:be9f09ab89356b336d3b2e15cd51a82b71d9321cdea6a50106a20d444d37fc05",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/eef776e3c3fb3ba8-20260915T014529207490Z-bf9ece5df9c74b29a8608075f8f1bcee.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T01:45:29.207643+00:00",
+          "source": "hithink",
+          "thscode": "000001.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 779281250000.0,
+          "volume": 45888892000
+        },
+        {
+          "as_of": "2026-09-15T03:25:25.319134+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:25.319134+00:00",
+          "close": 35.41,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "000426.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 35.95,
+          "low": 35.01,
+          "open": 35.2,
+          "raw_content_hash": "sha256:5e3d361f00775ba17b8d8957b39a8ae9fd5e724ed66eb3813e864b38e79bd2ae",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/bcff59849f2c19c9-20260915T032525291012Z-d376c9f423b14eff8520d79d931917f6.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:25.291211+00:00",
+          "source": "hithink",
+          "thscode": "000426.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 1279439449.54,
+          "volume": 36018262
+        },
+        {
+          "as_of": "2026-09-15T03:25:22.618722+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:22.618722+00:00",
+          "close": 33.5,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "000603.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 34.08,
+          "low": 32.63,
+          "open": 32.63,
+          "raw_content_hash": "sha256:7348f735e37af87d94f253c7e63ad9a9779f74e554909c7d59907d67e917e571",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/bb5abe0e59a9df97-20260915T032522583649Z-2fc957c342eb4b9dbaa87bdf62cf534c.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:22.583808+00:00",
+          "source": "hithink",
+          "thscode": "000603.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 681816721.72,
+          "volume": 20328533
+        },
+        {
+          "as_of": "2026-09-15T03:25:39.954844+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:39.954844+00:00",
+          "close": 56.78,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "002156.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 57.88,
+          "low": 56.33,
+          "open": 57.3,
+          "raw_content_hash": "sha256:1578f25c0a2a3a5f037777df60b3805a4ab6e02749a0936c68b01a0a9eb1b61f",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/15a6141b890a06a6-20260915T032539919735Z-6707fc8600b44114807d90086ba2edb6.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:39.919928+00:00",
+          "source": "hithink",
+          "thscode": "002156.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 2131515848.31,
+          "volume": 37374315
+        },
+        {
+          "as_of": "2026-09-15T03:25:31.470521+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:31.470521+00:00",
+          "close": 16.0,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "002185.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 16.2,
+          "low": 15.65,
+          "open": 15.94,
+          "raw_content_hash": "sha256:ab9e7545e1e8472b18f942b961f1207c1a887b748a580d4dd71e0a69bcbbf83b",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/7e465b81ae0f7461-20260915T032531420766Z-5585955c00f147119b9f72da47f15c63.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:31.420960+00:00",
+          "source": "hithink",
+          "thscode": "002185.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 1826024662.99,
+          "volume": 114469038
+        },
+        {
+          "as_of": "2026-09-15T03:25:42.060779+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:42.060779+00:00",
+          "close": 60.01,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "002837.SZ:hithink:daily_history:2026-09-14:forward",
+          "high": 61.18,
+          "low": 58.68,
+          "open": 60.26,
+          "raw_content_hash": "sha256:3bc5da7045725acb9775ef98651a8d337ff3b4cea282acefb663a966ce0b1bd2",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/9951842e7658f300-20260915T032542034331Z-c59d127b9c964d858e7b0a276f87dab8.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:42.034490+00:00",
+          "source": "hithink",
+          "thscode": "002837.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 1700266350.54,
+          "volume": 28439468
+        },
+        {
+          "as_of": "2026-09-15T03:25:20.297432+00:00",
+          "asset_type": "etf",
+          "checked_at": "2026-09-15T03:25:20.297432+00:00",
+          "close": 0.648,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "159516.SZ:hithink:daily_history:2026-09-14:none",
+          "high": 0.655,
+          "low": 0.636,
+          "open": 0.642,
+          "raw_content_hash": "sha256:c0f7f8d686f72ec0224caad3a3a74843f37a66f0870638f3fc4230b0cf9877be",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/fund.history/eefbc4676d1edec0-20260915T032520260777Z-a959159606a049c4bb48a817fb99f843.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T03:25:20.261044+00:00",
+          "source": "hithink",
+          "thscode": "159516.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 1920595800.0,
+          "volume": 2973910200
+        },
+        {
+          "as_of": "2026-09-15T03:25:18.167157+00:00",
+          "asset_type": "etf",
+          "checked_at": "2026-09-15T03:25:18.167157+00:00",
+          "close": 1.572,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "159652.SZ:hithink:daily_history:2026-09-14:none",
+          "high": 1.584,
+          "low": 1.557,
+          "open": 1.558,
+          "raw_content_hash": "sha256:fa66a48c12ad6e0d29fe10a4e4c361d042146912e32fa3f85702cd4b7d83db1c",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/fund.history/808e6e4a8071d305-20260915T032518140802Z-3b5670a9aaa04bffbbb6419f3da3e301.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T03:25:18.141048+00:00",
+          "source": "hithink",
+          "thscode": "159652.SZ",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 120800631.0,
+          "volume": 76853500
+        },
+        {
+          "as_of": "2026-09-15T03:25:34.711378+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:34.711378+00:00",
+          "close": 146.0,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "600183.SH:hithink:daily_history:2026-09-14:forward",
+          "high": 149.88,
+          "low": 141.1,
+          "open": 144.55,
+          "raw_content_hash": "sha256:ff4f522cbe41f81a882ac9bdae97dfc1034c4cc461823734d82715e209bc4308",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/c2f614eb6e2c50f3-20260915T032534683262Z-f5b13cd406b54458b9211cf435d10a20.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:34.683415+00:00",
+          "source": "hithink",
+          "thscode": "600183.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 7997110338.53,
+          "volume": 54672025
+        },
+        {
+          "as_of": "2026-09-15T03:25:37.404844+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:37.404844+00:00",
+          "close": 66.33,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "600584.SH:hithink:daily_history:2026-09-14:forward",
+          "high": 67.37,
+          "low": 65.57,
+          "open": 66.8,
+          "raw_content_hash": "sha256:0868a92ad65ad559aa0ebbbbc8bb0f67abcee6668ef81e58c75f8c9fd5ed7190",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/9b8f2e284995b4a4-20260915T032537371747Z-7a0d909208e94ff0b5936d6273e78abd.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:37.371923+00:00",
+          "source": "hithink",
+          "thscode": "600584.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 3044906725.8,
+          "volume": 45855158
+        },
+        {
+          "as_of": "2026-09-15T03:25:29.397876+00:00",
+          "asset_type": "stock",
+          "checked_at": "2026-09-15T03:25:29.397876+00:00",
+          "close": 32.25,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "fact_key": "601899.SH:hithink:daily_history:2026-09-14:forward",
+          "high": 32.49,
+          "low": 31.7,
+          "open": 31.78,
+          "raw_content_hash": "sha256:3d6a77aef7909058d8ca8d6a5a1e11a14114d6780f87eafb800839aee2a09b62",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/market.history/5960ea2c97c15c09-20260915T032529367801Z-86c409f2609346c2889e853cb2aca93e.json",
+          "reason_codes": [],
+          "requested_adjust": "forward",
+          "requested_at": "2026-09-15T03:25:29.368034+00:00",
+          "source": "hithink",
+          "thscode": "601899.SH",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 4990561574.91,
+          "volume": 154805285
+        },
+        {
+          "as_of": "2026-09-15T03:25:43.484145+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-15T03:25:43.484145+00:00",
+          "close": 3668.903,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "885530.TI:hithink:daily_history:2026-09-14:none",
+          "high": 3690.047,
+          "low": 3634.344,
+          "open": 3638.479,
+          "raw_content_hash": "sha256:6a7418844534f5eb8c58c0d7bd9cef939444efc235402d98eb6b18c4f135206d",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/f1e8a9feadc2be9a-20260915T014600653093Z-9ef35a67fcd64d17b2367fc45b480e9f.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T01:46:00.653326+00:00",
+          "source": "hithink",
+          "thscode": "885530.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 42709041000.0,
+          "volume": 2748229800
+        },
+        {
+          "as_of": "2026-09-15T03:25:45.065403+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-15T03:25:45.065403+00:00",
+          "close": 3430.553,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "885552.TI:hithink:daily_history:2026-09-14:none",
+          "high": 3442.205,
+          "low": 3377.525,
+          "open": 3388.9,
+          "raw_content_hash": "sha256:af07a08930d6675235661ba5e9786f60be6c3ae75053f9d66f13cfde03a262d9",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/0f5c29b77adf572f-20260915T014603660944Z-4ea002a365914ecf84920faffd10d773.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T01:46:03.661098+00:00",
+          "source": "hithink",
+          "thscode": "885552.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 89838557000.0,
+          "volume": 5184265600
+        },
+        {
+          "as_of": "2026-09-15T03:25:46.531546+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-15T03:25:46.531546+00:00",
+          "close": 4777.828,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "885756.TI:hithink:daily_history:2026-09-14:none",
+          "high": 4804.215,
+          "low": 4667.837,
+          "open": 4699.912,
+          "raw_content_hash": "sha256:6f741df20af4b909256722995e99af8b4cbfa0d4b516ee181cba4a68088c0b8c",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/5d1036bc361c1b63-20260915T014606378277Z-e0571983358949d0b46cf5caa3b5bee1.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T01:46:06.378756+00:00",
+          "source": "hithink",
+          "thscode": "885756.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 603202100000.0,
+          "volume": 16373777000
+        },
+        {
+          "as_of": "2026-09-15T03:25:49.762919+00:00",
+          "asset_type": "sector_index",
+          "checked_at": "2026-09-15T03:25:49.762919+00:00",
+          "close": 2185.997,
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "fact_key": "886044.TI:hithink:daily_history:2026-09-14:none",
+          "high": 2199.265,
+          "low": 2137.639,
+          "open": 2153.622,
+          "raw_content_hash": "sha256:839a68f657628a405d6e42f7abaea58491ff91be813a3fcf64a653f1b3be9c40",
+          "raw_path": "/Users/huadi/Desktop/panfeng/data/raw/hithink/index.history/95817cbe33c49f8e-20260915T014613935595Z-18bcb6c1d7b34a7f8af1ad2eb5984707.json",
+          "reason_codes": [],
+          "requested_adjust": "none",
+          "requested_at": "2026-09-15T01:46:13.935784+00:00",
+          "source": "hithink",
+          "thscode": "886044.TI",
+          "timestamp_ms": 1789315200000,
+          "timezone": "Asia/Shanghai",
+          "turnover": 183070670000.0,
+          "volume": 5215170400
+        }
+      ],
+      "history_slices": {
+        "000001.SH": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 275,
+          "sha256": "sha256:829fcc77bb8e54718d744cf9c3c564e2f3d4c10bb2abbfc557262ea0fe1f9cc6",
+          "source": "hithink",
+          "start": "2025-07-31"
+        },
+        "000426.SZ": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1140,
+          "sha256": "sha256:1d220677d445d4b770b0a51e6b2a86754cc7f0bba2222473f682a1c93dd0befd",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "000603.SZ": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1132,
+          "sha256": "sha256:3b01d4306c020dc44a0a4845dbb9ea24636bc14816a123c69a3b2d22258ba9f1",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "002156.SZ": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1140,
+          "sha256": "sha256:a1cd60a17d30d9c9ab17a0e213f7c3beb44888c764a0433e26aae87e380a6819",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "002185.SZ": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1130,
+          "sha256": "sha256:6b5c01044305946d8358f751c526f5adb510a033483acadc06370ef670d763d3",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "002837.SZ": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1140,
+          "sha256": "sha256:2b85854f32e0e385248958157903ef3afdd5e566a1837b3f3901555ce74f97e5",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "159516.SZ": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 762,
+          "sha256": "sha256:0eab5c6541ad5e365dd8913c777b7d463901784341118d1348a23d7bf358a483",
+          "source": "hithink",
+          "start": "2023-07-27"
+        },
+        "159652.SZ": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 877,
+          "sha256": "sha256:d833e91d8b4c5cf536157ce8f8cb95b28fabce4fa449d8be6d8b7910addc29c7",
+          "source": "hithink",
+          "start": "2023-02-08"
+        },
+        "600183.SH": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1140,
+          "sha256": "sha256:833f297a867463ebc042e5fbd3c82c62dfdb14c7907af1e0c9a2586df0c77510",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "600584.SH": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1135,
+          "sha256": "sha256:921fda83121f8aa9e8dc8659472b5e54b13f6804a57fa924427ceb7f9c7d5be7",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "601899.SH": {
+          "adjust": "forward",
+          "end": "2026-09-15",
+          "row_count": 1140,
+          "sha256": "sha256:d820448c9d391031171e3a073e2ea9a8d7e9cb1fc767b79531204a9431422e5d",
+          "source": "hithink",
+          "start": "2022-01-04"
+        },
+        "885530.TI": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 275,
+          "sha256": "sha256:96617185b1cacaed464b152a52852c835b0fbeef3894e884fb7a9c68d7654318",
+          "source": "hithink",
+          "start": "2025-07-31"
+        },
+        "885552.TI": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 275,
+          "sha256": "sha256:309e4086cfaebfccfbb1c99fe56266b42fe723055e2404ed15b9821c879c379d",
+          "source": "hithink",
+          "start": "2025-07-31"
+        },
+        "885756.TI": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 275,
+          "sha256": "sha256:f899908f04309b3aeead25fe2b0b105969285077bf9a5e8b38fd427ba1d6f3e9",
+          "source": "hithink",
+          "start": "2025-07-31"
+        },
+        "886044.TI": {
+          "adjust": "none",
+          "end": "2026-09-15",
+          "row_count": 275,
+          "sha256": "sha256:b7aac964e4f48749e3e132b102ff2e717bf9bad736819397c0f3fbce7b9e4003",
+          "source": "hithink",
+          "start": "2025-07-31"
+        }
+      },
+      "mode": "intraday",
+      "raw_requests": [
+        {
+          "content_hash": "sha256:be9f09ab89356b336d3b2e15cd51a82b71d9321cdea6a50106a20d444d37fc05",
+          "endpoint": "index.history",
+          "fact_key": "000001.SH:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:000001.SH:2026-09-09:2026-09-15",
+          "requested_at": "2026-09-15T01:45:29.207643+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:5e3d361f00775ba17b8d8957b39a8ae9fd5e724ed66eb3813e864b38e79bd2ae",
+          "endpoint": "market.history",
+          "fact_key": "000426.SZ:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:000426.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:25.291211+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:7348f735e37af87d94f253c7e63ad9a9779f74e554909c7d59907d67e917e571",
+          "endpoint": "market.history",
+          "fact_key": "000603.SZ:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:000603.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:22.583808+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:1578f25c0a2a3a5f037777df60b3805a4ab6e02749a0936c68b01a0a9eb1b61f",
+          "endpoint": "market.history",
+          "fact_key": "002156.SZ:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:002156.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:39.919928+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:ab9e7545e1e8472b18f942b961f1207c1a887b748a580d4dd71e0a69bcbbf83b",
+          "endpoint": "market.history",
+          "fact_key": "002185.SZ:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:002185.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:31.420960+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:3bc5da7045725acb9775ef98651a8d337ff3b4cea282acefb663a966ce0b1bd2",
+          "endpoint": "market.history",
+          "fact_key": "002837.SZ:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:002837.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:42.034490+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:c0f7f8d686f72ec0224caad3a3a74843f37a66f0870638f3fc4230b0cf9877be",
+          "endpoint": "fund.history",
+          "fact_key": "159516.SZ:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:159516.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:20.261044+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:fa66a48c12ad6e0d29fe10a4e4c361d042146912e32fa3f85702cd4b7d83db1c",
+          "endpoint": "fund.history",
+          "fact_key": "159652.SZ:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:159652.SZ:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:18.141048+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:ff4f522cbe41f81a882ac9bdae97dfc1034c4cc461823734d82715e209bc4308",
+          "endpoint": "market.history",
+          "fact_key": "600183.SH:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:600183.SH:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:34.683415+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:0868a92ad65ad559aa0ebbbbc8bb0f67abcee6668ef81e58c75f8c9fd5ed7190",
+          "endpoint": "market.history",
+          "fact_key": "600584.SH:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:600584.SH:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:37.371923+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:3d6a77aef7909058d8ca8d6a5a1e11a14114d6780f87eafb800839aee2a09b62",
+          "endpoint": "market.history",
+          "fact_key": "601899.SH:hithink:daily_history:2026-09-14:forward",
+          "request_key": "history:601899.SH:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T03:25:29.368034+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:6a7418844534f5eb8c58c0d7bd9cef939444efc235402d98eb6b18c4f135206d",
+          "endpoint": "index.history",
+          "fact_key": "885530.TI:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:885530.TI:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T01:46:00.653326+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:af07a08930d6675235661ba5e9786f60be6c3ae75053f9d66f13cfde03a262d9",
+          "endpoint": "index.history",
+          "fact_key": "885552.TI:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:885552.TI:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T01:46:03.661098+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:6f741df20af4b909256722995e99af8b4cbfa0d4b516ee181cba4a68088c0b8c",
+          "endpoint": "index.history",
+          "fact_key": "885756.TI:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:885756.TI:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T01:46:06.378756+00:00",
+          "source": "hithink"
+        },
+        {
+          "content_hash": "sha256:839a68f657628a405d6e42f7abaea58491ff91be813a3fcf64a653f1b3be9c40",
+          "endpoint": "index.history",
+          "fact_key": "886044.TI:hithink:daily_history:2026-09-14:none",
+          "request_key": "history:886044.TI:2025-08-11:2026-09-15",
+          "requested_at": "2026-09-15T01:46:13.935784+00:00",
+          "source": "hithink"
+        }
+      ],
+      "run_id": "2026-09-15-intraday-20260915T043656488840Z",
+      "schema_version": 1,
+      "source_gate": {
+        "adjustment_mode": null,
+        "data_date": "2026-09-15",
+        "error_refs": [],
+        "evidence_refs": [
+          "source-history:000001.SH:hithink:2026-09-15T03:25:11.531839+00:00",
+          "source-history:000426.SZ:hithink:2026-09-15T03:25:25.319134+00:00",
+          "source-history:000603.SZ:hithink:2026-09-15T03:25:22.618722+00:00",
+          "source-history:002156.SZ:hithink:2026-09-15T03:25:39.954844+00:00",
+          "source-history:002185.SZ:hithink:2026-09-15T03:25:31.470521+00:00",
+          "source-history:002837.SZ:hithink:2026-09-15T03:25:42.060779+00:00",
+          "source-history:159516.SZ:hithink:2026-09-15T03:25:20.297432+00:00",
+          "source-history:159652.SZ:hithink:2026-09-15T03:25:18.167157+00:00",
+          "source-history:600183.SH:hithink:2026-09-15T03:25:34.711378+00:00",
+          "source-history:600584.SH:hithink:2026-09-15T03:25:37.404844+00:00",
+          "source-history:601899.SH:hithink:2026-09-15T03:25:29.397876+00:00",
+          "source-history:885530.TI:hithink:2026-09-15T03:25:43.484145+00:00",
+          "source-history:885552.TI:hithink:2026-09-15T03:25:45.065403+00:00",
+          "source-history:885756.TI:hithink:2026-09-15T03:25:46.531546+00:00",
+          "source-history:886044.TI:hithink:2026-09-15T03:25:49.762919+00:00",
+          "universe-manifest:sha256:81df6a87e6204de0f14ba1d5d1f336d4b1ca527b4617e4b12f62928af0e34505",
+          "fact:000001.SH:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:be9f09ab89356b336d3b2e15cd51a82b71d9321cdea6a50106a20d444d37fc05",
+          "fact:000426.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:5e3d361f00775ba17b8d8957b39a8ae9fd5e724ed66eb3813e864b38e79bd2ae",
+          "fact:000603.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:7348f735e37af87d94f253c7e63ad9a9779f74e554909c7d59907d67e917e571",
+          "fact:002156.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:1578f25c0a2a3a5f037777df60b3805a4ab6e02749a0936c68b01a0a9eb1b61f",
+          "fact:002185.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:ab9e7545e1e8472b18f942b961f1207c1a887b748a580d4dd71e0a69bcbbf83b",
+          "fact:002837.SZ:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:3bc5da7045725acb9775ef98651a8d337ff3b4cea282acefb663a966ce0b1bd2",
+          "fact:159516.SZ:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:c0f7f8d686f72ec0224caad3a3a74843f37a66f0870638f3fc4230b0cf9877be",
+          "fact:159652.SZ:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:fa66a48c12ad6e0d29fe10a4e4c361d042146912e32fa3f85702cd4b7d83db1c",
+          "fact:600183.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:ff4f522cbe41f81a882ac9bdae97dfc1034c4cc461823734d82715e209bc4308",
+          "fact:600584.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:0868a92ad65ad559aa0ebbbbc8bb0f67abcee6668ef81e58c75f8c9fd5ed7190",
+          "fact:601899.SH:hithink:daily_history:2026-09-14:forward",
+          "raw:sha256:3d6a77aef7909058d8ca8d6a5a1e11a14114d6780f87eafb800839aee2a09b62",
+          "fact:885530.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:6a7418844534f5eb8c58c0d7bd9cef939444efc235402d98eb6b18c4f135206d",
+          "fact:885552.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:af07a08930d6675235661ba5e9786f60be6c3ae75053f9d66f13cfde03a262d9",
+          "fact:885756.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:6f741df20af4b909256722995e99af8b4cbfa0d4b516ee181cba4a68088c0b8c",
+          "fact:886044.TI:hithink:daily_history:2026-09-14:none",
+          "raw:sha256:839a68f657628a405d6e42f7abaea58491ff91be813a3fcf64a653f1b3be9c40"
+        ],
+        "gate_id": "v2-point-in-time-source:2026-09-15:intraday",
+        "last_success_at": "2026-09-15T03:25:49.762919+00:00",
+        "reason": "point-in-time source observations and facts are available",
+        "reason_codes": [],
+        "source_identity": [
+          "hithink:hithink-finance:forward",
+          "hithink:hithink-finance:none"
+        ],
+        "status": "available"
+      },
+      "source_observations": [
+        {
+          "checked_at": "2026-09-15T03:25:11.531839+00:00",
+          "content_hash": "sha256:be9f09ab89356b336d3b2e15cd51a82b71d9321cdea6a50106a20d444d37fc05",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:11.531839+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "000001.SH"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:25.319134+00:00",
+          "content_hash": "sha256:5e3d361f00775ba17b8d8957b39a8ae9fd5e724ed66eb3813e864b38e79bd2ae",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:25.319134+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "000426.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:22.618722+00:00",
+          "content_hash": "sha256:7348f735e37af87d94f253c7e63ad9a9779f74e554909c7d59907d67e917e571",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:22.618722+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "000603.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:39.954844+00:00",
+          "content_hash": "sha256:1578f25c0a2a3a5f037777df60b3805a4ab6e02749a0936c68b01a0a9eb1b61f",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:39.954844+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "002156.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:31.470521+00:00",
+          "content_hash": "sha256:ab9e7545e1e8472b18f942b961f1207c1a887b748a580d4dd71e0a69bcbbf83b",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:31.470521+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "002185.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:42.060779+00:00",
+          "content_hash": "sha256:3bc5da7045725acb9775ef98651a8d337ff3b4cea282acefb663a966ce0b1bd2",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:42.060779+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "002837.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:20.297432+00:00",
+          "content_hash": "sha256:c0f7f8d686f72ec0224caad3a3a74843f37a66f0870638f3fc4230b0cf9877be",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:20.297432+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "159516.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:18.167157+00:00",
+          "content_hash": "sha256:fa66a48c12ad6e0d29fe10a4e4c361d042146912e32fa3f85702cd4b7d83db1c",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:18.167157+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "159652.SZ"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:34.711378+00:00",
+          "content_hash": "sha256:ff4f522cbe41f81a882ac9bdae97dfc1034c4cc461823734d82715e209bc4308",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:34.711378+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "600183.SH"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:37.404844+00:00",
+          "content_hash": "sha256:0868a92ad65ad559aa0ebbbbc8bb0f67abcee6668ef81e58c75f8c9fd5ed7190",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:37.404844+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "600584.SH"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:29.397876+00:00",
+          "content_hash": "sha256:3d6a77aef7909058d8ca8d6a5a1e11a14114d6780f87eafb800839aee2a09b62",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "forward",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:29.397876+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "forward",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "601899.SH"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:43.484145+00:00",
+          "content_hash": "sha256:6a7418844534f5eb8c58c0d7bd9cef939444efc235402d98eb6b18c4f135206d",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:43.484145+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "885530.TI"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:45.065403+00:00",
+          "content_hash": "sha256:af07a08930d6675235661ba5e9786f60be6c3ae75053f9d66f13cfde03a262d9",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:45.065403+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "885552.TI"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:46.531546+00:00",
+          "content_hash": "sha256:6f741df20af4b909256722995e99af8b4cbfa0d4b516ee181cba4a68088c0b8c",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:46.531546+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "885756.TI"
+        },
+        {
+          "checked_at": "2026-09-15T03:25:49.762919+00:00",
+          "content_hash": "sha256:839a68f657628a405d6e42f7abaea58491ff91be813a3fcf64a653f1b3be9c40",
+          "data_date": "2026-09-14",
+          "data_kind": "daily_history",
+          "effective_adjust": "none",
+          "error": null,
+          "last_success_at": "2026-09-15T03:25:49.762919+00:00",
+          "provider": "hithink-finance",
+          "requested_adjust": "none",
+          "source": "hithink",
+          "status": "available",
+          "thscode": "886044.TI"
+        }
+      ],
+      "time_context": {
+        "as_of": "2026-09-15T11:30:00+08:00",
+        "calendar": {
+          "2025-07-31": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-08-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-09-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-10-31": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-11-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2025-12-31": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-01-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-02-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-03-31": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-04-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-05-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-06-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-16": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-22": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-23": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-29": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-30": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-07-31": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-05": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-06": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-12": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-13": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-17": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-18": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-19": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-20": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-21": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-24": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-25": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-26": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-27": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-28": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-08-31": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-01": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-02": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-03": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-04": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-07": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-08": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-09": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-10": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-11": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-14": [
+            "preopen",
+            "intraday",
+            "close"
+          ],
+          "2026-09-15": [
+            "preopen",
+            "intraday",
+            "close"
+          ]
+        },
+        "checked_at": "2026-09-15T12:36:56.488840+08:00",
+        "session": "intraday",
+        "timezone": "Asia/Shanghai",
+        "trade_date": "2026-09-15"
+      },
+      "trade_date": "2026-09-15",
+      "universe_manifest": {
+        "digest": "sha256:81df6a87e6204de0f14ba1d5d1f336d4b1ca527b4617e4b12f62928af0e34505",
+        "payload": {
+          "artifact_type": "point_in_time_universe",
+          "as_of": "2026-09-15",
+          "excluded": [
+            {
+              "asset_type": "index",
+              "groups": [
+                "indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "000688.SH",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "index",
+              "groups": [
+                "indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "399001.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "index",
+              "groups": [
+                "indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "399006.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "885556.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "885921.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "885957.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "886032.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "reason": "not_required_by_automation_mapping",
+              "thscode": "886073.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            }
+          ],
+          "members": [
+            {
+              "asset_type": "index",
+              "groups": [
+                "indices"
+              ],
+              "listed": true,
+              "thscode": "000001.SH",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "metals"
+              ],
+              "listed": true,
+              "thscode": "000426.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "metals"
+              ],
+              "listed": true,
+              "thscode": "000603.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "technology_holdings"
+              ],
+              "listed": true,
+              "thscode": "002156.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "technology_holdings"
+              ],
+              "listed": true,
+              "thscode": "002185.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "communication_liquid_cooling"
+              ],
+              "listed": true,
+              "thscode": "002837.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "etf",
+              "groups": [
+                "etfs"
+              ],
+              "listed": true,
+              "thscode": "159516.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "etf",
+              "groups": [
+                "etfs"
+              ],
+              "listed": true,
+              "thscode": "159652.SZ",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "technology_holdings"
+              ],
+              "listed": true,
+              "thscode": "600183.SH",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "technology_holdings"
+              ],
+              "listed": true,
+              "thscode": "600584.SH",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "stock",
+              "groups": [
+                "metals"
+              ],
+              "listed": true,
+              "thscode": "601899.SH",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "thscode": "885530.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "thscode": "885552.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "thscode": "885756.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            },
+            {
+              "asset_type": "sector_index",
+              "groups": [
+                "sector_indices"
+              ],
+              "listed": true,
+              "thscode": "886044.TI",
+              "valid_from": "2026-09-15",
+              "valid_to": null
+            }
+          ],
+          "schema_version": 1,
+          "watchlist": {
+            "kind": "inline_snapshot",
+            "path": "configs/watchlist.yaml",
+            "version": "sha256:25cf0e461599e11beb8a17f7adf4bfc3090a4a472f9597c5c4177c7baf1e3a88"
+          }
+        },
+        "run_id": "universe:2026-09-15:25cf0e461599"
+      }
+    },
+    "run_id": "2026-09-15-intraday-20260915T043656488840Z:fact-input"
+  },
+  "gates": {
+    "daily": {
+      "allowed": false,
+      "observations": [],
+      "reason": "conservative fallback only",
+      "status": "unavailable"
+    },
+    "intraday": {
+      "allowed": false,
+      "observations": [],
+      "reason": "conservative fallback only",
+      "status": "unavailable"
+    }
+  },
+  "generated_at": "2026-09-15T04:36:56.488840+00:00",
+  "rows": [
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 33.36,
+      "code": "000603.SZ",
+      "distance_ma20_pct": -6.58340567332194,
+      "distance_ma5_pct": -2.4504356979940356,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:31.889751+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-11",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:31.889751+00:00",
+              "provider": "stock_zh_a_hist_tx",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:24.222499+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:24.222499+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": false,
+          "observations": [],
+          "reason": "persisted intraday confirmation is unavailable",
+          "status": "unavailable"
+        }
+      },
+      "high_20": 39.86,
+      "intraday_provenance": [],
+      "intraday_vwap": "unknown",
+      "invalidation_price": 31.29,
+      "last_above_intraday_vwap": "unknown",
+      "low": 32.93,
+      "low_20": 31.29,
+      "ma20": 35.711,
+      "ma20_slope_pct_5d": 0.16801545742205737,
+      "ma5": 34.198,
+      "ma5_slope_pct_5d": -1.115269898824489,
+      "ma60": 28.936,
+      "ma60_slope_pct_5d": 0.427264768224139,
+      "ma_convergence_score": 20.308752997601914,
+      "market_regime": "weak",
+      "name": "000603.SZ",
+      "new_low_15m": "unknown",
+      "new_low_30m": "unknown",
+      "pressure": 39.86,
+      "prior_high_20": 39.86,
+      "probe_validation": "unknown",
+      "relative_strength": 3.811544173938397,
+      "rsi14": 47.92045091575954,
+      "rsi6": 31.271724941207538,
+      "sector_code": "885552.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [
+        "probe:sha256:b9d7fa86b98b0ef1ec70b85a64cb87112f2e885ebae0ec8e8479bc2b984a7586",
+        "probe:sha256:2c4b93a8d4c906312dd4cac28a72f6a5898d6ae739f3b8dc84ee518c80db146d"
+      ],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:000603.SZ:2026-09-15"
+      ],
+      "structure_trigger_price": 35.711,
+      "technology_holding": false,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.6283864832955597,
+      "volume_price_state": "pullback_volume_ok",
+      "volume_ratio_5": 0.4291515272598759
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 35.83,
+      "code": "000426.SZ",
+      "distance_ma20_pct": -7.3681489141675165,
+      "distance_ma5_pct": -2.9260363045245152,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:33.205126+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:33.205126+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:28.154394+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:28.154394+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-15T04:37:07.150489+00:00",
+              "content_hash": "sha256:3a7e3f2c09fc20220d049fbf1ff5227d5634ed3d31a6699b8ceca8dad7e786ed",
+              "data_date": "2026-09-15",
+              "effective_adjust": null,
+              "error": null,
+              "last_success_at": "2026-09-15T04:37:07.150489+00:00",
+              "provider": "tencent",
+              "requested_adjust": null,
+              "source": "tencent",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T04:37:07.150489+00:00",
+              "content_hash": "sha256:046537ffcca8c77f4249f0807ba98e8708d8815751df8d129f719ee4beff1094",
+              "data_date": "2026-09-15",
+              "effective_adjust": null,
+              "error": null,
+              "last_success_at": "2026-09-15T04:37:07.150489+00:00",
+              "provider": "akshare",
+              "requested_adjust": null,
+              "source": "akshare",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        }
+      },
+      "high_20": 42.18,
+      "intraday_provenance": [
+        "probe:sha256:2c4b93a8d4c906312dd4cac28a72f6a5898d6ae739f3b8dc84ee518c80db146d",
+        "raw:sha256:046537ffcca8c77f4249f0807ba98e8708d8815751df8d129f719ee4beff1094",
+        "raw:sha256:3a7e3f2c09fc20220d049fbf1ff5227d5634ed3d31a6699b8ceca8dad7e786ed"
+      ],
+      "intraday_vwap": 35.4987,
+      "invalidation_price": 35.41,
+      "last_above_intraday_vwap": true,
+      "low": 34.96,
+      "low_20": 35.41,
+      "ma20": 38.67999999999999,
+      "ma20_slope_pct_5d": -0.27443123061015234,
+      "ma5": 36.91,
+      "ma5_slope_pct_5d": -0.9986453535627237,
+      "ma60": 35.47583333333333,
+      "ma60_slope_pct_5d": -0.19788118672336863,
+      "ma_convergence_score": 8.94269234347381,
+      "market_regime": "weak",
+      "name": "000426.SZ",
+      "new_low_15m": false,
+      "new_low_30m": false,
+      "pressure": 42.18,
+      "prior_high_20": 42.18,
+      "probe_validation": "available",
+      "relative_strength": -4.4814042269557985,
+      "rsi14": 44.066579695731214,
+      "rsi6": 33.087016465425705,
+      "sector_code": "885552.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [
+        "probe:sha256:b9d7fa86b98b0ef1ec70b85a64cb87112f2e885ebae0ec8e8479bc2b984a7586"
+      ],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:000426.SZ:2026-09-15"
+      ],
+      "structure_trigger_price": 38.67999999999999,
+      "technology_holding": false,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.9207257106812838,
+      "volume_price_state": "pullback_volume_ok",
+      "volume_ratio_5": 0.4732622530617655
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 32.03,
+      "code": "601899.SH",
+      "distance_ma20_pct": -4.617262994892868,
+      "distance_ma5_pct": -2.968797334141182,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:34.469177+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:34.469177+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:30.630062+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:30.630062+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": false,
+          "observations": [],
+          "reason": "persisted intraday confirmation is unavailable",
+          "status": "unavailable"
+        }
+      },
+      "high_20": 34.74,
+      "intraday_provenance": [],
+      "intraday_vwap": "unknown",
+      "invalidation_price": 32.03,
+      "last_above_intraday_vwap": "unknown",
+      "low": 31.78,
+      "low_20": 32.03,
+      "ma20": 33.5805,
+      "ma20_slope_pct_5d": 0.0119116749304074,
+      "ma5": 33.010000000000005,
+      "ma5_slope_pct_5d": -0.43562556800971103,
+      "ma60": 31.070333333333334,
+      "ma60_slope_pct_5d": 0.19879627940908476,
+      "ma_convergence_score": 7.836923717348319,
+      "market_regime": "weak",
+      "name": "601899.SH",
+      "new_low_15m": "unknown",
+      "new_low_30m": "unknown",
+      "pressure": 34.74,
+      "prior_high_20": 34.74,
+      "probe_validation": "unknown",
+      "relative_strength": -0.4148102298345058,
+      "rsi14": 43.80419564000201,
+      "rsi6": 30.64296317438844,
+      "sector_code": "885530.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:601899.SH:2026-09-15"
+      ],
+      "structure_trigger_price": 33.5805,
+      "technology_holding": false,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.9076898278132016,
+      "volume_price_state": "pullback_volume_ok",
+      "volume_ratio_5": 0.33116343511590374
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 16.28,
+      "code": "002185.SZ",
+      "distance_ma20_pct": -1.6016923541855355,
+      "distance_ma5_pct": 0.4566210045662267,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:36.757828+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:36.757828+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:33.335916+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:33.335916+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-15T04:37:13.982197+00:00",
+              "content_hash": "sha256:79a99b8801fd4604ca7d6895724137a191547f7255714a6c97086cea19b8ca97",
+              "data_date": "2026-09-15",
+              "effective_adjust": null,
+              "error": null,
+              "last_success_at": "2026-09-15T04:37:13.982197+00:00",
+              "provider": "tencent",
+              "requested_adjust": null,
+              "source": "tencent",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T04:37:13.982197+00:00",
+              "content_hash": "sha256:af5514068c074c00479db0c74ca1770662c3604bb91369e558366f583036e1b3",
+              "data_date": "2026-09-15",
+              "effective_adjust": null,
+              "error": null,
+              "last_success_at": "2026-09-15T04:37:13.982197+00:00",
+              "provider": "akshare",
+              "requested_adjust": null,
+              "source": "akshare",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        }
+      },
+      "high_20": 17.42,
+      "intraday_provenance": [
+        "probe:sha256:d730c345f07d44dad35d34c74c8705eb5d2af9e11a2cb411f4c6d50399c07b09",
+        "raw:sha256:af5514068c074c00479db0c74ca1770662c3604bb91369e558366f583036e1b3",
+        "raw:sha256:79a99b8801fd4604ca7d6895724137a191547f7255714a6c97086cea19b8ca97"
+      ],
+      "intraday_vwap": 16.2149,
+      "invalidation_price": 15.57,
+      "last_above_intraday_vwap": true,
+      "low": 15.86,
+      "low_20": 15.57,
+      "ma20": 16.544999999999998,
+      "ma20_slope_pct_5d": -0.670293139921394,
+      "ma5": 16.206,
+      "ma5_slope_pct_5d": 0.36899913612243895,
+      "ma60": 18.508666666666667,
+      "ma60_slope_pct_5d": -0.31885963332492756,
+      "ma_convergence_score": 14.144144144144146,
+      "market_regime": "weak",
+      "name": "002185.SZ",
+      "new_low_15m": false,
+      "new_low_30m": false,
+      "pressure": 18.7,
+      "prior_high_20": 18.7,
+      "probe_validation": "available",
+      "relative_strength": -10.006560025709387,
+      "rsi14": 44.839180529460634,
+      "rsi6": 49.9122504007983,
+      "sector_code": "885756.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [
+        "probe:sha256:9f76f6b7296a282c9a93900dd2bcd08144f0c72ad6dd1c44485e68194c0afa46"
+      ],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:002185.SZ:2026-09-15"
+      ],
+      "structure_trigger_price": 16.544999999999998,
+      "technology_holding": true,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 1.121132376094375,
+      "volume_price_state": "unknown",
+      "volume_ratio_5": 0.7066407017167182
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 152.38,
+      "code": "600183.SH",
+      "distance_ma20_pct": 8.211750753640379,
+      "distance_ma5_pct": 2.6916285902982784,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:38.044226+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:38.044226+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:36.559805+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:36.559805+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": false,
+          "observations": [],
+          "reason": "persisted intraday confirmation is unavailable",
+          "status": "unavailable"
+        }
+      },
+      "high_20": 153.4,
+      "intraday_provenance": [],
+      "intraday_vwap": "unknown",
+      "invalidation_price": 125.47,
+      "last_above_intraday_vwap": "unknown",
+      "low": 145.99,
+      "low_20": 125.47,
+      "ma20": 140.8165,
+      "ma20_slope_pct_5d": 0.20086424531213476,
+      "ma5": 148.386,
+      "ma5_slope_pct_5d": 0.6210828514819571,
+      "ma60": 140.41833333333335,
+      "ma60_slope_pct_5d": -0.3788441680217578,
+      "ma_convergence_score": 5.228813930087049,
+      "market_regime": "weak",
+      "name": "600183.SH",
+      "new_low_15m": "unknown",
+      "new_low_30m": "unknown",
+      "pressure": 153.4,
+      "prior_high_20": 153.4,
+      "probe_validation": "unknown",
+      "relative_strength": 12.23810973804288,
+      "rsi14": 58.81635745296647,
+      "rsi6": 66.00229903359852,
+      "sector_code": "885756.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [
+        "probe:sha256:d730c345f07d44dad35d34c74c8705eb5d2af9e11a2cb411f4c6d50399c07b09",
+        "probe:sha256:9f76f6b7296a282c9a93900dd2bcd08144f0c72ad6dd1c44485e68194c0afa46"
+      ],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:600183.SH:2026-09-15"
+      ],
+      "structure_trigger_price": 148.386,
+      "technology_holding": true,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.8973313632903678,
+      "volume_price_state": "unknown",
+      "volume_ratio_5": 0.984232520576039
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 66.87,
+      "code": "600584.SH",
+      "distance_ma20_pct": -7.3187295999334605,
+      "distance_ma5_pct": -0.9920047379330832,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:39.267590+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:39.267590+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:38.643389+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:38.643389+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-15T04:37:20.511032+00:00",
+              "content_hash": "sha256:237747fe04c0e2bdf0d0bb9c4ee08aa5e6fd63fd265d6ef6271d4833a3564327",
+              "data_date": "2026-09-15",
+              "effective_adjust": null,
+              "error": null,
+              "last_success_at": "2026-09-15T04:37:20.511032+00:00",
+              "provider": "tencent",
+              "requested_adjust": null,
+              "source": "tencent",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T04:37:20.511032+00:00",
+              "content_hash": "sha256:f7b6644b67858893e0eb71e22f0f5995f357c2c518c7e984ab102d8ec48aeb9d",
+              "data_date": "2026-09-15",
+              "effective_adjust": null,
+              "error": null,
+              "last_success_at": "2026-09-15T04:37:20.511032+00:00",
+              "provider": "akshare",
+              "requested_adjust": null,
+              "source": "akshare",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        }
+      },
+      "high_20": 79.48,
+      "intraday_provenance": [
+        "probe:sha256:9f76f6b7296a282c9a93900dd2bcd08144f0c72ad6dd1c44485e68194c0afa46",
+        "raw:sha256:f7b6644b67858893e0eb71e22f0f5995f357c2c518c7e984ab102d8ec48aeb9d",
+        "raw:sha256:237747fe04c0e2bdf0d0bb9c4ee08aa5e6fd63fd265d6ef6271d4833a3564327"
+      ],
+      "intraday_vwap": 67.05875,
+      "invalidation_price": 66.33,
+      "last_above_intraday_vwap": false,
+      "low": 65.77,
+      "low_20": 66.33,
+      "ma20": 72.1505,
+      "ma20_slope_pct_5d": -1.0254260192237015,
+      "ma5": 67.54,
+      "ma5_slope_pct_5d": -0.49244891915903355,
+      "ma60": 81.40366666666667,
+      "ma60_slope_pct_5d": -0.38038827079861454,
+      "ma_convergence_score": 20.732266586909915,
+      "market_regime": "weak",
+      "name": "600584.SH",
+      "new_low_15m": false,
+      "new_low_30m": false,
+      "pressure": 85.42,
+      "prior_high_20": 85.42,
+      "probe_validation": "available",
+      "relative_strength": -18.7816092633862,
+      "rsi14": 37.82148130535726,
+      "rsi6": 28.71853419754197,
+      "sector_code": "885756.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [
+        "probe:sha256:d730c345f07d44dad35d34c74c8705eb5d2af9e11a2cb411f4c6d50399c07b09"
+      ],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:600584.SH:2026-09-15"
+      ],
+      "structure_trigger_price": 72.1505,
+      "technology_holding": true,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.6843684739963527,
+      "volume_price_state": "pullback_volume_ok",
+      "volume_ratio_5": 0.7037784842785866
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 57.61,
+      "code": "002156.SZ",
+      "distance_ma20_pct": -4.783154832738323,
+      "distance_ma5_pct": -0.35630275356304253,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:40.739542+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:40.739542+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:41.059852+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:41.059852+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": false,
+          "observations": [],
+          "reason": "persisted intraday confirmation is unavailable",
+          "status": "unavailable"
+        }
+      },
+      "high_20": 64.56,
+      "intraday_provenance": [],
+      "intraday_vwap": "unknown",
+      "invalidation_price": 56.78,
+      "last_above_intraday_vwap": "unknown",
+      "low": 56.45,
+      "low_20": 56.78,
+      "ma20": 60.504,
+      "ma20_slope_pct_5d": -0.7121843183921749,
+      "ma5": 57.81600000000001,
+      "ma5_slope_pct_5d": -0.2601356026013396,
+      "ma60": 65.40216666666667,
+      "ma60_slope_pct_5d": -0.2894909190062659,
+      "ma_convergence_score": 13.168142104958624,
+      "market_regime": "weak",
+      "name": "002156.SZ",
+      "new_low_15m": "unknown",
+      "new_low_30m": "unknown",
+      "pressure": 70.66,
+      "prior_high_20": 70.66,
+      "probe_validation": "unknown",
+      "relative_strength": -15.534107019598942,
+      "rsi14": 42.28573701773022,
+      "rsi6": 38.23848939270181,
+      "sector_code": "885756.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [
+        "probe:sha256:d730c345f07d44dad35d34c74c8705eb5d2af9e11a2cb411f4c6d50399c07b09",
+        "probe:sha256:9f76f6b7296a282c9a93900dd2bcd08144f0c72ad6dd1c44485e68194c0afa46"
+      ],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:002156.SZ:2026-09-15"
+      ],
+      "structure_trigger_price": 60.504,
+      "technology_holding": true,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.6824448620758904,
+      "volume_price_state": "pullback_volume_ok",
+      "volume_ratio_5": 0.7041454182125769
+    },
+    {
+      "adjust": "forward",
+      "asset_type": "stock",
+      "bar_table": "daily_bars",
+      "close": 60.2,
+      "code": "002837.SZ",
+      "distance_ma20_pct": -2.2425748201555518,
+      "distance_ma5_pct": -1.074703388437892,
+      "gates": {
+        "daily": {
+          "allowed": true,
+          "observations": [
+            {
+              "checked_at": "2026-09-14T01:48:41.999419+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-14",
+              "effective_adjust": "qfq",
+              "error": null,
+              "last_success_at": "2026-09-14T01:48:41.999419+00:00",
+              "provider": "stock_zh_a_hist",
+              "requested_adjust": "qfq",
+              "source": "akshare",
+              "status": "available"
+            },
+            {
+              "checked_at": "2026-09-15T03:25:43.025416+00:00",
+              "content_hash": null,
+              "data_date": "2026-09-15",
+              "effective_adjust": "forward",
+              "error": null,
+              "last_success_at": "2026-09-15T03:25:43.025416+00:00",
+              "provider": "hithink-finance",
+              "requested_adjust": "forward",
+              "source": "hithink",
+              "status": "available"
+            }
+          ],
+          "reason": "required source coverage is available",
+          "status": "available"
+        },
+        "intraday": {
+          "allowed": false,
+          "observations": [],
+          "reason": "persisted intraday confirmation is unavailable",
+          "status": "unavailable"
+        }
+      },
+      "high_20": 68.49,
+      "intraday_provenance": [],
+      "intraday_vwap": "unknown",
+      "invalidation_price": 52.59,
+      "last_above_intraday_vwap": "unknown",
+      "low": 59.79,
+      "low_20": 52.59,
+      "ma20": 61.580999999999996,
+      "ma20_slope_pct_5d": 0.25056429742940667,
+      "ma5": 60.854,
+      "ma5_slope_pct_5d": -1.4421402044236913,
+      "ma60": 62.83233333333333,
+      "ma60_slope_pct_5d": -0.43228804702462426,
+      "ma_convergence_score": 3.2862679955703182,
+      "market_regime": "weak",
+      "name": "002837.SZ",
+      "new_low_15m": "unknown",
+      "new_low_30m": "unknown",
+      "pressure": 68.49,
+      "prior_high_20": 68.49,
+      "probe_validation": "unknown",
+      "relative_strength": 7.5029680168781425,
+      "rsi14": 47.58592968105156,
+      "rsi6": 36.2464362417106,
+      "sector_code": "886044.TI",
+      "sector_stage": "retreat",
+      "sector_sync": false,
+      "sector_sync_evidence_refs": [],
+      "sector_sync_reason_codes": [
+        "sector_retreat"
+      ],
+      "sector_sync_status": "not_synchronized",
+      "source": "hithink",
+      "structure_provenance": [
+        "fact:002837.SZ:2026-09-15"
+      ],
+      "structure_trigger_price": 61.580999999999996,
+      "technology_holding": false,
+      "trade_date": "2026-09-15",
+      "volume_5_vs_prev5_ratio": 0.4472577103587852,
+      "volume_price_state": "pullback_volume_ok",
+      "volume_ratio_5": 0.6503188826738903
+    }
+  ],
+  "schema_version": 1,
+  "trade_date": "2026-09-15"
+}

@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -16,10 +16,20 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config, load_watchlist
+from panfeng.data.chip_source_akshare import (
+    fetch_chip_source,
+    to_observation_row,
+)
+from panfeng.data.fact_provenance import (
+    daily_bar_facts_from_frame,
+    freeze_fetch_manifest,
+    symbol_manifest_entries,
+)
 from panfeng.data.normalize import normalize_akshare
 from panfeng.data.raw_cache import RawCache
 from panfeng.data.source_status import observe
 from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.storage.write_coordinator import writer_lease
 from panfeng.symbols import flatten_watchlist
 
 
@@ -146,18 +156,60 @@ def main() -> int:
         for symbol in flatten_watchlist(load_watchlist(args.watchlist, config.root))
         if symbol.asset_type in allowed_asset_types
     ]
+    manifest = freeze_fetch_manifest(
+        tool_name="fetch_akshare",
+        started_at=datetime.now(timezone.utc),
+        payload={
+            "source": "akshare",
+            "start_date": args.start.isoformat(),
+            "end_date": args.end.isoformat(),
+            "watchlist": args.watchlist,
+            "asset_type": args.asset_type,
+            "requested_adjust": adjust,
+            "symbols": symbol_manifest_entries(symbols),
+        },
+    )
     raw_cache = RawCache(config.storage.raw_directory)
     errors: list[str] = []
     rows_written = 0
-    with DuckDBStore(config.storage.database) as store:
+    chip_records = 0
+    chip_errors: list[str] = []
+    with (
+        writer_lease(config.storage.database, owner="fetch_akshare"),
+        DuckDBStore(config.storage.database) as store,
+    ):
         store.upsert_symbols(symbols, source="watchlist")
         for symbol in symbols:
             request_key = f"akshare:{symbol.thscode}:{args.start.isoformat()}:{args.end.isoformat()}:{adjust}"
-            upstream_path = None
             try:
                 frame = fetch_frame(
                     symbol.thscode, args.start.isoformat(), args.end.isoformat(), adjust
                 )
+            except Exception as exc:
+                raw_path = _cache_akshare_failure(
+                    raw_cache,
+                    request_key,
+                    exc,
+                    upstream_written=False,
+                )
+                store.record_raw_ingestion(
+                    str(raw_path), "akshare", "daily_history", False, str(exc)
+                )
+                store.write_source_status(
+                    symbol.thscode,
+                    "daily_history",
+                    observe(
+                        "akshare",
+                        ok=False,
+                        provider=None,
+                        requested_adjust=adjust,
+                        error_message=str(exc),
+                    ),
+                )
+                errors.append(f"{symbol.thscode}: {exc}")
+                continue
+            upstream_path = None
+            try:
                 effective_adjust = frame.attrs.get("effective_adjust", adjust)
                 upstream_path = raw_cache.write(
                     "akshare",
@@ -182,6 +234,15 @@ def main() -> int:
                 rows_written += store.write_dataframe(
                     table, normalized, ["thscode", "trade_date", "source", "adjust"]
                 )
+                store.write_fact_provenance(
+                    manifest,
+                    daily_bar_facts_from_frame(
+                        normalized,
+                        symbol=symbol,
+                        data_kind="daily_history",
+                        raw_path=upstream_path,
+                    ),
+                )
                 store.record_raw_ingestion(
                     str(upstream_path), "akshare", "daily_history", True
                 )
@@ -204,19 +265,32 @@ def main() -> int:
                 store.record_raw_ingestion(
                     str(raw_path), "akshare", "daily_history", False, str(exc)
                 )
-                store.write_source_status(
+                raise
+            if symbol.asset_type != "stock":
+                continue
+            # P2-3：stock_cyq_em 筹码观测（辅助来源，原始响应先落盘）。
+            # 筹码接口失败不拖垮日线抓取：失败也作为一条 error 观测留痕。
+            try:
+                chip_record = fetch_chip_source(
                     symbol.thscode,
-                    "daily_history",
-                    observe(
-                        "akshare",
-                        ok=False,
-                        provider=None,
-                        requested_adjust=adjust,
-                        error_message=str(exc),
-                    ),
+                    adjust=adjust,
+                    raw_cache=raw_cache,
+                    store=store,
                 )
-                errors.append(f"{symbol.thscode}: {exc}")
-    result = {"symbols": len(symbols), "rows_written": rows_written, "errors": errors}
+                store.record_chip_source_observations([to_observation_row(chip_record)])
+                if chip_record.status == "ok":
+                    chip_records += 1
+                else:
+                    chip_errors.append(f"{symbol.thscode}: {chip_record.error}")
+            except Exception as exc:
+                chip_errors.append(f"{symbol.thscode}: {exc}")
+    result = {
+        "symbols": len(symbols),
+        "rows_written": rows_written,
+        "chip_observations": chip_records,
+        "chip_errors": chip_errors,
+        "errors": errors,
+    }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 1 if errors else 0
 

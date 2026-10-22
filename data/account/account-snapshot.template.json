@@ -1,0 +1,44 @@
+{
+  "account": {
+    "account_id": "broker-account-001",
+    "starting_cash": "20000",
+    "cash_available": "9490",
+    "cash_reserved": "0",
+    "total_equity": "20000",
+    "risk_budget": "4000",
+    "used_risk_budget": "0",
+    "snapshot_at": "2026-09-15T15:00:00+08:00",
+    "version": 1,
+    "reconciliation_status": "pending"
+  },
+  "transactions": [
+    {
+      "transaction_id": "REPLACE-WITH-BROKER-DEAL-ID-1",
+      "symbol": "600000.SH",
+      "side": "buy",
+      "quantity": 500,
+      "price": "10.00",
+      "executed_at": "2026-09-14T10:00:00+08:00",
+      "role": "core",
+      "strategy_id": "REPLACE-WITH-STRATEGY-ID",
+      "reconciliation_source": "REPLACE-WITH-SOURCE-LABEL",
+      "holding_horizon": "cycle_position",
+      "source_action_id": null,
+      "fee": "5"
+    },
+    {
+      "transaction_id": "REPLACE-WITH-BROKER-DEAL-ID-2",
+      "symbol": "600000.SH",
+      "side": "buy",
+      "quantity": 500,
+      "price": "11.00",
+      "executed_at": "2026-09-15T10:00:00+08:00",
+      "role": "trading",
+      "strategy_id": "REPLACE-WITH-STRATEGY-ID",
+      "reconciliation_source": "REPLACE-WITH-SOURCE-LABEL",
+      "holding_horizon": "tactical_position",
+      "source_action_id": null,
+      "fee": "5"
+    }
+  ]
+}

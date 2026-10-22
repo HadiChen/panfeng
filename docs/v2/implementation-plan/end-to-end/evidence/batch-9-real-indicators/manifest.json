@@ -1,0 +1,56 @@
+{
+  "batch": 9,
+  "subject": "002185.SZ",
+  "files": [
+    {
+      "name": "README.md",
+      "bytes": 4653,
+      "sha256": "d03e4a37e760688c9f7ffca771d2a09d225e578dbc4ec7d0e31e72e9f3321be3"
+    },
+    {
+      "name": "bollinger.json",
+      "bytes": 660,
+      "sha256": "31536461411a4b3237ef832a9b22d87cadf59795b0d339b21cc8a31db1d05367"
+    },
+    {
+      "name": "chip_context.json",
+      "bytes": 703,
+      "sha256": "25176913a29899963e0a813f9b93739734aa43c66174e691a1b4647656b3f0e4"
+    },
+    {
+      "name": "chip_distribution.json",
+      "bytes": 8213,
+      "sha256": "a9581d40620eea0308a6445ae3197697b6b9cc8350a0b43e5304ae434c2ef2ff"
+    },
+    {
+      "name": "macd.json",
+      "bytes": 758,
+      "sha256": "e57b8d7afdc07f4f588671c84e0660c799ad614faa81479f1714d07a77da77ee"
+    },
+    {
+      "name": "macd_divergence.json",
+      "bytes": 711,
+      "sha256": "1273b207b2b74c217a7cbb2792d5a649bf478c8982264b87960dbc160e299159"
+    },
+    {
+      "name": "replay.json",
+      "bytes": 546,
+      "sha256": "2eea559ebed20e2bc14a9fb0df15a7bbab2bf7481e6df106e470b98c66bf380e"
+    },
+    {
+      "name": "row_fields.json",
+      "bytes": 4438,
+      "sha256": "d9d1bafd5d913a639e7a4622670efbdc228eca9a50cef34c53bb349f04fc7561"
+    },
+    {
+      "name": "top_structure.json",
+      "bytes": 783,
+      "sha256": "34c46a6d70ac729db9625f85c808a01bac6d11527c9d55355a5d936c83ebe02e"
+    },
+    {
+      "name": "vwap.json",
+      "bytes": 555,
+      "sha256": "fbe3edbbde5a852944800670af257818168bdd1030428923fb8ad8b86f38c9f2"
+    }
+  ]
+}

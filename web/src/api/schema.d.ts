@@ -2,11 +2,19 @@
 
 export interface components {
   schemas: {
+    CandidateDetail: {
+      candidate: { [key: string]: unknown };
+      candidate_id: string;
+      evidence_refs?: Array<string>;
+      index: number;
+      report_id: string;
+      [key: string]: unknown;
+    };
     DataIntegrity: {
       blocked_sections?: Array<string>;
       failed_ingestions?: Array<{ [key: string]: unknown }>;
       reason_codes?: Array<string>;
-      source_gates?: { [key: string]: components["schemas"]["SourceGate"] };
+      source_gates?: { [key: string]: components["schemas"]["SourceGateView"] };
       status: string;
       [key: string]: unknown;
     };
@@ -23,7 +31,116 @@ export interface components {
       status: components["schemas"]["SourceGateStatus"];
       [key: string]: unknown;
     };
+    DecisionAccountSnapshot: {
+      account_constraints: { [key: string]: unknown };
+      position_actions: Array<{ [key: string]: unknown }>;
+      report_id: string;
+      t1_plan: { [key: string]: unknown };
+      [key: string]: unknown;
+    };
+    DecisionDataQualityResponse: {
+      observations?: Array<components["schemas"]["DecisionQualityObservation"]>;
+      reason_codes?: Array<string>;
+      report_id: string;
+      rows?: Array<components["schemas"]["DecisionDataQualityRow"]>;
+      status: string;
+      [key: string]: unknown;
+    };
+    DecisionDataQualityRow: {
+      allowed: boolean;
+      data_date?: string | null;
+      error_count?: number;
+      evidence_count?: number;
+      gate_key: string;
+      last_success_at?: string | null;
+      reason?: string | null;
+      reason_codes?: Array<string>;
+      source_identity?: Array<string>;
+      status: string;
+      [key: string]: unknown;
+    };
+    DecisionDetail: {
+      account_constraints: { [key: string]: unknown };
+      behavioral_reminders?: Array<{ [key: string]: unknown }>;
+      canonical_objects: Array<{ [key: string]: unknown }>;
+      conflict_resolutions?: Array<{ [key: string]: unknown }>;
+      content_sha256?: string;
+      data_integrity: { [key: string]: unknown };
+      evidence_refs: Array<string>;
+      execution_plan: { [key: string]: unknown };
+      generated_at?: string | null;
+      input_manifest_hash: string;
+      lifecycle_scope?: { [key: string]: unknown };
+      market_state: { [key: string]: unknown };
+      offline: boolean;
+      position_actions: Array<{ [key: string]: unknown }>;
+      report_id: string;
+      research_only: boolean;
+      review_hooks: { [key: string]: unknown } | Array<unknown>;
+      schema_version: number;
+      sector_state: { [key: string]: unknown };
+      session?: string | null;
+      source_dates: { [key: string]: unknown };
+      status: components["schemas"]["DecisionStatus"];
+      strategy_candidates: Array<{ [key: string]: unknown }>;
+      t1_plan: { [key: string]: unknown };
+      trade_date?: string | null;
+      transition_history: Array<{ [key: string]: unknown }>;
+      [key: string]: unknown;
+    };
+    DecisionEvidence: {
+      data_integrity: { [key: string]: unknown };
+      evidence_refs: Array<string>;
+      report_id: string;
+      source_dates: { [key: string]: unknown };
+      [key: string]: unknown;
+    };
+    DecisionListResponse: {
+      items?: Array<components["schemas"]["DecisionSummary"]>;
+      next_cursor?: string | null;
+      [key: string]: unknown;
+    };
+    DecisionQualityObservation: {
+      adjustment?: string | null;
+      checked_at?: string | null;
+      data_date?: string | null;
+      data_kind?: string | null;
+      fact_key?: string | null;
+      reason_codes?: Array<string>;
+      source: string;
+      thscode?: string | null;
+      [key: string]: unknown;
+    };
+    DecisionReviewHooks: {
+      report_id: string;
+      review_hooks: { [key: string]: unknown } | Array<unknown>;
+      transition_history: Array<{ [key: string]: unknown }>;
+      [key: string]: unknown;
+    };
     DecisionStatus: "ready" | "partial" | "blocked";
+    DecisionSummary: {
+      content_sha256?: string;
+      generated_at?: string | null;
+      input_manifest_hash: string;
+      offline: boolean;
+      report_id: string;
+      research_only: boolean;
+      schema_version: number;
+      session?: string | null;
+      status: components["schemas"]["DecisionStatus"];
+      trade_date?: string | null;
+      [key: string]: unknown;
+    };
+    DecisionTimeSeriesResponse: {
+      actions?: Array<components["schemas"]["TimeSeriesAction"]>;
+      gaps?: Array<components["schemas"]["TimeSeriesGap"]>;
+      points?: Array<components["schemas"]["TimeSeriesPoint"]>;
+      report_id: string;
+      source_status: string;
+      thscode: string;
+      trade_date?: string | null;
+      [key: string]: unknown;
+    };
     FinalAction: {
       action_type: string;
       classification?: string | null;
@@ -52,6 +169,24 @@ export interface components {
       read_only?: boolean;
       supported_report_schemas: Array<number>;
       supported_review_schemas: Array<number>;
+      [key: string]: unknown;
+    };
+    MinuteBar: {
+      close?: number | null;
+      high?: number | null;
+      low?: number | null;
+      open?: number | null;
+      source?: string | null;
+      timestamp?: string | null;
+      turnover?: number | null;
+      volume?: number | null;
+      [key: string]: unknown;
+    };
+    MinuteBarListResponse: {
+      bars?: Array<components["schemas"]["MinuteBar"]>;
+      count: number;
+      thscode: string;
+      trade_date: string;
       [key: string]: unknown;
     };
     OpportunityPool: {
@@ -165,19 +300,19 @@ export interface components {
       total_count?: number;
       [key: string]: unknown;
     };
-    SourceGate: {
-      allowed: boolean;
-      observations?: Array<components["schemas"]["SourceObservation"]>;
-      reason?: string | null;
-      status: components["schemas"]["SourceGateStatus"];
-      [key: string]: unknown;
-    };
     SourceGateStatus:
       | "available"
       | "unavailable"
       | "stale"
       | "conflict"
       | "single_source";
+    SourceGateView: {
+      allowed: boolean;
+      observations?: Array<components["schemas"]["SourceObservation"]>;
+      reason?: string | null;
+      status: components["schemas"]["SourceGateStatus"];
+      [key: string]: unknown;
+    };
     SourceObservation: {
       adjustment?: string | null;
       checked_at?: string | null;
@@ -187,6 +322,27 @@ export interface components {
       provider?: string | null;
       source: string;
       status: string;
+      [key: string]: unknown;
+    };
+    TimeSeriesAction: {
+      action_type: string;
+      label: string;
+      time?: string | null;
+      [key: string]: unknown;
+    };
+    TimeSeriesGap: {
+      gap_type: string;
+      pct?: number | null;
+      time: string;
+      [key: string]: unknown;
+    };
+    TimeSeriesPoint: {
+      ma20?: number | null;
+      ma5?: number | null;
+      price?: number | null;
+      time: string;
+      volume?: number | null;
+      vwap?: number | null;
       [key: string]: unknown;
     };
     ValidationError: {
@@ -200,7 +356,17 @@ export interface components {
 }
 
 export interface paths {
+  "/api/v1/decisions": { get: unknown };
+  "/api/v1/decisions/latest": { get: unknown };
+  "/api/v1/decisions/{report_id}": { get: unknown };
+  "/api/v1/decisions/{report_id}/account": { get: unknown };
+  "/api/v1/decisions/{report_id}/candidates/{candidate_id}": { get: unknown };
+  "/api/v1/decisions/{report_id}/data-quality": { get: unknown };
+  "/api/v1/decisions/{report_id}/evidence": { get: unknown };
+  "/api/v1/decisions/{report_id}/review": { get: unknown };
+  "/api/v1/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
   "/api/v1/health": { get: unknown };
+  "/api/v1/market/minute-bars/{thscode}": { get: unknown };
   "/api/v1/meta": { get: unknown };
   "/api/v1/reports": { get: unknown };
   "/api/v1/reports/latest": { get: unknown };
@@ -208,4 +374,13 @@ export interface paths {
   "/api/v1/reports/{report_id}/data-quality": { get: unknown };
   "/api/v1/reports/{report_id}/reviews": { get: unknown };
   "/api/v1/reviews/{review_id}": { get: unknown };
+  "/api/v2/decisions": { get: unknown };
+  "/api/v2/decisions/latest": { get: unknown };
+  "/api/v2/decisions/{report_id}": { get: unknown };
+  "/api/v2/decisions/{report_id}/account": { get: unknown };
+  "/api/v2/decisions/{report_id}/candidates/{candidate_id}": { get: unknown };
+  "/api/v2/decisions/{report_id}/data-quality": { get: unknown };
+  "/api/v2/decisions/{report_id}/evidence": { get: unknown };
+  "/api/v2/decisions/{report_id}/review": { get: unknown };
+  "/api/v2/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
 }

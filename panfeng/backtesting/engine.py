@@ -7,9 +7,13 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 import json
+import hashlib
+import inspect
 import math
 from types import SimpleNamespace
 from typing import Any, Iterable, Sequence
+
+from panfeng.contracts import MarketRegime
 
 import backtrader as bt
 import pandas as pd
@@ -36,11 +40,13 @@ from panfeng.backtesting.feeds import (
 from panfeng.backtesting.reports import render_backtest_markdown
 from panfeng.backtesting.strategies import (
     MA5PullbackRightSideStrategy,
+    MeanReversionRepairStrategy,
     SectorPrelaunchStarterStrategy,
     TrendBreakoutPullbackStrategy,
 )
 from panfeng.config import load_watchlist
 from panfeng.storage.duckdb_store import DuckDBStore
+from panfeng.strategies.definitions import default_registry
 from panfeng.symbols import classify_watchlist_group, normalize_thscode
 
 
@@ -93,9 +99,12 @@ class SensitivityVariant:
 
 BACKTEST_STRATEGIES = {
     "ma5_pullback_right_side": MA5PullbackRightSideStrategy,
+    "mean_reversion_repair": MeanReversionRepairStrategy,
     "trend_breakout_pullback": TrendBreakoutPullbackStrategy,
     "sector_prelaunch_starter": SectorPrelaunchStarterStrategy,
 }
+
+_KNOWN_MARKET_REGIMES = frozenset(MarketRegime)  # P0-2: was a literal copy
 
 
 @dataclass(frozen=True)
@@ -109,6 +118,7 @@ class BacktestConfig:
     symbols: tuple[str, ...] = ()
     watchlist_groups: tuple[str, ...] = ()
     watchlist_path: Path | None = None
+    allowed_market_regimes: tuple[str, ...] = ("trend", "range")
     commission_rate: float = DEFAULT_COMMISSION_RATE
     minimum_commission: float = DEFAULT_MINIMUM_COMMISSION
     stamp_tax_rate: float = DEFAULT_STAMP_TAX_RATE
@@ -166,8 +176,12 @@ class BacktestConfig:
             sorted({_normalize_stock_symbol(symbol) for symbol in self.symbols})
         )
         normalized_groups = tuple(_normalize_groups(self.watchlist_groups))
+        normalized_market_regimes = _normalize_market_regimes(
+            self.allowed_market_regimes
+        )
         object.__setattr__(self, "symbols", normalized_symbols)
         object.__setattr__(self, "watchlist_groups", normalized_groups)
+        object.__setattr__(self, "allowed_market_regimes", normalized_market_regimes)
         object.__setattr__(
             self,
             "symbol_limit_pcts",
@@ -347,16 +361,16 @@ def walk_forward_segments(
             end=end,
             label="walk-forward trading_dates",
         )
-        cursor = 0
-        index = 1
-        while cursor + train_days + test_days <= len(actual_dates):
-            train_start = actual_dates[cursor]
-            train_end = actual_dates[cursor + train_days - 1]
-            test_start = actual_dates[cursor + train_days]
-            test_end = actual_dates[cursor + train_days + test_days - 1]
+        cursor_index = 0
+        segment_index = 1
+        while cursor_index + train_days + test_days <= len(actual_dates):
+            train_start = actual_dates[cursor_index]
+            train_end = actual_dates[cursor_index + train_days - 1]
+            test_start = actual_dates[cursor_index + train_days]
+            test_end = actual_dates[cursor_index + train_days + test_days - 1]
             segments.append(
                 WalkForwardSegment(
-                    label=f"walk_forward_{index}",
+                    label=f"walk_forward_{segment_index}",
                     data_start=train_start,
                     data_end=test_end,
                     trading_start=test_start,
@@ -366,13 +380,13 @@ def walk_forward_segments(
                     test_end=test_end,
                 )
             )
-            cursor += test_days
-            index += 1
+            cursor_index += test_days
+            segment_index += 1
     else:
-        cursor = start
-        index = 1
+        cursor_date = start
+        segment_index = 1
         while True:
-            train_start = cursor
+            train_start = cursor_date
             train_end = train_start + timedelta(days=train_days - 1)
             test_start = train_end + timedelta(days=1)
             if test_start > end:
@@ -380,7 +394,7 @@ def walk_forward_segments(
             test_end = min(test_start + timedelta(days=test_days - 1), end)
             segments.append(
                 WalkForwardSegment(
-                    label=f"walk_forward_{index}",
+                    label=f"walk_forward_{segment_index}",
                     data_start=train_start,
                     data_end=test_end,
                     trading_start=test_start,
@@ -390,8 +404,8 @@ def walk_forward_segments(
                     test_end=test_end,
                 )
             )
-            cursor = test_end + timedelta(days=1)
-            index += 1
+            cursor_date = test_end + timedelta(days=1)
+            segment_index += 1
     if not segments:
         raise BacktestError("walk-forward settings do not leave any test window")
     return tuple(segments)
@@ -477,6 +491,10 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
     )
     base_metadata = {
         "strategy": config.strategy,
+        "strategy_version": _strategy_version(config.strategy),
+        # 顶层报告（split/walk_forward）同样携带代码身份：分段报告各自有
+        # 自己的 strategy_code，顶层这个描述"运行整份报告的引擎代码"。
+        "strategy_code": strategy_code_identity(config.strategy),
         "benchmark_symbol": BENCHMARK_SYMBOL,
         "tradable_symbols": list(resolved.symbols),
         "groups_by_symbol": dict(sorted(resolved.groups_by_symbol.items())),
@@ -515,7 +533,7 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
             )
 
         if config.split_date is not None:
-            segments = split_in_sample_out_of_sample(
+            split_segments = split_in_sample_out_of_sample(
                 start=config.start,
                 end=config.end,
                 split_date=config.split_date,
@@ -526,7 +544,7 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
                 _run_segment(
                     config=config, store=store, resolved=resolved, segment=segment
                 )
-                for segment in segments
+                for segment in split_segments
             ]
             return _with_run_invariants(
                 {
@@ -543,7 +561,7 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
             config.walk_forward_train_days is not None
             and config.walk_forward_test_days is not None
         ):
-            segments = walk_forward_segments(
+            walk_segments = walk_forward_segments(
                 start=config.start,
                 end=config.end,
                 train_days=config.walk_forward_train_days,
@@ -555,7 +573,7 @@ def run_backtest(config: BacktestConfig, *, db_path: str | Path) -> dict[str, An
                 _run_segment(
                     config=config, store=store, resolved=resolved, segment=segment
                 )
-                for segment in segments
+                for segment in walk_segments
             ]
             return _with_run_invariants(
                 {
@@ -683,7 +701,7 @@ def _run_single_backtest(
     strategy_params: dict[str, Any],
 ) -> dict[str, Any]:
     cerebro = bt.Cerebro(stdstats=False)
-    broker = AShareBroker(
+    broker = AShareBroker(  # type: ignore[call-arg]
         limit_pct=config.limit_pct,
         symbol_limit_pcts=config.symbol_limit_pcts,
         commission_rate=config.commission_rate,
@@ -747,6 +765,7 @@ def _run_single_backtest(
         max_positions=config.max_positions,
         warmup_bars=config.warmup_bars,
         trading_start_date=segment.trading_start,
+        allowed_market_regimes=config.allowed_market_regimes,
         allowed_groups=allowed_groups
         if config.strategy == "sector_prelaunch_starter"
         else None,
@@ -764,6 +783,7 @@ def _run_single_backtest(
                 "max_positions": config.max_positions,
                 "warmup_bars": config.warmup_bars,
                 "trading_start": segment.trading_start.isoformat(),
+                "allowed_market_regimes": list(config.allowed_market_regimes),
                 "limit_pct": config.limit_pct,
                 "symbol_limit_pcts": dict(sorted(config.symbol_limit_pcts.items())),
                 "commission_rate": config.commission_rate,
@@ -780,6 +800,7 @@ def _run_single_backtest(
             "end_cash": analysis["end_cash"],
             "end_value": analysis["end_value"],
             "open_position_count": analysis["open_position_count"],
+            "traded_value": analysis.get("traded_value"),
             "assumptions": {
                 "default_limit_pct": config.limit_pct,
                 "symbol_limit_pcts": dict(sorted(config.symbol_limit_pcts.items())),
@@ -787,6 +808,7 @@ def _run_single_backtest(
                 "benchmark_symbol": BENCHMARK_SYMBOL,
                 "tradable_symbols": list(resolved.symbols),
                 "trading_start": segment.trading_start.isoformat(),
+                "allowed_market_regimes": list(config.allowed_market_regimes),
             },
             "data_limitations": [
                 "Only stock symbols loaded from daily_bars with source=hithink and adjust=forward are tradable.",
@@ -798,11 +820,13 @@ def _run_single_backtest(
         equity_curve=analysis["equity_curve"],
         rejected_orders=analysis["rejected_orders"],
     )
+    report["strategy_version"] = _strategy_version(config.strategy)
     _ensure_complete_breakdowns(report, resolved=resolved)
     report["benchmark_symbol"] = BENCHMARK_SYMBOL
     report["tradable_symbols"] = list(resolved.symbols)
     report["groups_by_symbol"] = dict(sorted(resolved.groups_by_symbol.items()))
     report["segment"] = _segment_dict(segment, load_start=load_start)
+    report["strategy_code"] = strategy_code_identity_for_class(strategy_class)
     return report
 
 
@@ -812,6 +836,7 @@ def _with_run_invariants(
     report["schema_version"] = BACKTEST_REPORT_SCHEMA_VERSION
     report["research_only"] = True
     report["strategy"] = config.strategy
+    report["strategy_version"] = _strategy_version(config.strategy)
     report["selection"] = {
         "symbols": list(config.symbols),
         "watchlist_groups": list(config.watchlist_groups),
@@ -820,6 +845,49 @@ def _with_run_invariants(
     report["tradable_symbols"] = list(resolved.symbols)
     report["groups_by_symbol"] = dict(sorted(resolved.groups_by_symbol.items()))
     return report
+
+
+def _strategy_version(strategy_id: str) -> str:
+    matches = [
+        item for item in default_registry().all() if item.strategy_id == strategy_id
+    ]
+    if len(matches) != 1:
+        raise BacktestError("strategy must have one registered version")
+    return matches[0].strategy_version
+
+
+def strategy_code_identity_for_class(strategy_class: type) -> dict[str, str]:
+    """按**实际执行的类**取代码身份（P2-6）。
+
+    sensitivity 变体是 engine.py 内动态定义的子类 —— 身份必须指向真正定义
+    其行为的文件，否则对 engine.py 的篡改会躲过漂移检测。
+    """
+
+    source_file = inspect.getsourcefile(strategy_class)
+    if source_file is None:
+        raise BacktestError("strategy class has no source file")
+    path = Path(source_file).resolve()
+    root = Path(__file__).resolve().parents[2]
+    try:
+        module = path.relative_to(root).as_posix()
+    except ValueError as exc:
+        raise BacktestError("strategy source file escapes the project root") from exc
+    return {
+        "module": module,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+
+
+def strategy_code_identity(strategy_id: str) -> dict[str, str]:
+    """策略代码身份摘要（P2-6）：定义该策略类的源文件 + 其 SHA-256。
+
+    报告必须能回答"这份回测是哪份代码跑出来的"——代码变更后旧证据与新代码
+    从此可区分（scoped_promotion 会拿这个摘要与当前仓库字节比对，漂移即拒）。
+    """
+
+    if strategy_id not in BACKTEST_STRATEGIES:
+        raise BacktestError(f"unknown strategy {strategy_id!r}")
+    return strategy_code_identity_for_class(BACKTEST_STRATEGIES[strategy_id])
 
 
 def _segment_dict(
@@ -1122,6 +1190,27 @@ def _normalize_groups(groups: Iterable[str]) -> tuple[str, ...]:
     return tuple(normalized)
 
 
+def _normalize_market_regimes(regimes: Iterable[str]) -> tuple[str, ...]:
+    if isinstance(regimes, str) or not isinstance(regimes, Iterable):
+        raise BacktestError("allowed_market_regimes must be a non-string iterable")
+
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for regime in regimes:
+        if not isinstance(regime, str):
+            raise BacktestError("allowed_market_regimes must contain only strings")
+        cleaned = regime.strip()
+        if cleaned not in _KNOWN_MARKET_REGIMES:
+            expected = ", ".join(sorted(_KNOWN_MARKET_REGIMES))
+            raise BacktestError(f"allowed_market_regimes must contain only {expected}")
+        if cleaned not in seen:
+            seen.add(cleaned)
+            normalized.append(cleaned)
+    if not normalized:
+        raise BacktestError("allowed_market_regimes must not be empty")
+    return tuple(normalized)
+
+
 def _normalize_symbol_limit_pcts(overrides: dict[str, float]) -> dict[str, float]:
     normalized: dict[str, float] = {}
     for raw_symbol, value in overrides.items():
@@ -1160,13 +1249,12 @@ def _validate_fraction(
 
 
 def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strategy]:
-    base = BACKTEST_STRATEGIES[name]
     if not strategy_params:
-        return base
+        return BACKTEST_STRATEGIES[name]
 
     if name == "ma5_pullback_right_side":
 
-        class MA5SensitivityStrategy(base):
+        class MA5SensitivityStrategy(MA5PullbackRightSideStrategy):
             def _should_enter(self, data) -> bool:
                 close_price = self._line_value(data.close)
                 low_price = self._line_value(data.low)
@@ -1174,13 +1262,13 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
                 ma20 = self._line_value(data.ma20)
                 rsi14 = self._line_value(data.rsi14)
                 distance_ma20_pct = self._distance_ma20_pct(data)
-                if None in (
-                    close_price,
-                    low_price,
-                    ma5,
-                    ma20,
-                    rsi14,
-                    distance_ma20_pct,
+                if (
+                    close_price is None
+                    or low_price is None
+                    or ma5 is None
+                    or ma20 is None
+                    or rsi14 is None
+                    or distance_ma20_pct is None
                 ):
                     return False
                 if ma20 <= 0 or ma5 <= 0 or ma5 < ma20:
@@ -1202,7 +1290,7 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
 
     if name == "trend_breakout_pullback":
 
-        class TrendSensitivityStrategy(base):
+        class TrendSensitivityStrategy(TrendBreakoutPullbackStrategy):
             def _should_enter(self, data) -> bool:
                 symbol = self._symbol(data)
                 close_price = self._line_value(data.close)
@@ -1211,13 +1299,13 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
                 rsi14 = self._line_value(data.rsi14)
                 distance_ma20_pct = self._distance_ma20_pct(data)
                 prior_high_20 = self._prior_high_20(data)
-                if None in (
-                    close_price,
-                    low_price,
-                    ma20,
-                    rsi14,
-                    distance_ma20_pct,
-                    prior_high_20,
+                if (
+                    close_price is None
+                    or low_price is None
+                    or ma20 is None
+                    or rsi14 is None
+                    or distance_ma20_pct is None
+                    or prior_high_20 is None
                 ):
                     return False
                 if ma20 <= 0:
@@ -1227,7 +1315,7 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
                     and distance_ma20_pct < strategy_params["distance_ma20_pct_max"]
                     and rsi14 < strategy_params["rsi14_max"]
                 ):
-                    self._breakout_states[symbol] = SimpleNamespace(
+                    self._breakout_states[symbol] = SimpleNamespace(  # type: ignore[assignment]
                         trigger_length=len(data)
                     )
                     return True
@@ -1257,7 +1345,7 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
 
     if name == "sector_prelaunch_starter":
 
-        class SectorSensitivityStrategy(base):
+        class SectorSensitivityStrategy(SectorPrelaunchStarterStrategy):
             def _should_enter(self, data) -> bool:
                 close_price = self._line_value(data.close)
                 ma5 = self._line_value(data.ma5)
@@ -1265,13 +1353,13 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
                 rsi14 = self._line_value(data.rsi14)
                 distance_ma20_pct = self._distance_ma20_pct(data)
                 volume_ratio = self._volume_ratio(data)
-                if None in (
-                    close_price,
-                    ma5,
-                    ma20,
-                    rsi14,
-                    distance_ma20_pct,
-                    volume_ratio,
+                if (
+                    close_price is None
+                    or ma5 is None
+                    or ma20 is None
+                    or rsi14 is None
+                    or distance_ma20_pct is None
+                    or volume_ratio is None
                 ):
                     return False
                 if ma20 <= 0 or ma5 <= 0 or not self._ma5_crossed_up_today(data):
@@ -1298,7 +1386,7 @@ def _strategy_class(name: str, strategy_params: dict[str, Any]) -> type[bt.Strat
 
         return SectorSensitivityStrategy
 
-    return base
+    raise BacktestError(f"unsupported strategy: {name}")
 
 
 def dump_report_json(report: dict[str, Any]) -> str:

@@ -1,0 +1,22 @@
+{
+  "adjustment_mode": "forward",
+  "algorithm": "atr_wilder_rma",
+  "algorithm_version": "1.0.0",
+  "calculated_at": "2026-09-24T02:29:11.122731+00:00",
+  "confidence": 1.0,
+  "data_date": "2026-09-22T00:00:00",
+  "error": null,
+  "input_digest": "9572fbe1152e4f37232aa0e349c31345ab5ab5e3dbc80d572a5ebf2e7876b683",
+  "name": "atr",
+  "parameters": {
+    "window": 14
+  },
+  "status": "ok",
+  "values": {
+    "atr": 37.492424780708426,
+    "atr_pct": 0.05189550256167597,
+    "latest_close": 722.46,
+    "true_range": 26.0
+  },
+  "window": 14
+}

@@ -1,0 +1,236 @@
+{
+  "as_of_date": "2026-10-16",
+  "generated_at": "2026-10-16T11:30:00+00:00",
+  "git_head": "560baf7ccf17c81af652c71b3ae7dbb8745a8a77",
+  "kind": "spec_code_review",
+  "offline": true,
+  "research_only": true,
+  "run_id": "spec-review-20261016",
+  "schema_version": 1,
+  "segments": [
+    {
+      "deviation": null,
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-36-candidate-pool-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "6ca936f46acfa4a5b42836ef99fcdcef515af4fa4d3fcfa415522ac48cbf3eb3",
+      "implementation": "panfeng/data",
+      "implementation_present": true,
+      "segment": "data_source",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-36-candidate-pool-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "6ca936f46acfa4a5b42836ef99fcdcef515af4fa4d3fcfa415522ac48cbf3eb3",
+      "implementation": "panfeng/data",
+      "implementation_present": true,
+      "segment": "raw_response",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-36-candidate-pool-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "6ca936f46acfa4a5b42836ef99fcdcef515af4fa4d3fcfa415522ac48cbf3eb3",
+      "implementation": "panfeng/storage/duckdb_store.py",
+      "implementation_present": true,
+      "segment": "normalisation",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-36-candidate-pool-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-36-candidate-pool-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "6ca936f46acfa4a5b42836ef99fcdcef515af4fa4d3fcfa415522ac48cbf3eb3",
+      "implementation": "panfeng/contracts.py",
+      "implementation_present": true,
+      "segment": "source_gate",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-38-sector-strength-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-38-sector-strength-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "5003bb3dbe81e1d5ee7cb3b520fdbe956f47b9eccd106afbc1a6bec3b75468c5",
+      "implementation": "panfeng/screening",
+      "implementation_present": true,
+      "segment": "market_sector",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-40-event-intraday-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-40-event-intraday-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "8e8acdc248bc0a22e7fcba6253f2e1ffe9635511822aa2c0d14c6459920ab8aa",
+      "implementation": "panfeng/indicators",
+      "implementation_present": true,
+      "segment": "indicator_structure",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-39-mean-reversion-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-39-mean-reversion-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "3e678fe7d7cb174bd7b330b678e9c26523123cab79938ad78e414a740fc3735f",
+      "implementation": "panfeng/strategies",
+      "implementation_present": true,
+      "segment": "strategy_setup",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-1-acceptance.md",
+      "evidence_newest": "docs/v2/implementation-plan/end-to-end/evidence/batch-1-acceptance.md",
+      "evidence_present": true,
+      "evidence_sha256": "36cd23bbe07d2729d6d2b9febdbcc710a8061543506c9c13c84d952a5233e36c",
+      "implementation": "panfeng/risk",
+      "implementation_present": true,
+      "segment": "risk_overlay",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-2-acceptance.md",
+      "evidence_newest": "docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md",
+      "evidence_present": true,
+      "evidence_sha256": "07f34d766b3e15661c00526eab7838b27d61bc2517325a6b9f8e8c4afce55807",
+      "implementation": "panfeng/risk/conflicts.py",
+      "implementation_present": true,
+      "segment": "conflict_resolution",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-2-acceptance.md",
+      "evidence_newest": "docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md",
+      "evidence_present": true,
+      "evidence_sha256": "07f34d766b3e15661c00526eab7838b27d61bc2517325a6b9f8e8c4afce55807",
+      "implementation": "panfeng/portfolio",
+      "implementation_present": true,
+      "segment": "account_batch",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-2-acceptance.md",
+      "evidence_newest": "docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md",
+      "evidence_present": true,
+      "evidence_sha256": "07f34d766b3e15661c00526eab7838b27d61bc2517325a6b9f8e8c4afce55807",
+      "implementation": "panfeng/portfolio/budget.py",
+      "implementation_present": true,
+      "segment": "budget_t1",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-2-acceptance.md",
+      "evidence_newest": "docs/v2/implementation-plan/end-to-end/evidence/batch-2-acceptance.md",
+      "evidence_present": true,
+      "evidence_sha256": "07f34d766b3e15661c00526eab7838b27d61bc2517325a6b9f8e8c4afce55807",
+      "implementation": "panfeng/execution",
+      "implementation_present": true,
+      "segment": "execution",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-34-ops-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-34-ops-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "6bf90a082e85240f46ffe9630bfa166ad3d56124d31623eb969eb526cb760641",
+      "implementation": "panfeng/reports/decision_bundle.py",
+      "implementation_present": true,
+      "segment": "decision_bundle_report",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-34-ops-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-34-ops-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "6bf90a082e85240f46ffe9630bfa166ad3d56124d31623eb969eb526cb760641",
+      "implementation": "panfeng/automation/review_lifecycle.py",
+      "implementation_present": true,
+      "segment": "review_lifecycle",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-39-mean-reversion-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-39-mean-reversion-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "3e678fe7d7cb174bd7b330b678e9c26523123cab79938ad78e414a740fc3735f",
+      "implementation": "panfeng/execution/settlement.py",
+      "implementation_present": true,
+      "segment": "paper_trading_settlement",
+      "spec_document": "docs/v2/implementation-plan/paper-trading-landing-plan.md",
+      "spec_present": true
+    },
+    {
+      "deviation": null,
+      "evidence": "batch-41-ml-2026-10-18",
+      "evidence_newest": "docs/v2/implementation-plan/evidence/batch-41-ml-2026-10-18/report.md",
+      "evidence_present": true,
+      "evidence_sha256": "e9535e784627ee3a16617f84d46fe21509b59e272206e888d29f7e77b216bd7e",
+      "implementation": "panfeng/ml",
+      "implementation_present": true,
+      "segment": "oos_validation_lifecycle",
+      "spec_document": "docs/v2/implementation-plan/end-to-end",
+      "spec_present": true
+    }
+  ],
+  "static_checks": {
+    "mypy_core": {
+      "command": [
+        "/Users/huadi/opt/anaconda3/envs/panfeng/bin/python",
+        "-m",
+        "mypy",
+        "panfeng/contracts.py",
+        "panfeng/portfolio",
+        "panfeng/risk",
+        "panfeng/ml",
+        "panfeng/screening"
+      ],
+      "executed": true,
+      "exit_code": 0,
+      "output_tail": [
+        "Success: no issues found in 39 source files"
+      ]
+    },
+    "ruff": {
+      "command": [
+        "ruff",
+        "check",
+        "panfeng",
+        "tools"
+      ],
+      "executed": true,
+      "exit_code": 0,
+      "output_tail": [
+        "All checks passed!"
+      ]
+    }
+  }
+}

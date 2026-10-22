@@ -33,7 +33,7 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
                     ["research_only", report.get("research_only")],
                     ["offline", report.get("offline")],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Data Integrity",
@@ -42,12 +42,28 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
                 ["Field", "Value"],
                 [
                     ["status", _mapping_value(report.get("data_integrity"), "status")],
-                    ["blocked_sections", _mapping_value(report.get("data_integrity"), "blocked_sections")],
-                    ["reason_codes", _mapping_value(report.get("data_integrity"), "reason_codes")],
-                    ["source_gates", _mapping_value(report.get("data_integrity"), "source_gates")],
-                    ["failed_ingestions", _mapping_value(report.get("data_integrity"), "failed_ingestions")],
+                    [
+                        "blocked_sections",
+                        _mapping_value(
+                            report.get("data_integrity"), "blocked_sections"
+                        ),
+                    ],
+                    [
+                        "reason_codes",
+                        _mapping_value(report.get("data_integrity"), "reason_codes"),
+                    ],
+                    [
+                        "source_gates",
+                        _mapping_value(report.get("data_integrity"), "source_gates"),
+                    ],
+                    [
+                        "failed_ingestions",
+                        _mapping_value(
+                            report.get("data_integrity"), "failed_ingestions"
+                        ),
+                    ],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Market State",
@@ -58,15 +74,33 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
                     ["symbol", _mapping_value(report.get("market_state"), "symbol")],
                     ["name", _mapping_value(report.get("market_state"), "name")],
                     ["state", _mapping_value(report.get("market_state"), "state")],
-                    ["verified", _mapping_value(report.get("market_state"), "verified")],
-                    ["data_date", _mapping_value(report.get("market_state"), "data_date")],
+                    [
+                        "verified",
+                        _mapping_value(report.get("market_state"), "verified"),
+                    ],
+                    [
+                        "data_date",
+                        _mapping_value(report.get("market_state"), "data_date"),
+                    ],
                     ["source", _mapping_value(report.get("market_state"), "source")],
-                    ["checked_at", _mapping_value(report.get("market_state"), "checked_at")],
-                    ["last_success_at", _mapping_value(report.get("market_state"), "last_success_at")],
-                    ["indicators", _mapping_value(report.get("market_state"), "indicators")],
-                    ["reason_codes", _mapping_value(report.get("market_state"), "reason_codes")],
+                    [
+                        "checked_at",
+                        _mapping_value(report.get("market_state"), "checked_at"),
+                    ],
+                    [
+                        "last_success_at",
+                        _mapping_value(report.get("market_state"), "last_success_at"),
+                    ],
+                    [
+                        "indicators",
+                        _mapping_value(report.get("market_state"), "indicators"),
+                    ],
+                    [
+                        "reason_codes",
+                        _mapping_value(report.get("market_state"), "reason_codes"),
+                    ],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Sector Rotation",
@@ -74,12 +108,24 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
             *_table(
                 ["Field", "Value"],
                 [
-                    ["leading", _mapping_value(report.get("sector_rotation"), "leading")],
-                    ["retreating", _mapping_value(report.get("sector_rotation"), "retreating")],
-                    ["overheated", _mapping_value(report.get("sector_rotation"), "overheated")],
-                    ["unavailable", _mapping_value(report.get("sector_rotation"), "unavailable")],
+                    [
+                        "leading",
+                        _mapping_value(report.get("sector_rotation"), "leading"),
+                    ],
+                    [
+                        "retreating",
+                        _mapping_value(report.get("sector_rotation"), "retreating"),
+                    ],
+                    [
+                        "overheated",
+                        _mapping_value(report.get("sector_rotation"), "overheated"),
+                    ],
+                    [
+                        "unavailable",
+                        _mapping_value(report.get("sector_rotation"), "unavailable"),
+                    ],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Opportunity Pool",
@@ -87,11 +133,20 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
             *_table(
                 ["Field", "Value"],
                 [
-                    ["candidate_count", _mapping_value(opportunity_pool, "candidate_count")],
-                    ["actionable_count", _mapping_value(opportunity_pool, "actionable_count")],
-                    ["blocked_count", _mapping_value(opportunity_pool, "blocked_count")],
+                    [
+                        "candidate_count",
+                        _mapping_value(opportunity_pool, "candidate_count"),
+                    ],
+                    [
+                        "actionable_count",
+                        _mapping_value(opportunity_pool, "actionable_count"),
+                    ],
+                    [
+                        "blocked_count",
+                        _mapping_value(opportunity_pool, "blocked_count"),
+                    ],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "### Candidates",
@@ -162,14 +217,31 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
                 [
                     ["status", _mapping_value(report.get("review"), "status")],
                     ["review_id", _mapping_value(report.get("review"), "review_id")],
-                    ["review_date", _mapping_value(report.get("review"), "review_date")],
-                    ["evaluation_horizon_trading_days", _mapping_value(report.get("review"), "evaluation_horizon_trading_days")],
+                    [
+                        "review_date",
+                        _mapping_value(report.get("review"), "review_date"),
+                    ],
+                    [
+                        "evaluation_horizon_trading_days",
+                        _mapping_value(
+                            report.get("review"), "evaluation_horizon_trading_days"
+                        ),
+                    ],
                     ["summary", _mapping_value(report.get("review"), "summary")],
-                    ["missed_signals", _mapping_value(report.get("review"), "missed_signals")],
-                    ["false_positives", _mapping_value(report.get("review"), "false_positives")],
-                    ["reason_codes", _mapping_value(report.get("review"), "reason_codes")],
+                    [
+                        "missed_signals",
+                        _mapping_value(report.get("review"), "missed_signals"),
+                    ],
+                    [
+                        "false_positives",
+                        _mapping_value(report.get("review"), "false_positives"),
+                    ],
+                    [
+                        "reason_codes",
+                        _mapping_value(report.get("review"), "reason_codes"),
+                    ],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Warnings",
@@ -195,12 +267,15 @@ def render_review_markdown(review: Mapping[str, Any]) -> str:
                     ["report_id", review.get("report_id")],
                     ["signal_trade_date", review.get("signal_trade_date")],
                     ["review_date", review.get("review_date")],
-                    ["evaluation_horizon_trading_days", review.get("evaluation_horizon_trading_days")],
+                    [
+                        "evaluation_horizon_trading_days",
+                        review.get("evaluation_horizon_trading_days"),
+                    ],
                     ["generated_at", review.get("generated_at")],
                     ["research_only", review.get("research_only")],
                     ["report_type", review.get("report_type")],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Source Status",
@@ -212,17 +287,44 @@ def render_review_markdown(review: Mapping[str, Any]) -> str:
             *_table(
                 ["Field", "Value"],
                 [
-                    ["total_count", _mapping_value(review.get("summary"), "total_count")],
-                    ["confirmed_count", _mapping_value(review.get("summary"), "confirmed_count")],
-                    ["missed_count", _mapping_value(review.get("summary"), "missed_count")],
-                    ["not_missed_count", _mapping_value(review.get("summary"), "not_missed_count")],
-                    ["false_positive_count", _mapping_value(review.get("summary"), "false_positive_count")],
-                    ["pending_count", _mapping_value(review.get("summary"), "pending_count")],
-                    ["ambiguous_count", _mapping_value(review.get("summary"), "ambiguous_count")],
-                    ["blocked_count", _mapping_value(review.get("summary"), "blocked_count")],
-                    ["execution_error_count", _mapping_value(review.get("summary"), "execution_error_count")],
+                    [
+                        "total_count",
+                        _mapping_value(review.get("summary"), "total_count"),
+                    ],
+                    [
+                        "confirmed_count",
+                        _mapping_value(review.get("summary"), "confirmed_count"),
+                    ],
+                    [
+                        "missed_count",
+                        _mapping_value(review.get("summary"), "missed_count"),
+                    ],
+                    [
+                        "not_missed_count",
+                        _mapping_value(review.get("summary"), "not_missed_count"),
+                    ],
+                    [
+                        "false_positive_count",
+                        _mapping_value(review.get("summary"), "false_positive_count"),
+                    ],
+                    [
+                        "pending_count",
+                        _mapping_value(review.get("summary"), "pending_count"),
+                    ],
+                    [
+                        "ambiguous_count",
+                        _mapping_value(review.get("summary"), "ambiguous_count"),
+                    ],
+                    [
+                        "blocked_count",
+                        _mapping_value(review.get("summary"), "blocked_count"),
+                    ],
+                    [
+                        "execution_error_count",
+                        _mapping_value(review.get("summary"), "execution_error_count"),
+                    ],
                 ],
-                raw_columns={0},
+                raw_columns=frozenset({0}),
             ),
             "",
             "## Reviewed Signals",
@@ -349,18 +451,21 @@ def _review_row(item: Mapping[str, Any]) -> list[Any]:
 
 
 def _generic_row(item: Mapping[str, Any]) -> list[Any]:
-    return [item.get(key) for key in [
-        "code",
-        "name",
-        "asset_type",
-        "groups",
-        "data_date",
-        "source",
-        "close",
-        "signal_classification",
-        "watch_status",
-        "reason_codes",
-    ]]
+    return [
+        item.get(key)
+        for key in [
+            "code",
+            "name",
+            "asset_type",
+            "groups",
+            "data_date",
+            "source",
+            "close",
+            "signal_classification",
+            "watch_status",
+            "reason_codes",
+        ]
+    ]
 
 
 def _mapping_value(container: Any, key: str) -> Any:
@@ -384,7 +489,12 @@ def _mapping_sequence(container: Any, key: str) -> Sequence[Any]:
     return ()
 
 
-def _table(headers: list[str], rows: Sequence[Sequence[Any]], *, raw_columns: frozenset[int] = frozenset()) -> list[str]:
+def _table(
+    headers: list[str],
+    rows: Sequence[Sequence[Any]],
+    *,
+    raw_columns: frozenset[int] = frozenset(),
+) -> list[str]:
     table = ["| " + " | ".join(str(header) for header in headers) + " |"]
     table.append("| " + " | ".join("---" for _ in headers) + " |")
     table.extend(

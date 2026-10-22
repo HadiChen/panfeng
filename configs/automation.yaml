@@ -10,3 +10,110 @@ sector_by_symbol:
   600584.SH: 885756.TI
   002156.SZ: 885756.TI
   002837.SZ: 886044.TI
+# 显式行业标注（TODO 620）：symbol -> 四个粗行业标签之一
+# （technology/pharma/consumer/cyclical）。只用于选择研究问题/证伪模板，
+# 绝不进入 setup 评分或硬动作；未标注的标的只是没有行业研究，不阻断。
+# 说明：这是粗行业分类，与上面 sector_by_symbol 的 .TI 概念板块是两套
+# 分类法——概念板块按主题细分，粗行业按产业链属性归类。
+industry_by_symbol:
+  000603.SZ: cyclical
+  000426.SZ: cyclical
+  601899.SH: cyclical
+  002185.SZ: technology
+  600183.SH: technology
+  600584.SH: technology
+  002156.SZ: technology
+  002837.SZ: technology
+sector_proxy_by_index:
+  885530.TI:
+    symbol: 159562.SZ
+    asset_type: etf
+  885552.TI:
+    symbol: 159652.SZ
+    asset_type: etf
+  885756.TI:
+    symbol: 159516.SZ
+    asset_type: etf
+  886044.TI:
+    symbol: 159511.SZ
+    asset_type: etf
+core_symbols_by_sector:
+  885552.TI:
+    - symbol: 000603.SZ
+      asset_type: stock
+    - symbol: 000426.SZ
+      asset_type: stock
+  885530.TI:
+    - symbol: 601899.SH
+      asset_type: stock
+    - symbol: 600489.SH
+      asset_type: stock
+  885756.TI:
+    - symbol: 002185.SZ
+      asset_type: stock
+    - symbol: 600183.SH
+      asset_type: stock
+    - symbol: 600584.SH
+      asset_type: stock
+    - symbol: 002156.SZ
+      asset_type: stock
+  886044.TI:
+    - symbol: 002837.SZ
+      asset_type: stock
+    - symbol: 301018.SZ
+      asset_type: stock
+    - symbol: 300499.SZ
+      asset_type: stock
+
+# Bind the heartbeat to a persisted account.  The section is intentionally
+# commented out: once it is live, every run must be able to read the account, and
+# a missing or unreconciled account degrades the run instead of falling back to an
+# unbound decision.  Uncomment only after `tools/import_account.py` has stored the
+# account, and keep the caps in the same currency as the ledger.
+#
+# 2026-09-22 补充：开发期打算绑**模拟账户** `paper-account-001`（虚拟资金 10 万、
+# 空仓起步），真实账户 `real-ths-account-001` 保留在账本但退出决策链。但
+# `tests/test_heartbeat_portfolio.py::test_shipped_automation_config_has_no_live_portfolio_binding`
+# 明确要求**发布配置不得有活的账户绑定**（避免开箱即用时因账户缺失而降级），
+# 而项目目前没有"本地覆盖配置"机制（`panfeng/config.py` 无 local/override，
+# `tools/heartbeat.py` 也不接受配置路径参数）。
+# 因此这里保持注释状态；要真正让模拟账户接入 heartbeat，需要先补一条
+# 本地配置覆盖机制（或就该契约重新定夺），而不是直接修改发布配置。
+#
+# portfolio:
+#   account_id: paper-account-001
+#   budget_policy:
+#     symbol_cap: "20000"
+#     strategy_cap: "40000"
+#     sector_cap: "40000"
+#     correlation_cap: "20000"
+#     hard_risk_cash_reserve: "10000"
+#     # 费率表（2026-10-12 口径决策）：费用估算进预算/仓位层，默认 0 = 不计费。
+#     # 示例为佣金万 2.5 最低 5 元 + 印花税卖出 0.05%。
+#     buy_fee_rate: "0.00025"
+#     buy_fee_minimum: "5"
+#     sell_fee_rate: "0.0005"
+#     # 流动性参与率：单笔 T 不超过近 5 日均量的 10%（0 = 不设限）。
+#     liquidity_participation_rate: "0.10"
+#   # 相关性分组：显式声明实际联动的标的组（correlation_cap 按组聚合）；
+#   # 未声明的标的回退到其板块指数。键为组 id，值为成员代码列表。
+#   correlation_groups:
+#     compute_power_pair:
+#       - "300499.SZ"
+#       - "002185.SZ"
+#   max_staleness_sessions: 60
+
+# 结构判据口径（P2-1 参数管道）。缺省走 panfeng/regime/structure_thresholds.py
+# 注册表的生产默认；覆盖必须逐键校验（未知键加载即报错）。thresholds 可按
+# 交易板块覆写（main/gem/star/bse，见 board_of）——不同板块波动特征不同，
+# 同一套带宽/黏合阈值是失真源。以下为注释示例，未启用时全部走默认：
+#
+# structure_parameters:
+#   atr_window: 14
+#   threshold_overrides:
+#     base_building_ma20_band_pct: 0.015
+#   threshold_overrides_by_board:
+#     gem:
+#       base_building_ma20_band_pct: 0.025
+#     # 滑点率（成交价上浮占比，如 0.001）：与 T 交易计划同源。
+#     slippage_rate: "0.001"

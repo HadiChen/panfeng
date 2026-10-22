@@ -1,5 +1,5 @@
 hithink:
-  executable: hithink-finance
+  executable: scripts/hithink-finance.sh
   source: auto
   format: json
   timeout_seconds: 60

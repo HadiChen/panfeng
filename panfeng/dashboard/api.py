@@ -6,8 +6,11 @@ from collections.abc import Generator
 from datetime import date
 from pathlib import Path, PurePosixPath
 import re
+from typing import Any
 from urllib.parse import unquote
 import uuid
+
+from panfeng.reports.artifacts import parse_report_id
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,13 +18,35 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
 from panfeng.dashboard.config import DashboardConfig, load_dashboard_config
+from panfeng.dashboard.decision_api import (
+    DEFAULT_DECISION_LIMIT,
+    MAX_DECISION_LIMIT,
+    DecisionAccountSnapshot,
+    CandidateDetail,
+    DecisionArtifactConflictError,
+    DecisionArtifactInvalidError,
+    DecisionArtifactMissingError,
+    DecisionBundleStore,
+    DecisionDataQualityResponse,
+    DecisionDetail,
+    DecisionEvidence,
+    DecisionFilterError,
+    DecisionFilters,
+    DecisionListResponse,
+    DecisionNotFoundError,
+    DecisionProjectionService,
+    DecisionReviewHooks,
+    DecisionTimeSeriesResponse,
+)
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
+from panfeng.contracts import DecisionStatus
 from panfeng.dashboard.schemas import (
     DataQualityResponse,
     ErrorBody,
     ErrorResponse,
     HealthResponse,
     MetaResponse,
+    MinuteBarListResponse,
     ReportDetail,
     ReportListResponse,
     ReviewDetail,
@@ -42,6 +67,7 @@ def create_app(
     config: DashboardConfig | None = None,
     *,
     service: DashboardService | None = None,
+    decision_service: DecisionProjectionService | None = None,
 ) -> FastAPI:
     """Build an app without opening storage until a request needs it."""
 
@@ -53,6 +79,7 @@ def create_app(
     )
     app.state.dashboard_config = active_config
     app.state.dashboard_service = service
+    app.state.decision_service = decision_service
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -96,6 +123,15 @@ def create_app(
             )
         finally:
             repository.close()
+
+    def get_decision_service() -> Generator[DecisionProjectionService, None, None]:
+        injected = app.state.decision_service
+        if injected is not None:
+            yield injected
+            return
+        yield DecisionProjectionService(
+            DecisionBundleStore(active_config.project_root / "data" / "reports" / "v2")
+        )
 
     @app.get("/api/v1/health", response_model=HealthResponse)
     def health() -> HealthResponse:
@@ -173,6 +209,262 @@ def create_app(
         dashboard_service: DashboardService = Depends(get_service),
     ) -> ReviewDetail:
         return dashboard_service.get_review_detail(_bounded_id(review_id, "review_id"))
+
+    @app.get("/api/v1/decisions", response_model=DecisionListResponse)
+    def decisions(
+        trade_date: date | None = Query(default=None),
+        trade_date_from: date | None = Query(default=None),
+        trade_date_to: date | None = Query(default=None),
+        session: str | None = Query(default=None),
+        status: DecisionStatus | None = Query(default=None),
+        limit: int = Query(default=DEFAULT_DECISION_LIMIT, ge=1, le=MAX_DECISION_LIMIT),
+        cursor: str | None = Query(default=None),
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionListResponse:
+        return decision_service.list_decisions(
+            DecisionFilters(
+                trade_date=trade_date,
+                trade_date_from=trade_date_from,
+                trade_date_to=trade_date_to,
+                session=session,
+                status=status,
+            ),
+            limit=limit,
+            cursor=cursor,
+        )
+
+    @app.get("/api/v1/decisions/latest", response_model=DecisionDetail)
+    def latest_decision(
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.latest()
+
+    @app.get("/api/v1/decisions/{report_id}", response_model=DecisionDetail)
+    def decision_detail(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.detail(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/candidates/{candidate_id}",
+        response_model=CandidateDetail,
+    )
+    def decision_candidate(
+        report_id: str,
+        candidate_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> CandidateDetail:
+        return decision_service.candidate(
+            _bounded_id(report_id, "report_id"),
+            _bounded_id(candidate_id, "candidate_id"),
+        )
+
+    @app.get("/api/v1/decisions/{report_id}/evidence", response_model=DecisionEvidence)
+    def decision_evidence(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionEvidence:
+        return decision_service.evidence(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/account",
+        response_model=DecisionAccountSnapshot,
+    )
+    def decision_account(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionAccountSnapshot:
+        return decision_service.account(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/data-quality",
+        response_model=DecisionDataQualityResponse,
+    )
+    def decision_data_quality(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDataQualityResponse:
+        return decision_service.data_quality(_bounded_id(report_id, "report_id"))
+
+    @app.get("/api/v1/decisions/{report_id}/review", response_model=DecisionReviewHooks)
+    def decision_review(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionReviewHooks:
+        return decision_service.review(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v1/market/minute-bars/{thscode}",
+        response_model=MinuteBarListResponse,
+    )
+    def market_minute_bars(
+        thscode: str,
+        trade_date: date = Query(..., description="交易日 YYYY-MM-DD"),
+        service: DashboardService = Depends(get_service),
+    ) -> MinuteBarListResponse:
+        return MinuteBarListResponse(
+            **service.minute_bars(
+                thscode=_bounded_id(thscode, "thscode"), trade_date=trade_date
+            )
+        )
+
+    @app.get(
+        "/api/v1/decisions/{report_id}/timeseries/{thscode}",
+        response_model=DecisionTimeSeriesResponse,
+    )
+    def decision_timeseries(
+        report_id: str,
+        thscode: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+        service: DashboardService = Depends(get_service),
+    ) -> DecisionTimeSeriesResponse:
+        rid = _bounded_id(report_id, "report_id")
+        tsc = _bounded_id(thscode, "thscode")
+        identity = parse_report_id(rid)
+        trade_date = identity.trade_date if identity is not None else None
+        bars: list[dict[str, Any]] = []
+        prior_close: float | None = None
+        if trade_date is not None:
+            bars_response = service.minute_bars(thscode=tsc, trade_date=trade_date)
+            bars = bars_response.get("bars") or []
+            prior_close = service.prior_close(thscode=tsc, trade_date=trade_date)
+        return decision_service.timeseries(rid, tsc, bars, prior_close)
+
+    # --- P3-3 / TODO:780-784: 独立 /api/v2 只读命名空间 -------------------
+    # v2 路由与 v1 共享同一 fail-closed 投影服务与强类型响应模型（模型本身就是
+    # v2 契约，v1 不得用自有字段覆盖）；命名空间独立，写方法显式拒绝。
+    @app.get("/api/v2/decisions", response_model=DecisionListResponse)
+    def v2_decisions(
+        trade_date: date | None = Query(default=None),
+        trade_date_from: date | None = Query(default=None),
+        trade_date_to: date | None = Query(default=None),
+        session: str | None = Query(default=None),
+        status: DecisionStatus | None = Query(default=None),
+        limit: int = Query(default=DEFAULT_DECISION_LIMIT, ge=1, le=MAX_DECISION_LIMIT),
+        cursor: str | None = Query(default=None),
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionListResponse:
+        return decision_service.list_decisions(
+            DecisionFilters(
+                trade_date=trade_date,
+                trade_date_from=trade_date_from,
+                trade_date_to=trade_date_to,
+                session=session,
+                status=status,
+            ),
+            limit=limit,
+            cursor=cursor,
+        )
+
+    @app.get("/api/v2/decisions/latest", response_model=DecisionDetail)
+    def v2_latest_decision(
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.latest()
+
+    @app.get("/api/v2/decisions/{report_id}", response_model=DecisionDetail)
+    def v2_decision_detail(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDetail:
+        return decision_service.detail(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/candidates/{candidate_id}",
+        response_model=CandidateDetail,
+    )
+    def v2_decision_candidate(
+        report_id: str,
+        candidate_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> CandidateDetail:
+        return decision_service.candidate(
+            _bounded_id(report_id, "report_id"),
+            _bounded_id(candidate_id, "candidate_id"),
+        )
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/evidence",
+        response_model=DecisionEvidence,
+    )
+    def v2_decision_evidence(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionEvidence:
+        return decision_service.evidence(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/account",
+        response_model=DecisionAccountSnapshot,
+    )
+    def v2_decision_account(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionAccountSnapshot:
+        return decision_service.account(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/data-quality",
+        response_model=DecisionDataQualityResponse,
+    )
+    def v2_decision_data_quality(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionDataQualityResponse:
+        return decision_service.data_quality(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/review",
+        response_model=DecisionReviewHooks,
+    )
+    def v2_decision_review(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionReviewHooks:
+        return decision_service.review(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/timeseries/{thscode}",
+        response_model=DecisionTimeSeriesResponse,
+    )
+    def v2_decision_timeseries(
+        report_id: str,
+        thscode: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+        service: DashboardService = Depends(get_service),
+    ) -> DecisionTimeSeriesResponse:
+        rid = _bounded_id(report_id, "report_id")
+        tsc = _bounded_id(thscode, "thscode")
+        identity = parse_report_id(rid)
+        trade_date = identity.trade_date if identity is not None else None
+        bars: list[dict[str, Any]] = []
+        prior_close: float | None = None
+        if trade_date is not None:
+            bars_response = service.minute_bars(thscode=tsc, trade_date=trade_date)
+            bars = bars_response.get("bars") or []
+            prior_close = service.prior_close(thscode=tsc, trade_date=trade_date)
+        return decision_service.timeseries(rid, tsc, bars, prior_close)
+
+    @app.api_route(
+        "/api/v2/{v2_path:path}",
+        methods=["POST", "PUT", "PATCH", "DELETE"],
+        include_in_schema=False,
+    )
+    def v2_write_methods_rejected(v2_path: str) -> JSONResponse:
+        # TODO:780: 写方法必须明确拒绝，且不得改变账户/批次/工件/运行状态。
+        return JSONResponse(
+            status_code=405,
+            content={
+                "error": {
+                    "code": "v2_read_only",
+                    "message": (
+                        "the v2 dashboard serves GET queries only; "
+                        "write methods are rejected"
+                    ),
+                }
+            },
+        )
 
     install_service_error_mapping(app)
     return app
@@ -259,6 +551,31 @@ def install_service_error_mapping(app: FastAPI) -> None:
             "artifact validation failed",
             422,
         ),
+        (DecisionNotFoundError, "decision_not_found", "decision not found", 404),
+        (
+            DecisionArtifactMissingError,
+            "decision_artifact_missing",
+            "decision artifact is unavailable",
+            404,
+        ),
+        (
+            DecisionArtifactConflictError,
+            "decision_artifact_conflict",
+            "decision artifact identity conflict",
+            409,
+        ),
+        (
+            DecisionArtifactInvalidError,
+            "decision_artifact_invalid",
+            "decision artifact is invalid",
+            422,
+        ),
+        (
+            DecisionFilterError,
+            "decision_filter_invalid",
+            "decision filter is invalid",
+            422,
+        ),
     )
     for exception_type, code, message, status in mappings:
 
@@ -276,10 +593,13 @@ def install_service_error_mapping(app: FastAPI) -> None:
 
 
 def create_dashboard_app(
-    config: DashboardConfig | None = None, *, service: DashboardService | None = None
+    config: DashboardConfig | None = None,
+    *,
+    service: DashboardService | None = None,
+    decision_service: DecisionProjectionService | None = None,
 ) -> FastAPI:
     active_config = config or load_dashboard_config()
-    app = create_app(active_config, service=service)
+    app = create_app(active_config, service=service, decision_service=decision_service)
     _install_production_ui(app, active_config)
     return app
 

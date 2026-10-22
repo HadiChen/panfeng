@@ -13,7 +13,9 @@ class SectorPrelaunchStarterStrategy(AShareStrategyBase):
     def __init__(self) -> None:
         super().__init__()
         if self._allowed_groups is None or not self._allowed_groups:
-            raise ValueError("allowed_groups must be provided for sector prelaunch backtests")
+            raise ValueError(
+                "allowed_groups must be provided for sector prelaunch backtests"
+            )
 
     def _should_enter(self, data) -> bool:
         close_price = self._line_value(data.close)
@@ -22,7 +24,14 @@ class SectorPrelaunchStarterStrategy(AShareStrategyBase):
         rsi14 = self._line_value(data.rsi14)
         distance_ma20_pct = self._distance_ma20_pct(data)
         volume_ratio = self._volume_ratio(data)
-        if None in (close_price, ma5, ma20, rsi14, distance_ma20_pct, volume_ratio):
+        if (
+            close_price is None
+            or ma5 is None
+            or ma20 is None
+            or rsi14 is None
+            or distance_ma20_pct is None
+            or volume_ratio is None
+        ):
             return False
         if ma20 <= 0 or ma5 <= 0:
             return False
@@ -45,7 +54,12 @@ class SectorPrelaunchStarterStrategy(AShareStrategyBase):
         previous_ma20 = _historical_value(data.ma20, 1)
         current_ma5 = self._line_value(data.ma5)
         current_ma20 = self._line_value(data.ma20)
-        if None in (previous_ma5, previous_ma20, current_ma5, current_ma20):
+        if (
+            previous_ma5 is None
+            or previous_ma20 is None
+            or current_ma5 is None
+            or current_ma20 is None
+        ):
             return False
         return previous_ma5 < previous_ma20 and current_ma5 > current_ma20
 

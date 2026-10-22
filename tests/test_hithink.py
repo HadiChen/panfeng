@@ -281,6 +281,129 @@ def test_hithink_client_uses_index_history_cache_without_subprocess(
     assert response.payload["data"]["item"] == [{"close_price": 1}]
 
 
+def test_hithink_client_ignores_index_history_cache_for_same_day_requests(
+    tmp_path, monkeypatch
+):
+    """当天 bar 在收盘前会一直变化，盘前缓存的残缺 payload 不得被全天复用。
+
+    回归背景：2026-10-16 preopen 轮 09:28（开盘前）抓的 index.history 没有当天 bar，
+    被 24h TTL 缓存后，当天所有 intraday 轮都拿不到当天 daily_history 事实行，
+    signal_input 以 "point-in-time fact provenance is missing" 失败。
+    """
+
+    cache = RawCache(tmp_path)
+    stale_key = "history:000001.SH:2026-10-09:2026-10-16"
+    cache.write(
+        "hithink",
+        "index.history",
+        stale_key,
+        {"ok": True, "data": {"item": [{"close_price": 1}]}},
+        ok=True,
+    )
+    # 固定时钟为北京时间 2026-10-16 09:35（= 01:35 UTC），即 end_date 的当天。
+    fixed_ts = datetime(2026, 10, 16, 1, 35, tzinfo=timezone.utc).timestamp()
+    calls = []
+
+    class Completed:
+        returncode = 0
+        stdout = json.dumps({"ok": True, "data": {"item": [{"close_price": 2}]}})
+        stderr = ""
+
+    def run(*_args, **_kwargs):
+        calls.append(1)
+        return Completed()
+
+    monkeypatch.setattr("subprocess.run", run)
+    response = HithinkClient(
+        "hithink-finance",
+        cache,
+        1,
+        index_history_cache_ttl_seconds=86400,
+        min_interval_seconds=0,
+        wall_time=lambda: fixed_ts,
+    ).run(["index", "history"], stale_key)
+
+    assert calls == [1]
+    assert response.payload["data"]["item"] == [{"close_price": 2}]
+
+
+def test_hithink_client_still_uses_index_history_cache_for_past_dates(
+    tmp_path, monkeypatch
+):
+    """历史日期的 index.history 请求不变：bar 已定型，长 TTL 缓存仍然有效。"""
+
+    cache = RawCache(tmp_path)
+    past_key = "history:000001.SH:2026-10-09:2026-10-15"
+    cache.write(
+        "hithink",
+        "index.history",
+        past_key,
+        {"ok": True, "data": {"item": [{"close_price": 1}]}},
+        ok=True,
+    )
+    fixed_ts = datetime(2026, 10, 16, 1, 35, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(
+        "subprocess.run",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("past-date request must be served from cache")
+        ),
+    )
+
+    response = HithinkClient(
+        "hithink-finance",
+        cache,
+        1,
+        index_history_cache_ttl_seconds=86400,
+        min_interval_seconds=0,
+        wall_time=lambda: fixed_ts,
+    ).run(["index", "history"], past_key)
+
+    assert response.payload["data"]["item"] == [{"close_price": 1}]
+
+
+def test_hithink_client_honors_explicit_same_day_cache_ttl(tmp_path, monkeypatch):
+    """当天请求的缓存窗口由独立参数控制；窗口内仍允许命中。"""
+
+    cache = RawCache(tmp_path)
+    same_day_key = "history:000001.SH:2026-10-09:2026-10-16"
+    cache.write(
+        "hithink",
+        "index.history",
+        same_day_key,
+        {"ok": True, "data": {"item": [{"close_price": 1}]}},
+        ok=True,
+    )
+    fixed_ts = datetime(2026, 10, 16, 1, 35, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(
+        "subprocess.run",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("request inside same-day TTL window must hit cache")
+        ),
+    )
+
+    response = HithinkClient(
+        "hithink-finance",
+        cache,
+        1,
+        index_history_cache_ttl_seconds=86400,
+        index_history_same_day_cache_ttl_seconds=300,
+        min_interval_seconds=0,
+        wall_time=lambda: fixed_ts,
+    ).run(["index", "history"], same_day_key)
+
+    assert response.payload["data"]["item"] == [{"close_price": 1}]
+
+
+def test_hithink_client_rejects_negative_same_day_cache_ttl(tmp_path):
+    with pytest.raises(ValueError, match="must be non-negative"):
+        HithinkClient(
+            "hithink-finance",
+            RawCache(tmp_path),
+            1,
+            index_history_same_day_cache_ttl_seconds=-1,
+        )
+
+
 def test_hithink_client_refreshes_expired_index_history_cache(tmp_path, monkeypatch):
     import os
 

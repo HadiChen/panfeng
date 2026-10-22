@@ -9,7 +9,9 @@ from .rsi import rsi
 from .volume import volume_features
 
 
-def relative_strength(close: pd.Series, benchmark_close: pd.Series, window: int = 20) -> pd.Series:
+def relative_strength(
+    close: pd.Series, benchmark_close: pd.Series, window: int = 20
+) -> pd.Series:
     """Return sector excess return versus a benchmark in percentage points."""
 
     if not isinstance(window, int) or window <= 0:
@@ -18,7 +20,12 @@ def relative_strength(close: pd.Series, benchmark_close: pd.Series, window: int 
     benchmark = pd.to_numeric(benchmark_close, errors="coerce")
     previous_values = values.shift(window)
     previous_benchmark = benchmark.shift(window)
-    valid = values.gt(0) & benchmark.gt(0) & previous_values.gt(0) & previous_benchmark.gt(0)
+    valid = (
+        values.gt(0)
+        & benchmark.gt(0)
+        & previous_values.gt(0)
+        & previous_benchmark.gt(0)
+    )
     result = ((values / previous_values) - (benchmark / previous_benchmark)) * 100
     result = result.where(valid)
     return result.rename("relative_strength")
@@ -38,7 +45,9 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
     if "trade_date" in frame:
         dates = pd.to_datetime(frame["trade_date"], errors="coerce")
         if dates.isna().any() or not dates.is_monotonic_increasing:
-            raise ValueError("feature input trade_date must be valid and sorted ascending")
+            raise ValueError(
+                "feature input trade_date must be valid and sorted ascending"
+            )
     result = frame.copy()
     result = result.join(moving_averages(result["close"]))
     result = result.join(distance_from_moving_averages(result["close"]))
@@ -51,7 +60,11 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
     result["high_20"] = rolling_high
     result["low_20"] = rolling_low
     span = rolling_high - rolling_low
-    result["high_low_20_position"] = ((close_values - rolling_low) / span).where(span.ne(0), 0.5)
+    result["high_low_20_position"] = ((close_values - rolling_low) / span).where(
+        span.ne(0), 0.5
+    )
     if "benchmark_close" in result:
-        result["relative_strength"] = relative_strength(result["close"], result["benchmark_close"])
+        result["relative_strength"] = relative_strength(
+            result["close"], result["benchmark_close"]
+        )
     return result

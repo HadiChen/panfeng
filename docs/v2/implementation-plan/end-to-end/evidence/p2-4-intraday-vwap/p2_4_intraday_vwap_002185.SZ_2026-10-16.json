@@ -1,0 +1,2195 @@
+{
+  "adjustment_mode": "forward",
+  "algorithm": "intraday_minute_vwap",
+  "divergent_guard": {
+    "error": "intraday vwap sources diverged: akshare,tencent",
+    "sources": [
+      "akshare",
+      "tencent"
+    ],
+    "status": "unknown"
+  },
+  "input_slice": [
+    {
+      "close": 14.44,
+      "high": 14.54,
+      "low": 14.4,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:31:00",
+      "turnover": 100331476.4307,
+      "volume": 6940015
+    },
+    {
+      "close": 14.38,
+      "high": 14.45,
+      "low": 14.35,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:32:00",
+      "turnover": 34082401.8392,
+      "volume": 2368669
+    },
+    {
+      "close": 14.38,
+      "high": 14.39,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:33:00",
+      "turnover": 17667562.194,
+      "volume": 1229160
+    },
+    {
+      "close": 14.39,
+      "high": 14.41,
+      "low": 14.37,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:34:00",
+      "turnover": 17157063.4059,
+      "volume": 1192300
+    },
+    {
+      "close": 14.32,
+      "high": 14.39,
+      "low": 14.31,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:35:00",
+      "turnover": 22793412.7888,
+      "volume": 1588940
+    },
+    {
+      "close": 14.31,
+      "high": 14.33,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:36:00",
+      "turnover": 18593756.0,
+      "volume": 1299500
+    },
+    {
+      "close": 14.34,
+      "high": 14.36,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:37:00",
+      "turnover": 14799571.2311,
+      "volume": 1032531
+    },
+    {
+      "close": 14.32,
+      "high": 14.34,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:38:00",
+      "turnover": 13130888.0,
+      "volume": 917200
+    },
+    {
+      "close": 14.29,
+      "high": 14.33,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:39:00",
+      "turnover": 12326231.0,
+      "volume": 861700
+    },
+    {
+      "close": 14.31,
+      "high": 14.32,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:40:00",
+      "turnover": 12238107.701,
+      "volume": 855500
+    },
+    {
+      "close": 14.3,
+      "high": 14.32,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:41:00",
+      "turnover": 15244087.0,
+      "volume": 1066500
+    },
+    {
+      "close": 14.35,
+      "high": 14.35,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:42:00",
+      "turnover": 10085612.5836,
+      "volume": 704030
+    },
+    {
+      "close": 14.3,
+      "high": 14.36,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:43:00",
+      "turnover": 8767887.0,
+      "volume": 611800
+    },
+    {
+      "close": 14.3,
+      "high": 14.32,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:44:00",
+      "turnover": 12073040.0,
+      "volume": 843900
+    },
+    {
+      "close": 14.29,
+      "high": 14.31,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:45:00",
+      "turnover": 5886269.8657,
+      "volume": 411803
+    },
+    {
+      "close": 14.26,
+      "high": 14.3,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:46:00",
+      "turnover": 16015210.1255,
+      "volume": 1122197
+    },
+    {
+      "close": 14.23,
+      "high": 14.27,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:47:00",
+      "turnover": 11783965.98,
+      "volume": 827900
+    },
+    {
+      "close": 14.23,
+      "high": 14.24,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:48:00",
+      "turnover": 8768945.9907,
+      "volume": 616500
+    },
+    {
+      "close": 14.24,
+      "high": 14.25,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:49:00",
+      "turnover": 6856581.5375,
+      "volume": 481572
+    },
+    {
+      "close": 14.26,
+      "high": 14.27,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:50:00",
+      "turnover": 11061886.0059,
+      "volume": 776400
+    },
+    {
+      "close": 14.25,
+      "high": 14.28,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:51:00",
+      "turnover": 7393333.0077,
+      "volume": 518500
+    },
+    {
+      "close": 14.3,
+      "high": 14.3,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:52:00",
+      "turnover": 7813979.002,
+      "volume": 547700
+    },
+    {
+      "close": 14.29,
+      "high": 14.32,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:53:00",
+      "turnover": 8551603.1012,
+      "volume": 598000
+    },
+    {
+      "close": 14.25,
+      "high": 14.3,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:54:00",
+      "turnover": 5880491.002,
+      "volume": 412100
+    },
+    {
+      "close": 14.27,
+      "high": 14.27,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:55:00",
+      "turnover": 5744263.0,
+      "volume": 403000
+    },
+    {
+      "close": 14.25,
+      "high": 14.27,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:56:00",
+      "turnover": 4132183.0,
+      "volume": 289800
+    },
+    {
+      "close": 14.25,
+      "high": 14.26,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:57:00",
+      "turnover": 4117431.0,
+      "volume": 288900
+    },
+    {
+      "close": 14.22,
+      "high": 14.25,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:58:00",
+      "turnover": 8775681.9912,
+      "volume": 616800
+    },
+    {
+      "close": 14.2,
+      "high": 14.22,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T09:59:00",
+      "turnover": 14102853.0,
+      "volume": 992900
+    },
+    {
+      "close": 14.19,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:00:00",
+      "turnover": 13963925.0,
+      "volume": 984100
+    },
+    {
+      "close": 14.23,
+      "high": 14.23,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:01:00",
+      "turnover": 7604950.0,
+      "volume": 535400
+    },
+    {
+      "close": 14.2,
+      "high": 14.23,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:02:00",
+      "turnover": 9894060.999,
+      "volume": 696100
+    },
+    {
+      "close": 14.19,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:03:00",
+      "turnover": 5145626.0,
+      "volume": 362600
+    },
+    {
+      "close": 14.18,
+      "high": 14.19,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:04:00",
+      "turnover": 7559649.0,
+      "volume": 533100
+    },
+    {
+      "close": 14.17,
+      "high": 14.18,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:05:00",
+      "turnover": 6141733.0,
+      "volume": 433300
+    },
+    {
+      "close": 14.17,
+      "high": 14.17,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:06:00",
+      "turnover": 11015778.0,
+      "volume": 778000
+    },
+    {
+      "close": 14.16,
+      "high": 14.17,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:07:00",
+      "turnover": 5993075.0,
+      "volume": 423200
+    },
+    {
+      "close": 14.19,
+      "high": 14.2,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:08:00",
+      "turnover": 9457246.0,
+      "volume": 667100
+    },
+    {
+      "close": 14.18,
+      "high": 14.2,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:09:00",
+      "turnover": 3930258.0,
+      "volume": 277100
+    },
+    {
+      "close": 14.16,
+      "high": 14.18,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:10:00",
+      "turnover": 10119405.0,
+      "volume": 714500
+    },
+    {
+      "close": 14.12,
+      "high": 14.16,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:11:00",
+      "turnover": 13068990.9396,
+      "volume": 924500
+    },
+    {
+      "close": 14.13,
+      "high": 14.14,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:12:00",
+      "turnover": 6820480.7217,
+      "volume": 483006
+    },
+    {
+      "close": 14.12,
+      "high": 14.13,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:13:00",
+      "turnover": 8493488.0008,
+      "volume": 601700
+    },
+    {
+      "close": 14.07,
+      "high": 14.12,
+      "low": 14.07,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:14:00",
+      "turnover": 11086286.0,
+      "volume": 786400
+    },
+    {
+      "close": 14.07,
+      "high": 14.08,
+      "low": 14.05,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:15:00",
+      "turnover": 15231986.0,
+      "volume": 1083000
+    },
+    {
+      "close": 14.09,
+      "high": 14.09,
+      "low": 14.06,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:16:00",
+      "turnover": 7419712.0,
+      "volume": 527300
+    },
+    {
+      "close": 14.1,
+      "high": 14.12,
+      "low": 14.08,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:17:00",
+      "turnover": 7654696.2105,
+      "volume": 542902
+    },
+    {
+      "close": 14.13,
+      "high": 14.14,
+      "low": 14.09,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:18:00",
+      "turnover": 4221892.9829,
+      "volume": 299100
+    },
+    {
+      "close": 14.14,
+      "high": 14.14,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:19:00",
+      "turnover": 5292937.0,
+      "volume": 374500
+    },
+    {
+      "close": 14.15,
+      "high": 14.15,
+      "low": 14.13,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:20:00",
+      "turnover": 4327732.0,
+      "volume": 306100
+    },
+    {
+      "close": 14.23,
+      "high": 14.24,
+      "low": 14.14,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:21:00",
+      "turnover": 7437680.0,
+      "volume": 524000
+    },
+    {
+      "close": 14.2,
+      "high": 14.24,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:22:00",
+      "turnover": 10694944.9932,
+      "volume": 752300
+    },
+    {
+      "close": 14.19,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:23:00",
+      "turnover": 3554277.7173,
+      "volume": 250500
+    },
+    {
+      "close": 14.17,
+      "high": 14.19,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:24:00",
+      "turnover": 4779980.0,
+      "volume": 337100
+    },
+    {
+      "close": 14.21,
+      "high": 14.21,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:25:00",
+      "turnover": 4302445.0,
+      "volume": 303200
+    },
+    {
+      "close": 14.23,
+      "high": 14.24,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:26:00",
+      "turnover": 5967578.4116,
+      "volume": 419600
+    },
+    {
+      "close": 14.24,
+      "high": 14.24,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:27:00",
+      "turnover": 7721883.7007,
+      "volume": 542928
+    },
+    {
+      "close": 14.3,
+      "high": 14.31,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:28:00",
+      "turnover": 12877008.0017,
+      "volume": 901500
+    },
+    {
+      "close": 14.34,
+      "high": 14.35,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:29:00",
+      "turnover": 18638634.0,
+      "volume": 1301000
+    },
+    {
+      "close": 14.34,
+      "high": 14.35,
+      "low": 14.31,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:30:00",
+      "turnover": 11933119.0,
+      "volume": 832200
+    },
+    {
+      "close": 14.29,
+      "high": 14.35,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:31:00",
+      "turnover": 6574480.0,
+      "volume": 459300
+    },
+    {
+      "close": 14.3,
+      "high": 14.32,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:32:00",
+      "turnover": 6619816.0,
+      "volume": 462800
+    },
+    {
+      "close": 14.29,
+      "high": 14.32,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:33:00",
+      "turnover": 5196321.0,
+      "volume": 363200
+    },
+    {
+      "close": 14.28,
+      "high": 14.3,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:34:00",
+      "turnover": 3284332.0,
+      "volume": 229900
+    },
+    {
+      "close": 14.25,
+      "high": 14.29,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:35:00",
+      "turnover": 3291718.0,
+      "volume": 230800
+    },
+    {
+      "close": 14.24,
+      "high": 14.26,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:36:00",
+      "turnover": 3969702.0,
+      "volume": 278600
+    },
+    {
+      "close": 14.24,
+      "high": 14.25,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:37:00",
+      "turnover": 2757004.0,
+      "volume": 193600
+    },
+    {
+      "close": 14.24,
+      "high": 14.25,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:38:00",
+      "turnover": 2943691.0,
+      "volume": 206700
+    },
+    {
+      "close": 14.26,
+      "high": 14.26,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:39:00",
+      "turnover": 4161254.9922,
+      "volume": 292200
+    },
+    {
+      "close": 14.26,
+      "high": 14.28,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:40:00",
+      "turnover": 3604484.0059,
+      "volume": 252700
+    },
+    {
+      "close": 14.28,
+      "high": 14.29,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:41:00",
+      "turnover": 2832184.001,
+      "volume": 198400
+    },
+    {
+      "close": 14.28,
+      "high": 14.3,
+      "low": 14.27,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:42:00",
+      "turnover": 4139556.0,
+      "volume": 289700
+    },
+    {
+      "close": 14.27,
+      "high": 14.28,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:43:00",
+      "turnover": 2180417.0059,
+      "volume": 152800
+    },
+    {
+      "close": 14.26,
+      "high": 14.27,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:44:00",
+      "turnover": 2047735.0,
+      "volume": 143600
+    },
+    {
+      "close": 14.24,
+      "high": 14.26,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:45:00",
+      "turnover": 3350653.0,
+      "volume": 235100
+    },
+    {
+      "close": 14.22,
+      "high": 14.25,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:46:00",
+      "turnover": 2758296.9961,
+      "volume": 193800
+    },
+    {
+      "close": 14.21,
+      "high": 14.23,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:47:00",
+      "turnover": 3295162.0,
+      "volume": 231800
+    },
+    {
+      "close": 14.19,
+      "high": 14.21,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:48:00",
+      "turnover": 3804452.0,
+      "volume": 267900
+    },
+    {
+      "close": 14.18,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:49:00",
+      "turnover": 3353196.0,
+      "volume": 236400
+    },
+    {
+      "close": 14.19,
+      "high": 14.19,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:50:00",
+      "turnover": 3833953.6601,
+      "volume": 270398
+    },
+    {
+      "close": 14.18,
+      "high": 14.19,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:51:00",
+      "turnover": 3523930.9997,
+      "volume": 248500
+    },
+    {
+      "close": 14.2,
+      "high": 14.2,
+      "low": 14.17,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:52:00",
+      "turnover": 4491285.0003,
+      "volume": 316600
+    },
+    {
+      "close": 14.19,
+      "high": 14.2,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:53:00",
+      "turnover": 6203500.0,
+      "volume": 437000
+    },
+    {
+      "close": 14.2,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:54:00",
+      "turnover": 3230469.0,
+      "volume": 227700
+    },
+    {
+      "close": 14.23,
+      "high": 14.23,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:55:00",
+      "turnover": 2109204.0,
+      "volume": 148500
+    },
+    {
+      "close": 14.22,
+      "high": 14.24,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:56:00",
+      "turnover": 1088339.0,
+      "volume": 76500
+    },
+    {
+      "close": 14.21,
+      "high": 14.23,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:57:00",
+      "turnover": 2307890.0,
+      "volume": 162300
+    },
+    {
+      "close": 14.22,
+      "high": 14.22,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:58:00",
+      "turnover": 919729.0,
+      "volume": 64700
+    },
+    {
+      "close": 14.2,
+      "high": 14.22,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T10:59:00",
+      "turnover": 2101216.0,
+      "volume": 147900
+    },
+    {
+      "close": 14.21,
+      "high": 14.22,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:00:00",
+      "turnover": 1278899.0,
+      "volume": 90000
+    },
+    {
+      "close": 14.22,
+      "high": 14.22,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:01:00",
+      "turnover": 1402996.0,
+      "volume": 98700
+    },
+    {
+      "close": 14.29,
+      "high": 14.29,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:02:00",
+      "turnover": 4707825.999,
+      "volume": 330300
+    },
+    {
+      "close": 14.3,
+      "high": 14.3,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:03:00",
+      "turnover": 6416523.0,
+      "volume": 448800
+    },
+    {
+      "close": 14.31,
+      "high": 14.32,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:04:00",
+      "turnover": 8600048.9873,
+      "volume": 601000
+    },
+    {
+      "close": 14.27,
+      "high": 14.32,
+      "low": 14.27,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:05:00",
+      "turnover": 5268328.999,
+      "volume": 368500
+    },
+    {
+      "close": 14.29,
+      "high": 14.3,
+      "low": 14.27,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:06:00",
+      "turnover": 2744097.0,
+      "volume": 192100
+    },
+    {
+      "close": 14.3,
+      "high": 14.3,
+      "low": 14.27,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:07:00",
+      "turnover": 2707854.0,
+      "volume": 189500
+    },
+    {
+      "close": 14.31,
+      "high": 14.32,
+      "low": 14.29,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:08:00",
+      "turnover": 10543265.9886,
+      "volume": 737000
+    },
+    {
+      "close": 14.33,
+      "high": 14.34,
+      "low": 14.31,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:09:00",
+      "turnover": 8234762.8337,
+      "volume": 574687
+    },
+    {
+      "close": 14.34,
+      "high": 14.35,
+      "low": 14.33,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:10:00",
+      "turnover": 7838707.0,
+      "volume": 546700
+    },
+    {
+      "close": 14.39,
+      "high": 14.4,
+      "low": 14.34,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:11:00",
+      "turnover": 22810640.02,
+      "volume": 1587329
+    },
+    {
+      "close": 14.37,
+      "high": 14.4,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:12:00",
+      "turnover": 10382542.0,
+      "volume": 721500
+    },
+    {
+      "close": 14.42,
+      "high": 14.43,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:13:00",
+      "turnover": 24122679.0,
+      "volume": 1675800
+    },
+    {
+      "close": 14.37,
+      "high": 14.42,
+      "low": 14.37,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:14:00",
+      "turnover": 7986774.0,
+      "volume": 554700
+    },
+    {
+      "close": 14.4,
+      "high": 14.41,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:15:00",
+      "turnover": 9463621.0,
+      "volume": 657745
+    },
+    {
+      "close": 14.39,
+      "high": 14.41,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:16:00",
+      "turnover": 4925419.0,
+      "volume": 342200
+    },
+    {
+      "close": 14.37,
+      "high": 14.39,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:17:00",
+      "turnover": 5755794.0,
+      "volume": 400400
+    },
+    {
+      "close": 14.39,
+      "high": 14.39,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:18:00",
+      "turnover": 6794623.0,
+      "volume": 472700
+    },
+    {
+      "close": 14.39,
+      "high": 14.39,
+      "low": 14.37,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:19:00",
+      "turnover": 4473978.0,
+      "volume": 311100
+    },
+    {
+      "close": 14.37,
+      "high": 14.4,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:20:00",
+      "turnover": 3117011.0,
+      "volume": 216700
+    },
+    {
+      "close": 14.38,
+      "high": 14.4,
+      "low": 14.36,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:21:00",
+      "turnover": 6935957.0,
+      "volume": 482200
+    },
+    {
+      "close": 14.39,
+      "high": 14.41,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:22:00",
+      "turnover": 8280837.0,
+      "volume": 575200
+    },
+    {
+      "close": 14.39,
+      "high": 14.4,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:23:00",
+      "turnover": 2304176.0,
+      "volume": 160100
+    },
+    {
+      "close": 14.39,
+      "high": 14.4,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:24:00",
+      "turnover": 4719212.0,
+      "volume": 328000
+    },
+    {
+      "close": 14.43,
+      "high": 14.44,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:25:00",
+      "turnover": 14706519.0074,
+      "volume": 1020500
+    },
+    {
+      "close": 14.42,
+      "high": 14.45,
+      "low": 14.42,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:26:00",
+      "turnover": 11095839.0007,
+      "volume": 768500
+    },
+    {
+      "close": 14.38,
+      "high": 14.42,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:27:00",
+      "turnover": 3625945.0,
+      "volume": 251900
+    },
+    {
+      "close": 14.36,
+      "high": 14.38,
+      "low": 14.35,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:28:00",
+      "turnover": 4676268.5998,
+      "volume": 325500
+    },
+    {
+      "close": 14.36,
+      "high": 14.37,
+      "low": 14.35,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:29:00",
+      "turnover": 4527680.9983,
+      "volume": 315300
+    },
+    {
+      "close": 14.37,
+      "high": 14.38,
+      "low": 14.35,
+      "source": "akshare",
+      "timestamp": "2026-10-16T11:30:00",
+      "turnover": 2335965.0559,
+      "volume": 162638
+    },
+    {
+      "close": 14.4,
+      "high": 14.44,
+      "low": 14.37,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:01:00",
+      "turnover": 20030538.1803,
+      "volume": 1390429
+    },
+    {
+      "close": 14.39,
+      "high": 14.41,
+      "low": 14.38,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:02:00",
+      "turnover": 3019436.0,
+      "volume": 209700
+    },
+    {
+      "close": 14.37,
+      "high": 14.39,
+      "low": 14.37,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:03:00",
+      "turnover": 3583898.7327,
+      "volume": 249302
+    },
+    {
+      "close": 14.37,
+      "high": 14.4,
+      "low": 14.37,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:04:00",
+      "turnover": 4390499.9944,
+      "volume": 305300
+    },
+    {
+      "close": 14.35,
+      "high": 14.38,
+      "low": 14.35,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:05:00",
+      "turnover": 4621140.1916,
+      "volume": 321760
+    },
+    {
+      "close": 14.34,
+      "high": 14.36,
+      "low": 14.34,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:06:00",
+      "turnover": 5362856.0,
+      "volume": 373700
+    },
+    {
+      "close": 14.36,
+      "high": 14.36,
+      "low": 14.33,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:07:00",
+      "turnover": 7156222.0,
+      "volume": 498900
+    },
+    {
+      "close": 14.34,
+      "high": 14.36,
+      "low": 14.34,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:08:00",
+      "turnover": 1461085.0,
+      "volume": 101800
+    },
+    {
+      "close": 14.33,
+      "high": 14.35,
+      "low": 14.32,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:09:00",
+      "turnover": 3188035.0,
+      "volume": 222400
+    },
+    {
+      "close": 14.33,
+      "high": 14.34,
+      "low": 14.32,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:10:00",
+      "turnover": 2811085.0,
+      "volume": 196200
+    },
+    {
+      "close": 14.33,
+      "high": 14.34,
+      "low": 14.33,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:11:00",
+      "turnover": 2154112.0,
+      "volume": 150300
+    },
+    {
+      "close": 14.33,
+      "high": 14.34,
+      "low": 14.32,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:12:00",
+      "turnover": 4581904.0,
+      "volume": 319800
+    },
+    {
+      "close": 14.35,
+      "high": 14.35,
+      "low": 14.32,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:13:00",
+      "turnover": 4256483.0,
+      "volume": 296900
+    },
+    {
+      "close": 14.35,
+      "high": 14.36,
+      "low": 14.34,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:14:00",
+      "turnover": 1818417.0,
+      "volume": 126700
+    },
+    {
+      "close": 14.34,
+      "high": 14.36,
+      "low": 14.34,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:15:00",
+      "turnover": 1900978.0,
+      "volume": 132500
+    },
+    {
+      "close": 14.34,
+      "high": 14.35,
+      "low": 14.33,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:16:00",
+      "turnover": 2337465.0,
+      "volume": 163000
+    },
+    {
+      "close": 14.33,
+      "high": 14.34,
+      "low": 14.33,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:17:00",
+      "turnover": 2051237.0,
+      "volume": 143100
+    },
+    {
+      "close": 14.32,
+      "high": 14.34,
+      "low": 14.32,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:18:00",
+      "turnover": 1489996.0,
+      "volume": 104000
+    },
+    {
+      "close": 14.32,
+      "high": 14.34,
+      "low": 14.32,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:19:00",
+      "turnover": 1592160.0,
+      "volume": 111100
+    },
+    {
+      "close": 14.32,
+      "high": 14.33,
+      "low": 14.31,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:20:00",
+      "turnover": 2178325.0,
+      "volume": 152100
+    },
+    {
+      "close": 14.31,
+      "high": 14.32,
+      "low": 14.31,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:21:00",
+      "turnover": 2478688.0,
+      "volume": 173200
+    },
+    {
+      "close": 14.3,
+      "high": 14.32,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:22:00",
+      "turnover": 3563878.0,
+      "volume": 249100
+    },
+    {
+      "close": 14.31,
+      "high": 14.31,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:23:00",
+      "turnover": 2506597.0,
+      "volume": 175200
+    },
+    {
+      "close": 14.32,
+      "high": 14.32,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:24:00",
+      "turnover": 1265202.0,
+      "volume": 88400
+    },
+    {
+      "close": 14.31,
+      "high": 14.32,
+      "low": 14.31,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:25:00",
+      "turnover": 2837969.0,
+      "volume": 198300
+    },
+    {
+      "close": 14.3,
+      "high": 14.31,
+      "low": 14.3,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:26:00",
+      "turnover": 1456223.0,
+      "volume": 101800
+    },
+    {
+      "close": 14.28,
+      "high": 14.3,
+      "low": 14.28,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:27:00",
+      "turnover": 8422878.0,
+      "volume": 589300
+    },
+    {
+      "close": 14.24,
+      "high": 14.29,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:28:00",
+      "turnover": 11578436.0,
+      "volume": 812000
+    },
+    {
+      "close": 14.23,
+      "high": 14.25,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:29:00",
+      "turnover": 3763967.999,
+      "volume": 264400
+    },
+    {
+      "close": 14.25,
+      "high": 14.25,
+      "low": 14.21,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:30:00",
+      "turnover": 8984637.9658,
+      "volume": 631400
+    },
+    {
+      "close": 14.23,
+      "high": 14.26,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:31:00",
+      "turnover": 3244169.0,
+      "volume": 227700
+    },
+    {
+      "close": 14.25,
+      "high": 14.26,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:32:00",
+      "turnover": 2350262.9961,
+      "volume": 165000
+    },
+    {
+      "close": 14.27,
+      "high": 14.28,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:33:00",
+      "turnover": 3760202.0059,
+      "volume": 263500
+    },
+    {
+      "close": 14.27,
+      "high": 14.3,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:34:00",
+      "turnover": 5884781.0049,
+      "volume": 411900
+    },
+    {
+      "close": 14.26,
+      "high": 14.28,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:35:00",
+      "turnover": 2333714.0,
+      "volume": 163500
+    },
+    {
+      "close": 14.27,
+      "high": 14.28,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:36:00",
+      "turnover": 2104945.0,
+      "volume": 147500
+    },
+    {
+      "close": 14.24,
+      "high": 14.27,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:37:00",
+      "turnover": 2900926.0,
+      "volume": 203500
+    },
+    {
+      "close": 14.29,
+      "high": 14.31,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:38:00",
+      "turnover": 8019315.0117,
+      "volume": 561600
+    },
+    {
+      "close": 14.28,
+      "high": 14.3,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:39:00",
+      "turnover": 1833218.001,
+      "volume": 128400
+    },
+    {
+      "close": 14.25,
+      "high": 14.27,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:40:00",
+      "turnover": 1483163.0,
+      "volume": 104000
+    },
+    {
+      "close": 14.26,
+      "high": 14.27,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:41:00",
+      "turnover": 1144591.0,
+      "volume": 80300
+    },
+    {
+      "close": 14.25,
+      "high": 14.26,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:42:00",
+      "turnover": 1510922.0,
+      "volume": 106000
+    },
+    {
+      "close": 14.24,
+      "high": 14.26,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:43:00",
+      "turnover": 3503207.0,
+      "volume": 245800
+    },
+    {
+      "close": 14.25,
+      "high": 14.25,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:44:00",
+      "turnover": 1321864.0,
+      "volume": 92800
+    },
+    {
+      "close": 14.25,
+      "high": 14.26,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:45:00",
+      "turnover": 1862157.0,
+      "volume": 130700
+    },
+    {
+      "close": 14.28,
+      "high": 14.28,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:46:00",
+      "turnover": 1834766.0,
+      "volume": 128600
+    },
+    {
+      "close": 14.27,
+      "high": 14.28,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:47:00",
+      "turnover": 3299326.0098,
+      "volume": 231200
+    },
+    {
+      "close": 14.26,
+      "high": 14.28,
+      "low": 14.26,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:48:00",
+      "turnover": 2313864.0156,
+      "volume": 162200
+    },
+    {
+      "close": 14.25,
+      "high": 14.27,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:49:00",
+      "turnover": 1614014.0,
+      "volume": 113200
+    },
+    {
+      "close": 14.26,
+      "high": 14.26,
+      "low": 14.25,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:50:00",
+      "turnover": 1090429.0,
+      "volume": 76500
+    },
+    {
+      "close": 14.23,
+      "high": 14.26,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:51:00",
+      "turnover": 7448469.998,
+      "volume": 522900
+    },
+    {
+      "close": 14.22,
+      "high": 14.24,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:52:00",
+      "turnover": 5083090.65,
+      "volume": 357303
+    },
+    {
+      "close": 14.25,
+      "high": 14.25,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:53:00",
+      "turnover": 1738946.0008,
+      "volume": 122200
+    },
+    {
+      "close": 14.25,
+      "high": 14.26,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:54:00",
+      "turnover": 2689645.9971,
+      "volume": 188800
+    },
+    {
+      "close": 14.25,
+      "high": 14.25,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:55:00",
+      "turnover": 1123886.0,
+      "volume": 78900
+    },
+    {
+      "close": 14.25,
+      "high": 14.25,
+      "low": 14.24,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:56:00",
+      "turnover": 1139563.0,
+      "volume": 80000
+    },
+    {
+      "close": 14.24,
+      "high": 14.25,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:57:00",
+      "turnover": 1513542.0,
+      "volume": 106300
+    },
+    {
+      "close": 14.23,
+      "high": 14.24,
+      "low": 14.23,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:58:00",
+      "turnover": 1611020.998,
+      "volume": 113200
+    },
+    {
+      "close": 14.22,
+      "high": 14.24,
+      "low": 14.22,
+      "source": "akshare",
+      "timestamp": "2026-10-16T13:59:00",
+      "turnover": 4285453.3348,
+      "volume": 301297
+    },
+    {
+      "close": 14.2,
+      "high": 14.22,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:00:00",
+      "turnover": 4876555.0001,
+      "volume": 343200
+    },
+    {
+      "close": 14.19,
+      "high": 14.21,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:01:00",
+      "turnover": 8048758.0,
+      "volume": 566800
+    },
+    {
+      "close": 14.19,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:02:00",
+      "turnover": 5775109.0,
+      "volume": 407000
+    },
+    {
+      "close": 14.2,
+      "high": 14.2,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:03:00",
+      "turnover": 7096810.0,
+      "volume": 500100
+    },
+    {
+      "close": 14.21,
+      "high": 14.21,
+      "low": 14.19,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:04:00",
+      "turnover": 7648354.0,
+      "volume": 538600
+    },
+    {
+      "close": 14.21,
+      "high": 14.21,
+      "low": 14.2,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:05:00",
+      "turnover": 2498104.0,
+      "volume": 175900
+    },
+    {
+      "close": 14.18,
+      "high": 14.21,
+      "low": 14.18,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:06:00",
+      "turnover": 6447762.0,
+      "volume": 454500
+    },
+    {
+      "close": 14.17,
+      "high": 14.18,
+      "low": 14.16,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:07:00",
+      "turnover": 6652338.0,
+      "volume": 469400
+    },
+    {
+      "close": 14.17,
+      "high": 14.18,
+      "low": 14.16,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:08:00",
+      "turnover": 1893556.0,
+      "volume": 133600
+    },
+    {
+      "close": 14.16,
+      "high": 14.18,
+      "low": 14.16,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:09:00",
+      "turnover": 2893381.0,
+      "volume": 204200
+    },
+    {
+      "close": 14.16,
+      "high": 14.17,
+      "low": 14.16,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:10:00",
+      "turnover": 2716318.0,
+      "volume": 191800
+    },
+    {
+      "close": 14.15,
+      "high": 14.17,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:11:00",
+      "turnover": 3153279.0,
+      "volume": 222700
+    },
+    {
+      "close": 14.16,
+      "high": 14.16,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:12:00",
+      "turnover": 3026154.0,
+      "volume": 213800
+    },
+    {
+      "close": 14.16,
+      "high": 14.16,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:13:00",
+      "turnover": 3337473.0,
+      "volume": 235800
+    },
+    {
+      "close": 14.17,
+      "high": 14.17,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:14:00",
+      "turnover": 3442917.0498,
+      "volume": 243107
+    },
+    {
+      "close": 14.16,
+      "high": 14.18,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:15:00",
+      "turnover": 9357038.0,
+      "volume": 660700
+    },
+    {
+      "close": 14.16,
+      "high": 14.16,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:16:00",
+      "turnover": 3197529.9941,
+      "volume": 225900
+    },
+    {
+      "close": 14.17,
+      "high": 14.17,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:17:00",
+      "turnover": 2102981.9971,
+      "volume": 148500
+    },
+    {
+      "close": 14.16,
+      "high": 14.17,
+      "low": 14.16,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:18:00",
+      "turnover": 4629312.0,
+      "volume": 326800
+    },
+    {
+      "close": 14.15,
+      "high": 14.17,
+      "low": 14.15,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:19:00",
+      "turnover": 4215596.9965,
+      "volume": 297700
+    },
+    {
+      "close": 14.13,
+      "high": 14.16,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:20:00",
+      "turnover": 11310647.9222,
+      "volume": 799693
+    },
+    {
+      "close": 14.11,
+      "high": 14.13,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:21:00",
+      "turnover": 6545924.0,
+      "volume": 463800
+    },
+    {
+      "close": 14.14,
+      "high": 14.14,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:22:00",
+      "turnover": 4819322.0,
+      "volume": 341300
+    },
+    {
+      "close": 14.13,
+      "high": 14.14,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:23:00",
+      "turnover": 2695426.001,
+      "volume": 190800
+    },
+    {
+      "close": 14.14,
+      "high": 14.14,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:24:00",
+      "turnover": 2417651.0002,
+      "volume": 171100
+    },
+    {
+      "close": 14.13,
+      "high": 14.14,
+      "low": 14.13,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:25:00",
+      "turnover": 2976404.0107,
+      "volume": 210600
+    },
+    {
+      "close": 14.13,
+      "high": 14.14,
+      "low": 14.13,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:26:00",
+      "turnover": 2204525.0032,
+      "volume": 156000
+    },
+    {
+      "close": 14.12,
+      "high": 14.13,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:27:00",
+      "turnover": 3209036.0,
+      "volume": 227200
+    },
+    {
+      "close": 14.14,
+      "high": 14.14,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:28:00",
+      "turnover": 2432205.0,
+      "volume": 172100
+    },
+    {
+      "close": 14.13,
+      "high": 14.14,
+      "low": 14.12,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:29:00",
+      "turnover": 3633080.0,
+      "volume": 257200
+    },
+    {
+      "close": 14.11,
+      "high": 14.13,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:30:00",
+      "turnover": 4615635.0,
+      "volume": 327000
+    },
+    {
+      "close": 14.12,
+      "high": 14.12,
+      "low": 14.1,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:31:00",
+      "turnover": 7835587.0,
+      "volume": 555300
+    },
+    {
+      "close": 14.12,
+      "high": 14.12,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:32:00",
+      "turnover": 3805394.0,
+      "volume": 269600
+    },
+    {
+      "close": 14.14,
+      "high": 14.15,
+      "low": 14.11,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:33:00",
+      "turnover": 4155838.0,
+      "volume": 294000
+    },
+    {
+      "close": 14.11,
+      "high": 14.14,
+      "low": 14.1,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:34:00",
+      "turnover": 9880303.0,
+      "volume": 699600
+    },
+    {
+      "close": 14.09,
+      "high": 14.11,
+      "low": 14.08,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:35:00",
+      "turnover": 14077026.8215,
+      "volume": 998398
+    },
+    {
+      "close": 14.07,
+      "high": 14.09,
+      "low": 14.06,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:36:00",
+      "turnover": 10741455.9922,
+      "volume": 763100
+    },
+    {
+      "close": 14.05,
+      "high": 14.07,
+      "low": 14.05,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:37:00",
+      "turnover": 14969573.0003,
+      "volume": 1065000
+    },
+    {
+      "close": 14.02,
+      "high": 14.06,
+      "low": 14.02,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:38:00",
+      "turnover": 9523166.0039,
+      "volume": 678600
+    },
+    {
+      "close": 14.04,
+      "high": 14.04,
+      "low": 14.01,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:39:00",
+      "turnover": 10414654.0518,
+      "volume": 742800
+    },
+    {
+      "close": 14.01,
+      "high": 14.04,
+      "low": 14.01,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:40:00",
+      "turnover": 8342522.0137,
+      "volume": 594900
+    },
+    {
+      "close": 14.01,
+      "high": 14.02,
+      "low": 14.0,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:41:00",
+      "turnover": 14501162.0,
+      "volume": 1035300
+    },
+    {
+      "close": 13.98,
+      "high": 14.01,
+      "low": 13.98,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:42:00",
+      "turnover": 19549392.999,
+      "volume": 1396500
+    },
+    {
+      "close": 13.95,
+      "high": 13.99,
+      "low": 13.95,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:43:00",
+      "turnover": 9197001.9543,
+      "volume": 658100
+    },
+    {
+      "close": 14.0,
+      "high": 14.01,
+      "low": 13.94,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:44:00",
+      "turnover": 16754974.9763,
+      "volume": 1199000
+    },
+    {
+      "close": 14.0,
+      "high": 14.01,
+      "low": 13.98,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:45:00",
+      "turnover": 10284924.0,
+      "volume": 734800
+    },
+    {
+      "close": 14.0,
+      "high": 14.01,
+      "low": 13.98,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:46:00",
+      "turnover": 14556926.9941,
+      "volume": 1040200
+    },
+    {
+      "close": 14.0,
+      "high": 14.0,
+      "low": 13.98,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:47:00",
+      "turnover": 7673283.0,
+      "volume": 548300
+    },
+    {
+      "close": 14.01,
+      "high": 14.01,
+      "low": 13.99,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:48:00",
+      "turnover": 5575276.0,
+      "volume": 398200
+    },
+    {
+      "close": 13.99,
+      "high": 14.01,
+      "low": 13.99,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:49:00",
+      "turnover": 10552752.0,
+      "volume": 753900
+    },
+    {
+      "close": 13.99,
+      "high": 14.0,
+      "low": 13.98,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:50:00",
+      "turnover": 7340126.999,
+      "volume": 524700
+    },
+    {
+      "close": 13.99,
+      "high": 14.0,
+      "low": 13.98,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:51:00",
+      "turnover": 7903887.998,
+      "volume": 564900
+    },
+    {
+      "close": 14.0,
+      "high": 14.01,
+      "low": 13.99,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:52:00",
+      "turnover": 9989052.0,
+      "volume": 713500
+    },
+    {
+      "close": 14.02,
+      "high": 14.02,
+      "low": 14.0,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:53:00",
+      "turnover": 7879290.001,
+      "volume": 562400
+    },
+    {
+      "close": 14.01,
+      "high": 14.02,
+      "low": 14.0,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:54:00",
+      "turnover": 9014102.0,
+      "volume": 643600
+    },
+    {
+      "close": 14.0,
+      "high": 14.01,
+      "low": 14.0,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:55:00",
+      "turnover": 11001567.0,
+      "volume": 785600
+    },
+    {
+      "close": 14.02,
+      "high": 14.02,
+      "low": 14.0,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:56:00",
+      "turnover": 11047401.002,
+      "volume": 788600
+    },
+    {
+      "close": 14.03,
+      "high": 14.03,
+      "low": 14.01,
+      "source": "akshare",
+      "timestamp": "2026-10-16T14:57:00",
+      "turnover": 16659579.8386,
+      "volume": 1188476
+    },
+    {
+      "close": 14.03,
+      "high": 14.03,
+      "low": 14.03,
+      "source": "akshare",
+      "timestamp": "2026-10-16T15:00:00",
+      "turnover": 21611713.7385,
+      "volume": 1540393
+    }
+  ],
+  "intraday_vwap": {
+    "adjustment_mode": "forward",
+    "algorithm": "intraday_minute_vwap",
+    "algorithm_version": "1.0.0",
+    "calculated_at": "2026-10-16T16:58:36.987513+00:00",
+    "confidence": 1.0,
+    "data_date": "2026-10-16",
+    "error": null,
+    "input_digest": "46b01d256f5e96ffee4786c7720b9e19275ac179bcec06a32206ad6f21219b3d",
+    "name": "intraday_vwap",
+    "parameters": {
+      "epsilon_pct": 0.0,
+      "window": 30
+    },
+    "status": "ok",
+    "values": {
+      "bar_count": 238,
+      "day_vwap": 14.234690891894349,
+      "last_above_vwap": false,
+      "last_close": 14.03,
+      "left_low": true,
+      "session_low": 13.94,
+      "source_status": "single_source",
+      "sources": [
+        "akshare"
+      ],
+      "tail_repaired": false,
+      "vwap_basis": "turnover",
+      "window_bars": 30,
+      "window_vwap": 14.02594356421188
+    },
+    "window": 30
+  },
+  "intraday_vwap_algorithm_version": "1.0.0",
+  "sample": "p2_4_intraday_vwap",
+  "source": "akshare",
+  "symbol": "002185.SZ",
+  "trade_date": "2026-10-16",
+  "window": 30
+}

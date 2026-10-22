@@ -1,0 +1,161 @@
+{
+  "backtest": {
+    "allowed_market_regimes": [
+      "trend",
+      "range"
+    ],
+    "path": "docs/v2/implementation-plan/evidence/ma5-scoped-freeze-2026-09-08/backtest-ma5/report.json",
+    "sha256": "4088afde7f1664c83c5f5b1ea7a8013f7493761bbc76cc6539cccf8e4d3004d4",
+    "strategy_id": "ma5_pullback_right_side",
+    "strategy_version": "1.0.0"
+  },
+  "benchmark_slice": {
+    "adjust": "none",
+    "end": "2026-09-08",
+    "row_count": 409,
+    "sha256": "ec35151cac897c8d27cac9bff40dae79149a83fca3c4c98d80817c6985bcfe26",
+    "source": "hithink",
+    "start": "2025-01-02",
+    "symbols": [
+      "000001.SH"
+    ],
+    "table": "index_daily_bars"
+  },
+  "combined_slice_sha256": "04d1a0f05a4b24b4e077a0fe15b093e0e7c186e6bf1e945a27228782f9833485",
+  "database_path": "data/panfeng.duckdb",
+  "digest_contract": {
+    "algorithm": "sha256",
+    "columns": [
+      "thscode",
+      "trade_date",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume",
+      "source",
+      "adjust"
+    ],
+    "date_encoding": "ISO-8601",
+    "encoding": "canonical-json-array",
+    "ordering": [
+      "thscode",
+      "trade_date"
+    ]
+  },
+  "freeze_date": "2026-09-08",
+  "offline": true,
+  "preregistration_artifact": {
+    "forward_start_after": "2026-09-08",
+    "freeze_date": "2026-09-08",
+    "git_commit_sha": "bd6faee559530d62a91eab5193df813db8e679bb",
+    "git_commit_time": "2026-09-08T15:09:11+08:00",
+    "lifecycle_scope": {
+      "market_regime": "trend_or_range",
+      "position": "starter_only",
+      "sector_stage": "not_applicable",
+      "setup": "ma5_pullback_right_side"
+    },
+    "path": "docs/v2/implementation-plan/scoped-promotion/ma5-preregistration.json",
+    "registration_date": "2026-09-08",
+    "sha256": "51d3be9781de092bc2fcef6d6a06d214f5981b8ad57ff13b1df845e5b06277b3",
+    "strategy_id": "ma5_pullback_right_side",
+    "strategy_version": "1.0.0"
+  },
+  "purpose": "task7_scoped_promotion_freeze",
+  "raw_source_provenance_at_freeze": {
+    "000001.SH": {
+      "checked_at": "2026-09-08T17:14:29.794388+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:9303c0bf867b7a84cb2ce0e129ca912d9df3564e42d8d169e06ae1685f90185d",
+      "raw_path": "data/raw/hithink/index.history/95bbddaf7aaaf5e8-20260908T013047363919Z-03802a71baf046169dda43440794d8ae.json",
+      "reason_codes": []
+    },
+    "000426.SZ": {
+      "checked_at": "2026-09-08T17:14:38.948243+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:f8513d43355c38bbb21f91ac969a62d3a71554a5529c173bd0d58abb0f167889",
+      "raw_path": "data/raw/hithink/market.history/aca0488a439565f3-20260908T091438926930Z-8356e773ebc34743ac3d744225bedfdc.json",
+      "reason_codes": []
+    },
+    "000603.SZ": {
+      "checked_at": "2026-09-08T17:14:37.548149+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:f3ae44b13b8db760a79738d0d330a91f3aba22875f46b3157e4e01ac2515ce9b",
+      "raw_path": "data/raw/hithink/market.history/d0c3d9539922ce25-20260908T091437520569Z-33dba8193ef94eebbfbdc3124c7d5bbc.json",
+      "reason_codes": []
+    },
+    "002156.SZ": {
+      "checked_at": "2026-09-08T17:14:45.977550+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:0fd5175bfd27798db344740be4cbfd400b807c851a155ef543c080dca14941b0",
+      "raw_path": "data/raw/hithink/market.history/ba7f93ddbe4c0cf0-20260908T091445955326Z-fa39e7dddd594e20a910a641e218b417.json",
+      "reason_codes": []
+    },
+    "002185.SZ": {
+      "checked_at": "2026-09-08T17:14:41.726093+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:1c83a889eb3ae9bb5776861c8515062353147ee6c212f591f6cb95165fee7fcb",
+      "raw_path": "data/raw/hithink/market.history/48c313ede359982a-20260908T091441705372Z-035441798604457085960534c3919fd2.json",
+      "reason_codes": []
+    },
+    "002837.SZ": {
+      "checked_at": "2026-09-08T17:14:47.427419+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:eb5cbe1033b80ab190887f111f066daa13abef06d64f1e5be577633e95524532",
+      "raw_path": "data/raw/hithink/market.history/5040510dbfb93e62-20260908T091447401088Z-5260b553ca43410da10678d411799ee4.json",
+      "reason_codes": []
+    },
+    "600183.SH": {
+      "checked_at": "2026-09-08T17:14:43.081743+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:2e851b78c33aac05885f17e55d5cd89305d1dbd020c40bb3c16a79f0868f96af",
+      "raw_path": "data/raw/hithink/market.history/51587a54d8bb3209-20260908T091443059430Z-a39ef9292c3440be8630b964ce71d5cf.json",
+      "reason_codes": []
+    },
+    "600584.SH": {
+      "checked_at": "2026-09-08T17:14:44.529875+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:384076693e23c86c5097f92b3f4ea04ee9213bbf3962b96f7a09e5caafbd24bb",
+      "raw_path": "data/raw/hithink/market.history/698b260ce769b820-20260908T091444505300Z-aae81925c29445a9b725057fd0c3bfa5.json",
+      "reason_codes": []
+    },
+    "601899.SH": {
+      "checked_at": "2026-09-08T17:14:40.353954+08:00",
+      "data_date": "2026-09-08",
+      "raw_content_hash": "sha256:570b267d4e0cd03e65adc608ce3068782b2d641d32b82920590a078db476ef7f",
+      "raw_path": "data/raw/hithink/market.history/b8ab89de352cdd59-20260908T091440329208Z-9b3fb4e151484ac8a78280120fe9aa66.json",
+      "reason_codes": []
+    }
+  },
+  "research_only": true,
+  "schema_version": 1,
+  "stock_slice": {
+    "adjust": "forward",
+    "end": "2026-09-08",
+    "row_count": 3262,
+    "sha256": "5bfb68d03fa6421558b1785cbbead69c9d2d12986f78d1a2ba862d535ae8e621",
+    "source": "hithink",
+    "start": "2025-01-02",
+    "symbols": [
+      "000426.SZ",
+      "000603.SZ",
+      "002156.SZ",
+      "002185.SZ",
+      "002837.SZ",
+      "600183.SH",
+      "600584.SH",
+      "601899.SH"
+    ],
+    "table": "daily_bars"
+  },
+  "watchlist": {
+    "groups": [
+      "metals",
+      "technology_holdings",
+      "communication_liquid_cooling"
+    ],
+    "path": "configs/watchlist.yaml",
+    "sha256": "d70e8bceafa67e467238e3d9e06714787f89f668b4ef9c768a6cf798b85ea8dd"
+  }
+}

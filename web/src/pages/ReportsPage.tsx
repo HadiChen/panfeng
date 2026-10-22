@@ -2,7 +2,6 @@ import {
   Button,
   DatePicker,
   Empty,
-  Form,
   Select,
   Space,
   Table,
@@ -14,7 +13,14 @@ import { useSearchParams } from "react-router-dom";
 import type { ReportFilters } from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
-import { ErrorState, LoadingState, PageFrame, ReportLink } from "./shared";
+import {
+  ErrorState,
+  LoadingState,
+  PageFrame,
+  QueryPanel,
+  ReportLink,
+  V1ArchiveNotice,
+} from "./shared";
 
 const cursorHistoryKey = "_cursor_history";
 
@@ -135,14 +141,43 @@ export function ReportsPage() {
         </Button>
       }
     >
-      <Form layout="horizontal" aria-label="日报筛选">
-        <Form.Slot label="开始日期">
-          <span id="reports-date-from-label" hidden>
+      <V1ArchiveNotice />
+      <QueryPanel
+        ariaLabel="日报筛选"
+        actions={
+          <>
+            <Button type="primary" theme="solid" onClick={applyFilters}>
+              应用筛选
+            </Button>
+            <Button
+              type="tertiary"
+              onClick={() => {
+                updateDraft({
+                  tradeDateFrom: "",
+                  tradeDateTo: "",
+                  session: "",
+                  decisionStatus: "",
+                });
+                setParams(new URLSearchParams());
+              }}
+            >
+              清除筛选
+            </Button>
+          </>
+        }
+      >
+        <div className="query-field">
+          <span
+            className="query-field-label"
+            id="reports-trade-date-from-label"
+          >
             开始日期
           </span>
           <DatePicker
-            aria-label="日期选择器"
+            aria-labelledby="reports-trade-date-from-label"
+            className="query-control"
             inputReadOnly={false}
+            style={{ width: "100%" }}
             type="date"
             format="yyyy-MM-dd"
             value={draft.tradeDateFrom || undefined}
@@ -154,14 +189,16 @@ export function ReportsPage() {
               }))
             }
           />
-        </Form.Slot>
-        <Form.Slot label="结束日期">
-          <span id="reports-date-to-label" hidden>
+        </div>
+        <div className="query-field">
+          <span className="query-field-label" id="reports-trade-date-to-label">
             结束日期
           </span>
           <DatePicker
-            aria-label="日期选择器"
+            aria-labelledby="reports-trade-date-to-label"
+            className="query-control"
             inputReadOnly={false}
+            style={{ width: "100%" }}
             type="date"
             format="yyyy-MM-dd"
             value={draft.tradeDateTo || undefined}
@@ -173,14 +210,16 @@ export function ReportsPage() {
               }))
             }
           />
-        </Form.Slot>
-        <Form.Slot label="时段">
-          <span id="reports-session-filter-label" hidden>
-            时段筛选
+        </div>
+        <label className="query-field" htmlFor="reports-session-filter">
+          <span className="query-field-label" id="reports-session-filter-label">
+            时段
           </span>
           <Select
             aria-labelledby="reports-session-filter-label"
+            className="query-control"
             data-testid="reports-session-filter"
+            id="reports-session-filter"
             value={draft.session || undefined}
             placeholder="全部时段"
             showClear
@@ -195,14 +234,19 @@ export function ReportsPage() {
               }))
             }
           />
-        </Form.Slot>
-        <Form.Slot label="决策状态">
-          <span id="reports-decision-status-filter-label" hidden>
-            决策状态筛选
+        </label>
+        <label className="query-field" htmlFor="reports-decision-status-filter">
+          <span
+            className="query-field-label"
+            id="reports-decision-status-filter-label"
+          >
+            决策状态
           </span>
           <Select
             aria-labelledby="reports-decision-status-filter-label"
+            className="query-control"
             data-testid="reports-decision-status-filter"
+            id="reports-decision-status-filter"
             value={draft.decisionStatus || undefined}
             placeholder="全部状态"
             showClear
@@ -218,27 +262,8 @@ export function ReportsPage() {
               }))
             }
           />
-        </Form.Slot>
-        <Space>
-          <Button type="primary" theme="solid" onClick={applyFilters}>
-            应用筛选
-          </Button>
-          <Button
-            type="tertiary"
-            onClick={() => {
-              updateDraft({
-                tradeDateFrom: "",
-                tradeDateTo: "",
-                session: "",
-                decisionStatus: "",
-              });
-              setParams(new URLSearchParams());
-            }}
-          >
-            清除筛选
-          </Button>
-        </Space>
-      </Form>
+        </label>
+      </QueryPanel>
 
       {query.isLoading ? (
         <LoadingState label="正在读取日报列表" />
