@@ -134,13 +134,28 @@ manifest.json 与五维验收阈值），重放 `conda run --no-capture-output -
 候选池 Step 8 需要 ≥3 个真实交易日的验收样本，随交易日自然累积，
 不伪造、不催促。每个真实交易日后检查一次候选池字段在报告中的产出。
 
-### P2-1 数据宽度扩展（决定因子/轮动两族有没有未来）
+### P2-1 数据宽度扩展 → 已立项为三族实施计划（2026-10-22 更新）
+
+原计划条目（存档）：
 
 - 全市场日线历史摄取（当前截面因子只有 21 只，业务上无意义）。
 - 行业指数从 13 扩到 320 目录（轮动族前提）。
 - ETF 可交易性（回测引擎当前只支持股票 daily_bars）。
 - 竞价快照（事件/日内族缺腿）。
 - **缓做**：筹码分布、基本面因子、ML 启用——当前瓶颈是"不交易"，不是"不够聪明"。
+
+**2026-10-22 用户决策**：不再冻结，按 因子族 → 轮动族 → 事件日内族 顺序实施
+（按工作量从小到大排序；文档先行一次落齐，代码串行，前一族验收合并后才启动下一族）。
+分支 `codex/strategy-family-expansion`，计划目录
+`docs/v2/implementation-plan/strategy-families/`：
+
+- [因子族实施计划](../v2/implementation-plan/strategy-families/factor-family-plan.md)：状态 待启动。
+- [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 待启动（等因子族验收）；首日有三项口径决策需用户拍板（行业口径 / 指数 vs ETF 主锚 / ETF 覆盖范围）。
+- [事件日内族实施计划](../v2/implementation-plan/strategy-families/event-intraday-family-plan.md)：状态 待启动（等轮动族验收）；Task 0 数据源可行性为硬门，竞价快照历史不可回补时按预注册规则降级或挂起。
+
+三族通用约束（通用条款见计划目录 README）：research-only 与 fail-closed 边界不变；
+不动趋势族契约；跨族冲突裁决与族间仓位分配属于共享接缝，单族开发期一律不碰；
+首笔真实交易前三族全部能力均为观察层。
 
 ## 四、合理沉默期锚（P0-3 已填回，2026-10-22）
 
