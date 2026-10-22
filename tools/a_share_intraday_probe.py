@@ -748,18 +748,56 @@ def _summarize_aligned_sources(
                     # 注意用 shared_points：累计 VWAP 的起算锚（anchor）属于计量基准，
                     # 落在共同窗口之外，不应参与极值。
                     extreme_points = shared_points or points
-                    full_high = max(
+                    path_high = max(
                         point.high if point.high is not None else point.price
                         for point in extreme_points
                     )
-                    full_low = min(
+                    path_low = min(
                         point.low if point.low is not None else point.price
                         for point in extreme_points
                     )
+                    # 口径统一：fetch_tencent 的 high/low 来自 qt 快照官方高低点，
+                    # 而腾讯分钟接口只有价格序列 —— 若在这里用「分钟收盘价最大值」
+                    # 覆盖，双源比较就变成「腾讯代理口径 vs 东财官方 OHLC」，日内
+                    # 极值发生在分钟内部时的口径差会被当成供应商分歧 fail-closed
+                    # 拒掉（2026-10-21 600183.SH 实测：qt 官方与 akshare OHLC 分毫
+                    # 不差，代理口径却差 0.26%）。官方极值只在快照恰好覆盖共同窗口
+                    # （quote_time == common_end）且包含路径极值（官方 high >= 路径
+                    # 最大价、官方 low <= 路径最小价，违反即快照陈旧）时保留；其余
+                    # 情况回退上面的对齐点重算，不做半官方半代理的混合口径。
+                    raw_official_high = source.get("high")
+                    raw_official_low = source.get("low")
+                    official_high = (
+                        float(raw_official_high)
+                        if isinstance(raw_official_high, Real)
+                        and not isinstance(raw_official_high, bool)
+                        else None
+                    )
+                    official_low = (
+                        float(raw_official_low)
+                        if isinstance(raw_official_low, Real)
+                        and not isinstance(raw_official_low, bool)
+                        else None
+                    )
+                    official_pair_usable = (
+                        source.get("quote_time") == common_end
+                        and official_high is not None
+                        and official_low is not None
+                        and official_high >= path_high
+                        and official_low <= path_low
+                    )
                     source["points"] = points
                     source["last_price"] = points[-1].price
-                    source["high"] = full_high
-                    source["low"] = full_low
+                    if (
+                        official_pair_usable
+                        and official_high is not None
+                        and official_low is not None
+                    ):
+                        source["high"] = official_high
+                        source["low"] = official_low
+                    else:
+                        source["high"] = path_high
+                        source["low"] = path_low
                     source["quote_time"] = common_end
                     normalized.append((source, cumulative))
                 if normalized:

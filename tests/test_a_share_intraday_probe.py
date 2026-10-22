@@ -383,6 +383,220 @@ def test_summary_extremes_come_from_the_aligned_point_series():
     assert cross_validate(summaries, expected_date="20260915")["status"] == "available"
 
 
+def test_aligned_extremes_keep_official_quote_values_when_window_matches():
+    """钉住什么：qt 快照恰好覆盖共同窗口时，腾讯侧官方极值必须保留。
+
+    为什么：fetch_tencent 填的 high/low 来自 qt 快照官方高低点（quote[33]/[34]），
+    但 _summarize_aligned_sources 此后无条件用对齐点的 price 序列重算覆盖。
+    腾讯分钟接口只有价格没有 OHLC，「分钟收盘价最大值」系统性低估真实日内极值
+    （极值常发生在分钟内部），于是双源比较变成「腾讯代理口径 vs 东财官方口径」
+    —— 口径差被当成供应商分歧 fail-closed 拒掉（2026-10-21 600183.SH 实测：
+    qt 官方 high=124.18 与 akshare OHLC high=124.18 分毫不差，代理口径 123.86
+    却差 0.2584% 触发 conflict）。
+
+    修正语义：官方极值只在 quote_time == common_end（快照恰好覆盖共同窗口）
+    且官方极值包含路径极值（high >= 路径最大价、low <= 路径最小价，否则说明
+    快照陈旧）时保留；其余情况回退 f113d16 的对齐点重算。本用例的两源官方
+    极值一致、但路径代理不同 —— 修正后必须 available。
+    """
+
+    def tencent_points(minutes: list[int]) -> list[MinutePoint]:
+        return [
+            MinutePoint(
+                time=f"10{minute:02d}00",
+                price=10.0,
+                volume=100,
+                amount=100000.0,
+            )
+            for minute in minutes
+        ]
+
+    def akshare_points(minutes: list[int]) -> list[MinutePoint]:
+        # 东财分钟 K 自带真 OHLC：日内极值发生在分钟内部（10.5 / 9.8），
+        # 不落在任何分钟收盘价上
+        return [
+            MinutePoint(
+                time=f"10{minute:02d}00",
+                price=10.0,
+                volume=100,
+                amount=100000.0,
+                open=10.0,
+                high=10.5,
+                low=9.8,
+                close=10.0,
+            )
+            for minute in minutes
+        ]
+
+    minutes = list(range(0, 46))
+    summaries = _summarize_aligned_sources(
+        [
+            (
+                {
+                    "source": "tencent",
+                    "date": "20260915",
+                    "quote_time": "104500",
+                    "points": tencent_points(minutes),
+                    "high": 10.5,
+                    "low": 9.8,
+                },
+                True,
+            ),
+            (
+                {
+                    "source": "akshare",
+                    "date": "20260915",
+                    "points": akshare_points(minutes),
+                    "high": 10.5,
+                    "low": 9.8,
+                },
+                False,
+            ),
+        ]
+    )
+
+    by_source = {item["source"]: item for item in summaries}
+    tencent = by_source["tencent"]
+    akshare = by_source["akshare"]
+
+    # 腾讯侧保留 qt 官方极值，而不是被降级成分钟收盘价代理
+    assert tencent["high"] == 10.5
+    assert tencent["low"] == 9.8
+    # 官方极值不在分钟边界上 → 无分钟时间戳可报，只能报 quote
+    assert tencent["high_time"] == "quote"
+    assert tencent["low_time"] == "quote"
+    # akshare 侧本就是分钟 OHLC 汇总，行为不变
+    assert akshare["high"] == 10.5
+    assert akshare["low"] == 9.8
+
+    validation = cross_validate(summaries, expected_date="20260915")
+    assert validation["status"] == "available"
+    assert validation["allowed_for_signal"] is True
+    assert validation["high_diff_pct"] == 0.0
+    assert validation["low_diff_pct"] == 0.0
+
+
+def test_aligned_extremes_fall_back_when_official_quote_stale():
+    """钉住什么：qt 官方极值必须包含路径极值，违反即快照陈旧，回退路径重算。
+
+    qt high < 分钟价最大值在物理上不可能（当日最高价不可能低于已成交的分钟
+    收盘价）—— 出现即说明 qt 快照滞后于分钟序列，此时官方值不可信，按
+    f113d16 的自洁语义从对齐点重算，fail-closed 不猜。
+    """
+
+    def points(minutes: list[int]) -> list[MinutePoint]:
+        return [
+            MinutePoint(
+                time=f"10{minute:02d}00",
+                price=10.0,
+                volume=100,
+                amount=100000.0,
+            )
+            for minute in minutes
+        ]
+
+    summaries = _summarize_aligned_sources(
+        [
+            (
+                {
+                    "source": "tencent",
+                    "date": "20260915",
+                    "quote_time": "104500",
+                    "points": points(list(range(0, 46))),
+                    # 官方 high 9.9 < 路径最大价 10.0：快照陈旧
+                    "high": 9.9,
+                    "low": 9.8,
+                },
+                True,
+            ),
+            (
+                {
+                    "source": "akshare",
+                    "date": "20260915",
+                    "points": points(list(range(0, 46))),
+                    "high": 10.0,
+                    "low": 9.8,
+                },
+                False,
+            ),
+        ]
+    )
+
+    by_source = {item["source"]: item for item in summaries}
+    tencent = by_source["tencent"]
+    # 快照陈旧 → 整体回退（不做半官方半代理的混合口径）
+    assert tencent["high"] == 10.0
+    assert tencent["low"] == 10.0
+
+
+def test_aligned_extremes_fall_back_when_quote_snapshot_exceeds_common_window():
+    """钉住什么：qt 快照时刻晚于共同窗口（对端源滞后）时不得使用官方极值。
+
+    qt 快照的高低点覆盖到 quote_time 为止；common_end 是两源共同窗口的终点。
+    快照范围超出共同窗口时（例如 akshare 慢一分钟），官方极值可能包含对端
+    窗口之外的行情，直接比较等于拿不对齐的数据判定对齐结果 —— 回退路径重算。
+    """
+
+    def tencent_points(minutes: list[int]) -> list[MinutePoint]:
+        return [
+            MinutePoint(
+                time=f"10{minute:02d}00",
+                price=10.0,
+                volume=100,
+                amount=100000.0,
+            )
+            for minute in minutes
+        ]
+
+    def akshare_points(minutes: list[int]) -> list[MinutePoint]:
+        return [
+            MinutePoint(
+                time=f"10{minute:02d}00",
+                price=10.0,
+                volume=100,
+                amount=100000.0,
+                open=10.0,
+                high=10.5,
+                low=9.8,
+                close=10.0,
+            )
+            for minute in minutes
+        ]
+
+    summaries = _summarize_aligned_sources(
+        [
+            (
+                {
+                    "source": "tencent",
+                    "date": "20260915",
+                    # 腾讯快照到 10:46，akshare 只到 10:45
+                    "quote_time": "104600",
+                    "points": tencent_points(list(range(0, 47))),
+                    "high": 10.5,
+                    "low": 9.8,
+                },
+                True,
+            ),
+            (
+                {
+                    "source": "akshare",
+                    "date": "20260915",
+                    "points": akshare_points(list(range(0, 46))),
+                    "high": 10.5,
+                    "low": 9.8,
+                },
+                False,
+            ),
+        ]
+    )
+
+    by_source = {item["source"]: item for item in summaries}
+    tencent = by_source["tencent"]
+    # 共同窗口只到 10:45，qt 快照覆盖 10:46 —— 官方值超窗，回退路径重算
+    assert tencent["high"] == 10.0
+    assert tencent["low"] == 10.0
+
+
 def _aligned_two_source_summaries(
     *,
     tencent_last: float = 10.0,
