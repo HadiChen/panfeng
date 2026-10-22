@@ -46,6 +46,30 @@
 
 无。§13 渲染器为新增独立模块（设计文档只规定输出契约未规定载体）。
 
+## 四-b、批次后评审修复（2026-10-21 同日复审）
+
+复审发现并已修复 5 项，全部带对抗测试：
+
+1. **§8.2 VWAP 腿未接线（高）**：原 `evaluate_path` 只判结构位事件，"反抽 VWAP 失败"
+   路径 2 无对应事件。修复：`evaluate_path` 新增 `session_vwap` 可选参数与
+   `failed_vwap_reclaim` 事件；状态机将其与 `failed_reclaim` 等价计入"反抽失败"事实。
+   未提供 VWAP 时绝不产生该事件（宁缺毋假）。
+2. **同窗口事件被静默吞掉（高）**：新低与反抽失败同窗口时 `failed_reclaim` 被
+   `continue_new_low` 的 elif 吞掉，路径 2/3 永远无法触发。修复：`failed_reclaim`
+   独立判定；每窗口可按序产出多个事件（结构位事件在前、VWAP 事件在后）。
+3. **restore_data 找不到可信态时静默回 normal（中）**：历史缺失时静默回退等于
+   "猜测续跑点"。修复：找不到 data_insufficient 记录时 fail-closed 置
+   `human_review_required`（§14）。
+4. **测试断言与设计矛盾（中）**：`test_break_without_volume_expansion_is_low_confidence`
+   要求"跌破未放量即降置信"，与 §8.2"放量仅为提高置信度的 confirming 证据"矛盾。
+   修复：改为断言未放量保持 high（未放量不是负面证据）。
+5. **跨时段脏 bar 无防线（中）**：午休/盘前盘后 bar 会被 bar 序聚合静默拼进同一窗口。
+   修复：`filter_session_bars`（clock-time 剔除时段外 bar）+ `SessionTiming` 契约。
+
+另：`PositionRuling.requested_quantity` 更名 `requested_exit_quantity`，与 §9.1 契约字段逐字对齐。
+
+全量 3352 passed（修复前 3338）；改动文件 ruff 干净。
+
 ## 五、状态
 
 - 阶段 1–3 代码：✅ 完成。

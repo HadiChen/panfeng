@@ -604,9 +604,12 @@ def _registered_metadata(
         return None, None, None
     if any(value is None or not isinstance(value, Mapping) for value in values):
         raise ValueError("registered decision binding is incomplete")
-    assert isinstance(identity_value, Mapping)
-    assert isinstance(scope_value, Mapping)
-    assert isinstance(artifact_value, Mapping)
+    if not isinstance(identity_value, Mapping):
+        raise AssertionError("identity_value is not a Mapping")
+    if not isinstance(scope_value, Mapping):
+        raise AssertionError("scope_value is not a Mapping")
+    if not isinstance(artifact_value, Mapping):
+        raise AssertionError("artifact_value is not a Mapping")
     identity = {
         "strategy_id": _text(identity_value.get("strategy_id"), "strategy_id"),
         "strategy_version": _text(

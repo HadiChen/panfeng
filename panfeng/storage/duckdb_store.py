@@ -599,7 +599,8 @@ def _daily_bar_copy_schema_matches(
         "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
         [table],
     ).fetchone()
-    assert result is not None
+    if result is None:
+        raise AssertionError("duckdb fetchone returned no row")
     exists = result[0]
     if not exists:
         return False
@@ -652,7 +653,8 @@ def _migrate_daily_bar_copy_table(
                 ELSE NULL
             END"""
     ).fetchone()
-    assert result is not None
+    if result is None:
+        raise AssertionError("duckdb fetchone returned no row")
     issue = result[0]
     if issue is not None:
         raise ValueError(f"legacy {table} {issue}")
@@ -818,7 +820,8 @@ class DuckDBStore:
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
                 [table],
             ).fetchone()
-            assert result is not None
+            if result is None:
+                raise AssertionError("duckdb fetchone returned no row")
             if result[0]:
                 _migrate_daily_bar_copy_table(self.connection, table)
             else:
@@ -920,7 +923,7 @@ class DuckDBStore:
             self.connection.execute(_load_sql(migration_path))
             self.connection.execute(
                 "INSERT INTO schema_migrations VALUES (?, ?)",
-                [name, datetime.now()],
+                [name, datetime.now(timezone.utc)],
             )
             return
         # Already applied: do nothing.  The fall-through that used to be here
@@ -944,7 +947,15 @@ class DuckDBStore:
 
     def upsert_symbols(self, symbols: Iterable[Any], source: str = "config") -> None:
         rows = [
-            (s.thscode, s.ticker, s.market, s.asset_type, None, source, datetime.now())
+            (
+                s.thscode,
+                s.ticker,
+                s.market,
+                s.asset_type,
+                None,
+                source,
+                datetime.now(timezone.utc),
+            )
             for s in symbols
         ]
         if rows:
@@ -1015,7 +1026,7 @@ class DuckDBStore:
                 raw_path,
                 source,
                 command,
-                datetime.now(),
+                datetime.now(timezone.utc),
                 ok,
                 error_message,
                 content_hash,
@@ -1149,7 +1160,7 @@ class DuckDBStore:
         keeps the write append-only.
         """
 
-        stamp = computed_at or datetime.now()
+        stamp = computed_at or datetime.now(timezone.utc)
         columns = self._INDICATOR_SNAPSHOT_COLUMNS
         placeholders = ", ".join(["?"] * (len(columns) - 1))
         written = 0
@@ -1700,7 +1711,7 @@ class DuckDBStore:
                      last_success_at, provider, requested_adjust, effective_adjust,
                      error_message, data_date, content_hash, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    [observation_id, *values, datetime.now()],
+                    [observation_id, *values, datetime.now(timezone.utc)],
                 )
             self.connection.execute(
                 """INSERT OR REPLACE INTO source_status
@@ -1767,7 +1778,7 @@ class DuckDBStore:
                  last_success_at, provider, requested_adjust, effective_adjust,
                  error_message, data_date, content_hash, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [observation_id, *values, datetime.now()],
+                [observation_id, *values, datetime.now(timezone.utc)],
             )
 
         _execute_transaction(self.connection, _body)
@@ -1971,7 +1982,7 @@ class DuckDBStore:
                         sector_code,
                         sector_name,
                         source,
-                        datetime.now(),
+                        datetime.now(timezone.utc),
                     ],
                 )
                 written += 1
@@ -2222,7 +2233,7 @@ class DuckDBStore:
             return
         self.connection.execute(
             "INSERT INTO universe_snapshots VALUES (?, ?, ?, ?)",
-            [as_of_date, manifest.digest, manifest_json, datetime.now()],
+            [as_of_date, manifest.digest, manifest_json, datetime.now(timezone.utc)],
         )
 
     def read_universe_snapshot(self, as_of_date: date) -> FrozenRunInputManifest | None:
@@ -2348,7 +2359,7 @@ class DuckDBStore:
                         row["volume"],
                         row["turnover"],
                         row["timestamp_ms"],
-                        datetime.now(),
+                        datetime.now(timezone.utc),
                     ],
                 )
 
@@ -2460,5 +2471,6 @@ class DuckDBStore:
             raise ValueError(f"unsupported table: {table}")
         _validate_identifier(table, "table")
         result = self.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
-        assert result is not None
+        if result is None:
+            raise AssertionError("duckdb count returned no row")
         return int(result[0])

@@ -68,12 +68,14 @@ class ProposedAction:
 
     @property
     def canonical_action(self) -> ActionType:
-        assert isinstance(self.action, ActionType)
+        if not isinstance(self.action, ActionType):
+            raise AssertionError("action is not ActionType")
         return self.action
 
     @property
     def canonical_classification(self) -> ConflictClassification:
-        assert isinstance(self.classification, ConflictClassification)
+        if not isinstance(self.classification, ConflictClassification):
+            raise AssertionError("classification is not ConflictClassification")
         return self.classification
 
 

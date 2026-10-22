@@ -100,8 +100,10 @@ class TimeContext:
         session = _session(self.session)
         as_of = _aware(self.as_of, "as_of")
         checked_at = _aware(self.checked_at, "checked_at")
-        assert as_of is not None
-        assert checked_at is not None
+        if as_of is None:
+            raise AssertionError("as_of is None after _aware")
+        if checked_at is None:
+            raise AssertionError("checked_at is None after _aware")
         if checked_at < as_of:
             raise ValueError("checked_at cannot be earlier than as_of")
         self.calendar.require_session(trade_date, session)

@@ -301,7 +301,8 @@ def build_report_snapshot(
         else None
     )
     if signal_artifact is not None:
-        assert signal_path is not None
+        if signal_path is None:
+            raise AssertionError("signal_path is None with signal_artifact")
         signal_descriptor = _local_artifact_descriptor(
             signal_path, project_root=project_root, artifact=signal_artifact
         )
@@ -1545,7 +1546,8 @@ def _infer_legacy_signal_trade_date(candidates: Sequence[Mapping[str, Any]]) -> 
                     field=f"signal artifact candidate[{index}] {key}",
                 )
             )
-            assert gate is not None
+            if gate is None:
+                raise AssertionError("gate is None in gate iteration")
             for observation in gate.observations:
                 if observation.data_date is not None:
                     observation_dates.add(observation.data_date)

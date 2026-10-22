@@ -2546,7 +2546,8 @@ def _merged_new_low_value(
     if merged:
         return True
     first = entries[0]
-    assert isinstance(first, Mapping)
+    if not isinstance(first, Mapping):
+        raise AssertionError("first entry is not a Mapping")
     flag = first.get("made_new_low")
     return flag if isinstance(flag, bool) else None
 

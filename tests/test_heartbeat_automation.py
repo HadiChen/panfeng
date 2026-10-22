@@ -1149,3 +1149,28 @@ def test_minute_bars_sidecars_are_ingested_idempotently(tmp_path: Path) -> None:
     finally:
         check.connection.close()
     assert rows == [("000426.SZ", 5000, "tencent")]
+
+
+def test_tradability_load_failure_refuses_the_run_instead_of_guessing(
+    tmp_path: Path,
+) -> None:
+    """批次49 fail-closed: unreadable tradability evidence raises, never guesses.
+
+    The previous fail-open branch turned a broken evidence store into "nothing
+    is halted", which would let orders through on a guess.  The fix makes a
+    read error loud: the run refuses rather than trading blind.
+    """
+    from panfeng.automation.heartbeat import _load_tradability
+
+    broken = tmp_path / "broken.duckdb"
+    broken.write_bytes(b"not a duckdb file")
+
+    with pytest.raises(Exception):
+        _load_tradability(broken, trade_date="2026-09-24")
+
+
+def test_tradability_load_without_database_refuses_nothing() -> None:
+    """No database configured stays a None — absence of config is not a read error."""
+    from panfeng.automation.heartbeat import _load_tradability
+
+    assert _load_tradability(None, trade_date="2026-09-24") is None

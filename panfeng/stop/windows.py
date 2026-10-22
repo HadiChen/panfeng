@@ -35,6 +35,12 @@ from decimal import Decimal
 
 @dataclass(frozen=True)
 class MinuteBar:
+    """一根 1 分钟 K 线。``timestamp`` 为该 bar 的**收盘时刻**（bar-close
+    convention）：09:31 的 bar 覆盖 09:30:00-09:31:00。回放切割
+    （replay.visible_bars）依赖这一约定——T 时刻的决策只能看到收盘时刻
+    不晚于 T 的 bar，否则就是未来函数。
+    """
+
     timestamp: datetime
     open: Decimal
     high: Decimal
@@ -54,14 +60,25 @@ class CompletedWindow:
     close: Decimal
     volume: int
     completed: bool
+    # 量能确认（§8.2/§8.3 confirming 证据）：布尔事实由数据门禁判好后传入，
+    # None 表示该窗口无可靠量能结论，确认位只能取 False（宁缺毋假）。
+    breakdown_volume_expanded: bool | None = None
+    reclaim_volume_expanded: bool | None = None
+    reclaim_pullback_volume_contracted: bool | None = None
 
 
 @dataclass(frozen=True)
 class PathEvent:
-    kind: str  # touch_structural | break_structural | reclaim_structural | failed_reclaim | continue_new_low
+    # touch_structural | break_structural | reclaim_structural | failed_reclaim |
+    # failed_vwap_reclaim | continue_new_low
+    kind: str
     window_index: int
     window_end: datetime
     close: Decimal
+    # confirming 证据随事件走，状态机只用于置信度裁决，不作为 required 条件（§3.5）。
+    breakdown_volume_expanded: bool = False
+    reclaim_volume_expanded: bool = False
+    reclaim_pullback_volume_contracted: bool = False
 
 
 def aggregate_completed_windows(
@@ -94,6 +111,42 @@ def aggregate_completed_windows(
     return windows
 
 
+@dataclass(frozen=True)
+class SessionTiming:
+    """交易时段边界（clock-time，含午休）。不属于任何时段的 bar 是脏数据，
+    必须先剔除再聚合——否则跨日 bar 会被静默拼进同一个 5 分钟窗口。"""
+
+    morning_open: str  # "HH:MM"
+    morning_close: str
+    afternoon_open: str
+    afternoon_close: str
+
+
+#: A 股连续竞价默认时段（集合竞价 bar 由调用方在数据门禁处另行处理）。
+DEFAULT_A_SHARE_TIMING = SessionTiming(
+    morning_open="09:30",
+    morning_close="11:30",
+    afternoon_open="13:00",
+    afternoon_close="15:00",
+)
+
+
+def filter_session_bars(
+    bars: list[MinuteBar], *, timing: SessionTiming = DEFAULT_A_SHARE_TIMING
+) -> list[MinuteBar]:
+    """剔除落在交易时段之外的 bar。时段判定纯用 clock-time（bar 收盘时刻），
+    与窗口聚合的 bar 序语义互不干扰。午休内的 bar 不是"窗口"，是脏数据。"""
+    kept: list[MinuteBar] = []
+    for bar in bars:
+        hhmm = bar.timestamp.strftime("%H:%M")
+        if (
+            timing.morning_open < hhmm <= timing.morning_close
+            or timing.afternoon_open < hhmm <= timing.afternoon_close
+        ):
+            kept.append(bar)
+    return kept
+
+
 def path_buffers(
     *,
     tick: Decimal,
@@ -113,6 +166,7 @@ def evaluate_path(
     structural_stop: Decimal,
     breach_buffer: Decimal,
     reclaim_buffer: Decimal,
+    session_vwap: Decimal | None = None,
 ) -> list[PathEvent]:
     """Classify each completed window against the structural stop.
 
@@ -123,6 +177,14 @@ def evaluate_path(
     only when the close gives no stronger signal; a window can both make a new
     low and reclaim on close — in that case reclaim wins, because the close is
     the committed fact (§7.1 uses completed closes).
+
+    ``session_vwap`` (optional) enables the §8.2 VWAP leg: a post-break window
+    whose high reaches session VWAP but closes back below it emits
+    ``failed_vwap_reclaim`` — the VWAP counterpart of ``failed_reclaim``
+    ("反抽结构位或 VWAP 失败后再次走低").  When a window qualifies for both a
+    structural event and the VWAP event, the structural event is emitted first
+    and the VWAP event second, so the state machine consumes them in order.
+    Without ``session_vwap`` no VWAP event is ever emitted (宁缺毋假).
     """
     events: list[PathEvent] = []
     broken = False
@@ -130,10 +192,10 @@ def evaluate_path(
     for window in windows:
         if not window.completed:
             continue
-        kind: str | None = None
+        kinds: list[str] = []
         if not broken:
             if window.close < structural_stop - breach_buffer:
-                kind = "break_structural"
+                kinds.append("break_structural")
                 broken = True
                 lowest_since_break = window.low
             elif (
@@ -142,26 +204,44 @@ def evaluate_path(
             ):
                 # 价格区间进入结构位上下 breach_buffer 范围，但完成窗口未有效
                 # 跌破（含瞬时刺穿收回）：只 touch，wicky 不是破位（§7.1）。
-                kind = "touch_structural"
+                kinds.append("touch_structural")
         else:
-            assert lowest_since_break is not None
+            if lowest_since_break is None:
+                raise AssertionError("lowest_since_break is None after break")
             if window.close > structural_stop + reclaim_buffer:
-                kind = "reclaim_structural"
+                kinds.append("reclaim_structural")
             elif window.low < lowest_since_break:
-                kind = "continue_new_low"
+                kinds.append("continue_new_low")
                 lowest_since_break = window.low
-            elif (
+            # failed_reclaim 独立判定（不与 continue_new_low 互斥）：新低 + 反抽
+            # 失败可以发生在同一窗口，两个事实都必须留痕——状态机的 §8.2
+            # 路径 2/3（反抽失败后继续新低）依赖 failed_reclaim 不被吞掉。
+            if (
                 window.high >= structural_stop - breach_buffer
                 and window.close <= structural_stop
+                and "reclaim_structural" not in kinds
             ):
-                kind = "failed_reclaim"
-        if kind is not None:
+                kinds.append("failed_reclaim")
+            if (
+                session_vwap is not None
+                and window.high >= session_vwap
+                and window.close < session_vwap
+            ):
+                # §8.2：反抽 VWAP 失败（与反抽结构位失败对称）。
+                # 与结构位事件可同窗口并存，状态机按序消费。
+                kinds.append("failed_vwap_reclaim")
+        for kind in kinds:
             events.append(
                 PathEvent(
                     kind=kind,
                     window_index=window.index,
                     window_end=window.end,
                     close=window.close,
+                    breakdown_volume_expanded=bool(window.breakdown_volume_expanded),
+                    reclaim_volume_expanded=bool(window.reclaim_volume_expanded),
+                    reclaim_pullback_volume_contracted=bool(
+                        window.reclaim_pullback_volume_contracted
+                    ),
                 )
             )
     return events

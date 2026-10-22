@@ -205,7 +205,8 @@ def reconcile_round(
             if not orders:
                 # The violation branch above caught "no orders and no
                 # rejection", so a rejection must exist here.
-                assert order_rejection is not None
+                if order_rejection is None:
+                    raise AssertionError("order_rejection is None in rejection branch")
                 refused.append(
                     {
                         "stage": "order",

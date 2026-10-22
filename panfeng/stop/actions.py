@@ -60,7 +60,7 @@ class PositionRuling:
     stop_policy_id: str
     position_action: str
     sellable_quantity: int
-    requested_quantity: int | None
+    requested_exit_quantity: int | None
     executable_quantity: int | str  # int, or "unknown" on ledger conflict (§9.2)
     blocked_quantity: int | None
     blocked_reason: str | None
@@ -173,7 +173,7 @@ def decide_position_actions(
                 stop_policy_id=role.stop_policy_id,
                 position_action=action,
                 sellable_quantity=role.sellable_quantity,
-                requested_quantity=requested,
+                requested_exit_quantity=requested,
                 executable_quantity=executable if executable is not None else 0,
                 blocked_quantity=blocked,
                 blocked_reason=blocked_reason,

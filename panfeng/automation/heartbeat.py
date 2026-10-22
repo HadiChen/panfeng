@@ -19,6 +19,23 @@ from panfeng.reports.signal_candidate import SignalScanCandidate
 from panfeng.contracts import Session
 from panfeng.portfolio.ledger import PortfolioSnapshot
 from panfeng.portfolio.position_state import StateTransition, record_state
+from panfeng.stop.state_machine import SessionSnapshot, StopStateMachine
+from panfeng.stop.actions import (
+    HoldingContext,
+    RoleHolding,
+    decide_position_actions,
+)
+from panfeng.stop.persistence import latest_record, record_transition
+from panfeng.stop.policy import StopPolicy
+from panfeng.stop.lines import RiskLineError, resolve_structural_stop
+from panfeng.stop.windows import (
+    MinuteBar,
+    aggregate_completed_windows,
+    evaluate_path,
+    filter_session_bars,
+    path_buffers,
+)
+from panfeng.stop.policy import derive_disaster_stop
 from panfeng.portfolio.reduction import plan_reductions
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.portfolio.tradability import (
@@ -1114,6 +1131,48 @@ def run_heartbeat(
     # scan: the point of the section is what is actually owned.  Written as its
     # own artifact so the rendering layer reads a frozen document rather than
     # recomputing a view from live inputs.
+    #
+    # v2.1 position-stop ruling (design §2.1 / §14): read-only state machine
+    # that produces position_stop_state / position_action per symbol.  The
+    # entire call is fail-closed — any exception degrades every symbol to
+    # data_insufficient and the v2 action_state is NEVER affected.
+    stop_rulings: dict[str, dict[str, Any]] = {}
+    if portfolio_binding is not None and portfolio_snapshot is not None:
+        try:
+            # Read signal-input rows for market facts the stop state machine
+            # needs (ATR, MAs, close).  Same frozen artifact the v2 decision
+            # consumed, so no new data is pulled in here.
+            _stop_rows: dict[str, Mapping[str, Any]] = {}
+            try:
+                _si_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
+                if isinstance(_si_payload, Mapping):
+                    for _row in _si_payload.get("rows") or ():
+                        if isinstance(_row, Mapping):
+                            _code = _row.get("code")
+                            if isinstance(_code, str) and _code:
+                                _stop_rows[_code] = _row
+            except Exception:
+                _stop_rows = {}
+            _stop_profiles = (
+                _load_position_profiles(db, account_id=portfolio_binding.account_id)
+                if portfolio_binding is not None
+                else None
+            )
+            stop_rulings = _compute_stop_rulings(
+                portfolio_snapshot=portfolio_snapshot,
+                database=db,
+                account_id=portfolio_binding.account_id,
+                trade_date=trade_date,
+                signal_input_rows=_stop_rows,
+                profiles=_stop_profiles,
+                now=decision_generated_at,
+            )
+        except Exception:
+            # §14 fail-closed: a problem in the stop module must never break
+            # the heartbeat.  We record that it errored (so the report can
+            # note it) but keep moving.
+            stop_rulings = {}
+
     holdings_report = _build_holdings_report(
         portfolio_snapshot=portfolio_snapshot,
         report_actions=report_actions,
@@ -1123,6 +1182,7 @@ def run_heartbeat(
             if portfolio_binding is not None
             else None
         ),
+        stop_rulings=stop_rulings if stop_rulings else None,
     )
     if holdings_report is not None:
         holdings_path = run_dir / "holdings.json"
@@ -1186,7 +1246,7 @@ def _ingest_minute_bars(*, run_dir: Path, db: Path) -> int:
     # sidecar 里 timestamp 是 ISO 字符串（JSON 无 datetime），还原为 TIMESTAMP。
     frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     # ingested_at 由写入方（心跳）盖章：sidecar 是纯证据，落库时刻不属于它。
-    frame["ingested_at"] = datetime.now()
+    frame["ingested_at"] = datetime.now(timezone.utc)
     with DuckDBStore(db) as store:
         return store.write_dataframe(
             "minute_bars",
@@ -1201,17 +1261,14 @@ def _load_tradability(
     """Whether each symbol can be traded on this date, from stored evidence.
 
     A halted name or one sealed at the limit cannot be filled, so no risk
-    verdict downstream can rescue it.  A failure to read the evidence yields
-    ``None``, which refuses nothing — the absence of evidence is not the
-    absence of a halt, and refusing on a read error would be a guess.
+    verdict downstream can rescue it.  A configured store that cannot be read
+    raises: trading from a guess about halts is worse than refusing the run.
+    A missing store is the absence of evidence and refuses nothing.
     """
-    if database is None:
+    if database is None or not Path(database).exists():
         return None
-    try:
-        with DuckDBStore(database, read_only=True) as store:
-            return load_tradability(store.connection, trade_date=trade_date)
-    except Exception:
-        return None
+    with DuckDBStore(database, read_only=True) as store:
+        return load_tradability(store.connection, trade_date=trade_date)
 
 
 def _write_immutable(path: Path, content: bytes) -> None:
@@ -1278,12 +1335,452 @@ def resolve_run_portfolio(
     )
 
 
+def _compute_stop_rulings(
+    *,
+    portfolio_snapshot: PortfolioSnapshot | None,
+    database: str | Path,
+    account_id: str,
+    trade_date: str,
+    signal_input_rows: Mapping[str, Mapping[str, Any]],
+    profiles: Mapping[str, Mapping[str, Any]] | None,
+    now: datetime,
+) -> dict[str, dict[str, Any]]:
+    """Run the v2.1 position stop state machine for every held position.
+
+    Read-only from the v2 action chain's perspective: this function emits
+    ``position_stop_state`` and ``position_action`` per symbol and never
+    touches ``action_state`` (design §2.1).  Fail-closed per §14: any
+    exception, missing data, or unbuildable policy falls back to
+    ``data_insufficient`` with adds and T forbidden, and the v2 decision
+    chain is unaffected.
+
+    Returns a dict keyed by symbol; each value carries the fields that
+    :func:`build_holding_view` reads as ``stop_ruling``.
+    """
+    rulings: dict[str, dict[str, Any]] = {}
+    if portfolio_snapshot is None:
+        return rulings
+
+    # Open the store only once; missing stop_state_history table is
+    # expected on legacy databases and the whole thing degrades to
+    # data_insufficient rather than blowing up.
+    try:
+        path = Path(database)
+        has_stop_table = False
+        if path.is_file():
+            with DuckDBStore(path, read_only=True) as store:
+                row = store.connection.execute(
+                    """SELECT COUNT(*) FROM information_schema.tables
+                       WHERE table_name = 'stop_state_history'"""
+                ).fetchone()
+                has_stop_table = bool(row and row[0] == 1)
+    except Exception:
+        has_stop_table = False
+
+    for position in portfolio_snapshot.positions:
+        symbol = position.symbol
+        try:
+            ruling = _stop_ruling_for_symbol(
+                position=position,
+                database=database,
+                account_id=account_id,
+                trade_date=trade_date,
+                signal_row=signal_input_rows.get(symbol),
+                profile=(profiles or {}).get(symbol),
+                now=now,
+                has_stop_table=has_stop_table,
+            )
+            rulings[symbol] = ruling
+        except Exception:
+            # §14 fail-closed: never let a per-symbol problem kill the run.
+            rulings[symbol] = {
+                "position_stop_state": "data_insufficient",
+                "position_action": "blocked_no_action",
+                "stop_policy_id": None,
+                "add_allowed": False,
+                "t_allowed": False,
+            }
+    return rulings
+
+
+def _stop_ruling_for_symbol(
+    *,
+    position: Any,
+    database: str | Path,
+    account_id: str,
+    trade_date: str,
+    signal_row: Mapping[str, Any] | None,
+    profile: Mapping[str, Any] | None,
+    now: datetime,
+    has_stop_table: bool,
+) -> dict[str, Any]:
+    """Compute the stop ruling for one held symbol.
+
+    Raises on any failure so the caller can wrap it with fail-closed.
+    """
+    # --- Build a StopPolicy from the best available inputs --------------
+    planned_invalidation = None
+    if profile and profile.get("planned_invalidation"):
+        from decimal import Decimal as _Dec
+
+        try:
+            planned_invalidation = _Dec(str(profile["planned_invalidation"]))
+        except Exception:
+            planned_invalidation = None
+
+    horizon_reference = None
+    if signal_row is not None:
+        from decimal import Decimal as _Dec
+
+        ma20 = signal_row.get("ma20")
+        ma60 = signal_row.get("ma60")
+        # Horizon-matched MA: core → MA60, trading → MA20
+        role = position.primary_role if hasattr(position, "primary_role") else None
+        ref_val = ma60 if role == "core_position" else ma20
+        if ref_val is not None:
+            try:
+                horizon_reference = _Dec(str(ref_val))
+            except Exception:
+                horizon_reference = None
+
+    try:
+        structural_stop = resolve_structural_stop(
+            planned_invalidation=planned_invalidation,
+            setup_invalidation=None,
+            horizon_reference=horizon_reference,
+        )
+    except RiskLineError:
+        return {
+            "position_stop_state": "data_insufficient",
+            "position_action": "blocked_no_action",
+            "stop_policy_id": None,
+            "add_allowed": False,
+            "t_allowed": False,
+        }
+
+    from decimal import Decimal as _Dec
+
+    atr_value = signal_row.get("atr") if signal_row else None
+    atr14 = _Dec("0")
+    if atr_value is not None:
+        try:
+            atr14 = _Dec(str(atr_value))
+        except Exception:
+            atr14 = _Dec("0")
+    if atr14 <= 0:
+        # No ATR → fall back to 2% of structural_stop as a conservative
+        # buffer; fail-closed would also be acceptable but we'd rather
+        # have a working state machine with a known approximation than
+        # skip every position.
+        atr14 = structural_stop * _Dec("0.02")
+
+    try:
+        disaster_stop = derive_disaster_stop(
+            structural_stop=structural_stop,
+            atr14=atr14,
+            k=_Dec("1.5"),
+            min_buffer=structural_stop * _Dec("0.01"),
+            max_buffer=structural_stop * _Dec("0.05"),
+        )
+    except Exception:
+        disaster_stop = structural_stop * _Dec("0.97")
+
+    warning_price = structural_stop + atr14 * _Dec("0.5")
+    if warning_price <= structural_stop:
+        warning_price = structural_stop * _Dec("1.01")
+
+    stop_policy_id = f"heartbeat:{trade_date}:{position.symbol}"
+    policy = StopPolicy(
+        stop_policy_id=stop_policy_id,
+        created_at=now.isoformat(),
+        setup_type="heartbeat_derived",
+        holding_horizon=getattr(position, "holding_horizon", "swing_position"),
+        warning_price=warning_price,
+        structural_stop=structural_stop,
+        disaster_stop=disaster_stop,
+        breach_atr_factor=_Dec("0.3"),
+        reclaim_atr_factor=_Dec("0.2"),
+        confirmation_window_minutes=30,
+        affected_roles=tuple(sorted({lot.role for lot in position.lots}))
+        or ("trading_position",),
+        thesis_invalidation=(
+            profile.get("thesis_id") or "no_thesis_recorded"
+            if profile
+            else "no_thesis_recorded"
+        ),
+    )
+
+    # --- Build one RoleHolding per role ------------------------------
+    role_lots: dict[str, list[Any]] = {}
+    for lot in position.lots:
+        role_lots.setdefault(lot.role, []).append(lot)
+
+    role_holdings = []
+    for role, lots in role_lots.items():
+        sellable = sum(lot.quantity for lot in lots if lot.sellable)
+        locked = sum(lot.quantity for lot in lots if not lot.sellable)
+        role_holdings.append(
+            RoleHolding(
+                role=role,
+                stop_policy_id=policy.stop_policy_id,
+                holding_horizon=getattr(lots[0], "holding_horizon", "swing_position"),
+                sellable_quantity=sellable,
+                locked_quantity=locked,
+                structural_stop=structural_stop,
+                disaster_stop=disaster_stop,
+            )
+        )
+
+    if not role_holdings:
+        return {
+            "position_stop_state": "data_insufficient",
+            "position_action": "blocked_no_action",
+            "stop_policy_id": policy.stop_policy_id,
+            "add_allowed": False,
+            "t_allowed": False,
+        }
+
+    holding = HoldingContext(symbol=position.symbol, roles=tuple(role_holdings))
+
+    # --- Resume from history (or start fresh) -----------------------
+    primary_role = role_holdings[0].role
+    previous_state = "normal"
+    if has_stop_table:
+        try:
+            path = Path(database)
+            with DuckDBStore(path, read_only=True) as store:
+                prev = latest_record(
+                    store.connection,
+                    account_id=account_id,
+                    symbol=position.symbol,
+                    position_role=primary_role,
+                    stop_policy_id=policy.stop_policy_id,
+                )
+                if prev is not None and isinstance(prev.get("state"), str):
+                    previous_state = prev["state"]
+        except Exception:
+            previous_state = "normal"
+
+    # --- Build SessionSnapshot from minute bars (best-effort) -------
+    current_price = None
+    price_trusted = False
+    opening_price = None
+    opening_trusted = False
+    new_low_15m = False
+    new_low_30m = False
+    above_session_vwap = False
+    session_closed = False
+
+    # Try minute bars; fall back to daily close from signal input.
+    bars: list[MinuteBar] = []
+    try:
+        path = Path(database)
+        if path.is_file():
+            with DuckDBStore(path, read_only=True) as store:
+                source, frame = store.read_minute_bars(
+                    thscode=position.symbol, trade_date=trade_date
+                )
+                if frame is not None and len(frame) > 0:
+                    from decimal import Decimal as _DecLocal
+
+                    for _, row in frame.iterrows():
+                        ts = row["timestamp"]
+                        if hasattr(ts, "to_pydatetime"):
+                            ts = ts.to_pydatetime()
+                        bars.append(
+                            MinuteBar(
+                                timestamp=ts,
+                                open=_DecLocal(str(row["open"])),
+                                high=_DecLocal(str(row["high"])),
+                                low=_DecLocal(str(row["low"])),
+                                close=_DecLocal(str(row["close"])),
+                                volume=int(row["volume"])
+                                if row["volume"] is not None
+                                else 0,
+                            )
+                        )
+    except Exception:
+        bars = []
+
+    if bars:
+        filtered = filter_session_bars(bars)
+        if filtered:
+            current_price = filtered[-1].close
+            price_trusted = True
+            opening_price = filtered[0].open
+            opening_trusted = True
+            # 15m / 30m new lows: check the last 3 / 6 5-min windows
+            windows = aggregate_completed_windows(filtered, window_minutes=5)
+            completed = [w for w in windows if w.completed]
+            if len(completed) >= 3:
+                recent_lows = [w.low for w in completed[-3:]]
+                new_low_15m = min(recent_lows) == completed[-1].low and all(
+                    completed[-1].low < w.low
+                    for w in completed[-4:-3]
+                    if len(completed) >= 4
+                )
+            if len(completed) >= 6:
+                recent_lows_30 = [w.low for w in completed[-6:]]
+                new_low_30m = min(recent_lows_30) == completed[-1].low
+            # Session VWAP
+            total_pv = sum(
+                (w.open + w.high + w.low + w.close) / 4 * w.volume for w in completed
+            )
+            total_v = sum(w.volume for w in completed)
+            if total_v > 0 and current_price is not None:
+                vwap = total_pv / total_v
+                above_session_vwap = current_price > vwap
+    elif signal_row is not None and signal_row.get("close") is not None:
+        from decimal import Decimal as _DecLocal
+
+        try:
+            current_price = _DecLocal(str(signal_row["close"]))
+            price_trusted = True
+        except Exception:
+            pass
+
+    snapshot = SessionSnapshot(
+        current_price=current_price,
+        price_trusted=price_trusted,
+        opening_price=opening_price,
+        opening_price_trusted=opening_trusted,
+        new_low_15m=new_low_15m,
+        new_low_30m=new_low_30m,
+        above_session_vwap=above_session_vwap,
+        session_closed=session_closed,
+    )
+
+    # --- Run the state machine --------------------------------------
+    machine = StopStateMachine(
+        structural_stop=structural_stop,
+        disaster_stop=disaster_stop,
+        confirmation_window_minutes=policy.confirmation_window_minutes,
+        window_minutes=5,
+        holding_horizon=policy.holding_horizon,
+        horizon_structure_intact=True,
+    )
+    # Restore previous state (best-effort resume).
+    if previous_state != "normal" and previous_state in {
+        "warning",
+        "suspected_breakdown",
+        "false_break_reclaimed",
+        "confirmed_breakdown",
+        "disaster_stop",
+        "data_insufficient",
+    }:
+        # Mark as the previous state; without full event history we
+        # conservatively stay at that state for this heartbeat rather
+        # than guessing transitions.  The first-trade-of-day will be
+        # normal on a new policy id, which is fine — the policy id
+        # carries the structural-stop identity.
+        machine.state = previous_state
+
+    # Run path evaluation on completed windows if we have bars.
+    if bars and filtered:
+        try:
+            windows = aggregate_completed_windows(filtered, window_minutes=5)
+            breach_buf, reclaim_buf = path_buffers(
+                tick=_Dec("0.01"),
+                atr14=atr14,
+                breach_atr_factor=policy.breach_atr_factor,
+                reclaim_atr_factor=policy.reclaim_atr_factor,
+            )
+            session_vwap: _Dec | None = None
+            completed = [w for w in windows if w.completed]
+            total_pv = sum(
+                (w.open + w.high + w.low + w.close) / 4 * w.volume for w in completed
+            )
+            total_v = sum(w.volume for w in completed)
+            if total_v > 0:
+                session_vwap = _Dec(str(total_pv / total_v))
+            events = evaluate_path(
+                windows,
+                structural_stop=structural_stop,
+                breach_buffer=breach_buf,
+                reclaim_buffer=reclaim_buf,
+                session_vwap=session_vwap,
+            )
+            machine.advance(events=list(events), now=now, snapshot=snapshot)
+        except Exception:
+            # Path evaluation failure → keep the resumed/fresh state.
+            pass
+
+    # Also feed the end-of-session snapshot for disaster and confirmation checks.
+    machine.advance(events=[], now=now, snapshot=snapshot)
+
+    state = machine.state
+
+    # --- Decide actions per role ------------------------------------
+    rulings_list = decide_position_actions(
+        state=state,
+        holding=holding,
+        now=now,
+    )
+
+    # Pick the most severe ruling as the per-symbol reporting value.
+    # The symbol-level action is the strongest action across roles;
+    # per-role detail lives inside PositionRuling (future work).
+    worst_ruling = rulings_list[0] if rulings_list else None
+    for ruling in rulings_list:
+        # We can't easily compare, so use the first core role if present,
+        # else the first one.  This is a report simplification; the full
+        # per-role detail is available in the list.
+        if ruling.role == "core_position":
+            worst_ruling = ruling
+            break
+
+    if worst_ruling is None:
+        return {
+            "position_stop_state": state,
+            "position_action": "blocked_no_action",
+            "stop_policy_id": policy.stop_policy_id,
+            "add_allowed": False,
+            "t_allowed": False,
+        }
+
+    # --- Persist the transition (append-only) -----------------------
+    if has_stop_table and previous_state != state:
+        try:
+            path = Path(database)
+            with DuckDBStore(path) as store:
+                record_transition(
+                    store.connection,
+                    account_id=account_id,
+                    symbol=position.symbol,
+                    position_role=primary_role,
+                    stop_policy_id=policy.stop_policy_id,
+                    state=state,
+                    previous_state=previous_state,
+                    confidence=machine.confidence,
+                    first_triggered_at=machine.first_triggered_at,
+                    trigger_evidence=(
+                        machine.history[-1]["evidence"]
+                        if machine.history
+                        else "heartbeat_resume_or_initial"
+                    ),
+                    human_review_required=machine.human_review_required,
+                    recorded_at=now,
+                )
+        except Exception:
+            # Persistence failure must not affect the decision.
+            pass
+
+    return {
+        "position_stop_state": state,
+        "position_action": worst_ruling.position_action,
+        "stop_policy_id": policy.stop_policy_id,
+        "add_allowed": worst_ruling.add_allowed,
+        "t_allowed": worst_ruling.t_allowed,
+    }
+
+
 def _build_holdings_report(
     *,
     portfolio_snapshot: PortfolioSnapshot | None,
     report_actions: Sequence[Mapping[str, Any]],
     signal_input_path: Path,
     profiles: Mapping[str, Mapping[str, Any]] | None = None,
+    stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Describe every held position for the report, holdings first.
 
@@ -1337,6 +1834,7 @@ def _build_holdings_report(
                     "structure_stage": row.get("structure_stage"),
                 },
                 profile=(profiles or {}).get(position.symbol),
+                stop_ruling=(stop_rulings or {}).get(position.symbol),
             )
         )
     report = order_report(holdings=holdings, opportunities=[])

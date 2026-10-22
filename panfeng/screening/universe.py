@@ -94,7 +94,8 @@ def fetch_universe(
             raise UniverseBlockedError(
                 f"universe pagination overshot: received {len(received)} of {total}"
             )
-    assert total is not None
+    if total is None:
+        raise AssertionError("universe total is None")
     symbols: list[UniverseSymbol] = []
     seen: set[str] = set()
     for item in received:

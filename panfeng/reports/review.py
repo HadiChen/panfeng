@@ -862,10 +862,14 @@ def _source_order(tencent: Mapping[str, Any], akshare: Mapping[str, Any]) -> str
     akshare_low = _probe_time(akshare.get("low_time"))
     if None in {tencent_high, tencent_low, akshare_high, akshare_low}:
         return None
-    assert tencent_high is not None
-    assert tencent_low is not None
-    assert akshare_high is not None
-    assert akshare_low is not None
+    if tencent_high is None:
+        raise AssertionError("tencent_high is None")
+    if tencent_low is None:
+        raise AssertionError("tencent_low is None")
+    if akshare_high is None:
+        raise AssertionError("akshare_high is None")
+    if akshare_low is None:
+        raise AssertionError("akshare_low is None")
     if tencent_high != akshare_high or tencent_low != akshare_low:
         return None
     if tencent_high == tencent_low:

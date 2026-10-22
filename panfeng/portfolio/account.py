@@ -378,7 +378,8 @@ class PortfolioRepository:
                 f"SELECT COUNT(*) FROM {table} WHERE account_id = ?",
                 [account_id],
             ).fetchone()
-            assert row is not None
+            if row is None:
+                raise AssertionError("account count row is None")
             result[table] = int(row[0])
         return result
 

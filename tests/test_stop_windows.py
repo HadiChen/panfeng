@@ -11,6 +11,7 @@ from panfeng.stop.windows import (
     PathEvent,
     aggregate_completed_windows,
     evaluate_path,
+    filter_session_bars,
     path_buffers,
 )
 
@@ -205,3 +206,144 @@ class TestPathEvaluation:
             reclaim_buffer=Decimal("0.02"),
         )
         assert [e.kind for e in events] == ["touch_structural"]
+
+
+class TestSessionFilter:
+    def test_out_of_session_bars_are_dropped(self) -> None:
+        """午休/盘前盘后的 bar 是脏数据，聚合前必须剔除，否则跨时段
+        bar 会被静默拼进同一个 5 分钟窗口。"""
+        cst = timezone(timedelta(hours=8))
+
+        def at(hh: int, mm: int) -> MinuteBar:
+            return MinuteBar(
+                timestamp=datetime(2026, 10, 21, hh, mm, tzinfo=cst),
+                open=Decimal("10"),
+                high=Decimal("10"),
+                low=Decimal("10"),
+                close=Decimal("10"),
+                volume=100,
+            )
+
+        bars = [
+            at(9, 29),
+            at(9, 31),
+            at(11, 30),
+            at(12, 30),
+            at(13, 1),
+            at(15, 0),
+            at(15, 1),
+        ]
+        kept = filter_session_bars(bars)
+        stamps = [b.timestamp.strftime("%H:%M") for b in kept]
+        assert stamps == ["09:31", "11:30", "13:01", "15:00"]
+
+
+class TestVwapPathEvents:
+    STRUCT = Decimal("10.00")
+
+    def _broken_then(self, tail: list[MinuteBar]) -> list[PathEvent]:
+        cst = timezone(timedelta(hours=8))
+        bars: list[MinuteBar] = []
+        # 窗口 0：正常
+        for j in range(5):
+            bars.append(
+                MinuteBar(
+                    timestamp=datetime(2026, 10, 21, 9, 31 + j, tzinfo=cst),
+                    open=Decimal("10.30"),
+                    high=Decimal("10.30"),
+                    low=Decimal("10.30"),
+                    close=Decimal("10.30"),
+                    volume=1000,
+                )
+            )
+        # 窗口 1：跌破
+        for j in range(5):
+            bars.append(
+                MinuteBar(
+                    timestamp=datetime(2026, 10, 21, 9, 36 + j, tzinfo=cst),
+                    open=Decimal("9.90"),
+                    high=Decimal("9.90"),
+                    low=Decimal("9.88"),
+                    close=Decimal("9.90"),
+                    volume=1000,
+                )
+            )
+        bars += tail
+        windows = [
+            w
+            for w in aggregate_completed_windows(bars, window_minutes=5)
+            if w.completed
+        ]
+        return evaluate_path(
+            windows,
+            structural_stop=self.STRUCT,
+            breach_buffer=Decimal("0.04"),
+            reclaim_buffer=Decimal("0.02"),
+            session_vwap=Decimal("10.05"),
+        )
+
+    def test_failed_vwap_reclaim_emitted(self) -> None:
+        """反抽 VWAP（最高 >= VWAP）但收回其下 → failed_vwap_reclaim。"""
+        cst = timezone(timedelta(hours=8))
+        tail = [
+            MinuteBar(
+                timestamp=datetime(2026, 10, 21, 9, 41 + j, tzinfo=cst),
+                open=Decimal("9.95"),
+                high=Decimal("10.06"),
+                low=Decimal("9.93"),
+                close=Decimal("9.98"),
+                volume=1000,
+            )
+            for j in range(5)
+        ]
+        kinds = [e.kind for e in self._broken_then(tail)]
+        # 反抽同时越过结构位缓冲带（9.96）与 VWAP（10.05）：两个失败事实都成立，
+        # 结构位事件在前、VWAP 事件在后，状态机按序消费。
+        assert kinds == ["break_structural", "failed_reclaim", "failed_vwap_reclaim"]
+
+    def test_new_low_and_failed_reclaim_coexist_in_one_window(self) -> None:
+        """同一窗口既创新低又反抽失败：两个事实都留痕，failed_reclaim
+        不被 continue_new_low 吞掉（§8.2 路径 2/3 依赖该事实）。"""
+        cst = timezone(timedelta(hours=8))
+        tail = [
+            MinuteBar(
+                timestamp=datetime(2026, 10, 21, 9, 41 + j, tzinfo=cst),
+                open=Decimal("9.89"),
+                high=Decimal("9.99"),  # 反抽进入 [9.96, 10.00]
+                low=Decimal("9.85"),
+                close=Decimal("9.87"),  # 新低且收在结构位下方
+                volume=1000,
+            )
+            for j in range(5)
+        ]
+        kinds = [e.kind for e in self._broken_then(tail)]
+        assert kinds == ["break_structural", "continue_new_low", "failed_reclaim"]
+
+    def test_no_vwap_no_vwap_events(self) -> None:
+        """未提供 session_vwap 时绝不产生 VWAP 事件（宁缺毋假）。"""
+        cst = timezone(timedelta(hours=8))
+        bars: list[MinuteBar] = []
+        for i, c in enumerate(["10.30", "9.90", "9.98"]):
+            for j in range(5):
+                bars.append(
+                    MinuteBar(
+                        timestamp=datetime(2026, 10, 21, 9, 31 + i * 5 + j, tzinfo=cst),
+                        open=Decimal(c),
+                        high=Decimal(c),
+                        low=Decimal(c),
+                        close=Decimal(c),
+                        volume=1000,
+                    )
+                )
+        windows = [
+            w
+            for w in aggregate_completed_windows(bars, window_minutes=5)
+            if w.completed
+        ]
+        events = evaluate_path(
+            windows,
+            structural_stop=self.STRUCT,
+            breach_buffer=Decimal("0.04"),
+            reclaim_buffer=Decimal("0.02"),
+        )
+        assert all(e.kind != "failed_vwap_reclaim" for e in events)

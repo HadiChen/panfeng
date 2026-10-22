@@ -3196,7 +3196,8 @@ def _frozen_fact_evidence_refs(
         refs.append(f"fact-input-manifest:{input_manifest.digest}")
     for fact in facts:
         refs.append(f"fact:{fact.fact_key}")
-        assert fact.raw_content_hash is not None
+        if fact.raw_content_hash is None:
+            raise AssertionError("fact raw_content_hash is None")
         refs.append(f"raw:{fact.raw_content_hash}")
     return _unique_strings(refs, field_name="frozen fact evidence refs")
 

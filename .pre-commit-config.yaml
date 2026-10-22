@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: ruff-check
         name: ruff check --fix
-        entry: scripts/panfeng-precommit-tool.sh ruff check --fix
+        entry: scripts/panfeng-precommit-tool.sh ruff check --fix --extend-select S101
         language: system
         types_or: [python, pyi]
 

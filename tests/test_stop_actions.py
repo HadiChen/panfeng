@@ -86,7 +86,7 @@ class TestStateToAction:
         by_role = {r.role: r for r in rulings}
         trading = by_role["trading_position"]
         assert trading.position_action == "exit_available"
-        assert trading.requested_quantity == 1000
+        assert trading.requested_exit_quantity == 1000
         assert trading.executable_quantity == 1000
         assert trading.blocked_quantity == 0
         assert trading.blocked_reason is None
@@ -99,7 +99,7 @@ class TestStateToAction:
         )
         for ruling in rulings:
             assert ruling.position_action == "exit_available"
-            assert ruling.requested_quantity == ruling.sellable_quantity
+            assert ruling.requested_exit_quantity == ruling.sellable_quantity
 
 
 class TestRolesNeverMixed:

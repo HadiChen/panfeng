@@ -28,7 +28,7 @@ Hard rules encoded here:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -96,6 +96,9 @@ class StopStateMachine:
         self._break_since: datetime | None = None
         self._reclaim_streak = 0
         self._failed_reclaim_seen = False
+        # 最近一次路径事件带来的放量确认（§8.2/§8.3 confirming 证据）。
+        self._last_event_breakdown_volume_expanded = False
+        self._last_event_reclaim_volume_confirmed = False
         # 假跌破成立的那次 advance 调用内不允许同拍升级 normal（§7.2：
         # 保持 false_break_reclaimed 直到 VWAP 修复或状态再次恶化）。
         self._just_reclaimed = False
@@ -115,10 +118,18 @@ class StopStateMachine:
             confirmation_override_minutes, self.confirmation_window_minutes
         )
 
-    def mark_data_insufficient(self, *, reason: str) -> None:
-        self._transition("data_insufficient", None, evidence=reason)
+    def mark_data_insufficient(
+        self, *, reason: str, now: datetime | None = None
+    ) -> None:
+        # 数据门禁事件必须有时点：first_triggered_at 缺失会让"持续失守"
+        # 无法判断（§14 关键状态缺少首次触发时间属 fail-closed 清单）。
+        stamp = now or datetime.now(timezone.utc)
+        self.data_gap_reason = reason
+        self._transition("data_insufficient", stamp, evidence=reason)
 
-    def restore_data(self, *, resume_from: str, gap_in_between: bool = False) -> None:
+    def restore_data(
+        self, *, resume_from: str, now: datetime, gap_in_between: bool = False
+    ) -> None:
         if resume_from != "last_trusted":
             raise ValueError(f"unknown resume mode: {resume_from}")
         if self.state != "data_insufficient":
@@ -126,14 +137,23 @@ class StopStateMachine:
         # 回到最后可信风险状态（= 进入 data_insufficient 之前所处的状态，
         # 即 history 中最近一次转入 data_insufficient 的那条记录的 from_state）。
         trusted = "normal"
+        found = False
         for record in reversed(self.history):
             if record["to_state"] == "data_insufficient":
                 trusted = record["from_state"]
+                found = True
                 break
-        self.state = trusted
+        if not found:
+            # fail-closed（§14）：找不到进入 data_insufficient 的记录就无法证明
+            # "最后可信状态"，宁可要求人工核验也不猜测续跑点。
+            self.human_review_required = True
+        evidence = "数据恢复，从最后可信状态续跑（§7.3）"
         if gap_in_between:
             # 中间时序缺失：保留最后可信风险状态并要求人工核验，不猜假跌破（§7.3）。
             self.human_review_required = True
+            evidence = "数据恢复但中间时序缺失，保留最后可信状态并要求人工核验（§7.3）"
+        # 恢复本身也走 _transition：append-only 历史不留静默跳变。
+        self._transition(trusted, now, evidence=evidence)
 
     def advance(
         self,
@@ -145,6 +165,25 @@ class StopStateMachine:
         """Consume completed-window events and a session snapshot; return state."""
         if self.state == "data_insufficient":
             return self.state  # 冻结，直到 restore_data
+
+        if self.state in ("confirmed_breakdown", "disaster_stop"):
+            # 退出状态保持到受影响批次全部退出（§7.3）；此间到来的事件与
+            # 快照不是被丢弃，而是留痕为执行期证据（blocked_quantity /
+            # residual_risk 的持续报告由 actions 层负责）。
+            if events or snapshot is not None:
+                self.history.append(
+                    {
+                        "from_state": self.state,
+                        "to_state": self.state,
+                        "at": now,
+                        "evidence": (
+                            f"退出状态保持，留痕 {len(events)} 个窗口事件"
+                            + ("+快照" if snapshot is not None else "")
+                        ),
+                    }
+                )
+                self.last_updated_at = now
+            return self.state
 
         self._just_reclaimed = False
         for event in events:
@@ -189,9 +228,10 @@ class StopStateMachine:
         snapshot: SessionSnapshot | None,
     ) -> None:
         kind = event.kind
-        if self.state in ("confirmed_breakdown", "disaster_stop"):
-            return  # 终态前的路径事件不改变裁决（退出执行由 actions 层跟踪）
-
+        self._last_event_breakdown_volume_expanded = event.breakdown_volume_expanded
+        self._last_event_reclaim_volume_confirmed = (
+            event.reclaim_volume_expanded or event.reclaim_pullback_volume_contracted
+        )
         if self.state == "false_break_reclaimed":
             if kind == "break_structural":
                 new_low = bool(
@@ -242,7 +282,12 @@ class StopStateMachine:
                         # VWAP 未修复：低置信度，禁止加仓直到修复（§7.2）。
                         self.confidence = "low"
                         self.add_position_allowed = False
-        elif kind == "failed_reclaim":
+                    elif self._last_event_reclaim_volume_confirmed:
+                        # §8.3：VWAP 修复 + 收回放量/回踩缩量 → 显式抬回高置信度。
+                        self.confidence = "high"
+        elif kind in ("failed_reclaim", "failed_vwap_reclaim"):
+            # §8.2：反抽结构位或 VWAP 失败等价计入"反抽失败"事实，
+            # 之后继续新低即确认破位（路径 2/3）。
             if self.state == "suspected_breakdown":
                 self._failed_reclaim_seen = True
                 self._reclaim_streak = 0
@@ -292,6 +337,11 @@ class StopStateMachine:
             if to_state in ("normal", "warning"):
                 self.confidence = "high"
                 self.add_position_allowed = True
+            elif to_state in ("suspected_breakdown", "confirmed_breakdown"):
+                # §8.2：下跌放量是 confirming 证据，只用于把置信度从低抬回高，
+                # 不在此下调——跌破无量本身不是降置信的充分理由（§3.5）。
+                if self._last_event_breakdown_volume_expanded:
+                    self.confidence = "high"
         self.state = to_state
         self.history.append(
             {

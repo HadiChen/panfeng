@@ -104,7 +104,8 @@ def price_indicator_divergence(
         data_date=data_date,
         adjustment_mode=adjustment_mode,
     )
-    assert common is not None
+    if common is None:
+        raise AssertionError("divergence common result is None")
     price_raw, indicator_raw, digest, adjust = common
     parameters: dict[str, Any] = {
         "lookback": lookback,

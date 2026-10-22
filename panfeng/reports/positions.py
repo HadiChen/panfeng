@@ -99,6 +99,14 @@ class HoldingView:
     planned_invalidation: str | None = None
     last_action: str | None = None
     last_action_date: str | None = None
+    # v2.1 持仓止损第四维度（设计 §2.1）：只读透传，绝不覆盖 action_state。
+    # None 表示止损模块未接线或该轮未产出裁决；data_insufficient 是
+    # fail-closed 后的显式状态，两者语义不同（§14）。
+    position_stop_state: str | None = None
+    position_action: str | None = None
+    stop_policy_id: str | None = None
+    add_allowed: bool | None = None
+    t_allowed: bool | None = None
 
     @property
     def executable(self) -> bool:
@@ -139,6 +147,11 @@ class HoldingView:
             "planned_invalidation": self.planned_invalidation,
             "last_action": self.last_action,
             "last_action_date": self.last_action_date,
+            "position_stop_state": self.position_stop_state,
+            "position_action": self.position_action,
+            "stop_policy_id": self.stop_policy_id,
+            "add_allowed": self.add_allowed,
+            "t_allowed": self.t_allowed,
         }
 
 
@@ -159,6 +172,7 @@ def build_holding_view(
     action: Mapping[str, Any] | None = None,
     evidence: Mapping[str, Any] | None = None,
     profile: Mapping[str, Any] | None = None,
+    stop_ruling: Mapping[str, Any] | None = None,
 ) -> HoldingView:
     """Describe one held symbol for the report.
 
@@ -273,6 +287,27 @@ def build_holding_view(
         planned_invalidation=_profile_text(profile, "planned_invalidation"),
         last_action=_profile_text(profile, "last_action"),
         last_action_date=_profile_text(profile, "last_action_date"),
+        position_stop_state=(
+            stop_ruling.get("position_stop_state")
+            if isinstance(stop_ruling, Mapping)
+            else None
+        ),
+        position_action=(
+            stop_ruling.get("position_action")
+            if isinstance(stop_ruling, Mapping)
+            else None
+        ),
+        stop_policy_id=(
+            stop_ruling.get("stop_policy_id")
+            if isinstance(stop_ruling, Mapping)
+            else None
+        ),
+        add_allowed=(
+            stop_ruling.get("add_allowed") if isinstance(stop_ruling, Mapping) else None
+        ),
+        t_allowed=(
+            stop_ruling.get("t_allowed") if isinstance(stop_ruling, Mapping) else None
+        ),
     )
 
 

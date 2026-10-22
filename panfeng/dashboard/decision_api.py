@@ -593,7 +593,8 @@ def _validate_payload_sections(payload: Mapping[str, Any]) -> None:
 
 def _detail(bundle: DecisionBundle, content_sha256: str) -> DecisionDetail:
     payload = _jsonable(bundle.payload)
-    assert isinstance(payload, dict)
+    if not isinstance(payload, dict):
+        raise AssertionError("payload is not a dict")
     return DecisionDetail(
         **_summary(bundle, content_sha256).model_dump(),
         data_integrity=dict(_mapping(payload["data_integrity"])),

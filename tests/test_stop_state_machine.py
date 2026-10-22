@@ -293,7 +293,7 @@ class TestDataAndHistory:
         assert m.state == "data_insufficient"
         m.advance(events=[_event("break_structural", 1)], now=T0)
         assert m.state == "data_insufficient"  # 冻结
-        m.restore_data(resume_from="last_trusted")
+        m.restore_data(resume_from="last_trusted", now=T0 + timedelta(minutes=5))
         m.advance(events=[_event("break_structural", 2)], now=T0)
         assert m.state == "suspected_breakdown"
 
@@ -302,7 +302,11 @@ class TestDataAndHistory:
         m = _machine()
         m.advance(events=[_event("break_structural", 1)], now=T0)
         m.mark_data_insufficient(reason="分时中断")
-        m.restore_data(resume_from="last_trusted", gap_in_between=True)
+        m.restore_data(
+            resume_from="last_trusted",
+            now=T0 + timedelta(minutes=5),
+            gap_in_between=True,
+        )
         assert m.state == "suspected_breakdown"
         assert m.human_review_required is True
 
@@ -316,3 +320,146 @@ class TestDataAndHistory:
         assert kinds == ["warning", "suspected_breakdown"]
         # append-only：history 只增不改
         assert m.history[0]["to_state"] == "warning"
+
+
+class TestDataBoundaryHardening:
+    def test_data_insufficient_has_first_trigger_time(self) -> None:
+        """§14：关键状态必须有首次触发时间，否则无法判断持续失守。"""
+        m = _machine()
+        m.mark_data_insufficient(reason="分时源冲突")
+        assert m.state == "data_insufficient"
+        assert m.first_triggered_at is not None
+
+    def test_restore_is_logged_in_history(self) -> None:
+        """恢复走 append-only 转移留痕，不做静默跳变。"""
+        m = _machine()
+        m.advance(events=[_event("break_structural", 1)], now=T0)
+        m.mark_data_insufficient(reason="心跳超时", now=T0 + timedelta(minutes=5))
+        before = len(m.history)
+        m.restore_data(resume_from="last_trusted", now=T0 + timedelta(minutes=10))
+        assert m.state == "suspected_breakdown"
+        assert len(m.history) == before + 1
+        assert m.history[-1]["from_state"] == "data_insufficient"
+        assert m.history[-1]["to_state"] == "suspected_breakdown"
+
+    def test_confirmed_state_audits_late_events_not_silent(self) -> None:
+        """§7.3：confirmed 保持期内到来的事件留痕，而非被静默吞掉。"""
+        m = _machine(window_minutes=30)
+        m.advance(events=[_event("break_structural", 1)], now=T0)
+        m.advance(events=[], now=T0 + timedelta(minutes=31))
+        assert m.state == "confirmed_breakdown"
+        before = len(m.history)
+        m.advance(
+            events=[_event("continue_new_low", 2)], now=T0 + timedelta(minutes=35)
+        )
+        assert m.state == "confirmed_breakdown"
+        assert len(m.history) == before + 1
+        assert m.history[-1]["from_state"] == "confirmed_breakdown"
+        assert m.history[-1]["to_state"] == "confirmed_breakdown"
+
+    def test_disaster_state_audits_late_snapshot(self) -> None:
+        m = _machine()
+        snap = SessionSnapshot(
+            current_price=Decimal("9.40"),
+            price_trusted=True,
+            opening_price=None,
+            opening_price_trusted=False,
+            new_low_15m=True,
+            new_low_30m=True,
+            above_session_vwap=False,
+            session_closed=False,
+        )
+        m.advance(events=[], now=T0, snapshot=snap)
+        assert m.state == "disaster_stop"
+        before = len(m.history)
+        m.advance(events=[], now=T0 + timedelta(minutes=5), snapshot=snap)
+        assert m.state == "disaster_stop"
+        assert len(m.history) == before + 1
+
+
+class TestFailedVwapReclaim:
+    def test_failed_vwap_reclaim_then_new_low_confirms(self) -> None:
+        """§8.2 路径 2：反抽 VWAP 失败后继续新低 → 确认破位。"""
+        m = _machine()
+        m.advance(events=[_event("break_structural", 1)], now=T0)
+        m.advance(
+            events=[_event("failed_vwap_reclaim", 2)], now=T0 + timedelta(minutes=5)
+        )
+        assert m.state == "suspected_breakdown"
+        m.advance(
+            events=[_event("continue_new_low", 3)], now=T0 + timedelta(minutes=10)
+        )
+        assert m.state == "confirmed_breakdown"
+
+    def test_failed_vwap_reclaim_alone_does_not_confirm(self) -> None:
+        """反抽 VWAP 失败本身不升级，必须等到再次走低（§8.2）。"""
+        m = _machine()
+        m.advance(events=[_event("break_structural", 1)], now=T0)
+        m.advance(
+            events=[_event("failed_vwap_reclaim", 2)], now=T0 + timedelta(minutes=5)
+        )
+        assert m.state == "suspected_breakdown"
+
+
+class TestRestoreFallback:
+    def test_restore_without_history_record_requires_human(self) -> None:
+        """fail-closed（§14）：历史中没有 data_insufficient 记录时，
+        不猜测"最后可信状态"，直接要求人工核验。"""
+        m = _machine()
+        m.mark_data_insufficient(reason="冷启动即数据缺口", now=T0)
+        m.history.clear()  # 持久化丢失的极端情形
+        m.restore_data(resume_from="last_trusted", now=T0 + timedelta(minutes=5))
+        assert m.state == "normal"  # 回退到最保守的初始态
+        assert m.human_review_required is True
+
+
+class TestVolumeConfirmation:
+    def test_break_without_volume_expansion_stays_high_confidence(self) -> None:
+        """§8.2：放量只是 confirming 证据；跌破未放量不下调置信度——
+        "未放量"不是负面证据，宁缺毋假（§3.5：confirming 不构成 required）。"""
+        m = _machine()
+        m.advance(events=[_event("break_structural", 1)], now=T0)  # flags 默认 False
+        assert m.state == "suspected_breakdown"
+        assert m.confidence == "high"
+
+    def test_break_with_volume_expansion_keeps_high_confidence(self) -> None:
+        m = _machine()
+        event = PathEvent(
+            kind="break_structural",
+            window_index=1,
+            window_end=T0 + timedelta(minutes=5),
+            close=Decimal("9.90"),
+            breakdown_volume_expanded=True,
+        )
+        m.advance(events=[event], now=T0)
+        assert m.state == "suspected_breakdown"
+        assert m.confidence == "high"
+
+    def test_false_break_with_volume_confirmation_keeps_high_confidence(self) -> None:
+        """§8.3：VWAP 修复 + 收回放量 → 假跌破保持高置信度。"""
+        m = _machine()
+        m.advance(events=[_event("break_structural", 1)], now=T0)
+        snap = SessionSnapshot(
+            current_price=Decimal("10.10"),
+            price_trusted=True,
+            opening_price=None,
+            opening_price_trusted=False,
+            new_low_15m=False,
+            new_low_30m=False,
+            above_session_vwap=True,
+            session_closed=False,
+        )
+
+        def reclaim(i: int) -> PathEvent:
+            return PathEvent(
+                kind="reclaim_structural",
+                window_index=i,
+                window_end=T0 + timedelta(minutes=5 * i),
+                close=Decimal("10.06"),
+                reclaim_volume_expanded=True,
+            )
+
+        m.advance(events=[reclaim(2)], now=T0, snapshot=snap)
+        m.advance(events=[reclaim(3)], now=T0, snapshot=snap)
+        assert m.state == "false_break_reclaimed"
+        assert m.confidence == "high"

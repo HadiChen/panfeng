@@ -127,7 +127,8 @@ class HithinkClient:
                 if attempt >= self.max_retries or not self._retryable(exc):
                     raise
                 self._sleep(self.backoff_seconds * (2**attempt))
-        assert last_error is not None
+        if last_error is None:
+            raise AssertionError("last_error is None after retry loop")
         raise last_error
 
     def _index_history_max_age(self, request_key: str) -> float:

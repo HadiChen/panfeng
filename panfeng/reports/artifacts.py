@@ -408,7 +408,8 @@ class _BundleLock:
                 _lock_wait(self.path)
                 if time.monotonic() >= deadline:
                     raise _BundleBusyError("bundle lock busy")
-        assert self.fd is not None
+        if self.fd is None:
+            raise AssertionError("bundle fd is None")
         with os.fdopen(self.fd, "w", encoding="utf-8") as handle:
             json.dump(self.owner, handle, sort_keys=True)
             handle.flush()

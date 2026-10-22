@@ -46,7 +46,7 @@ def _row(
         "source": source,
         "adjust": adjust,
         "timestamp": timestamp,
-        "ingested_at": datetime.now(),
+        "ingested_at": datetime.now(timezone.utc),
     }
 
 
@@ -145,7 +145,7 @@ def normalize_akshare(
             pd.Timestamp(value).tz_localize("Asia/Shanghai").timestamp() * 1000
         )
     )
-    result["ingested_at"] = datetime.now()
+    result["ingested_at"] = datetime.now(timezone.utc)
     return result[
         [
             "thscode",
