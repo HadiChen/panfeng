@@ -247,7 +247,9 @@ def test_overfit_gap_and_drift_and_regime_reports():
 
     breakdown = regime_breakdown({"trend": (0.6, 0.55), "weak": (0.4, 0.48)})
     assert set(breakdown) == {"trend", "weak"}
-    assert breakdown["weak"]["sample_oos_better"] is False
+    # weak: OOS 0.48 > in 0.40 → OOS 确实更好；trend: 0.55 < 0.6 → 否
+    assert breakdown["weak"]["sample_oos_better"] is True
+    assert breakdown["trend"]["sample_oos_better"] is False
 
 
 def test_extreme_output_report_clamps_probabilities():

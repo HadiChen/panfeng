@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import sys
 from datetime import date
 from pathlib import Path
@@ -64,11 +65,15 @@ def _load_schedule(root: Path, start: date, end: date):
                 for row in payload.get("rows", [])
                 if isinstance(row, dict) and row.get("thscode")
             ),
+            # mean of available percentiles — a sum would systematically
+            # favour rows with *more* factors present (coverage bias)
             key=lambda row: (
-                -sum(
-                    value
-                    for value in (row.get("factor_percentiles") or {}).values()
-                    if isinstance(value, (int, float))
+                -statistics.fmean(
+                    [
+                        value
+                        for value in (row.get("factor_percentiles") or {}).values()
+                        if isinstance(value, (int, float))
+                    ]
                 )
             ),
         )
@@ -121,6 +126,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    # Look-ahead guard: a ranking artifact dated D is computed from D's close,
+    # so it may only be executed at the NEXT trading day's open.  Executing
+    # same-day would trade on information that does not exist at the open.
+    day_position = {day: index for index, day in enumerate(trade_days)}
+    executable: dict[date, list[str]] = {}
+    for day, symbols in schedule.items():
+        index = day_position.get(day)
+        if index is None or index + 1 >= len(trade_days):
+            continue  # no next trading day in window — cannot execute honestly
+        executable[trade_days[index + 1]] = symbols
+    schedule = executable
+
     result = TieredPortfolioReplayer(
         ReplayConfig(
             initial_cash=args.initial_cash,
@@ -134,6 +151,13 @@ def main(argv: list[str] | None = None) -> int:
             "window": {"start": start.isoformat(), "end": end.isoformat()},
             "trading_days": len(trade_days),
             "ranking_days": len(schedule),
+            "limitations": [
+                "ranking artifacts dated D are executed at the next trading "
+                "day's open (D+1); same-day execution would be look-ahead",
+                "rows are ordered by the mean of available factor percentiles "
+                "(backtest-only composite; production artifacts keep "
+                "per-factor percentiles and no composite)",
+            ],
         }
     )
     out = (

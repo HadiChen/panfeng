@@ -7,10 +7,15 @@ daily-bar portfolio simulator with explicit A-share constraints:
 
 * T+1: shares bought on day D become sellable on day D+1.
 * Limit-locked days are untradeable in the locked direction: buy orders are
-  rejected when open >= close * (1 + limit_ratio - eps) (limit-up at open) and
-  sell orders when open <= close * (1 - limit_ratio + eps).  ``limit_ratio``
-  is 0.10 by default (main board); callers pass per-symbol ratios for
-  ChiNext/STAR (0.20) if needed.
+  rejected when open >= round(prev_close * (1 + limit_ratio), 2) (limit-up at
+  open) and sell orders when open <= round(prev_close * (1 - limit_ratio), 2).
+  The limit price is rounded to 0.01 like the real A-share rule — skipping
+  the rounding misses locked opens whenever the raw product rounds down.
+  ``limit_ratio`` is 0.10 by default (main board); callers pass per-symbol
+  ratios for ChiNext/STAR (0.20) if needed.
+* Rebalance budgets are marked at the previous close (known at the open);
+  overweight holdings are trimmed back to budget so equal-weight stays
+  equal-weight across rebalances.
 * Suspended / missing bars: the name is simply untradeable that day; rebalance
   orders targeting it are skipped and disclosed.
 * Costs: commission 0.03% min 5 CNY per side, stamp tax 0.1% on sells — the
@@ -67,12 +72,13 @@ class DailyMark:
 class ReplayResult:
     config: ReplayConfig
     marks: tuple[DailyMark, ...]
-    turnover: float  # total traded notional / mean equity
+    turnover: float  # total traded notional (both sides) / mean equity
     trades: tuple[dict[str, Any], ...]
     skipped: tuple[dict[str, Any], ...]
     equity_curve: tuple[tuple[date, float], ...]
     max_drawdown: float
     total_return: float
+    off_grid_rebalances: tuple[date, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -89,8 +95,12 @@ class ReplayResult:
             "total_return": round(self.total_return, 6),
             "max_drawdown": round(self.max_drawdown, 6),
             "turnover": round(self.turnover, 6),
+            "turnover_note": "both-sides notional / mean equity (double-counted)",
             "trades": list(self.trades),
             "skipped": list(self.skipped),
+            "off_grid_rebalances": [
+                day.isoformat() for day in self.off_grid_rebalances
+            ],
             "equity_curve": [
                 [day.isoformat(), round(equity, 2)] for day, equity in self.equity_curve
             ],
@@ -133,6 +143,7 @@ class TieredPortfolioReplayer:
         peak = self.config.initial_cash
         max_drawdown = 0.0
         traded_notional = 0.0
+        off_grid_rebalances: list[date] = []
         day_index = 0
         for day in trade_days:
             for thscode, shares in pending_settle.items():
@@ -144,6 +155,9 @@ class TieredPortfolioReplayer:
                 # 就永远无法成交，仓位会一直悬着。
                 targets = list(ranking_schedule.get(day, ()))[: self.config.top_n]
                 if day in ranking_schedule:
+                    # 预算权益用**前一收盘**标记：执行发生在当日开盘，
+                    # 当日收盘在决策时点尚不存在（M3 口径）。
+                    budget_equity = cash + self._mark_value_before(positions, bars, day)
                     cash, traded_notional = self._rebalance(
                         day=day,
                         targets=targets,
@@ -155,8 +169,10 @@ class TieredPortfolioReplayer:
                         trades=trades,
                         skipped=skipped,
                         traded_notional=traded_notional,
-                        equity=equity,
+                        budget_equity=budget_equity,
                     )
+            elif day in ranking_schedule:
+                off_grid_rebalances.append(day)
             equity = cash + self._mark_value(positions, bars, day)
             peak = max(peak, equity)
             if peak > 0:
@@ -189,6 +205,7 @@ class TieredPortfolioReplayer:
             equity_curve=tuple(equity_curve),
             max_drawdown=max_drawdown,
             total_return=total_return,
+            off_grid_rebalances=tuple(off_grid_rebalances),
         )
 
     def _mark_value(
@@ -204,9 +221,35 @@ class TieredPortfolioReplayer:
                 value += shares * bar.close
         return value
 
+    def _mark_value_before(
+        self,
+        positions: Mapping[str, int],
+        bars: Mapping[str, Mapping[date, Bar]],
+        day: date,
+    ) -> float:
+        """Mark at the last close **strictly before** ``day``.
+
+        Rebalance budgets are decided at ``day``'s open; ``day``'s own close
+        does not exist yet, so it must not enter the budget.
+        """
+
+        value = 0.0
+        for thscode, shares in positions.items():
+            bar = self._bar_strictly_before(bars.get(thscode, {}), day)
+            if bar is not None:
+                value += shares * bar.close
+        return value
+
     @staticmethod
     def _bar_on_or_before(series: Mapping[date, Bar], day: date) -> Bar | None:
         candidates = [d for d in series if d <= day]
+        if not candidates:
+            return None
+        return series[max(candidates)]
+
+    @staticmethod
+    def _bar_strictly_before(series: Mapping[date, Bar], day: date) -> Bar | None:
+        candidates = [d for d in series if d < day]
         if not candidates:
             return None
         return series[max(candidates)]
@@ -224,18 +267,62 @@ class TieredPortfolioReplayer:
         trades: list[dict[str, Any]],
         skipped: list[dict[str, Any]],
         traded_notional: float,
-        equity: float,
+        budget_equity: float,
     ) -> tuple[float, float]:
         target_set = set(targets)
-        # 1) sells: names leaving the basket or overweight are sold first.
+        # Equal-weight budget across the full basket, marked at the previous
+        # close (see _mark_value_before).  Empty target set = cash-only
+        # regime; no allocation budget at all.
+        budget = budget_equity / len(targets) if targets else 0.0
+        # 1) sells: names leaving the basket are fully exited; names staying
+        #    but overweight (vs budget, at the previous close) are trimmed
+        #    back — otherwise weights drift with price moves and "equal
+        #    weight" silently becomes "buy-and-hold drift".
         for thscode in list(positions):
             shares = positions.get(thscode, 0)
-            if shares <= 0 or thscode in target_set:
+            if shares <= 0:
+                continue
+            if thscode not in target_set:
+                cash, traded_notional = self._sell(
+                    day,
+                    thscode,
+                    shares,
+                    bars,
+                    cash,
+                    positions,
+                    buyable,
+                    trades,
+                    skipped,
+                    traded_notional,
+                )
+                continue
+            if not targets:
+                continue
+            bar = bars.get(thscode, {}).get(day)
+            if bar is None:
+                skipped.append(
+                    {
+                        "trade_date": day.isoformat(),
+                        "thscode": thscode,
+                        "side": "sell",
+                        "reason": "trim_no_bar_or_suspended",
+                    }
+                )
+                continue
+            prev_close = self._prev_close(bars.get(thscode, {}), day)
+            held_value = shares * prev_close if prev_close is not None else 0.0
+            excess_value = held_value - budget
+            if excess_value <= self.config.minimum_commission:
+                continue
+            if bar.open <= 0:
+                continue
+            excess_shares = int(excess_value / bar.open / 100) * 100
+            if excess_shares <= 0:
                 continue
             cash, traded_notional = self._sell(
                 day,
                 thscode,
-                shares,
+                excess_shares,
                 bars,
                 cash,
                 positions,
@@ -244,9 +331,7 @@ class TieredPortfolioReplayer:
                 skipped,
                 traded_notional,
             )
-        # 2) buys: equal-weight by current equity across the full basket.
-        # Empty target set = cash-only regime; no allocation budget at all.
-        budget = equity / len(targets) if targets else 0.0
+        # 2) buys: equal-weight by budget across the full basket.
         for thscode in targets:
             bar = bars.get(thscode, {}).get(day)
             if bar is None:
@@ -259,7 +344,18 @@ class TieredPortfolioReplayer:
                     }
                 )
                 continue
-            held_value = positions.get(thscode, 0) * bar.close
+            prev_close = self._prev_close(bars.get(thscode, {}), day)
+            if positions.get(thscode, 0) > 0 and prev_close is None:
+                skipped.append(
+                    {
+                        "trade_date": day.isoformat(),
+                        "thscode": thscode,
+                        "side": "buy",
+                        "reason": "no_prev_close_for_held_value",
+                    }
+                )
+                continue
+            held_value = positions.get(thscode, 0) * (prev_close or 0.0)
             gap = budget - held_value
             if gap <= self.config.minimum_commission:
                 continue
@@ -294,17 +390,24 @@ class TieredPortfolioReplayer:
     ) -> tuple[float, float]:
         ratio = self.limit_ratios.get(thscode, self.config.default_limit_ratio)
         prev_close = self._prev_close(bars.get(thscode, {}), day)
-        if prev_close is not None and bar.open >= prev_close * (1 + ratio) - _EPS:
-            skipped.append(
-                {
-                    "trade_date": day.isoformat(),
-                    "thscode": thscode,
-                    "side": "buy",
-                    "reason": "limit_up_at_open",
-                }
-            )
-            return cash, traded_notional
+        if prev_close is not None:
+            # A-share limit price is round(prev_close * (1 ± ratio), 2) — the
+            # rounding direction decides whether a locked open is detected.
+            limit_up = round(prev_close * (1 + ratio), 2)
+            if bar.open >= limit_up - _EPS:
+                skipped.append(
+                    {
+                        "trade_date": day.isoformat(),
+                        "thscode": thscode,
+                        "side": "buy",
+                        "reason": "limit_up_at_open",
+                    }
+                )
+                return cash, traded_notional
         price = bar.open * (1 + self.config.slippage_rate)
+        if prev_close is not None:
+            # never book a fill above today's limit-up price
+            price = min(price, round(prev_close * (1 + ratio), 2))
         if price <= 0:
             return cash, traded_notional
         shares = int(budget / price / 100) * 100  # A-share lot size
@@ -367,16 +470,18 @@ class TieredPortfolioReplayer:
             return cash, traded_notional
         ratio = self.limit_ratios.get(thscode, self.config.default_limit_ratio)
         prev_close = self._prev_close(bars.get(thscode, {}), day)
-        if prev_close is not None and bar.open <= prev_close * (1 - ratio) + _EPS:
-            skipped.append(
-                {
-                    "trade_date": day.isoformat(),
-                    "thscode": thscode,
-                    "side": "sell",
-                    "reason": "limit_down_at_open",
-                }
-            )
-            return cash, traded_notional
+        if prev_close is not None:
+            limit_down = round(prev_close * (1 - ratio), 2)
+            if bar.open <= limit_down + _EPS:
+                skipped.append(
+                    {
+                        "trade_date": day.isoformat(),
+                        "thscode": thscode,
+                        "side": "sell",
+                        "reason": "limit_down_at_open",
+                    }
+                )
+                return cash, traded_notional
         sellable = min(shares, buyable.get(thscode, 0))
         if sellable <= 0:
             skipped.append(
@@ -389,6 +494,9 @@ class TieredPortfolioReplayer:
             )
             return cash, traded_notional
         price = bar.open * (1 - self.config.slippage_rate)
+        if prev_close is not None:
+            # never book a fill below today's limit-down price
+            price = max(price, round(prev_close * (1 - ratio), 2))
         notional = sellable * price
         commission = max(
             notional * self.config.commission_rate, self.config.minimum_commission

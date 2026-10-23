@@ -249,7 +249,7 @@ TODO:730–731 增量（`cross_section_factor_rank@1.1.0`）。结论 = **因子
 - [x] Task 4 因子计算：`panfeng/factors/compute.py`（20d 复用 screening；60/120d + 估值/质量/成长；缺值 None 不伪造）
 - [x] Task 5 排名与日报：`panfeng/factors/reporting.py` + `tools/factor_daily_report.py`（逐因子分位、无合成总分，对齐 v2.1）
 - [x] Task 6 注册：`cross_section_factor_rank@1.1.0`，`factor_percentiles` 进 OutputContract；candidate 永不 eligible 不变
-- [x] Task 7 分层回测：`panfeng/factors/portfolio.py`（T+1/涨跌停/停牌/费率，不引 Backtrader）+ `tools/factor_{portfolio_replay,stratified_backtest}.py`；2 年真实回测 +23.7%/回撤 39.9%/换手 41.17，**分层不单调已披露不修参**
+- [x] Task 7 分层回测：`panfeng/factors/portfolio.py`（T+1/涨跌停/停牌/费率，不引 Backtrader）+ `tools/factor_{portfolio_replay,stratified_backtest}.py`；2 年真实回测 **-12.5%**/回撤 43.3%/换手 41.5（批次 54 review 修正：原 +23.7% 系「当日收盘信号→当日开盘成交」未来函数与涨跌停价未取整漏判所致，修复后重跑），**分层不单调已披露不修参**
 - [x] 回归：`tests/test_factor_*.py` 67 项全绿；全量 3395 passed / 17 failed 均为既有基线（stash 对照）；ruff/mypy 过
 - [ ] 残余（显式）：scheduler 接线未做（接线时补 3 交易日耗时实测）；分层不单调与正收益不构成 alpha 证据；估值/质量/成长因子无历史深度
 
@@ -271,8 +271,35 @@ TODO:730–731 增量（`cross_section_factor_rank@1.1.0`）。结论 = **因子
 - [x] Task 4 排名：`panfeng/strategies/rotation/ranking.py`——momentum_60d/excess（相对截面等权）/trend_quality/activity 四维逐因子分位，**无合成总分**（v2.1），tier=分位中位数；`tools/rotation_ranking.py` 真实运行 334 指数（lead 118/middle 101/lag 114，evidence 全 partial：指数无换手数据）
 - [x] Task 5 下钻：`drilldown.py` + `tools/rotation_drilldown.py`——真实 `sector_memberships` 成分 + 注入式趋势族求值器，只做减法；非空候选待趋势族生产链接入（显式残余）
 - [x] Task 6 注册：`industry_rotation@1.0.0`（candidate 永不 eligible，research_only 输出契约）
-- [x] Task 7 回测：`panfeng/strategies/rotation/backtest.py`（自包含指数级研究锚）——4.7 年真实回测 **-51.3%**、回撤 67.7%、换手 94.9 vs 基准 +0.7%；**跑输基准，披露不修参**
+- [x] Task 7 回测：`panfeng/strategies/rotation/backtest.py`（自包含指数级研究锚）——4.7 年真实回测 **-47.3%**、回撤 62.6%、换手 96.7 vs 基准 +0.7%（批次 54 review 修正存续标的记账后重跑）；**跑输基准，披露不修参**
 - [ ] 残余（显式）：ETF curated 映射 + ETF 轮动回测（数据门）；下钻非空候选（集成门）；申万双源抽样对账；回测口径再评估须先知情决策登记
+
+### 批次 54：三族细致 review 与缺陷修复 ✅（2026-10-23）
+
+合并后对批次 50–53 全部新代码做细致审查（两路独立审查 + 人工复核），发现并修复 19 处缺陷。**两项已落库回测证据数字因修复而改变，均已重跑并登记**。
+
+**证据数字修正（重跑刷新，sha256 已更新）**：
+- 因子族分层回测：+23.7% → **-12.5%**（原数字被未来函数与涨跌停漏判抬高）；tier 收益与不单调结论不变。
+- 轮动族指数回测：-51.3% → **-47.3%**（存续标的记账缺陷）；排名工件逐行不变。
+
+- [x] 【高】`tools/factor_stratified_backtest.py` / `factor_portfolio_replay.py`：当日收盘信号当日开盘成交（未来函数）→ schedule 平移至下一交易日执行
+- [x] 【高】`panfeng/factors/portfolio.py`：涨跌停价未按 `round(prev_close*(1±ratio),2)` 取整，一字板漏判 → 取整判定 + 成交价对涨跌停封顶/托底
+- [x] 【高】`panfeng/strategies/rotation/backtest.py`：再平衡对存续标的"保留旧仓 + 叠加买入"（违反等权）→ 重写为市值标记等权（减/补至目标权重，缺收盘价整体拦截 fail-closed）
+- [x] 【高】`panfeng/rotation/industry_index.py`：调用不存在的 `store.delete_where`（必崩 AttributeError）→ `DuckDBStore` 实现参数化 `delete_where`（fail-closed：仅数据表、拒绝空谓词）
+- [x] 【中】`panfeng/ml/readiness.py`：PSI 零质量桶跳过（低估漂移）→ live 桶清空计满额惩罚；PSI 不可评估特征静默过门 → 显式 `unevaluated_features` 并计 failed；折数缩水不 block → `len(fold_rows) != folds` 即 fail；`label_realized_at` NaT 静默豁免 → 计为对齐违规
+- [x] 【中】`panfeng/ml/validation.py`：`sample_oos_better` 判断反转（in/OOS 写反）→ 修正，测试断言同步纠正
+- [x] 【中】`panfeng/rotation/etf.py`：`_ms_to_date` 用 UTC 致 `list_date` 系统性早一天 → 改 Asia/Shanghai 约定；空 profile 页静默 0 行 → block
+- [x] 【中】`panfeng/rotation/industry_index.py`：`adjust='none'` 仅声明未校验 → 落库前校验，payload 覆盖即 fail-closed
+- [x] 【中】`panfeng/factors/portfolio.py`：超配目标股永不减仓（等权名不副实）→ 超配按前收盘估值剪回预算；调仓预算用当日收盘 mark（未来信息）→ 改前一收盘；错网格调仓静默跳过 → `off_grid_rebalances` 披露；换手口径注明双边
+- [x] 【中】`panfeng/storage/duckdb_store.py`：`read_latest_fundamentals` 同期多 as-of 行取值不确定 → `ROW_NUMBER(... ORDER BY report_period DESC, as_of_date DESC)` 确定性
+- [x] 【中】`panfeng/screening/factors.py`：turnover 缺失补 0 进 `liquidity_20d`（fail-open）→ 缺失即 None
+- [x] 【中】`panfeng/factors/reporting.py`：单因子仅 1 个非缺失值给满分位 → <2 保持缺省
+- [x] 【中】`tools/factor_stratified_backtest.py`：`open or close` 把 0 开盘价伪造成交价 → `open > 0` 校验；tier 收益 truthiness 丢 0 值 → 显式 None 判断；死代码 `next_horizon_index` 删除；口径差异（open-to-open vs close-to-close、末期 horizon 截断）写入 limitations
+- [x] 【中】`tools/factor_portfolio_replay.py`：合成排序用分位求和（覆盖偏差）→ 改均值口径并披露
+- [x] 【低】`tools/factor_daily_report.py`：基准加载吞一切异常 → 仅捕获缺表 `CatalogException`
+- [x] 【低】`panfeng/factors/bars_ingest.py`：名实不符死常量 `TZ_SHANGHAI = timezone.utc` 删除
+- [x] 【低】`panfeng/strategies/rotation/ranking.py`：市场均值含 benchmark（与契约矛盾）→ 截面全面剔除；无分位 unknown 行排序键取 1.0 排到榜首 → 改排末尾
+- [ ] 残余（显式，未修）：① 前复权行键不含复权锚点，增量重取存在序列内部失真风险（需复权因子表或重叠区校验，属 schema 级改造）；② 置换对照在日内样本数与 rotation 不互质时退化为恒等置换（fail-closed 方向误杀）；③ 逐日排名无最小横截面保护；④ catalog 未命中静默回退 group 推断；⑤ curated map/重复码格式校验缺位；⑥ replay 工具未接线（接线时一并实测耗时）
 
 **批次 37–41 共同验收（TODO:743–745）**：
 - [ ] 每族至少一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件

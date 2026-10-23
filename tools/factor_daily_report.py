@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import duckdb
 import json
 import sys
 from datetime import date
@@ -43,7 +44,9 @@ def _load_benchmark(store: DuckDBStore, benchmark: str, as_of: date):
             """,
             [benchmark, as_of],
         ).fetchall()
-    except Exception:  # benchmark absent => relative strength stays None
+    except duckdb.CatalogException:
+        # benchmark table/index absent is the expected degradation; anything
+        # else (permissions, corruption, bad SQL) must surface
         return {}
     return {row[0]: float(row[1]) for row in rows if row[1] is not None}
 

@@ -42,7 +42,14 @@ def _psi(train: pd.Series, live: pd.Series, bins: int = PSI_BINS) -> float | Non
             live_values
         )
         previous = float(edge)
-        if train_share <= 0 or live_share <= 0:
+        if train_share <= 0:
+            # empty train bin is a binning artifact (quantile ties), not drift
+            continue
+        if live_share <= 0:
+            # live mass left this bin entirely — the classic drift shape.
+            # Skipping it would understate PSI (fail-open); charge the full
+            # penalty with an epsilon floor instead.
+            total += (1e-6 - train_share) * _log(1e-6 / train_share)
             continue
         total += (live_share - train_share) * _log(live_share / train_share)
     return total
@@ -70,8 +77,9 @@ def _feature_stability(panel: pd.DataFrame) -> dict[str, Any]:
     # 缺失率按**整个面板**算（预热占比是面板级属性，只看前半段会系统性偏高）；
     # PSI 才需要前后半段对比。只评估面板里实际存在的特征（支持子集复检）。
     missing_rate: dict[str, float] = {}
-    # 评估**调用方给定的**特征面：rank 模式（rank_* 列）与 raw 模式共用
-    # 此门，列名以面板实际出现的非标签/非标识列为准，而不是全局默认常量。
+    # 评估**调用方给定的**特征面：rank 模式（rank_features_by_day 原地覆盖
+    # ret_5d 等列名）与 raw 模式共用此门，列名以面板实际出现的非标签/
+    # 非标识列为准，而不是全局默认常量。
     identity = {
         "thscode",
         "trade_date",
@@ -100,6 +108,10 @@ def _feature_stability(panel: pd.DataFrame) -> dict[str, Any]:
         for name, value in psi_values.items()
         if value is not None and value > DEFAULT_PSI_THRESHOLD
     ]
+    # "cannot evaluate drift" is a failure, not an exemption (fail-closed):
+    # a feature whose PSI is None (too few non-null values on either half)
+    # is surfaced separately and fails the stability gate.
+    unevaluated = [name for name, value in psi_values.items() if value is None]
     evaluated = list(present)
     missing = [
         name
@@ -113,6 +125,7 @@ def _feature_stability(panel: pd.DataFrame) -> dict[str, Any]:
         "psi": psi_values,
         "missing_rate": missing_rate,
         "unstable_features": sorted(set(unstable)),
+        "unevaluated_features": sorted(set(unevaluated)),
         "high_missing_features": sorted(set(missing)),
     }
 
@@ -178,24 +191,31 @@ def evaluate_ml_readiness(
 
     labelled = frame[frame["label"].notna()]
     positive_rate = float((labelled["label"] == 1.0).mean()) if len(labelled) else None
+    # A labelled row without label_realized_at is itself an alignment
+    # violation: NaT silently compares False and would be exempted.
+    realized_dates = labelled["label_realized_at"].map(
+        lambda value: pd.Timestamp(value).date() if pd.notna(value) else None
+    )
+    trade_dates = labelled["trade_date"].map(lambda value: pd.Timestamp(value).date())
+    alignment_violations = int(realized_dates.isna().sum()) + int(
+        sum(
+            1
+            for realized, traded in zip(realized_dates, trade_dates)
+            if realized is not None and realized <= traded
+        )
+    )
     label_gate: dict[str, Any] = {
         "positive_rate": positive_rate,
         "bounds": list(LABEL_RATE_BOUNDS),
         "n_labelled": int(len(labelled)),
-        "alignment_violations": int(
-            (
-                labelled["label_realized_at"].map(
-                    lambda value: pd.Timestamp(value).date()
-                )
-                <= labelled["trade_date"].map(lambda value: pd.Timestamp(value).date())
-            ).sum()
-        ),
+        "alignment_violations": alignment_violations,
     }
 
     failed: list[str] = []
     if (
         stability["status"] != "available"
         or stability["unstable_features"]
+        or stability.get("unevaluated_features")
         or stability.get("high_missing_features")
     ):
         failed.append("feature_stability")
@@ -211,7 +231,9 @@ def evaluate_ml_readiness(
         failed.append("sample_size")
     if any(fold["n_train_positives"] < min_positives_per_fold for fold in fold_rows):
         failed.append("label_clarity")
-    if not fold_rows or any(fold["n_test"] <= 0 for fold in fold_rows):
+    # Requested OOS coverage must actually materialise: a panel too short for
+    # the requested fold count must fail, not silently shrink to fewer folds.
+    if len(fold_rows) != folds or any(fold["n_test"] <= 0 for fold in fold_rows):
         failed.append("time_split")
 
     return {

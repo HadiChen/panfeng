@@ -100,6 +100,31 @@ def test_benchmark_excluded_from_cross_section():
     assert ranking.coverage["benchmark_in_scope"] is True
 
 
+def test_benchmark_excluded_from_excess_market_mean():
+    # benchmark 暴涨时不得抬高全截面的 excess 基准
+    # （881001.TI 是 benchmark：不参与排名，也不参与市场均值）
+    closes = _closes()
+    closes["881001.TI"] = _series(1000.0, 5.0)
+    with_benchmark = build_industry_ranking(
+        index_closes=closes,
+        as_of=date(2026, 10, 23),
+        run_id="rotation-test",
+        benchmark="881001.TI",
+    )
+    without_benchmark = build_industry_ranking(
+        index_closes={k: v for k, v in closes.items() if k != "881001.TI"},
+        as_of=date(2026, 10, 23),
+        run_id="rotation-test",
+    )
+    by_code_with = {r["thscode"]: r for r in with_benchmark.rows}
+    by_code_without = {r["thscode"]: r for r in without_benchmark.rows}
+    for code in ("881002.TI", "881003.TI", "881004.TI"):
+        assert (
+            by_code_with[code]["dimension_values"]["excess"]
+            == by_code_without[code]["dimension_values"]["excess"]
+        ), "benchmark return must not leak into the cross-section mean"
+
+
 def test_missing_name_stays_unknown():
     ranking = build_industry_ranking(
         index_closes=_closes(),

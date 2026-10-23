@@ -128,7 +128,8 @@ def build_daily_factor_report(
             for index, row in enumerate(rows)
             if row["factor_values"].get(name) is not None
         ]
-        if not present:
+        # 单个非缺失值给满分位是纯噪声（无横截面信息）：保持缺省
+        if len(present) < 2:
             continue
         higher_better = FACTOR_HIGHER_IS_BETTER[name]
         ordered_values = [value if higher_better else -value for _, value in present]

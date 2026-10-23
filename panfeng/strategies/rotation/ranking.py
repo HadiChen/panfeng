@@ -250,16 +250,21 @@ def build_industry_ranking(
             generated_at=generated,
         )
 
+    # The benchmark is excluded from the cross-section everywhere — including
+    # the excess dimension's market mean — per the docstring contract.
+    scored_pool: list[tuple[str, Sequence[float]]] = [
+        (code, closes)
+        for code, closes in sorted(usable.items())
+        if benchmark is None or code != benchmark
+    ]
     market_returns = [
-        _window_return(closes, EXCESS_WINDOW) for closes in usable.values()
+        _window_return(closes, EXCESS_WINDOW) for _, closes in scored_pool
     ]
     present = [value for value in market_returns if value is not None]
     market_mean = _mean(present) if present else None
 
     scored: list[tuple[str, dict[str, float | None]]] = []
-    for code, closes in sorted(usable.items()):
-        if benchmark is not None and code == benchmark:
-            continue
+    for code, closes in scored_pool:
         values = _dimension_values(closes, (turnovers or {}).get(code), market_mean)
         scored.append((code, values))
     if len(scored) < min_symbols:
@@ -316,7 +321,7 @@ def build_industry_ranking(
         key=lambda row: (
             -_median_of(row["dimension_percentiles"].values())
             if row["dimension_percentiles"]
-            else 1.0,
+            else -1.0,  # unscored rows sort last, never above ranked ones
             row["thscode"],
         )
     )

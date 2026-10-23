@@ -98,13 +98,13 @@
 
 1. ✅ Task 1-7 上表全部落地；回归 `tests/test_factor_{universe,compute,fundamentals,reporting,portfolio,tools}.py` 67 项全绿。
 2. ✅ 全量 `pytest tests -q`：3395 passed / 17 failed——17 项均为**既有基线失败**（stash 对照逐条一致，`chip_source_persistence`/`operations_metrics`/`p2_3`/`p2_4`/`p2_5`/`research_observation`/`intraday_vwap`），本族零新增；`ruff check` 与 `mypy panfeng/factors panfeng/ml` 通过。
-3. ✅ 2 年区间（2024-10-22 ~ 2026-10-22）真实全库数据分层回测：`evidence/factor-family/stratified-backtest-2024-10-22_2026-10-22.json`——总收益 +23.7%、最大回撤 39.9%、换手 41.17；**分层不单调**（top +1.00% < mid +1.56% < bottom +1.75%，按计划披露而非修参）；合成口径（等权分位均值）仅用于回测，生产排名工件保持逐因子分位。
+3. ✅ 2 年区间（2024-10-22 ~ 2026-10-22）真实全库数据分层回测：`evidence/factor-family/stratified-backtest-2024-10-22_2026-10-22.json`——总收益 **-12.5%**、最大回撤 43.3%、换手 41.5（批次 54 review 修正「当日收盘信号→当日开盘成交」未来函数与涨跌停取整缺陷后重跑；原 +23.7% 作废）；**分层不单调**（top +1.00% < mid +1.56% < bottom +1.75%，按计划披露而非修参）；合成口径（等权分位均值）仅用于回测，生产排名工件保持逐因子分位。
 4. ✅ 耗时证据 `universe-ingest-impact/impact-2026-10-23.json`：既有 watchlist 日链在回补后库上的查询耗时 before 0.0376s → after 0.0320s（未升，gate 未触发）；因子族全目录日报（5362 只排名）另计 3.31s，属附加研究工作。**范围口径**：该探针测的是真实库上的查询+报表计算耗时；「每日刷新链路整体 wall-clock 前后各 3 个交易日」需 scheduler 接线后实测（scheduler 接线按 §0 盘点推后到启用阶段），届时补测。
 5. ✅ 业务评估文档 P2-1 已更新为「已实施（观察层）」。
 
 **数据现实（不伪造）**：`stock_universe` 5580 行、`daily_bars` 577.2 万行（5377 只，hithink/forward）已落库；`valuation_snapshots` 5580 行、`fundamentals_snapshots` 2 行（as-of 首见=2026-10-22，历史不可回补）；akshare 双源在本机被代理拒连，双源缺口按 `fundamentals.py` docstring 如实披露。
 
-**残余（显式，不冒充完成）**：① 摄取 scheduler 接线未做（接线时补 3 交易日耗时实测）；② 回测分层不单调与 +23.7% 收益均不构成 alpha 证据，排名只作观察层；③ 估值/质量/成长因子无历史深度（首见可见性），长历史回测中缺失即 None。
+**残余（显式，不冒充完成）**：① 摄取 scheduler 接线未做（接线时补 3 交易日耗时实测）；② 回测分层不单调且修正后收益为负（-12.5%），均不构成 alpha 证据，排名只作观察层；③ 估值/质量/成长因子无历史深度（首见可见性），长历史回测中缺失即 None。
 
 ## 6. 风险与不做事项
 

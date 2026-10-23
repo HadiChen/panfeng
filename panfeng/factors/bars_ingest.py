@@ -23,8 +23,6 @@ from typing import Any
 
 from panfeng.data.normalize import normalize_history
 
-TZ_SHANGHAI = timezone.utc  # date_ms computed by caller; see tools wrapper
-
 
 @dataclass(frozen=True)
 class BarIngestReport:

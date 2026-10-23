@@ -1001,22 +1001,23 @@ class DuckDBStore:
 
         result = self.connection.execute(
             """
-            SELECT f.*
-            FROM fundamentals_snapshots f
-            JOIN (
+            SELECT * EXCLUDE (rn)
+            FROM (
                 -- 先限可见（as_of_date <= 查询日），再在可见集内取最新报告期：
                 -- 否则未来日期的报告期会赢得 max(report_period)，再被外层
                 -- as_of 过滤清空，反而看不到更早就可见的旧报告（可见性回归）。
-                SELECT thscode, max(report_period) AS latest_period
+                -- ROW_NUMBER 保证同一报告期多 as_of 行时确定性取最新一版。
+                SELECT *,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY thscode
+                           ORDER BY report_period DESC, as_of_date DESC
+                       ) AS rn
                 FROM fundamentals_snapshots
                 WHERE source = ? AND as_of_date <= ?
-                GROUP BY thscode
-            ) latest
-              ON f.thscode = latest.thscode
-             AND f.report_period = latest.latest_period
-            WHERE f.source = ?
+            ) f
+            WHERE f.rn = 1
             """,
-            [source, as_of, source],
+            [source, as_of],
         )
         columns = [desc[0] for desc in result.description]
         return {row[0]: dict(zip(columns, row)) for row in result.fetchall()}
@@ -1090,6 +1091,28 @@ class DuckDBStore:
             return len(frame)
         finally:
             self.connection.unregister(temp_name)
+
+    def delete_where(self, table: str, predicates: Mapping[str, Any]) -> int:
+        """Delete rows matching exact column-equality predicates (fail-closed).
+
+        Only data tables are addressable and empty predicates are refused —
+        a blanket DELETE must never be reachable through this helper.  Used by
+        snapshot-style ingests that must fully replace one source's rows.
+        """
+        if table not in DATA_TABLES:
+            raise ValueError(f"unsupported table: {table}")
+        if not predicates:
+            raise ValueError("refusing to delete without predicates")
+        _validate_identifier(table, "table")
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in predicates.items():
+            _validate_identifier(column, "column")
+            clauses.append(f"{column} IS NOT DISTINCT FROM ?")
+            params.append(value)
+        statement = f"DELETE FROM {table} WHERE " + " AND ".join(clauses)
+        deleted = self.connection.execute(statement, params).fetchone()
+        return int(deleted[0]) if deleted else 0
 
     def record_raw_ingestion(
         self,

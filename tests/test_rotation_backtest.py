@@ -61,10 +61,37 @@ def test_buy_skipped_when_rebalance_day_close_missing():
         closes=closes,
         ranking_schedule=_schedule(DAYS[0], ["881001.TI"]),
     )
+    # fail-closed：缺收盘价则整个再平衡被拦下，绝不部分成交
     assert any(
-        item["side"] == "buy" and item["reason"] == "no_close"
-        for item in result.skipped
+        item["reason"] == "rebalance_blocked_missing_close" for item in result.skipped
     )
+    assert result.trades == ()
+
+
+def test_survivor_is_reweighted_not_augmented():
+    # 上期领涨的存续标的在下次再平衡时必须被减仓回等权，
+    # 而不是保留旧仓位还叠加买入。
+    closes = _closes(drift_a=1.0, drift_b=1.0)
+    schedule = {DAYS[0]: ["881001.TI"], DAYS[20]: ["881001.TI", "881002.TI"]}
+    result = IndustryRotationReplayer(RotationReplayConfig(rebalance_every=20)).replay(
+        trade_days=DAYS,
+        closes=closes,
+        ranking_schedule=schedule,
+    )
+    sells_on_day20 = [
+        t
+        for t in result.trades
+        if t["side"] == "sell"
+        and t["thscode"] == "881001.TI"
+        and t["trade_date"] == DAYS[20].isoformat()
+    ]
+    assert sells_on_day20, "overweight survivor must be trimmed back to equal weight"
+    day20_buys = {
+        t["thscode"]
+        for t in result.trades
+        if t["side"] == "buy" and t["trade_date"] == DAYS[20].isoformat()
+    }
+    assert day20_buys == {"881002.TI"}
 
 
 def test_config_validation():

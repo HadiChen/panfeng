@@ -150,7 +150,7 @@ manifest.json 与五维验收阈值），重放 `conda run --no-capture-output -
 `docs/v2/implementation-plan/strategy-families/`：
 
 - [因子族实施计划](../v2/implementation-plan/strategy-families/factor-family-plan.md)：状态 **已实施（观察层，2026-10-23 验收）**——Task 1-7 代码/单测/真实数据回补/2 年分层回测报告/耗时影响证据齐备；全量测试零新增失败；`cross_section_factor_rank` 仍 candidate 永不 eligible，不产账户动作。证据目录 `evidence/factor-family/`。
-- [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 **实施中（观察层，2026-10-23）**——Task 0/1/3/4/6/7 已落并真实运行（320/320 行业指数入库，334 指数排名工件）；指数级轮动回测 4.7 年 -51.3% vs 基准 +0.7%（披露不修参）；ETF 可交易层数据门未过（fund profile 无跟踪指数，映射待 curated），下钻非空候选待趋势族链接入。证据 `evidence/rotation-family/`。
+- [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 **实施中（观察层，2026-10-23）**——Task 0/1/3/4/6/7 已落并真实运行（320/320 行业指数入库，334 指数排名工件）；指数级轮动回测 4.7 年 -47.3% vs 基准 +0.7%（披露不修参；批次 54 review 修正记账缺陷后重跑）；ETF 可交易层数据门未过（fund profile 无跟踪指数，映射待 curated），下钻非空候选待趋势族链接入。证据 `evidence/rotation-family/`。
 
 **2026-10-22 轮动族 Task 0 口径拍板（用户已确认，与因子族并行实施）**：
 

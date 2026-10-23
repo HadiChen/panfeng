@@ -147,7 +147,6 @@ def main(argv: list[str] | None = None) -> int:
     rebalance_days = trade_days[:: args.rebalance_every]
     schedule: dict[date, list[str]] = {}
     tier_returns: dict[int, list[float]] = {0: [], 1: [], 2: []}
-    next_horizon_index = {}
 
     for position, day in enumerate(rebalance_days):
         day_valuations = visible(valuations_by_date, day, "as_of_date")
@@ -195,7 +194,6 @@ def main(argv: list[str] | None = None) -> int:
             if position + 1 < len(rebalance_days)
             else min(end, day + timedelta(days=21))
         )
-        next_horizon_index[day] = next_day
         third = max(1, len(composite) // 3)
         for tier_index, group in enumerate(
             (composite[:third], composite[third : 2 * third], composite[2 * third :])
@@ -210,7 +208,9 @@ def main(argv: list[str] | None = None) -> int:
                     (row["close"] for row in series if row["trade_date"] >= next_day),
                     None,
                 )
-                if base and later:
+                # explicit None checks: 0.0 is never a valid close and must
+                # not be silently dropped by a truthiness test
+                if base is not None and later is not None and base > 0:
                     returns.append(later / base - 1.0)
             if returns:
                 tier_returns[tier_index].append(statistics.fmean(returns))
@@ -227,22 +227,32 @@ def main(argv: list[str] | None = None) -> int:
     replayer = TieredPortfolioReplayer(
         ReplayConfig(initial_cash=1_000_000.0, top_n=args.top_n, rebalance_every=1)
     )
-    # Rebalance exactly on ranking days: feed the engine a sparse calendar.
+    # Bars for the engine: a 0 open is dirty data (no real A-share bar opens
+    # at 0) and must not be silently replaced with the close.
+    engine_bars = {
+        symbol: {
+            row["trade_date"]: Bar(
+                row["trade_date"], float(row["open"]), float(row["close"])
+            )
+            for row in series
+            if row["open"] is not None and row["close"] is not None and row["open"] > 0
+        }
+        for symbol, series in bars.items()
+    }
+    # Look-ahead guard: the signal window ends at day D's close, so the
+    # basket may only be executed at the NEXT trading day's open.
+    day_position = {day: index for index, day in enumerate(trade_days)}
+    executable: dict[date, list[str]] = {}
+    for day, symbols in schedule.items():
+        index = day_position.get(day)
+        if index is None or index + 1 >= len(trade_days):
+            continue
+        executable[trade_days[index + 1]] = symbols
+    # Rebalance exactly on (shifted) ranking days: sparse calendar.
     result = replayer.replay(
         trade_days=trade_days,
-        bars={
-            symbol: {
-                row["trade_date"]: Bar(
-                    row["trade_date"],
-                    float(row["open"] or row["close"]),
-                    float(row["close"]),
-                )
-                for row in series
-                if row["open"] is not None and row["close"] is not None
-            }
-            for symbol, series in bars.items()
-        },
-        ranking_schedule={day: symbols for day, symbols in schedule.items()},
+        bars=engine_bars,
+        ranking_schedule=executable,
     )
 
     tier_summary = {}
@@ -263,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     payload = {
         "window": {"start": start.isoformat(), "end": end.isoformat()},
         "warmup_start": warmup_start.isoformat(),
-        "rebalance_count": len(schedule),
+        "rebalance_count": len(executable),
         "planned_rebalance_count": len(rebalance_days),
         "rebalance_every_trading_days": args.rebalance_every,
         "tier_forward_returns": tier_summary,
@@ -277,6 +287,13 @@ def main(argv: list[str] | None = None) -> int:
             "factor composites are equal-weighted percentile means for the backtest only; "
             "the production ranking artifact keeps per-factor percentiles and no composite",
             "as-of fundamentals are first-fetch only, so long-history factor coverage is absent",
+            "signals computed at day D's close are executed at day D+1's open "
+            "(look-ahead guard); the portfolio return therefore spans "
+            "open-to-open, while tier_forward_returns are measured "
+            "close-to-close — the two metrics are related but not identical",
+            "the final tier horizon is truncated at the window end and measured "
+            "in calendar days, so its mean is not strictly comparable to full "
+            "20-trading-day periods",
         ],
     }
     out = (

@@ -43,7 +43,7 @@ def test_parse_fund_profiles_reads_real_fields():
     assert profile.thscode == "512880.SH"
     assert profile.name == "证券ETF国泰"
     assert profile.fund_company == "国泰基金管理有限公司"
-    assert profile.list_date == date(2016, 7, 25)
+    assert profile.list_date == date(2016, 7, 26)  # 1469462400000 = 上海时区零点
     assert profile.fund_scale == pytest.approx(56769395221.05)
     # fund.profile 没有跟踪指数字段：profile 不携带 tracking index
     assert not hasattr(profile, "tracking_index")

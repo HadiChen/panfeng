@@ -184,7 +184,9 @@ def regime_breakdown(scores: Mapping[str, tuple[float, float]]) -> dict[str, Any
         regime: {
             "in_sample": values[0],
             "out_of_sample": values[1],
-            "sample_oos_better": values[0] >= values[1],
+            # values = (in_sample, out_of_sample): "OOS better" means the
+            # out-of-sample reading strictly exceeds the in-sample one.
+            "sample_oos_better": values[1] > values[0],
         }
         for regime, values in scores.items()
     }

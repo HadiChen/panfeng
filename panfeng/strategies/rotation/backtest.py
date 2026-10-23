@@ -157,57 +157,61 @@ class IndustryRotationReplayer:
         skipped: list[dict[str, Any]],
         traded_notional: float,
     ) -> tuple[float, float]:
-        target_set = set(targets)
-        # 1) sell everything leaving the basket (full rebalance each period)
-        for code in list(positions):
-            if code in target_set:
-                continue
-            price = _close_on(closes.get(code, {}), day)
-            if price is None:
-                skipped.append(
-                    {
-                        "trade_date": day.isoformat(),
-                        "thscode": code,
-                        "side": "sell",
-                        "reason": "no_close",
-                    }
-                )
-                continue
-            notional = positions.pop(code) * price
-            cash += notional
-            traded_notional += notional
-            trades.append(
-                {
-                    "trade_date": day.isoformat(),
-                    "thscode": code,
-                    "side": "sell",
-                    "notional": round(notional, 2),
-                }
-            )
-        # 2) buy equal-weight into the new basket at the same close
-        for code in targets:
+        """Full equal-weight rebalance at ``day``'s close, mark-to-market.
+
+        Every held name is marked at today's close and every target is set to
+        ``total / len(targets)``: a survivor is re-weighted (trimmed or
+        topped up), never left drifting at its old weight on top of a fresh
+        buy.  If any held or target name lacks today's close the whole
+        rebalance is skipped (fail-closed) — a partial reweight on stale
+        marks would silently misprice the book.
+        """
+
+        targets = list(dict.fromkeys(targets))  # dedupe, keep order
+        needed = sorted(set(targets) | set(positions))
+        prices: dict[str, float] = {}
+        for code in needed:
             price = _close_on(closes.get(code, {}), day)
             if price is None or price <= 0:
                 skipped.append(
                     {
                         "trade_date": day.isoformat(),
                         "thscode": code,
-                        "side": "buy",
-                        "reason": "no_close",
+                        "reason": "rebalance_blocked_missing_close",
                     }
                 )
+                return cash, traded_notional
+            prices[code] = price
+        total = cash + sum(units * prices[code] for code, units in positions.items())
+        per_position = total / len(targets)
+        target_set = set(targets)
+        # (code, notional delta towards target, price).  Held names that leave
+        # the basket target 0 (full exit); survivors target per_position.
+        # Sells first so later buys never run against transiently negative cash.
+        deltas: list[tuple[str, float, float]] = []
+        for code in sorted(needed):
+            price = prices[code]
+            target_value = per_position if code in target_set else 0.0
+            current = positions.get(code, 0.0) * price
+            deltas.append((code, target_value - current, price))
+        deltas.sort(key=lambda item: item[1])
+        for code, delta, price in deltas:
+            if abs(delta) < 1e-9:
                 continue
-            budget = cash / max(1, len(targets) - len(positions))
-            units = budget / price
-            positions[code] = positions.get(code, 0.0) + units
-            cash -= budget
-            traded_notional += budget
+            positions[code] = positions.get(code, 0.0) + delta / price
+            if delta >= 0:
+                cash -= delta
+                side = "buy"
+            else:
+                cash += -delta
+                side = "sell"
+            traded_notional += abs(delta)
             trades.append(
                 {
                     "trade_date": day.isoformat(),
                     "thscode": code,
-                    "side": "buy",
-                    "notional": round(budget, 2),
+                    "side": side,
+                    "notional": round(abs(delta), 2),
                 }
             )
         return cash, traded_notional

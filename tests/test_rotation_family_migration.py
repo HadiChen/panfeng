@@ -104,3 +104,29 @@ def test_migration_idempotent_on_reopen(tmp_path):
     row = s2.connection.execute("SELECT COUNT(*) FROM industry_index_meta").fetchone()
     s2.close()
     assert row == (1,)
+
+
+def test_delete_where_snapshot_replacement(store):
+    now = datetime.now(timezone.utc)
+    for code in ("881101.TI", "881102.TI", "885001.TI"):
+        store.connection.execute(
+            "INSERT INTO industry_index_meta VALUES (?, 'x', 'l1', 'industry', 'hithink', ?)",
+            [code, now],
+        )
+    deleted = store.delete_where("industry_index_meta", {"source": "hithink"})
+    assert deleted == 3
+    assert store.connection.execute(
+        "SELECT COUNT(*) FROM industry_index_meta"
+    ).fetchone() == (0,)
+
+
+def test_delete_where_is_fail_closed(store):
+    now = datetime.now(timezone.utc)
+    store.connection.execute(
+        "INSERT INTO industry_index_meta VALUES ('881101.TI', 'x', 'l1', 'industry', 'hithink', ?)",
+        [now],
+    )
+    with pytest.raises(ValueError):
+        store.delete_where("industry_index_meta", {})  # 拒绝无条件删除
+    with pytest.raises(ValueError):
+        store.delete_where("not_a_table", {"source": "hithink"})

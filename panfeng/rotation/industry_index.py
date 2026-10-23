@@ -193,6 +193,11 @@ def ingest_industry_daily_bars(
         else:
             if frame.empty:
                 empty.append(thscode)
+            elif "adjust" in frame.columns and not (frame["adjust"] == "none").all():
+                # The pin is verified, not assumed: a payload that declares its
+                # own adjust tag would silently create a second adjust lineage
+                # for the same (thscode, trade_date) in the PK.
+                failed.append((thscode, "adjust tag drifted from pinned 'none'"))
             else:
                 rows_written += store.write_dataframe(
                     "index_daily_bars",

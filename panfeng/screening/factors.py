@@ -55,6 +55,7 @@ def compute_factors(
         return {name: None for name in FACTOR_NAMES}
     closes: list[float] = []
     turnovers: list[float] = []
+    turnover_complete = True
     dates: list[date] = []
     for row in history[-(FACTOR_WINDOW + 1) :]:
         close = _finite(row.get("close"))
@@ -62,11 +63,16 @@ def compute_factors(
             return {name: None for name in FACTOR_NAMES}
         closes.append(close)
         dates.append(_as_date(row.get("trade_date")))
-        turnovers.append(_finite(row.get("turnover")) or 0.0)
+        turnover = _finite(row.get("turnover"))
+        if turnover is None:
+            # 缺失成交量不得静默补 0：liquidity_20d 直接缺省（fail-closed）
+            turnover_complete = False
+        else:
+            turnovers.append(turnover)
 
     momentum = _momentum(closes)
     volatility = _volatility(closes)
-    liquidity = _liquidity(turnovers)
+    liquidity = _liquidity(turnovers) if turnover_complete else None
     relative = _relative_strength(dates, closes, benchmark_by_date or {})
     return {
         "momentum_20d": momentum,

@@ -27,6 +27,7 @@ from typing import Any
 
 import pandas as pd
 
+from panfeng.data.normalize import TZ as TZ_SHANGHAI
 from panfeng.data.normalize import normalize_history
 
 ETF_META_COLUMNS = (
@@ -103,7 +104,10 @@ def _ms_to_date(value: object) -> date | None:
     number = _finite(value)
     if number is None or number <= 0:
         return None
-    return datetime.fromtimestamp(number / 1000.0, tz=timezone.utc).date()
+    # hithink date_ms values represent Asia/Shanghai trading-day midnight
+    # (same convention as panfeng.data.normalize) — UTC here would shift
+    # every list_date one day early.
+    return datetime.fromtimestamp(number / 1000.0, tz=TZ_SHANGHAI).date()
 
 
 def parse_fund_profiles(payload: Mapping[str, Any]) -> tuple[EtfProfile, ...]:
@@ -115,6 +119,10 @@ def parse_fund_profiles(payload: Mapping[str, Any]) -> tuple[EtfProfile, ...]:
     items = data.get("item")
     if not isinstance(items, list):
         raise EtfIngestBlockedError("fund profile data.item must be a list")
+    if not items:
+        # An empty page from an upstream fault must not silently persist 0
+        # rows — same blocked semantics as parse_industry_catalog.
+        raise EtfIngestBlockedError("fund profile data.item is empty")
     profiles: list[EtfProfile] = []
     for item in items:
         if not isinstance(item, Mapping):

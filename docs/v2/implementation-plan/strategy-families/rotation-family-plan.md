@@ -89,7 +89,7 @@
 | 4 行业排名 | `panfeng/strategies/rotation/ranking.py` + `tools/rotation_ranking.py`（逐维度分位、无合成总分）+ `tools` 无 | ✅ 真实运行：334 指数排名（lead 118/middle 101/lag 114），工件 `evidence/rotation-family/industry-ranking-2026-10-23.json` |
 | 5 下钻 | `panfeng/strategies/rotation/drilldown.py` + `tools/rotation_drilldown.py`（真实 `sector_memberships` 成分，注入式趋势族求值器，只做减法） | ⚠️ 链路就绪；非空候选待趋势族生产链接入（显式残余） |
 | 6 注册 | `industry_rotation@1.0.0`（`panfeng/strategies/definitions.py`，candidate 永不 eligible、research_only 契约） | ✅ |
-| 7 回测 | `panfeng/strategies/rotation/backtest.py`（指数级研究锚，自包含不依赖因子族回测器） | ✅ 已出结论：4.7 年 **-51.3%** vs 基准 +0.7%（披露不修参） |
+| 7 回测 | `panfeng/strategies/rotation/backtest.py`（指数级研究锚，自包含不依赖因子族回测器） | ✅ 已出结论：4.7 年 **-47.3%** vs 基准 +0.7%（披露不修参；批次 54 review 修正存续标的记账后重跑） |
 
 **验收门槛逐条结果**：
 
