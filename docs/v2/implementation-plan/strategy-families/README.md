@@ -40,6 +40,6 @@
 
 | 族 | 计划文档 | 状态 | 验收证据 |
 |---|---|---|---|
-| 因子族 | factor-family-plan.md | 待启动 | — |
-| 轮动族 | rotation-family-plan.md | 待启动（等因子族验收） | — |
-| 事件日内族 | event-intraday-family-plan.md | 待启动（等轮动族验收） | — |
+| 因子族 | factor-family-plan.md | 已实施（观察层，2026-10-23 验收，见 codex/strategy-family-expansion 分支） | `evidence/factor-family/` |
+| 轮动族 | rotation-family-plan.md | 实施中（观察层）：Task 0/1/3/4/6/7 已落并真实运行；Task 2 ETF 数据门未过；Task 5 非空候选待集成 | `evidence/rotation-family/` |
+| 事件日内族 | event-intraday-family-plan.md | Task 0 硬门已判定（降级「前向样本积累」）；Task 1-6 按降级口径重划，未启动（含 ≥20 交易日时间门） | `evidence/event-family/data-feasibility/` |

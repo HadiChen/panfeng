@@ -1,6 +1,6 @@
 # 事件/日内族实施计划
 
-> 状态：待启动（等轮动族验收合并）。本文件是任务定义，实施时按 TDD 顺序逐 Task 执行并勾选。
+> 状态：**Task 0 硬门已判定（降级为「前向样本积累」，2026-10-22）；Task 1-6 按降级口径重划，未启动**。
 > 上游：`docs/v2/strategy-family-catalog.md` 第五节；触发与通用约束见本目录 `README.md`。
 > 工作量警告：本族约为另外两族之和的 2-3 倍（高频数据 + 新策略族 + 分钟级回测器），且存在**历史数据可能无法回补**的硬前提风险。
 > **Task 0 已完成（2026-10-22）**：判定 = **降级为「前向样本积累」**。证据 `docs/v2/implementation-plan/evidence/event-family/data-feasibility/`。摘要：竞价快照无历史（`window=today-only`）；hithink 无分钟线能力，akshare 单源成功率 1/15；涨停池有 ≈6.2 年历史（2020-08 起）。
@@ -45,37 +45,37 @@
 
 ## 3. 数据层（Task 0 通过后才启动）
 
-### Task 1: 分钟线摄取
+### Task 1: 分钟线摄取 —— **降级为可选（不纳入本期验收）**
 
-- 新增 `panfeng/data/minute_bars.py`：DuckDB 新表 `minute_bars`（thscode、bar_time、freq、OHLCV、source、adjust），先 5m 后 1m（数据量权衡随 Task 0 登记）。
-- 验收：抽样 20 只 × 5 日双源对账；前向增量链路耗时披露。
+- 原计划 `panfeng/data/minute_bars.py` + `minute_bars` 表**暂不实施**：hithink 零能力、akshare 单源成功率 1/15，不满足双源与稳定摄取任一条件（Task 0 判定第 3 条）。
+- 重启前提（须新开证据目录重新判定）：找到第二分钟线源，或 akshare 稳定性修复并实测 ≥ 20 个交易日连续成功。
 
-### Task 2: 竞价快照与涨停队列摄取
+### Task 2: 竞价快照与涨停队列摄取 —— **拆分执行（未启动）**
 
-- 新增 `panfeng/data/auction.py`：`auction_snapshot`（竞价各时点量价）与 `limit_up_queue`（涨停/炸板时间、封单额）两表。
-- 验收：字段级完整性校验；与交易所公开口径抽查对账。
+- `panfeng/data/auction.py`：`auction_snapshot` 表 + 前向摄取（每日 09:25 后 scheduler 触发，`market auction-snapshot` 只取当天）；`limit_up_queue` **复用既有 `limit_up_pool` 表**（同语义，已含 trade_date/seal_money/limit_up_time/continue_day_cnt；缺 `max_seal_money`/`limit_up_reason`/`price_change_ratio_pct` 与炸板标记——需扩列迁移或新表，实施时定），历史回补走 `special limit-up-pool --date-ms`（≈6.2 年）。
+- 验收：字段级完整性校验；与交易所公开口径抽查对账；竞价表**只进不前向伪造历史**（首行 `ingested_at` 即最早可见日）。
 
 ## 4. 策略层
 
-### Task 3: 事件检测策略族
+### Task 3: 事件检测策略族（未启动）
 
-- 新增 `panfeng/strategies/event/`：竞价异动（虚拟量倍数、竞价涨幅分层）、涨停质量（封单/成交比、开板次数）、分歧转一致等形态检测。
+- 新增 `panfeng/strategies/event/`：涨停质量（封单/成交比、连板天数分层）、竞价异动（虚拟量倍数、竞价涨幅分层——仅前向样本）、分歧转一致等形态检测。
 - 全部输出事件记录 + `evidence_status`，不接 `executable`。
 - 验收：每个形态有「教科书样例 + 对抗样例（假封单、尾盘偷袭）」双测试。
 
-### Task 4: 与日线族的关系声明
+### Task 4: 与日线族的关系声明（未启动）
 
 - 事件族信号只在既有日线族（趋势/因子/轮动）候选池内做「时机增强」，不独立生成股票池——避免事件族把系统拖向纯情绪票。
 - 验收：事件族对空候选池必须输出空（fail-closed 语义）。
 
 ## 5. 回测层
 
-### Task 5: 分钟级回测器
+### Task 5: 分钟级回测器（未启动；保留构建供未来样本）
 
-- 新增 `panfeng/backtesting/intraday_engine.py`（不复用日线 Backtrader 链路）：分钟级撮合、T+1、涨跌停队列成交规则（封单排队简化模型，假设常量披露）、竞价成交规则。
-- 验收：与日线回测在同一标的同一区间的一致性核对（日线可近似时应近似）；滑点敏感性披露。
+- 新增 `panfeng/backtesting/intraday_engine.py`（不复用日线 Backtrader 链路）：**日线级涨停队列回测先行**（6.2 年历史可用），分钟级撮合留待分钟线数据门通过后；封单排队简化模型的「排队必中 vs 必不中」双边界必须披露。
+- 验收：与日线回测在同一标的同一区间的一致性核对；滑点敏感性披露；报告声明「截至数据门通过日无分钟级回测结论」。
 
-### Task 6: 注册与报告
+### Task 6: 注册与报告（未启动）
 
 - `registry.py` 注册 `event_intraday@1.0.0`；每日事件报告落 `data/reports/event/<date>/`。
 - 验收：全部既有族测试绿色。
@@ -86,6 +86,8 @@
 2. Task 1-6 勾选，全量测试绿色、ruff/mypy 通过。
 3. 若可回测：≥ 1 年分钟级回测报告；若前向积累：摄取链路稳定运行 ≥ 20 个交易日的证据。
 4. 业务评估文档 P2-1 更新：事件族状态「已实施（观察层）」或「挂起（数据源不可得）」。
+
+**当前状态（2026-10-23）**：Task 0 已判定并落证（批次 52 提交）；Task 1-6 **未启动**，按上述降级口径重划后排期。族验收门槛 3 对竞价前向积累是**时间门**：自 2026-10-22 起需 ≥ 20 个交易日稳定摄取，最早 2026-11-19 才可验收；涨停队列 6.2 年历史可先行支撑 Task 3/5 的历史部分。在 Task 1-6 完成且时间门满足前，事件族在业务评估文档保持「Task 0 已判定 / 实施排期」，**不得**标记已实施。
 
 ## 7. 风险与不做事项
 
