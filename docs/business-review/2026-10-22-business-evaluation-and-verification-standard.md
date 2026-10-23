@@ -150,7 +150,7 @@ manifest.json 与五维验收阈值），重放 `conda run --no-capture-output -
 `docs/v2/implementation-plan/strategy-families/`：
 
 - [因子族实施计划](../v2/implementation-plan/strategy-families/factor-family-plan.md)：状态 待启动。
-- [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 待启动（等因子族验收）；首日有三项口径决策需用户拍板（行业口径 / 指数 vs ETF 主锚 / ETF 覆盖范围）。
+- [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 **实施中（观察层，2026-10-23）**——Task 0-6 代码/单测/真实数据运行已落（320/320 行业指数入库，334 指数排名工件）；指数级轮动回测 4.7 年 -51.3% vs 基准 +0.7%（披露不修参）；ETF 可交易层数据门未过（fund profile 无跟踪指数，映射待 curated），下钻非空候选待趋势族链接入。证据 `evidence/rotation-family/`。
 
 **2026-10-22 轮动族 Task 0 口径拍板（用户已确认，并行执行启动）**：
 

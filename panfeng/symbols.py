@@ -125,9 +125,17 @@ def normalize_thscode(raw: str, asset_type: str | None = None) -> Symbol:
         inferred = "sector_index"
     elif asset_type:
         inferred = asset_type
-    elif ticker.startswith(("000", "399")):
+    elif suffix == "SH" and ticker.startswith("000"):
+        # 沪市 000 段是指数（000001.SH 上证综指、000300.SH 沪深300）；
+        # 深市 000 段是主板股票（000001.SZ 平安银行）——按代码段判断类型
+        # 会把深市股票误判成指数，必须后缀与代码段联合判定。
         inferred = "index"
-    elif ticker.startswith(("5", "15")):
+    elif suffix == "SZ" and ticker.startswith("399"):
+        # 深市 399 段是指数（399001.SZ 深证成指、399006.SZ 创业板指）
+        inferred = "index"
+    elif ticker.startswith(("5", "15", "16")):
+        # 沪市基金/ETF/LOF（50/51/52/56/58 段）与深市基金/ETF/LOF（15/16 段）；
+        # 与股票代码段（沪 60/68、深 00/30）不重叠。
         inferred = "etf"
     else:
         inferred = "stock"
