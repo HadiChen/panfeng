@@ -151,7 +151,36 @@ manifest.json 与五维验收阈值），重放 `conda run --no-capture-output -
 
 - [因子族实施计划](../v2/implementation-plan/strategy-families/factor-family-plan.md)：状态 待启动。
 - [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 待启动（等因子族验收）；首日有三项口径决策需用户拍板（行业口径 / 指数 vs ETF 主锚 / ETF 覆盖范围）。
+
+**2026-10-22 轮动族 Task 0 口径拍板（用户已确认，并行执行启动）**：
+
+1. **行业口径**：同花顺行业指数（与 hithink 主源同源，免费；双源校验用申万做抽样对账）。已实测 `hithink-finance index catalog --tag industry` 返回 320 个指数（90 个 881xxx 一级 + 230 个 884xxx 二级），与 `panfeng/screening/sector_map.py` 既有 catalog/constituents 逻辑同构，可直接复用。
+2. **指数 vs ETF 主锚**：行业强弱排序以**行业指数为锚**，ETF 仅做交易映射表（`industry_etf_map`，多对多 + 映射置信度 + 人工复核标记）。理由：避免单一 ETF 流动性/溢价扭曲行业排名；ETF 只负责"这个方向买什么能成交"。
+3. **ETF 覆盖范围**：行业/主题 ETF + 宽基 ETF 先行；跨境、商品（黄金/豆粕等 T+0 品种）后补。理由：行业轮动的下钻终点是行业 ETF，宽基是市场基准/空仓期替代；跨境与商品引入汇率与商品基本面建模，超出本期范围。
+
+并行执行说明：用户明确放弃"代码串行"承诺，因子族与轮动族并行实施。共享接缝（`panfeng/storage/duckdb_store.py` 迁移注册、`panfeng/symbols.py`、`panfeng/strategies/registry.py`）的冲突在各自合并时裁决；迁移编号轮动族自 `021_rotation_family.sql` 起，因子族已占 `020`。
 - [事件日内族实施计划](../v2/implementation-plan/strategy-families/event-intraday-family-plan.md)：状态 待启动（等轮动族验收）；Task 0 数据源可行性为硬门，竞价快照历史不可回补时按预注册规则降级或挂起。
+
+**2026-10-22 事件/日内族 Task 0 硬门判定（已完成）：降级为「前向样本积累」**
+
+证据目录 `docs/v2/implementation-plan/evidence/event-family/data-feasibility/`（README.md + hithink-capabilities.json）。四问结论：
+
+| 问题 | 结论 |
+|---|---|
+| 竞价快照可得性与历史深度 | **无历史**。`market.auction-snapshot` 能力声明 `window=today-only`，CLI 仅有 `--thscodes/--stage`，无任何日期参数。字段齐全（拍卖价/量/未匹配量/换手/昨量比），只能取当天。历史深度 = 0 天。 |
+| 分钟线双源覆盖与历史深度 | **hithink 完全无分钟线能力**（95 项 capabilities 逐一枚举，零匹配）；akshare `stock_zh_a_hist_min_em`（东财）单源，15 次探测仅 1 次成功（1536 根 5m K，约 32 个交易日），服务端持续断连。**不满足双源，不可作为验收依据**。 |
+| 涨停/炸板队列与封单 | **可得且有历史**。`special.limit-up-pool --date-ms` 支持历史日期；字段含 `seal_money`/`max_seal_money`/`limit_up_time`/`continue_day_cnt`。实测 2020-08-21 有数据、2020-07-21 起为 0 → 历史深度 ≈ **6.2 年**，满足 ≥ 1 年。 |
+| DuckDB 体积影响 | 5m ≈ **3.2 GB/年**；1m ≈ **16 GB/年**；竞价快照 ≈ 0.07 GB/年；涨停池可忽略。分钟线是数量级增长，需独立表与压缩策略。 |
+
+**预注册规则判定**：第一档（竞价可回补 ≥ 1 年）不成立（0 天）；第三档（双源均不可得）不成立（竞价当天可取、涨停池有 6.2 年历史）；**第二档成立 → 降级为「前向样本积累」**。
+
+**据此的实施口径（不得事后更改）**：
+
+1. 族继续实施，但**历史回测能力仅限涨停/炸板/跌停队列**（6.2 年历史）。
+2. **竞价快照自 2026-10-22 起前向积累**；此前无任何历史结论，所有报告必须明示。
+3. **分钟线不纳入本期验收**；Task 1 降级为可选，Task 5 回测器保留构建，报告须声明截至 2026-10-22 无分钟级历史回测结论。
+4. 后续若发现新数据源，须新开证据目录重新走本判定，不得直接改口径。
+
 
 三族通用约束（通用条款见计划目录 README）：research-only 与 fail-closed 边界不变；
 不动趋势族契约；跨族冲突裁决与族间仓位分配属于共享接缝，单族开发期一律不碰；
