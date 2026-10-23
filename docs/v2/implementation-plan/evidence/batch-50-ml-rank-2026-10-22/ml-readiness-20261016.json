@@ -1,0 +1,215 @@
+{
+  "as_of_date": "2026-10-16",
+  "constraint_boundaries": {
+    "budget": "downstream",
+    "execution": "downstream",
+    "note": "model outputs probability/rank/risk only; it never routes around structure, budget, position or execution constraints",
+    "position": "downstream",
+    "structure_invalidation": "downstream"
+  },
+  "generated_at": "2026-10-22T00:00:00+00:00",
+  "offline": true,
+  "readiness": {
+    "failed_gates": [],
+    "feature_stability": {
+      "evaluated_features": [
+        "ret_5d",
+        "ret_20d",
+        "distance_ma5_pct",
+        "distance_ma20_pct",
+        "distance_ma60_pct",
+        "vol_20d",
+        "atr_pct_20",
+        "volume_ratio_20"
+      ],
+      "high_missing_features": [],
+      "missing_rate": {
+        "atr_pct_20": 0.0177,
+        "distance_ma20_pct": 0.0177,
+        "distance_ma5_pct": 0.0037,
+        "distance_ma60_pct": 0.0549,
+        "ret_20d": 0.0187,
+        "ret_5d": 0.0047,
+        "vol_20d": 0.0187,
+        "volume_ratio_20": 0.0177
+      },
+      "psi": {
+        "atr_pct_20": 3.779800839748936e-08,
+        "distance_ma20_pct": 3.8637311919409326e-08,
+        "distance_ma5_pct": 3.369179115528782e-08,
+        "distance_ma60_pct": 4.462570357936482e-08,
+        "ret_20d": 8.008363624005603e-08,
+        "ret_5d": 7.379835537230277e-08,
+        "vol_20d": 3.532023325408217e-08,
+        "volume_ratio_20": 3.758102101913516e-08
+      },
+      "psi_threshold": 0.25,
+      "status": "available",
+      "unstable_features": []
+    },
+    "folds": [
+      {
+        "embargo_days": 1,
+        "fold": 1,
+        "n_test": 1433404,
+        "n_test_positives": 345748,
+        "n_train": 1278798,
+        "n_train_positives": 339969,
+        "purge_days": 5,
+        "test_end": "2024-05-27",
+        "test_start": "2023-03-16",
+        "train_end": "2023-03-07",
+        "train_start": "2022-01-04"
+      },
+      {
+        "embargo_days": 1,
+        "fold": 2,
+        "n_test": 1479730,
+        "n_test_positives": 423396,
+        "n_train": 2710392,
+        "n_train_positives": 686930,
+        "purge_days": 5,
+        "test_end": "2025-08-01",
+        "test_start": "2024-05-28",
+        "train_end": "2024-05-17",
+        "train_start": "2022-01-04"
+      },
+      {
+        "embargo_days": 1,
+        "fold": 3,
+        "n_test": 1500425,
+        "n_test_positives": 390812,
+        "n_train": 4189423,
+        "n_train_positives": 1104831,
+        "purge_days": 5,
+        "test_end": "2026-10-15",
+        "test_start": "2025-08-04",
+        "train_end": "2025-07-24",
+        "train_start": "2022-01-04"
+      }
+    ],
+    "label_clarity": {
+      "alignment_violations": 0,
+      "bounds": [
+        0.01,
+        0.9
+      ],
+      "n_labelled": 5720942,
+      "positive_rate": 0.26299095498608444
+    },
+    "label_columns": [
+      "forward_return_5d"
+    ],
+    "min_positives_per_fold": 20,
+    "min_samples_per_fold": 200,
+    "ready": true
+  },
+  "research_only": true,
+  "rows": [],
+  "run_id": "ml-readiness-20261016",
+  "schema_version": 1,
+  "validation": {
+    "discrimination": {
+      "auc_mean": 0.563,
+      "auc_min": 0.52,
+      "aucs": [
+        0.5646,
+        0.5545,
+        0.57
+      ],
+      "failed_checks": [
+        "top_quantile_lift"
+      ],
+      "lift_mean": -0.000129,
+      "lift_min": 0.0,
+      "passed": false,
+      "permutation_verdict": "ok",
+      "top_quantile_lift": [
+        0.0002,
+        0.0006,
+        -0.0012
+      ],
+      "verdict": "insufficient_signal"
+    },
+    "extreme_output": {
+      "clip_high": 0.99,
+      "clip_low": 0.01,
+      "clipped_summary": {
+        "clipped_at_high": 0,
+        "clipped_at_low": 0,
+        "count": 4377317,
+        "max": 0.431094,
+        "mean": 0.266317,
+        "min": 0.157683
+      },
+      "extreme_share": 0.0
+    },
+    "feature_drift": {
+      "drifted_features": [],
+      "psi": {
+        "atr_pct_20": 3.779800839748936e-08,
+        "distance_ma20_pct": 3.8637311919409326e-08,
+        "distance_ma5_pct": 3.369179115528782e-08,
+        "distance_ma60_pct": 4.462570357936482e-08,
+        "ret_20d": 8.008363624005603e-08,
+        "ret_5d": 7.379835537230277e-08,
+        "vol_20d": 3.532023325408217e-08,
+        "volume_ratio_20": 3.758102101913516e-08
+      },
+      "threshold": 0.1
+    },
+    "feature_mode": "rank",
+    "features": [
+      "rank_ret_5d",
+      "rank_ret_20d",
+      "rank_distance_ma5_pct",
+      "rank_distance_ma20_pct",
+      "rank_distance_ma60_pct",
+      "rank_vol_20d",
+      "rank_atr_pct_20",
+      "rank_volume_ratio_20"
+    ],
+    "future_leakage": {
+      "violations": [],
+      "whitelisted_label_columns": [
+        "forward_return_5d"
+      ]
+    },
+    "label_definition": {
+      "horizon_days": 5,
+      "target": "forward 5d return > 3.00%",
+      "threshold": 0.03
+    },
+    "model_status": "enabled but insufficient signal: research-only",
+    "overfit": {
+      "gap": -0.0037,
+      "in_sample": 0.7336752929601807,
+      "out_of_sample": 0.7374158192723069,
+      "overfit_suspect": false,
+      "tolerance": 0.1
+    },
+    "permutation_control": {
+      "margin": 0.0452,
+      "permuted_aucs": [
+        0.5176,
+        0.5176,
+        0.5163,
+        0.5166,
+        0.5155
+      ],
+      "permuted_mean_auc": 0.5167,
+      "real_auc": 0.562,
+      "verdict": "ok"
+    },
+    "regime_breakdown": {
+      "unavailable": {
+        "in_sample": 0.7336752929601807,
+        "out_of_sample": 0.7374158192723069,
+        "sample_oos_better": false
+      }
+    },
+    "stability_recheck": {
+      "enabled_by_recheck": false
+    }
+  }
+}

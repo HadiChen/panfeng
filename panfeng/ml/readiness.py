@@ -12,7 +12,7 @@ from typing import Any
 
 import pandas as pd
 
-from panfeng.ml.features import FEATURE_NAMES, LABEL_COLUMNS
+from panfeng.ml.features import LABEL_COLUMNS
 
 DEFAULT_FOLDS = 3
 DEFAULT_EMBARGO_DAYS = 1
@@ -70,7 +70,28 @@ def _feature_stability(panel: pd.DataFrame) -> dict[str, Any]:
     # 缺失率按**整个面板**算（预热占比是面板级属性，只看前半段会系统性偏高）；
     # PSI 才需要前后半段对比。只评估面板里实际存在的特征（支持子集复检）。
     missing_rate: dict[str, float] = {}
-    present = [name for name in FEATURE_NAMES if name in panel.columns]
+    # 评估**调用方给定的**特征面：rank 模式（rank_* 列）与 raw 模式共用
+    # 此门，列名以面板实际出现的非标签/非标识列为准，而不是全局默认常量。
+    identity = {
+        "thscode",
+        "trade_date",
+        "close",
+        "label",
+        "label_realized_at",
+        # 原始行情列是输入而非特征，不得进稳定性评估。
+        "open",
+        "high",
+        "low",
+        "volume",
+        "turnover",
+    }
+    present = [
+        name
+        for name in panel.columns
+        if name not in identity
+        and name not in LABEL_COLUMNS
+        and pd.api.types.is_numeric_dtype(panel[name])
+    ]
     for name in present:
         psi_values[name] = _psi(first[name], second[name])
         missing_rate[name] = round(float(panel[name].isna().mean()), 4)

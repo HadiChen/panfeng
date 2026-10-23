@@ -41,17 +41,22 @@ def build_feature_panel(bars: pd.DataFrame) -> pd.DataFrame:
 
     frame = bars.sort_values(["thscode", "trade_date"]).reset_index(drop=True).copy()
     close = pd.to_numeric(frame["close"], errors="coerce")
-    frame["close_num"] = close
+    frame["_close_num"] = close
 
+    # 内部中间列一律下划线前缀：与特征列（或调用方注入的同名外部列）
+    # 零冲突，最后统一 drop，绝不会把中间量泄漏成特征、也不会覆盖外部列。
+    ma_names = {window: f"_ma{window}" for window in (5, 20, 60)}
     for window in (5, 20, 60):
-        frame[f"ma{window}"] = _rolling_mean(frame, window, "close_num")
+        frame[ma_names[window]] = _rolling_mean(frame, window, "_close_num")
 
-    grouped = frame.groupby("thscode", sort=False)["close_num"]
+    grouped = frame.groupby("thscode", sort=False)["_close_num"]
     frame["ret_5d"] = grouped.transform(lambda s: s / s.shift(5) - 1.0)
     frame["ret_20d"] = grouped.transform(lambda s: s / s.shift(20) - 1.0)
     for window in (5, 20, 60):
         frame[f"distance_ma{window}_pct"] = (
-            (frame["close_num"] - frame[f"ma{window}"]) / frame[f"ma{window}"] * 100.0
+            (frame["_close_num"] - frame[ma_names[window]])
+            / frame[ma_names[window]]
+            * 100.0
         )
 
     returns = grouped.transform(lambda s: s / s.shift(1) - 1.0)
@@ -74,7 +79,7 @@ def build_feature_panel(bars: pd.DataFrame) -> pd.DataFrame:
         true_range.groupby(frame["thscode"], sort=False).transform(
             lambda s: s.rolling(20, min_periods=20).mean()
         )
-        / frame["close_num"]
+        / frame["_close_num"]
         * 100.0
     )
 
@@ -83,7 +88,15 @@ def build_feature_panel(bars: pd.DataFrame) -> pd.DataFrame:
         frame["thscode"], sort=False
     ).transform(lambda s: s.rolling(20, min_periods=20).mean())
 
-    return frame[["thscode", "trade_date", "close"] + [name for name in FEATURE_NAMES]]
+    # 内部列统一放 `_ml` 命名空间：与特征列、外部注入列零冲突。
+    internals = [name for name in frame.columns if name.startswith("_")]
+    frame = frame.drop(columns=internals)
+    # 输出 = 输入列原样 + 当前 FEATURE_NAMES 中已计算的列。外部注入列
+    # （在 bars 里但非原始行情字段）原样保留，调用方据此注入外部特征面。
+    keep = [
+        name for name in frame.columns if name in bars.columns or name in FEATURE_NAMES
+    ]
+    return frame[keep]
 
 
 def make_labels(
@@ -121,3 +134,19 @@ def complete_labelled_rows(frame: pd.DataFrame) -> pd.DataFrame:
     if missing:
         raise ValueError(f"frame is missing columns: {missing}")
     return frame.dropna(subset=columns)
+
+
+def rank_features_by_day(panel: pd.DataFrame) -> pd.DataFrame:
+    """Cross-sectional per-day rank of every feature (regime-invariant form).
+
+    波动率 regime 跨期切换会整体抬高/压低特征**水平**（2022–2026 真实数据
+    上 `vol_20d`/`atr_pct_20` PSI≈0.59），逐日横截面排名对水平漂移不变，
+    是"波动率标准化/分位化"的稳妥实现（同批拒掉的备选：相对基准 σ 的
+    z-score，对波动率水平不变但**幅度**随市场 regime 缩放，真实复算
+    PSI≈0.68 反而更差）。排名只用当日及之前的横截面，无未来信息。
+    """
+
+    frame = panel.copy()
+    for name in FEATURE_NAMES:
+        frame[name] = frame.groupby("trade_date", sort=False)[name].rank(pct=True)
+    return frame

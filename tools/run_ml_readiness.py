@@ -10,6 +10,7 @@ research-only artifact.
 from __future__ import annotations
 
 import argparse
+from typing import Any
 from datetime import date, datetime, timezone
 from pathlib import Path
 import sys
@@ -23,11 +24,14 @@ from panfeng.ml.features import (
     build_feature_panel,
     complete_labelled_rows,
     make_labels,
+    rank_features_by_day,
 )
 from panfeng.ml.readiness import evaluate_ml_readiness
 from panfeng.ml.validation import (
+    _auc,
     build_ml_artifact,
     check_future_leakage,
+    discrimination_gate,
     extreme_output_report,
     feature_drift_report,
     label_permutation_control,
@@ -46,17 +50,28 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--threshold", type=float, default=0.03)
     parser.add_argument("--folds", type=int, default=3)
     parser.add_argument("--generated-at", default=None)
+    parser.add_argument(
+        "--feature-mode",
+        choices=("raw", "rank"),
+        default="raw",
+        help="raw = 原始特征（批次 41 口径）；rank = 逐日横截面排名（regime 不变，"
+        "批次 50 对 feature_stability 漂移的真实解法）",
+    )
     return parser.parse_args(argv)
 
 
-def _load_bars(connection: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+def _load_bars(connection: duckdb.DuckDBPyConnection, as_of: date) -> pd.DataFrame:
+    # point-in-time: 工件声明 as_of 就必须只吃 as_of 及之前的行情。此前这里
+    # 无日期条件，2026-10-16 的工件实际读到了 2026-10-22 的 bar，标签与
+    # 特征都混入未来数据（真实前视）。
     rows = connection.execute(
         """
         SELECT thscode, trade_date, open, high, low, close, volume, turnover
         FROM daily_bars
-        WHERE adjust = 'forward'
+        WHERE adjust = 'forward' AND trade_date <= ?
         ORDER BY thscode, trade_date
-        """
+        """,
+        [as_of],
     ).fetchall()
     return pd.DataFrame(
         rows,
@@ -105,9 +120,15 @@ def _load_regimes(
     return result
 
 
-def _run_folds(labelled: pd.DataFrame, folds_rows: list[dict[str, object]]) -> dict:
+def _run_folds(
+    labelled: pd.DataFrame,
+    folds_rows: list[dict[str, object]],
+    feats: list[str],
+) -> dict:
     accuracies_in: list[float] = []
     accuracies_out: list[float] = []
+    aucs: list[float | None] = []
+    top_quantile_lift: list[float | None] = []
     oos_probabilities: list[float] = []
     for fold in folds_rows:
         train_mask = labelled["trade_date"].map(
@@ -122,11 +143,14 @@ def _run_folds(labelled: pd.DataFrame, folds_rows: list[dict[str, object]]) -> d
                 ).date.tolist()
             )
         )
-        train = labelled[train_mask].dropna(subset=["label"])
-        test = labelled[test_mask].dropna(subset=["label"])
+        # 训练与预测都必须吃「标签+全部特征」完整的行：fit_logistic 内部会
+        # mask 训练缺失，但 predict_proba 对 NaN 特征会产出 NaN 概率，
+        # 进而让 _auc/discrimination gate 把 NaN 当有效读数。
+        train = labelled[train_mask].dropna(subset=["label", *feats])
+        test = labelled[test_mask].dropna(subset=["label", *feats])
         if train.empty or test.empty:
             continue
-        features = list(FEATURE_NAMES)
+        features = list(feats)
         model = fit_logistic(train[features], train["label"])
         train_probs = predict_proba(model, train[features])
         test_probs = predict_proba(model, test[features])
@@ -147,9 +171,26 @@ def _run_folds(labelled: pd.DataFrame, folds_rows: list[dict[str, object]]) -> d
             )
         )
         oos_probabilities.extend(float(value) for value in test_probs)
+        aucs.append(_auc(test["label"].to_numpy(), test_probs.to_numpy()))
+        if "forward_return_5d" in test.columns:
+            scored = test.assign(probability=test_probs.to_numpy())
+            top = scored[
+                scored.groupby("trade_date")["probability"].rank(pct=True) >= 0.8
+            ]
+            if len(top) and scored["forward_return_5d"].notna().any():
+                top_quantile_lift.append(
+                    float(
+                        top["forward_return_5d"].mean()
+                        - scored["forward_return_5d"].mean()
+                    )
+                )
+            else:
+                top_quantile_lift.append(None)
     return {
         "accuracies_in": accuracies_in,
         "accuracies_out": accuracies_out,
+        "aucs": aucs,
+        "top_quantile_lift": top_quantile_lift,
         "oos_probabilities": oos_probabilities,
     }
 
@@ -163,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
 
     connection = duckdb.connect(args.db, read_only=True)
     try:
-        bars = _load_bars(connection)
+        bars = _load_bars(connection, as_of)
         regimes = _load_regimes(connection, args.benchmark)
     finally:
         connection.close()
@@ -173,7 +214,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     panel = build_feature_panel(bars)
+    if args.feature_mode == "rank":
+        panel = rank_features_by_day(panel)
     labelled = make_labels(panel, horizon=args.horizon, threshold=args.threshold)
+    feature_columns = [str(name) for name in FEATURE_NAMES]
+    # 工件里的特征名带 mode 前缀：raw 与 rank 工件绝不能看起来一样，
+    # 否则下游无法自证自己消费的是哪一种特征面。
+    artifact_feature_columns = (
+        [f"rank_{name}" for name in feature_columns]
+        if args.feature_mode == "rank"
+        else feature_columns
+    )
     leakage = check_future_leakage(labelled)
     readiness = evaluate_ml_readiness(labelled, folds=args.folds, horizon=args.horizon)
 
@@ -195,9 +246,10 @@ def main(argv: list[str] | None = None) -> int:
                 "enabled_by_recheck": False,
             }
 
-    validation: dict[str, object] = {
+    validation: dict[str, Any] = {
         "future_leakage": leakage,
-        "features": list(FEATURE_NAMES),
+        "features": artifact_feature_columns,
+        "feature_mode": args.feature_mode,
         "stability_recheck": diagnostic,
         "label_definition": {
             "horizon_days": args.horizon,
@@ -209,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     rows: list[dict[str, object]] = []
     if readiness["ready"] and not leakage["violations"]:
         folds_rows = readiness["folds"]
-        results = _run_folds(labelled, folds_rows)
+        results = _run_folds(labelled, folds_rows, feature_columns)
         in_sample = sum(results["accuracies_in"]) / max(
             len(results["accuracies_in"]), 1
         )
@@ -221,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         # 不一致会让按位置配对的 fit_logistic 错行对齐。
         complete = complete_labelled_rows(labelled)
         validation["permutation_control"] = label_permutation_control(
-            complete[list(FEATURE_NAMES)], complete["label"]
+            complete[feature_columns + ["trade_date"]], complete["label"]
         )
         # 漂移对比按**交易日中点**切（行序号对半切会把不同标的的
         # 不同时期混进同一半，漂移读数失真）。
@@ -229,10 +281,10 @@ def main(argv: list[str] | None = None) -> int:
         drift_mid = len(drift_days) // 2
         validation["feature_drift"] = feature_drift_report(
             labelled[labelled["trade_date"].isin(drift_days[:drift_mid])][
-                list(FEATURE_NAMES)
+                feature_columns
             ],
             labelled[labelled["trade_date"].isin(drift_days[drift_mid:])][
-                list(FEATURE_NAMES)
+                feature_columns
             ],
         )
         validation["extreme_output"] = extreme_output_report(
@@ -250,12 +302,12 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "unavailable",
                 "reason": f"benchmark {args.benchmark} regime not computable",
             }
-        last = labelled.dropna(subset=list(FEATURE_NAMES)).groupby("thscode").tail(1)
+        last = labelled.dropna(subset=feature_columns).groupby("thscode").tail(1)
         if not last.empty:
             fit_frame = complete_labelled_rows(labelled)
             probabilities = predict_proba(
-                fit_logistic(fit_frame[list(FEATURE_NAMES)], fit_frame["label"]),
-                last[list(FEATURE_NAMES)],
+                fit_logistic(fit_frame[feature_columns], fit_frame["label"]),
+                last[feature_columns],
             )
             ordered = last.assign(probability=probabilities.to_numpy()).sort_values(
                 "probability", ascending=False
@@ -269,6 +321,16 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 for index, (_, row) in enumerate(ordered.iterrows())
             ]
+        validation["discrimination"] = discrimination_gate(
+            aucs=results["aucs"],
+            permutation=validation["permutation_control"],
+            top_quantile_lift=results["top_quantile_lift"],
+        )
+        if not validation["discrimination"]["passed"]:
+            validation["model_status"] = (
+                "enabled but insufficient signal: research-only"
+            )
+            rows = []
     else:
         validation["model_status"] = (
             "not enabled: readiness gate failed or lookahead violation"

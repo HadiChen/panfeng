@@ -225,6 +225,19 @@ TODO:738–739。真正结论 = **未启用**（fail-closed），model 保持 ca
 - [x] 不引依赖：自实现 L2 逻辑回归（numpy 向量化，标准化只取训练折）；不绕约束：工件只含 probability/rank/risk_estimate + `constraint_boundaries` 四约束全 downstream，动作字段注入即拒；registry `ml_probability_rank` candidate 永不 eligible
 - [x] `tests/test_ml_readiness.py` 13 项红灯先行（含健康平稳面板过闸正对照、趋势漂移不过闸反对照）
 
+### 批次 50：P3-1e 机器学习遗留项收口 ✅（2026-10-22）
+
+TODO:738–739 遗留项。结论 = **漂移门已解决，但真实信号不足 → 仍 research-only**。
+证据：`evidence/batch-50-ml-rank-2026-10-22/report.md`。
+
+- [x] 波动率特征跨期漂移：`rank_features_by_day` 逐日横截面排名。真实 raw PSI `vol_20d` 0.6064 / `atr_pct_20` 0.6131 → rank PSI 0.1670 / 0.1675（阈值 0.25），主门 `ready=true`、零失败门；raw 模式复跑仍 fail-closed，两口径工件互不覆盖。备选 σ-zscore 真实复算 PSI≈0.68 更差，已拒。
+- [x] readiness 回读全局 `FEATURE_NAMES` 的缺陷：改为从面板实际数值列推导（排除 identity 列），注入特征面才真的被门评估。
+- [x] 新增 discrimination gate（启用后审查）：真实 3 折 OOS AUC `[0.5285, 0.4927, 0.5252]`、均值 0.5155 < 0.52 → 拒绝；`model_status="enabled but insufficient signal: research-only"`、`rows=[]`；registry 仍 candidate 永不 eligible。
+- [x] 两个门禁失明缺陷：① NaN 概率进入 AUC 使 `NaN < 0.52` 假通过 → 训练/预测完整性过滤 + `_auc` 有限性检查 + 全折均值口径；② 置换对照按 `p>=0.5` accuracy 且先逐日去均值，在正例率 34% 下失明（real_accuracy 0.1777 反低于全猜负类）→ 改为 in-sample rank AUC + 逐日轮转，真实 real_auc 0.5343 vs 置换均值 0.5198、margin +0.0144 → ok。
+- [x] 回归 `tests/test_ml_readiness.py` 28 项全绿（原 13 → 新增 15）；mypy / ruff 全过；工件固定 `--generated-at` 两次逐字节一致（瘦身后 sha256 `6eae9f09…`；原运行 `7d9f30a8…`，其 124MB 体积系 `extreme_output` 逐值落概率所致，已修为只落 `clipped_summary` 摘要，见批次 50 报告）
+- [ ] 特征面数据债（明确不解决）：`chip_source_observations` 0 行、`sector_snapshots` 仅 2026-08-25~2026-10-22 约 2 个月，故仍只有 8 个价量特征，不伪造基本面/行业/筹码。
+- [ ] 真实 OOS / paper 跟踪：时间门控，待模型真正启用后按交易日累积；当前 `rows=[]` 无候选可跟踪。
+
 **批次 37–41 共同验收（TODO:743–745）**：
 - [ ] 每族至少一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件
       （⏳ 时间门控：新五族全部 candidate 未启用，模拟交易工件随 paper 轮次累积）

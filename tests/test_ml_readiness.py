@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import json
 import math
 from pathlib import Path
 
@@ -221,16 +222,17 @@ def test_future_leakage_detected_and_clean_panel_passes():
 
 
 def test_label_permutation_control_flags_noise_fitting():
+    # 特征与标签无关：真实 AUC 应贴近 0.5，置换对照必须判 suspect。
     frame = pd.DataFrame(
         {
-            "f1": [float(i % 5) for i in range(100)],
-            "label": [i % 2 for i in range(100)],
+            "f1": [float(i % 7) for i in range(140)],
+            "label": [1.0 if i % 3 == 0 else 0.0 for i in range(140)],
         }
     )
     control = label_permutation_control(frame[["f1"]], frame["label"], rounds=5)
-    # 真实标签下的 in-sample 准确率必须高于置换标签，否则在记噪声。
-    assert control["real_accuracy"] >= control["permuted_mean_accuracy"]
-    assert control["verdict"] in {"ok", "suspect"}
+    assert control["real_auc"] is not None
+    assert abs(control["real_auc"] - 0.5) < 0.05
+    assert control["verdict"] == "suspect"
 
 
 def test_overfit_gap_and_drift_and_regime_reports():
@@ -251,9 +253,23 @@ def test_overfit_gap_and_drift_and_regime_reports():
 def test_extreme_output_report_clamps_probabilities():
     probs = [0.0, 0.5, 1.0, 0.999, 0.001]
     report = extreme_output_report(probs, clip_low=0.01, clip_high=0.99)
-    assert report["clipped"] == [0.01, 0.5, 0.99, 0.99, 0.01]
     # 5 个里 4 个落在 [0.01, 0.99] 之外（0.0/1.0/0.999/0.001）。
     assert report["extreme_share"] == pytest.approx(0.8)
+    summary = report["clipped_summary"]
+    assert summary["count"] == 5
+    assert summary["clipped_at_low"] == 2  # 0.0 与 0.001
+    assert summary["clipped_at_high"] == 2  # 1.0 与 0.999
+    assert summary["min"] == 0.01
+    assert summary["max"] == 0.99
+    assert summary["mean"] == pytest.approx(0.5)
+
+
+def test_extreme_output_report_never_dumps_raw_values():
+    """工件不得再逐值落概率：曾把 437 万个 float 写进 124MB 工件。"""
+
+    report = extreme_output_report([0.0, 0.5, 1.0, 0.2, 0.9])
+    assert not any(isinstance(value, list) for value in report.values())
+    assert len(json.dumps(report)) < 2000
 
 
 def test_artifact_forbids_action_fields(tmp_path: Path):
@@ -292,3 +308,327 @@ def test_registry_ml_candidate_never_active():
     assert definition.lifecycle_status == "candidate"
     assert definition.output_contract.research_only is True
     assert definition.family == "machine_learning"
+
+
+# ---------------- batch 50: feature rank-mode (遗留项 1) ----------------
+
+
+def test_rank_features_by_day_is_bounded_and_point_in_time():
+    from panfeng.ml.features import rank_features_by_day
+
+    panel = build_feature_panel(_panel(symbols=3, n=120))
+    ranked = rank_features_by_day(panel)
+    # 排名值域 (0,1]；只新增/覆盖特征列，不带入未来列。
+    for name in FEATURE_NAMES:
+        assert ranked[name].max() <= 1.0
+        assert ranked[name].min() > 0.0
+    leaks = [
+        column
+        for column in ranked.columns
+        if column.startswith(("future_", "forward_"))
+    ]
+    assert leaks == []
+    # 逐日横截面排名：当日第一名必须是当日原值最大者。
+    day = sorted(ranked["trade_date"].unique())[-1]
+    raw = panel[panel["trade_date"] == day].reset_index(drop=True)
+    rk = ranked[ranked["trade_date"] == day].reset_index(drop=True)
+    top_raw = raw.loc[raw["ret_20d"].idxmax(), "thscode"]
+    top_ranked = rk.loc[rk["ret_20d"].idxmax(), "thscode"]
+    assert top_raw == top_ranked
+
+
+def test_rank_features_by_day_is_regime_invariant():
+    """价格整体等比缩放不影响排名；分段 regime 跳变后 PSI 仍须远低于 0.25。"""
+
+    from panfeng.ml.features import rank_features_by_day
+    from panfeng.ml.readiness import _psi
+
+    bars = _panel(symbols=3, n=120)
+    base = rank_features_by_day(build_feature_panel(bars))
+
+    # 1) 全序列 ×2 是纯尺度变换：所有价量特征都不该变，排名必须逐值相等。
+    scaled = bars.copy()
+    for column in ("open", "high", "low", "close"):
+        scaled[column] *= 2.0
+    rescaled = rank_features_by_day(build_feature_panel(scaled))
+    both = base.merge(
+        rescaled, on=["thscode", "trade_date"], suffixes=("_base", "_scaled")
+    )
+    for name in ("vol_20d", "atr_pct_20", "ret_20d", "distance_ma20_pct"):
+        pair = both[[f"{name}_base", f"{name}_scaled"]].dropna()
+        assert not pair.empty
+        assert (pair.iloc[:, 0] - pair.iloc[:, 1]).abs().max() < 1e-9
+
+    # 2) 后半段整体 regime 跳变（真实波动率切换）：排名 PSI 必须远低于原始
+    #    口径的 0.6。跳变当天起的真实波动抬升会改变排名，这是市场事实。
+    shifted = bars.copy()
+    cutoff = sorted(shifted["trade_date"].unique())[60]
+    for column in ("open", "high", "low", "close"):
+        shifted.loc[shifted["trade_date"] >= cutoff, column] *= 2.0
+    moved = rank_features_by_day(build_feature_panel(shifted))
+
+    days = sorted(moved["trade_date"].unique())
+    mid = len(days) // 2
+    first = moved[moved["trade_date"].isin(days[:mid])]
+    second = moved[moved["trade_date"].isin(days[mid:])]
+    for name in ("vol_20d", "atr_pct_20"):
+        value = _psi(first[name], second[name])
+        assert value is not None and value < 0.25
+
+
+def test_readiness_gate_uses_effective_feature_names():
+    """门必须评估调用方给定的特征面（列名），而不是全局默认常量。"""
+
+    import panfeng.ml.features as features_module
+
+    original = features_module.FEATURE_NAMES
+    renamed = tuple(f"rank_{name}" for name in original)
+    # 先算默认特征面，再换名：等价于调用方注入了一份外部特征面
+    # （rank_* 列），readiness 必须按面板实际出现的特征列评估，而不是
+    # 回读全局默认常量。
+    labelled = make_labels(build_feature_panel(_panel(symbols=6, n=400)))
+    labelled = labelled.rename(columns={name: f"rank_{name}" for name in original})
+    result = evaluate_ml_readiness(
+        labelled, min_samples_per_fold=10, min_positives_per_fold=1
+    )
+    assert set(result["feature_stability"]["evaluated_features"]) == set(renamed)
+    assert result["ready"] is True
+
+
+def _make_test_db(path: Path, symbols: int = 12, n: int = 420) -> None:
+    """Synthetic DuckDB fixture: CLI tests must never touch the production DB."""
+
+    import duckdb
+
+    bars = _panel(symbols=symbols, n=n)
+    con = duckdb.connect(str(path))
+    try:
+        con.execute(
+            """
+            CREATE TABLE daily_bars (
+                thscode VARCHAR, trade_date DATE,
+                open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE,
+                volume BIGINT, turnover DOUBLE,
+                source VARCHAR, adjust VARCHAR
+            )
+            """
+        )
+        con.executemany(
+            "INSERT INTO daily_bars VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [
+                (
+                    row.thscode,
+                    row.trade_date.date(),
+                    row.open,
+                    row.high,
+                    row.low,
+                    row.close,
+                    int(row.volume),
+                    float(row.turnover),
+                    "test",
+                    "forward",
+                )
+                for row in bars.itertuples()
+            ],
+        )
+    finally:
+        con.close()
+
+
+def test_run_ml_readiness_rank_mode(tmp_path: Path):
+    import json
+
+    from tools.run_ml_readiness import main
+
+    db = tmp_path / "test.duckdb"
+    _make_test_db(db)
+    out_dir = tmp_path / "ml-out"
+    exit_code = main(
+        [
+            "--db",
+            str(db),
+            "--date",
+            "2027-08-13",
+            "--out-dir",
+            str(out_dir),
+            "--feature-mode",
+            "rank",
+            "--folds",
+            "3",
+            "--generated-at",
+            "2026-10-22T00:00:00+00:00",
+        ]
+    )
+    assert exit_code == 0
+    artifact = json.loads((out_dir / "ml-readiness-20270813.json").read_text())
+    assert artifact["validation"]["feature_mode"] == "rank"
+    # rank 模式下主门槛必须通过（遗留项 1 的判定）；特征名保持原样，
+    # 但特征值已是逐日横截面排名（有界 (0,1]）。
+    assert artifact["readiness"]["ready"] is True
+    assert artifact["readiness"]["failed_gates"] == []
+
+
+# ---------------- batch 50: discrimination gate (真实信号审查) ----------------
+
+
+def test_label_permutation_control_passes_real_signal():
+    """有真实可分信号时置换对照必须判 ok（现状实现会误判 suspect）。"""
+
+    # 单调可分且**逐日平衡**（每日一半正例）：置换后逐日残差无法靠
+    # 类先验得分，margin 必须显著。
+    # 线性可分：x = 横截面位次（每日 0..9 重复），标签 = 位次 >= 5。
+    rows = []
+    for day in range(20):
+        for name in range(10):
+            rows.append({"trade_date": day, "x": float(name)})
+    features = pd.DataFrame(rows)
+    labels = [1.0 if (index % 10) >= 5 else 0.0 for index in range(200)]
+    result = label_permutation_control(features, labels)
+    assert result["real_auc"] > 0.9
+    assert result["permuted_mean_auc"] < result["real_auc"] - 0.05
+    assert result["verdict"] == "ok"
+
+
+def test_label_permutation_control_scales_within_day_before_rotation():
+    """不平衡标签 + 确定性轮转不得被类先验吃掉 margin（面板数据现实）。"""
+
+    # 逐日面板：10 天 × 20 只，正例率 20%（与 top-quintile 标签同构）。
+    frames = []
+    for day in range(10):
+        for name in range(20):
+            signal = ((day * 20 + name) % 5) / 4.0
+            frames.append(
+                {
+                    "trade_date": day,
+                    "x": signal,
+                    "label": 1.0 if signal >= 0.75 else 0.0,
+                }
+            )
+    frame = pd.DataFrame(frames)
+    result = label_permutation_control(frame[["x"]], frame["label"])
+    assert result["real_auc"] > result["permuted_mean_auc"]
+    assert result["verdict"] == "ok"
+
+
+def test_discrimination_gate_blocks_coin_flip():
+    from panfeng.ml.validation import discrimination_gate
+
+    result = discrimination_gate(
+        aucs=[0.49, 0.51, 0.50],
+        permutation={"verdict": "suspect"},
+        top_quantile_lift=[0.0, -0.01, -0.01],
+    )
+    assert result["passed"] is False
+    assert "auc" in result["failed_checks"]
+
+
+def test_discrimination_gate_passes_real_signal():
+    from panfeng.ml.validation import discrimination_gate
+
+    result = discrimination_gate(
+        aucs=[0.56, 0.58, 0.62],
+        permutation={"verdict": "ok"},
+        top_quantile_lift=[0.02, 0.03, 0.05],
+    )
+    assert result["passed"] is True
+    assert result["failed_checks"] == []
+
+
+def test_auc_rejects_non_finite_probabilities():
+    """NaN 概率不能让 AUC 变成 NaN 后被门禁当作有效读数放行。"""
+
+    from panfeng.ml.validation import _auc
+
+    assert _auc([0.0, 1.0], [0.1, float("nan")]) is None
+
+
+def test_discrimination_gate_requires_all_folds_and_mean_auc():
+    """单折侥幸不得通过；任一折缺 AUC 也必须 fail-closed。"""
+
+    from panfeng.ml.validation import discrimination_gate
+
+    missing_fold = discrimination_gate(
+        aucs=[0.80, None, 0.49],
+        permutation={"verdict": "ok"},
+        top_quantile_lift=[0.02, 0.01, -0.01],
+    )
+    assert missing_fold["passed"] is False
+    assert missing_fold["auc_mean"] is None
+    assert "auc" in missing_fold["failed_checks"]
+
+    # 三折里只有一折很强、其余低于随机：均值不足，不能靠单折通过。
+    weak_mean = discrimination_gate(
+        aucs=[0.80, 0.35, 0.35],
+        permutation={"verdict": "ok"},
+        top_quantile_lift=[0.02, 0.01, 0.01],
+    )
+    assert weak_mean["passed"] is False
+    assert "auc" in weak_mean["failed_checks"]
+
+    # 真实全市场读数：lift [+0.0002, +0.0006, -0.0012]，均值 -0.0001；
+    # 旧口径"任一折为正"会放行，必须改为均值 > 0 才过。
+    near_zero_lift = discrimination_gate(
+        aucs=[0.5646, 0.5545, 0.57],
+        permutation={"verdict": "ok"},
+        top_quantile_lift=[0.0002, 0.0006, -0.0012],
+    )
+    assert near_zero_lift["passed"] is False
+    assert near_zero_lift["lift_mean"] < 0
+    assert "top_quantile_lift" in near_zero_lift["failed_checks"]
+
+    # 缺任一折 lift 也必须 fail-closed。
+    missing_lift = discrimination_gate(
+        aucs=[0.60, 0.60, 0.60],
+        permutation={"verdict": "ok"},
+        top_quantile_lift=[0.01, None, 0.01],
+    )
+    assert missing_lift["passed"] is False
+    assert "top_quantile_lift" in missing_lift["failed_checks"]
+
+
+def test_run_ml_readiness_never_reads_bars_after_as_of(tmp_path: Path):
+    """工件声明 as_of 却喂进更晚行情 = 前视；截断必须发生在建面板之前。"""
+
+    import json
+
+    from tools.run_ml_readiness import main
+
+    db = tmp_path / "test.duckdb"
+    _make_test_db(db)
+    out_dir = tmp_path / "ml-asof"
+    assert (
+        main(
+            [
+                "--db",
+                str(db),
+                "--date",
+                "2027-08-13",
+                "--out-dir",
+                str(out_dir),
+                "--feature-mode",
+                "rank",
+                "--generated-at",
+                "2026-10-22T00:00:00+00:00",
+            ]
+        )
+        == 0
+    )
+    artifact = json.loads((out_dir / "ml-readiness-20270813.json").read_text())
+    assert artifact["as_of_date"] == "2027-08-13"
+    # 标签实现日不得晚于 as_of：否则 forward_return_5d 用到了未来数据。
+    for fold in artifact["readiness"]["folds"]:
+        assert fold["test_end"] <= "2027-08-13"
+
+    # 直接断言截断语义：晚于 as_of 的 bar 不得出现在面板里。
+    from tools.run_ml_readiness import _load_bars
+
+    import duckdb
+
+    con = duckdb.connect(str(db), read_only=True)
+    try:
+        loaded = _load_bars(con, date(2026, 1, 10))
+    finally:
+        con.close()
+    latest = loaded["trade_date"].max()
+    latest = latest.date() if hasattr(latest, "date") else latest
+    assert latest <= date(2026, 1, 10)
