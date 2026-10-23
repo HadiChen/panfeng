@@ -253,6 +253,27 @@ TODO:730–731 增量（`cross_section_factor_rank@1.1.0`）。结论 = **因子
 - [x] 回归：`tests/test_factor_*.py` 67 项全绿；全量 3395 passed / 17 failed 均为既有基线（stash 对照）；ruff/mypy 过
 - [ ] 残余（显式）：scheduler 接线未做（接线时补 3 交易日耗时实测）；分层不单调与正收益不构成 alpha 证据；估值/质量/成长因子无历史深度
 
+### 批次 52：轮动族 Task 0/1 + 事件日内族 Task 0 硬门判定 ✅（2026-10-23）
+
+轮动族（迁移编号自 021 起）+ 事件族 Task 0 判定。结论 = **轮动族口径拍板与摄取层就绪（行业指数主口径、ETF 交易映射）；事件族降级前向样本积累**。
+
+- [x] 轮动族 Task 0 三项口径拍板（登记业务评估文档 P2-1）：① 同花顺行业指数为主口径（hithink 同源）② 行业指数为强弱锚、ETF 仅交易映射 ③ ETF 范围行业/主题+宽基先行
+- [x] 轮动族 Task 1 行业指数摄取：`panfeng/rotation/industry_index.py` + 迁移 021（`industry_index_meta`/`etf_meta`/`industry_etf_map`）+ `duckdb_store` 注册；回归 `tests/test_rotation_family_migration.py`
+- [x] 事件日内族 Task 0 硬门判定（降级「前向样本积累」）：竞价快照无历史、分钟线单源不稳、涨停池 6.2 年历史；证据 `evidence/event-family/data-feasibility/`
+
+### 批次 53：轮动族 Task 2-7 实施 ✅（2026-10-23）
+
+轮动族（与因子族并行）。结论 = **排名/下钻/注册/回测代码落地并真实运行；ETF 可交易层数据门未过（不伪造映射）**。
+证据：`evidence/rotation-family/`（README + 排名工件 + 下钻工件 + sha256）。
+
+- [x] Task 2 ETF 层：`panfeng/rotation/etf.py`——fund profile 解析（无跟踪指数字段，如实记录）+ curated 行业→ETF 映射解析与门禁（未知代码拒绝、manually_verified 默认 False）+ fund history 摄取；回归 `tests/test_rotation_etf.py`
+- [x] Task 3 符号类型：`panfeng/symbols.py` 改后缀+代码段联合判定，修复 `000001.SZ`（平安银行）被误判 index 的既有缺陷；对抗用例 `tests/test_symbol_asset_types.py`（ETF/宽基/行业指数/北交所拒绝）
+- [x] Task 4 排名：`panfeng/strategies/rotation/ranking.py`——momentum_60d/excess（相对截面等权）/trend_quality/activity 四维逐因子分位，**无合成总分**（v2.1），tier=分位中位数；`tools/rotation_ranking.py` 真实运行 334 指数（lead 118/middle 101/lag 114，evidence 全 partial：指数无换手数据）
+- [x] Task 5 下钻：`drilldown.py` + `tools/rotation_drilldown.py`——真实 `sector_memberships` 成分 + 注入式趋势族求值器，只做减法；非空候选待趋势族生产链接入（显式残余）
+- [x] Task 6 注册：`industry_rotation@1.0.0`（candidate 永不 eligible，research_only 输出契约）
+- [x] Task 7 回测：`panfeng/strategies/rotation/backtest.py`（自包含指数级研究锚）——4.7 年真实回测 **-51.3%**、回撤 67.7%、换手 94.9 vs 基准 +0.7%；**跑输基准，披露不修参**
+- [ ] 残余（显式）：ETF curated 映射 + ETF 轮动回测（数据门）；下钻非空候选（集成门）；申万双源抽样对账；回测口径再评估须先知情决策登记
+
 **批次 37–41 共同验收（TODO:743–745）**：
 - [ ] 每族至少一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件
       （⏳ 时间门控：新五族全部 candidate 未启用，模拟交易工件随 paper 轮次累积）

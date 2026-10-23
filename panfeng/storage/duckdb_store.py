@@ -194,6 +194,9 @@ DATA_TABLES = {
     "stock_universe",
     "valuation_snapshots",
     "fundamentals_snapshots",
+    "industry_index_meta",
+    "etf_meta",
+    "industry_etf_map",
 }
 ALL_TABLES = DATA_TABLES | {
     "symbols",
@@ -914,6 +917,9 @@ class DuckDBStore:
         )
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "020_factor_family.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "021_rotation_family.sql"
         )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:

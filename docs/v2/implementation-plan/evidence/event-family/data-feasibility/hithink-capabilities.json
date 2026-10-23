@@ -1,0 +1,572 @@
+[
+ {
+  "id": "symbol.search",
+  "command": "symbol search",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "symbol.list",
+  "command": "symbol list",
+  "window": "none",
+  "paging": "offset"
+ },
+ {
+  "id": "market.snapshot",
+  "command": "market snapshot",
+  "window": "none",
+  "paging": "offset"
+ },
+ {
+  "id": "market.history",
+  "command": "market history",
+  "window": "ten-years",
+  "paging": "none"
+ },
+ {
+  "id": "market.corporate-actions",
+  "command": "market corporate-actions",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "financials.income",
+  "command": "financials income",
+  "window": "ten-years",
+  "paging": "none"
+ },
+ {
+  "id": "financials.balance-sheet",
+  "command": "financials balance-sheet",
+  "window": "ten-years",
+  "paging": "none"
+ },
+ {
+  "id": "financials.cash-flow",
+  "command": "financials cash-flow",
+  "window": "ten-years",
+  "paging": "none"
+ },
+ {
+  "id": "financials.indicators",
+  "command": "financials indicators",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "valuation.snapshot",
+  "command": "valuation snapshot",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "market.calendar",
+  "command": "market calendar",
+  "window": "one-year",
+  "paging": "none"
+ },
+ {
+  "id": "market.auction-snapshot",
+  "command": "market auction-snapshot",
+  "window": "today-only",
+  "paging": "none"
+ },
+ {
+  "id": "market.auction-benchmark",
+  "command": "market auction-benchmark",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "index.catalog",
+  "command": "index catalog",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "index.constituents",
+  "command": "index constituents",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "index.snapshot",
+  "command": "index snapshot",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "index.history",
+  "command": "index history",
+  "window": "ten-years",
+  "paging": "none"
+ },
+ {
+  "id": "fund.profile",
+  "command": "fund profile",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.holdings",
+  "command": "fund holdings",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.nav",
+  "command": "fund nav",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.returns",
+  "command": "fund returns",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.holders",
+  "command": "fund holders",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.snapshot",
+  "command": "fund snapshot",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.history",
+  "command": "fund history",
+  "window": "five-years",
+  "paging": "none"
+ },
+ {
+  "id": "fund.company-detail",
+  "command": "fund company-detail",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.industry-allocation",
+  "command": "fund industry-allocation",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.indicators-history",
+  "command": "fund indicators-history",
+  "window": "five-years",
+  "paging": "none"
+ },
+ {
+  "id": "fund.drawdowns",
+  "command": "fund drawdowns",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.top-holders",
+  "command": "fund top-holders",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.dividends",
+  "command": "fund dividends",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.diagnostics",
+  "command": "fund diagnostics",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.financial-indicators",
+  "command": "fund financial-indicators",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.income-statements",
+  "command": "fund income-statements",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.balance-sheets",
+  "command": "fund balance-sheets",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.manager-style",
+  "command": "fund manager-style",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.manager-performance",
+  "command": "fund manager-performance",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.manager-experience",
+  "command": "fund manager-experience",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.manager-detail",
+  "command": "fund manager-detail",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.news",
+  "command": "fund news",
+  "window": "none",
+  "paging": "offset"
+ },
+ {
+  "id": "fund.offerings",
+  "command": "fund offerings",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.stock-history",
+  "command": "fund stock-history",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.stock-report-dates",
+  "command": "fund stock-report-dates",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.bond-history",
+  "command": "fund bond-history",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.bond-report-dates",
+  "command": "fund bond-report-dates",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.asset-allocation",
+  "command": "fund asset-allocation",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.backtest-result",
+  "command": "fund backtest-result",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.backtest-indicators",
+  "command": "fund backtest-indicators",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.indicators-line",
+  "command": "fund indicators-line",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.indicators-table",
+  "command": "fund indicators-table",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.quota-summary",
+  "command": "fund quota-summary",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "fund.quota-list",
+  "command": "fund quota-list",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.varieties",
+  "command": "futures varieties",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.contract-detail",
+  "command": "futures contract-detail",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.variety-positions",
+  "command": "futures variety-positions",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.company-variety-positions",
+  "command": "futures company-variety-positions",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.contract-positions",
+  "command": "futures contract-positions",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.contract-position-history",
+  "command": "futures contract-position-history",
+  "window": "one-year",
+  "paging": "none"
+ },
+ {
+  "id": "futures.position-companies",
+  "command": "futures position-companies",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.warehouse-receipts",
+  "command": "futures warehouse-receipts",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.latest-basis",
+  "command": "futures latest-basis",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.basis-history",
+  "command": "futures basis-history",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.trading-schedule",
+  "command": "futures trading-schedule",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "futures.intraday",
+  "command": "futures intraday",
+  "window": "today-only",
+  "paging": "none"
+ },
+ {
+  "id": "futures.daily",
+  "command": "futures daily",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "options.varieties",
+  "command": "options varieties",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "options.contract-detail",
+  "command": "options contract-detail",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "options.intraday",
+  "command": "options intraday",
+  "window": "today-only",
+  "paging": "none"
+ },
+ {
+  "id": "options.daily",
+  "command": "options daily",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "special.limit-up-pool",
+  "command": "special limit-up-pool",
+  "window": "none",
+  "paging": "page"
+ },
+ {
+  "id": "special.limit-down-pool",
+  "command": "special limit-down-pool",
+  "window": "none",
+  "paging": "page"
+ },
+ {
+  "id": "special.limit-break-pool",
+  "command": "special limit-break-pool",
+  "window": "none",
+  "paging": "page"
+ },
+ {
+  "id": "special.limit-up-ladder",
+  "command": "special limit-up-ladder",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "special.anomaly-list",
+  "command": "special anomaly-list",
+  "window": "today-only",
+  "paging": "none"
+ },
+ {
+  "id": "special.anomaly-stock",
+  "command": "special anomaly-stock",
+  "window": "today-only",
+  "paging": "none"
+ },
+ {
+  "id": "special.skyrocket",
+  "command": "special skyrocket",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "special.hot-stock",
+  "command": "special hot-stock",
+  "window": "none",
+  "paging": "none"
+ },
+ {
+  "id": "special.hot-stock-history",
+  "command": "special hot-stock-history",
+  "window": "one-year",
+  "paging": "none"
+ },
+ {
+  "id": "special.hot-stock-trend",
+  "command": "special hot-stock-trend",
+  "window": "one-year",
+  "paging": "none"
+ },
+ {
+  "id": "special.dragon-tiger",
+  "command": "special dragon-tiger",
+  "window": "one-year",
+  "paging": "none"
+ },
+ {
+  "id": "data.init",
+  "command": "data init",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.sync",
+  "command": "data sync",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.status",
+  "command": "data status",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.validate",
+  "command": "data validate",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.repair",
+  "command": "data repair",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.migrate",
+  "command": "data migrate",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.clean",
+  "command": "data clean",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "data.remove",
+  "command": "data remove",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "db.describe",
+  "command": "db describe",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "db.query",
+  "command": "db query",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "db.export",
+  "command": "db export",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "market.panel",
+  "command": "market panel",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "market.adjustment-factors",
+  "command": "market adjustment-factors",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "skills.status",
+  "command": "skills status",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "skills.sync",
+  "command": "skills sync",
+  "window": null,
+  "paging": null
+ },
+ {
+  "id": "skills.remove",
+  "command": "skills remove",
+  "window": null,
+  "paging": null
+ }
+]

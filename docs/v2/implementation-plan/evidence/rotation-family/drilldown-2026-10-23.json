@@ -1,0 +1,71 @@
+{
+  "as_of_date": "2026-10-23",
+  "blocked_reason": null,
+  "coverage": {
+    "industries_drilled": 5,
+    "industries_without_constituents": [],
+    "lead_industries_total": 118,
+    "note": "constituents come from persisted sector_memberships; a missing industry is reported, never populated by guessing"
+  },
+  "evaluator": "none: trend-family production chain not wired yet",
+  "family": "industry_rotation",
+  "generated_at": "2026-10-23T05:40:09.301203+00:00",
+  "industries": [
+    {
+      "candidates": [],
+      "constituent_count": 28,
+      "name": "unknown",
+      "rejected_counts": {
+        "no_candidate": 28
+      },
+      "status": "no_candidates",
+      "thscode": "884176.TI"
+    },
+    {
+      "candidates": [],
+      "constituent_count": 12,
+      "name": "unknown",
+      "rejected_counts": {
+        "no_candidate": 12
+      },
+      "status": "no_candidates",
+      "thscode": "884182.TI"
+    },
+    {
+      "candidates": [],
+      "constituent_count": 6,
+      "name": "unknown",
+      "rejected_counts": {
+        "no_candidate": 6
+      },
+      "status": "no_candidates",
+      "thscode": "884249.TI"
+    },
+    {
+      "candidates": [],
+      "constituent_count": 8,
+      "name": "unknown",
+      "rejected_counts": {
+        "no_candidate": 8
+      },
+      "status": "no_candidates",
+      "thscode": "884300.TI"
+    },
+    {
+      "candidates": [],
+      "constituent_count": 3,
+      "name": "unknown",
+      "rejected_counts": {
+        "no_candidate": 3
+      },
+      "status": "no_candidates",
+      "thscode": "884313.TI"
+    }
+  ],
+  "kind": "drilldown",
+  "offline": true,
+  "research_only": true,
+  "run_id": "rotation-drilldown-2026-10-23",
+  "schema_version": 1,
+  "status": "complete"
+}

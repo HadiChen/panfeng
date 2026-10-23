@@ -1,6 +1,8 @@
 # 轮动族（行业相对强弱 + ETF）实施计划
 
-> 状态：待启动（等因子族验收合并）。本文件是任务定义，实施时按 TDD 顺序逐 Task 执行并勾选。
+> 状态：**实施中（观察层，2026-10-23）**。Task 0-6 代码与单测已落并完成真实数据运行；Task 7 指数级回测已出诚实结论（跑输基准，披露不修参）；ETF 可交易层数据门未过（见 §5b）。
+> 分支：`codex/rotation-family`（自 `codex/strategy-family-expansion` 切出，基于 `main@c6d8fb4`）。
+> Task 0 口径已于 2026-10-22 拍板并登记到业务评估文档 P2-1：① 同花顺行业指数为主口径（hithink 免费同源，申万抽样双源对账）；② 行业指数为强弱锚，ETF 仅做交易映射；③ ETF 范围 = 行业/主题 + 宽基先行，跨境/商品后补。
 > 上游：`docs/v2/strategy-family-catalog.md` 第三节；触发与通用约束见本目录 `README.md`。
 > 业务动机：三族中唯一能在退潮期产出可观察机会的方向（趋势族 P0-3 已证实退潮段中位 3 天、最长 31 天 0 信号）。
 
@@ -16,7 +18,7 @@
 
 ## 2. 前置口径决策（Task 0，需用户拍板）
 
-实施第一天必须先回答并登记到业务评估文档（知情决策）：
+- [x] **Task 0 —— 已完成（2026-10-22）**：三项口径已拍板并登记到业务评估文档 P2-1 与本文件头部。原始备选项存档：
 
 1. **行业口径**：申万一级/二级 vs 同花顺行业 vs 指数公司行业指数？决定覆盖数（约 31 / 90 / 320 档）。建议默认：同花顺行业指数（与现有 hithink 主源同源，双源用申万校验）。
 2. **指数 vs ETF 主锚**：强弱排序以行业指数为锚，ETF 只做交易映射？还是以可交易 ETF 反推行业篮子？建议默认：指数定强弱，ETF 表做映射，避免单一 ETF 流动性扭曲排名。
@@ -73,6 +75,31 @@
 3. 行业排名与 ETF 轮动回测报告落盘（≥ 2 年区间）。
 4. 至少一个真实退潮段内轮动族产出非空候选的证据（允许是历史回放）。
 5. 业务评估文档 P2-1 更新：轮动族状态「已实施（观察层）」。
+
+## 6b. 实施状态与验收结果（2026-10-23）
+
+**代码落位**：
+
+| Task | 落位 | 状态 |
+|---|---|---|
+| 0 口径拍板 | 业务评估文档 P2-1（2026-10-22 登记） | ✅ |
+| 1 行业指数摄取 | `panfeng/rotation/industry_index.py` + 迁移 021（`industry_index_meta`）+ `index_daily_bars`（adjust='none'） | ✅ 真实数据已落库：**320/320** THS 行业指数、2022-01-04 起约 4.7 年 |
+| 2 ETF 元数据/映射/日线 | `panfeng/rotation/etf.py`（fund profile 解析 + curated 映射门禁 + fund history 摄取） | ⚠️ 代码就绪，**数据门未过**：`fund profile` 无跟踪指数字段、行业配置给的是申万行业名，`industry_etf_map` 只能来自人工 curated 文件；未伪造自动映射 |
+| 3 符号类型分发 | `panfeng/symbols.py`（后缀+代码段联合判定）+ `tests/test_symbol_asset_types.py` 对抗用例 | ✅ 顺带修复 `000001.SZ`（平安银行）被误判为 index 的既有缺陷 |
+| 4 行业排名 | `panfeng/strategies/rotation/ranking.py` + `tools/rotation_ranking.py`（逐维度分位、无合成总分）+ `tools` 无 | ✅ 真实运行：334 指数排名（lead 118/middle 101/lag 114），工件 `evidence/rotation-family/industry-ranking-2026-10-23.json` |
+| 5 下钻 | `panfeng/strategies/rotation/drilldown.py` + `tools/rotation_drilldown.py`（真实 `sector_memberships` 成分，注入式趋势族求值器，只做减法） | ⚠️ 链路就绪；非空候选待趋势族生产链接入（显式残余） |
+| 6 注册 | `industry_rotation@1.0.0`（`panfeng/strategies/definitions.py`，candidate 永不 eligible、research_only 契约） | ✅ |
+| 7 回测 | `panfeng/strategies/rotation/backtest.py`（指数级研究锚，自包含不依赖因子族回测器） | ✅ 已出结论：4.7 年 **-51.3%** vs 基准 +0.7%（披露不修参） |
+
+**验收门槛逐条结果**：
+
+1. ⚠️ Task 0/1/3/4/6/7 完成；Task 2 数据门未过（ETF curated 映射缺）、Task 5 非空候选待集成——两条均为数据/集成门，非代码缺口，显式保留。
+2. ✅ 新增回归 `tests/test_rotation_*.py` + `tests/test_symbol_asset_types.py`；全量回归零新增失败（39 失败/错误为本 worktree 既有基线：本 worktree 无 duckdb，stash 对照逐条一致）；ruff/mypy 过。
+3. ⚠️→✅（部分）：行业排名 + **指数级**轮动回测（4.7 年 > 2 年）已落盘；**ETF 轮动回测缺 curated 映射数据**，未做也不伪造。
+4. ⏳ 时间/集成门：排名工件在退潮段（2026-10-16 基准 risk_off）仍产出 333 行非空观察输出；**下钻非空候选**需趋势族生产链接入后回放，不用排名行冒充候选。
+5. ✅ 业务评估文档 P2-1 已更新。
+
+**残余（显式）**：① ETF curated 映射 + ETF 轮动回测（数据门）；② 下钻非空候选（趋势族链接入）；③ 回测跑输基准的口径再评估须先走知情决策登记，不静默改参；④ 申万双源抽样对账未做（Task 0 承诺的校验动作）。
 
 ## 7. 风险与不做事项
 

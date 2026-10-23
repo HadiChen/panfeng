@@ -280,9 +280,42 @@ SECTOR_ROTATION_DEFINITION = StrategyDefinition(
     evidence_basis="factor_oos_ic",
 )
 
+#: Rotation family (P2-1, 2026-10-22 Task 0 calibre): THS industry indices are
+#: the ranking anchor; ETF is only a tradability map.  Per-dimension percentiles
+#: with a median-rank tier — **no composite score** (v2.1); the drill-down is
+#: filter-only over the trend family.
+INDUSTRY_ROTATION_DEFINITION = StrategyDefinition(
+    strategy_id="industry_rotation",
+    strategy_version="1.0.0",
+    family="industry_rotation",
+    applicable_market_regimes=("trend", "range", "weak"),
+    input_requirements=_RESEARCH_FACTORS,
+    output_contract=OutputContract(
+        (
+            "industry_rank",
+            "industry_tier",
+            "dimension_percentiles",
+            "drilldown_candidates",
+            "reason_codes",
+        )
+    ),
+    candidate_rules=(
+        "rank only: per-dimension percentiles (momentum/excess/trend_quality/"
+        "activity) + median-rank tier; no composite score (v2.1)",
+        "THS industry indices (881xxx/884xxx) are the ranking anchor; "
+        "ETF only maps tradability and is data-blocked",
+        "drill-down is filter-only over the trend family: it narrows, "
+        "never widens or re-scores",
+        "artifact is research-only; never generates account actions",
+    ),
+    validation_status=ValidationStatus.UNVALIDATED.value,
+    evidence_basis="factor_oos_ic",
+)
+
 RESEARCH_DEFINITIONS: tuple[StrategyDefinition, ...] = (
     FACTOR_RANK_DEFINITION,
     SECTOR_ROTATION_DEFINITION,
+    INDUSTRY_ROTATION_DEFINITION,
 )
 
 #: Batch 39 (P3-1c): mean-reversion repair backtest strategy.  The production
