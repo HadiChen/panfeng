@@ -149,7 +149,7 @@ manifest.json 与五维验收阈值），重放 `conda run --no-capture-output -
 分支 `codex/strategy-family-expansion`，计划目录
 `docs/v2/implementation-plan/strategy-families/`：
 
-- [因子族实施计划](../v2/implementation-plan/strategy-families/factor-family-plan.md)：状态 待启动。
+- [因子族实施计划](../v2/implementation-plan/strategy-families/factor-family-plan.md)：状态 **已实施（观察层，2026-10-23 验收）**——Task 1-7 代码/单测/真实数据回补/2 年分层回测报告/耗时影响证据齐备；全量测试零新增失败；`cross_section_factor_rank` 仍 candidate 永不 eligible，不产账户动作。证据目录 `evidence/factor-family/`。
 - [轮动族实施计划](../v2/implementation-plan/strategy-families/rotation-family-plan.md)：状态 待启动（等因子族验收）；首日有三项口径决策需用户拍板（行业口径 / 指数 vs ETF 主锚 / ETF 覆盖范围）。
 - [事件日内族实施计划](../v2/implementation-plan/strategy-families/event-intraday-family-plan.md)：状态 待启动（等轮动族验收）；Task 0 数据源可行性为硬门，竞价快照历史不可回补时按预注册规则降级或挂起。
 

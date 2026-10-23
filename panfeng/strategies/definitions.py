@@ -244,14 +244,18 @@ _RESEARCH_FACTORS = (
 
 FACTOR_RANK_DEFINITION = StrategyDefinition(
     strategy_id="cross_section_factor_rank",
-    strategy_version="1.0.0",
+    strategy_version="1.1.0",
     family="cross_section_factor",
     applicable_market_regimes=("trend", "range", "weak"),
     input_requirements=_RESEARCH_FACTORS,
-    output_contract=OutputContract(("rank", "tier", "factor_values", "reason_codes")),
+    output_contract=OutputContract(
+        ("rank", "tier", "factor_values", "factor_percentiles", "reason_codes")
+    ),
     candidate_rules=(
-        "rank only: per-factor cross-sectional ranks + median-rank tiers",
-        "quality/growth/value factors are data-gated (no fundamentals source)",
+        "rank only: per-factor cross-sectional percentiles + median-rank tiers",
+        "valuation/quality/growth snapshots are as-of first-fetch visible; "
+        "missing or future rows stay unknown and are never scored",
+        "no composite score: weights are deliberately not chosen (v2.1 P2-1)",
         "artifact is research-only; never generates account actions",
     ),
     validation_status=ValidationStatus.UNVALIDATED.value,

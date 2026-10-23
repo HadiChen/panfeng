@@ -191,6 +191,9 @@ DATA_TABLES = {
     "sector_snapshots",
     "limit_up_pool",
     "limit_down_pool",
+    "stock_universe",
+    "valuation_snapshots",
+    "fundamentals_snapshots",
 }
 ALL_TABLES = DATA_TABLES | {
     "symbols",
@@ -909,6 +912,9 @@ class DuckDBStore:
             / "migrations"
             / "019_stop_state_history.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "020_factor_family.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(
@@ -933,6 +939,81 @@ class DuckDBStore:
         # and a migration whose application had crashed halfway would have been
         # re-run anyway — which is the case this branch exists to handle, and
         # the unrecorded one is handled by the branch above.
+
+    def read_latest_stock_universe(
+        self, as_of: date, *, source: str = "hithink"
+    ) -> list[dict[str, Any]]:
+        """Latest universe snapshot rows visible on ``as_of`` (fail-closed empty)."""
+
+        result = self.connection.execute(
+            """
+            SELECT u.*
+            FROM stock_universe u
+            JOIN (
+                SELECT max(as_of_date) AS latest FROM stock_universe
+                WHERE source = ? AND as_of_date <= ?
+            ) latest ON u.as_of_date = latest.latest
+            WHERE u.source = ?
+            """,
+            [source, as_of, source],
+        )
+        columns = [desc[0] for desc in result.description]
+        return [dict(zip(columns, row)) for row in result.fetchall()]
+
+    def read_latest_valuations(
+        self, as_of: date, *, source: str = "hithink"
+    ) -> dict[str, dict[str, Any]]:
+        """Per-symbol latest valuation snapshot with ``as_of_date <= as_of``."""
+
+        result = self.connection.execute(
+            """
+            SELECT v.*
+            FROM valuation_snapshots v
+            JOIN (
+                SELECT thscode, max(as_of_date) AS latest
+                FROM valuation_snapshots
+                WHERE source = ? AND as_of_date <= ?
+                GROUP BY thscode
+            ) latest
+              ON v.thscode = latest.thscode AND v.as_of_date = latest.latest
+            WHERE v.source = ?
+            """,
+            [source, as_of, source],
+        )
+        columns = [desc[0] for desc in result.description]
+        return {row[0]: dict(zip(columns, row)) for row in result.fetchall()}
+
+    def read_latest_fundamentals(
+        self, as_of: date, *, source: str = "hithink"
+    ) -> dict[str, dict[str, Any]]:
+        """Per-symbol latest fundamentals report visible on ``as_of``.
+
+        Visibility is first-fetch as-of only (see migration 020 header): a row
+        is returned only when its ``as_of_date <= as_of``; no report-period
+        back-dating is ever applied.
+        """
+
+        result = self.connection.execute(
+            """
+            SELECT f.*
+            FROM fundamentals_snapshots f
+            JOIN (
+                -- 先限可见（as_of_date <= 查询日），再在可见集内取最新报告期：
+                -- 否则未来日期的报告期会赢得 max(report_period)，再被外层
+                -- as_of 过滤清空，反而看不到更早就可见的旧报告（可见性回归）。
+                SELECT thscode, max(report_period) AS latest_period
+                FROM fundamentals_snapshots
+                WHERE source = ? AND as_of_date <= ?
+                GROUP BY thscode
+            ) latest
+              ON f.thscode = latest.thscode
+             AND f.report_period = latest.latest_period
+            WHERE f.source = ?
+            """,
+            [source, as_of, source],
+        )
+        columns = [desc[0] for desc in result.description]
+        return {row[0]: dict(zip(columns, row)) for row in result.fetchall()}
 
     def close(self) -> None:
         self.connection.close()

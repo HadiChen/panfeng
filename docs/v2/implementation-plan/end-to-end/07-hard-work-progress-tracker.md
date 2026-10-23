@@ -238,6 +238,21 @@ TODO:738–739 遗留项。结论 = **漂移门已解决，但真实信号不足
 - [ ] 特征面数据债（明确不解决）：`chip_source_observations` 0 行、`sector_snapshots` 仅 2026-08-25~2026-10-22 约 2 个月，故仍只有 8 个价量特征，不伪造基本面/行业/筹码。
 - [ ] 真实 OOS / paper 跟踪：时间门控，待模型真正启用后按交易日累积；当前 `rows=[]` 无候选可跟踪。
 
+### 批次 51：因子族实施与族验收 ✅（2026-10-23）
+
+TODO:730–731 增量（`cross_section_factor_rank@1.1.0`）。结论 = **因子族已实施（观察层）**，不产账户动作。
+证据：`evidence/factor-family/`（2 年分层回测 + 耗时影响）；计划 `strategy-families/factor-family-plan.md` §5b。
+
+- [x] Task 1 全市场清单与日线摄取：`panfeng/factors/universe.py` + `bars_ingest.py` + `tools/fetch_universe{,_bars}.py` + 迁移 020（`stock_universe`）。真实回补已落库：5580 只 universe、daily_bars 577.2 万行（5377 只，hithink/forward）
+- [x] Task 2 财务/估值摄取：`panfeng/factors/fundamentals.py` + `tools/fetch_valuations.py` / `fetch_fundamentals.py` / `fetch_factor_benchmark.py`（`valuation_snapshots` 5580 行、`fundamentals_snapshots` 2 行）；as-of 首见可见性，历史禁回填；akshare 双源被代理拒连如实披露
+- [x] Task 3 耗时影响：`tools/measure_factor_ingest_impact.py`，证据 `universe-ingest-impact/impact-2026-10-23.json`——既有 watchlist 日链查询耗时 0.0376s→0.0320s 未升（gate 0.5 未触发）；全目录日报 5362 只 3.31s 另计；scheduler 整体 wall-clock 待接线后补测
+- [x] Task 4 因子计算：`panfeng/factors/compute.py`（20d 复用 screening；60/120d + 估值/质量/成长；缺值 None 不伪造）
+- [x] Task 5 排名与日报：`panfeng/factors/reporting.py` + `tools/factor_daily_report.py`（逐因子分位、无合成总分，对齐 v2.1）
+- [x] Task 6 注册：`cross_section_factor_rank@1.1.0`，`factor_percentiles` 进 OutputContract；candidate 永不 eligible 不变
+- [x] Task 7 分层回测：`panfeng/factors/portfolio.py`（T+1/涨跌停/停牌/费率，不引 Backtrader）+ `tools/factor_{portfolio_replay,stratified_backtest}.py`；2 年真实回测 +23.7%/回撤 39.9%/换手 41.17，**分层不单调已披露不修参**
+- [x] 回归：`tests/test_factor_*.py` 67 项全绿；全量 3395 passed / 17 failed 均为既有基线（stash 对照）；ruff/mypy 过
+- [ ] 残余（显式）：scheduler 接线未做（接线时补 3 交易日耗时实测）；分层不单调与正收益不构成 alpha 证据；估值/质量/成长因子无历史深度
+
 **批次 37–41 共同验收（TODO:743–745）**：
 - [ ] 每族至少一个真实输入、候选输出、边界拒绝、策略归属、样本外验证和模拟交易工件
       （⏳ 时间门控：新五族全部 candidate 未启用，模拟交易工件随 paper 轮次累积）

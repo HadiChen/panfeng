@@ -1,7 +1,21 @@
 # 因子族（横截面排名）实施计划
 
-> 状态：待启动。本文件是任务定义，实施时按 TDD 顺序逐 Task 执行并勾选。
+> 状态：**已实施（观察层，2026-10-23 验收）**。Task 1-7 全部落地并通过族验收门槛；`cross_section_factor_rank` 保持 candidate 永不 eligible，不产账户动作。
 > 上游：`docs/v2/strategy-family-catalog.md` 第二节；触发与通用约束见本目录 `README.md`。
+
+## 0. 现状盘点（2026-10-22 实施前审计，基线 3361 passed）
+
+批次 37/45 已建底座（**复用，不重建**）：
+
+| 计划条目 | 已有实现 | 差距 = 本次增量 |
+|---|---|---|
+| Task 1 全市场清单 | `panfeng/screening/universe.py`（hithink symbol list 分页 fail-closed，实测 5580 只，含 ST/次新标记），但**不落库**（内存快照） | 落库表 `stock_universe`（as-of 快照）+ 日线摄取工具（CLI 是唯一可靠源；akshare 在本机经代理被 eastmoney 拒连，双源缺口如实披露） |
+| Task 1 日线宽度 | 库内 hithink/forward 仅 22 只（2022-01-04 起） | 历史回补 ~5500 只 + 每日增量工具（scheduler 接线推后到族验收时） |
+| Task 2 财务/估值 | **零**：`factors.py` 明确 quality/growth/value 系 "no data source"，data-gated 不实现 | hithink `valuation snapshot`（PE/PB/PS/PCF，批量 100）与 `financials indicators`（ROE/营收利润增速，按报告期）实测可用；as-of 可见性 = 首次抓取日（不伪造披露日回补） |
+| Task 4 因子计算 | `panfeng/screening/factors.py` 四因子 20d（momentum/volatility/liquidity/relative_strength），缺值返回 None 不伪造 | 窗口扩展到 60/120d + 估值/质量/成长因子接入（源解锁后）；落位仍在 screening 层 |
+| Task 5 排名分层 | `panfeng/screening/factor_rank.py`：并列平均名次 + lead/mid/lag 中位数分档、**刻意不加权合成单一分数**（v2.1「不做总分系统」）、OOS IC + decay 判定、拥挤度/行业暴露/层迁移 | 无新合成器；估值等新因子作为并列分项进入排名；敏感性披露沿用 OOS IC + crowding |
+| Task 6 注册 | registry 已有 `cross_section_factor_rank`（candidate、永不 eligible、research_only） | 仅版本/范围说明更新，不动生命周期状态 |
+| Task 7 组合回测 | **零**：现有回测为单标的日线信号驱动（Backtrader 链路） | 新增日线级分层组合回放器（不引 Backtrader）：Top-N 等权、定期再平衡、T+1、涨跌停/停牌不可成交、既有费率假设 |
 
 ## 1. 目标
 
@@ -65,6 +79,32 @@
 3. 至少 2 年历史区间分层回测报告落盘，含分层单调性与换手率披露。
 4. 每日增量摄取耗时影响证据落盘。
 5. 业务评估文档 P2-1 节更新：因子族状态改为「已实施（观察层）」。
+
+## 5b. 实施状态与验收结果（2026-10-23）
+
+**代码落位**（按本计划 §0 盘点的增量，全部为新增/薄包装，不动趋势族）：
+
+| Task | 落位 | 状态 |
+|---|---|---|
+| 1 全市场清单 + 日线摄取 | `panfeng/factors/universe.py`、`panfeng/factors/bars_ingest.py`、`tools/fetch_universe.py`、`tools/fetch_universe_bars.py`、迁移 `020_factor_family.sql`（`stock_universe`） | ✅ |
+| 2 财务/估值摄取 | `panfeng/factors/fundamentals.py`、`tools/fetch_valuations.py`、`tools/fetch_fundamentals.py`、`tools/fetch_factor_benchmark.py`（`valuation_snapshots`/`fundamentals_snapshots`，as-of 首见可见性） | ✅ |
+| 3 耗时影响测量 | `tools/measure_factor_ingest_impact.py` + 证据 `evidence/factor-family/universe-ingest-impact/impact-2026-10-23.json` | ✅（范围口径见下） |
+| 4 因子计算 | `panfeng/factors/compute.py`（20d 复用 screening，新增 60/120d + 估值/质量/成长；缺值 None 不伪造） | ✅ |
+| 5 排名与日报 | `panfeng/factors/reporting.py`、`tools/factor_daily_report.py`（逐因子分位，无合成总分） | ✅ |
+| 6 注册 | `cross_section_factor_rank@1.1.0`（`factor_percentiles` 进 OutputContract；candidate 永不 eligible 不变） | ✅ |
+| 7 分层组合回测 | `panfeng/factors/portfolio.py`、`tools/factor_portfolio_replay.py`、`tools/factor_stratified_backtest.py` | ✅ |
+
+**验收门槛逐条结果**：
+
+1. ✅ Task 1-7 上表全部落地；回归 `tests/test_factor_{universe,compute,fundamentals,reporting,portfolio,tools}.py` 67 项全绿。
+2. ✅ 全量 `pytest tests -q`：3395 passed / 17 failed——17 项均为**既有基线失败**（stash 对照逐条一致，`chip_source_persistence`/`operations_metrics`/`p2_3`/`p2_4`/`p2_5`/`research_observation`/`intraday_vwap`），本族零新增；`ruff check` 与 `mypy panfeng/factors panfeng/ml` 通过。
+3. ✅ 2 年区间（2024-10-22 ~ 2026-10-22）真实全库数据分层回测：`evidence/factor-family/stratified-backtest-2024-10-22_2026-10-22.json`——总收益 +23.7%、最大回撤 39.9%、换手 41.17；**分层不单调**（top +1.00% < mid +1.56% < bottom +1.75%，按计划披露而非修参）；合成口径（等权分位均值）仅用于回测，生产排名工件保持逐因子分位。
+4. ✅ 耗时证据 `universe-ingest-impact/impact-2026-10-23.json`：既有 watchlist 日链在回补后库上的查询耗时 before 0.0376s → after 0.0320s（未升，gate 未触发）；因子族全目录日报（5362 只排名）另计 3.31s，属附加研究工作。**范围口径**：该探针测的是真实库上的查询+报表计算耗时；「每日刷新链路整体 wall-clock 前后各 3 个交易日」需 scheduler 接线后实测（scheduler 接线按 §0 盘点推后到启用阶段），届时补测。
+5. ✅ 业务评估文档 P2-1 已更新为「已实施（观察层）」。
+
+**数据现实（不伪造）**：`stock_universe` 5580 行、`daily_bars` 577.2 万行（5377 只，hithink/forward）已落库；`valuation_snapshots` 5580 行、`fundamentals_snapshots` 2 行（as-of 首见=2026-10-22，历史不可回补）；akshare 双源在本机被代理拒连，双源缺口按 `fundamentals.py` docstring 如实披露。
+
+**残余（显式，不冒充完成）**：① 摄取 scheduler 接线未做（接线时补 3 交易日耗时实测）；② 回测分层不单调与 +23.7% 收益均不构成 alpha 证据，排名只作观察层；③ 估值/质量/成长因子无历史深度（首见可见性），长历史回测中缺失即 None。
 
 ## 6. 风险与不做事项
 

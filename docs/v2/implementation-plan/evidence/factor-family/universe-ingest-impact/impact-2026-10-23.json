@@ -1,0 +1,77 @@
+{
+  "after": {
+    "bars_symbols_loaded": 22,
+    "batch_count": 1,
+    "batched_ranked_symbols": 22,
+    "ranked_symbols": 22,
+    "report_status": "complete",
+    "scanned_symbols": 22,
+    "scope_symbols": 22,
+    "timings_seconds": {
+      "build_factor_report": 0.0015,
+      "build_factor_report_batched": 0.0013,
+      "existing_scan_query": 0.0026,
+      "load_bars": 0.0114,
+      "read_fundamentals": 0.0013,
+      "read_stock_universe": 0.0074,
+      "read_valuations": 0.0065,
+      "total": 0.032
+    }
+  },
+  "as_of_date": "2026-10-23",
+  "before": {
+    "bars_symbols_loaded": 22,
+    "batch_count": 1,
+    "batched_ranked_symbols": 22,
+    "ranked_symbols": 22,
+    "report_status": "complete",
+    "scanned_symbols": 22,
+    "scope_symbols": 22,
+    "timings_seconds": {
+      "build_factor_report": 0.0014,
+      "build_factor_report_batched": 0.0014,
+      "existing_scan_query": 0.0025,
+      "load_bars": 0.0151,
+      "read_fundamentals": 0.0016,
+      "read_stock_universe": 0.0074,
+      "read_valuations": 0.0082,
+      "total": 0.0376
+    }
+  },
+  "factor_family_full_universe": {
+    "bars_symbols_loaded": 5377,
+    "batch_count": 12,
+    "batched_ranked_symbols": 5362,
+    "ranked_symbols": 5362,
+    "report_status": "complete",
+    "scanned_symbols": 5377,
+    "scope_symbols": 5580,
+    "timings_seconds": {
+      "build_factor_report": 0.4744,
+      "build_factor_report_batched": 0.4279,
+      "existing_scan_query": 0.0436,
+      "load_bars": 2.3469,
+      "read_fundamentals": 0.0011,
+      "read_stock_universe": 0.0071,
+      "read_valuations": 0.0074,
+      "total": 3.3084
+    }
+  },
+  "gate": {
+    "exceeded": false,
+    "interpretation": "gate applies to the existing watchlist daily chain measured as query time on the post-ingest DB; the factor-family full universe report is additive research work, reported separately",
+    "threshold": 0.5
+  },
+  "measured_at": "2026-10-23",
+  "method": "existing watchlist chain queries on real DuckDB (not full scheduler wall clock)",
+  "relative_increase": {
+    "build_factor_report": 0.0714,
+    "build_factor_report_batched": -0.0714,
+    "existing_scan_query": 0.04,
+    "load_bars": -0.245,
+    "read_fundamentals": -0.1875,
+    "read_stock_universe": 0.0,
+    "read_valuations": -0.2073,
+    "total": -0.1489
+  }
+}

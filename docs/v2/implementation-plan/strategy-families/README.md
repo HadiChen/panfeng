@@ -40,6 +40,6 @@
 
 | 族 | 计划文档 | 状态 | 验收证据 |
 |---|---|---|---|
-| 因子族 | factor-family-plan.md | 待启动 | — |
-| 轮动族 | rotation-family-plan.md | 待启动（等因子族验收） | — |
-| 事件日内族 | event-intraday-family-plan.md | 待启动（等轮动族验收） | — |
+| 因子族 | factor-family-plan.md | 已实施（观察层，2026-10-23 验收） | `evidence/factor-family/`（2 年分层回测 + 耗时影响）；回归 `tests/test_factor_*.py` 67 项；全量回归零新增失败 |
+| 轮动族 | rotation-family-plan.md | 待启动（并行开发中，见 codex/rotation-family 分支） | — |
+| 事件日内族 | event-intraday-family-plan.md | 待启动（Task 0 硬门判定见 codex/rotation-family 分支） | — |
