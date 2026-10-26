@@ -67,6 +67,18 @@ def date_ms(value: date) -> int:
     return int(datetime.combine(value, datetime.min.time(), TZ).timestamp() * 1000)
 
 
+def _pool_items_with_thscode(items: list[dict]) -> list[dict]:
+    """Drop pool entries without a ``thscode``.
+
+    Delisted stocks (e.g. 萃华退 002731) come back from the upstream pool
+    endpoints with ``thscode: null``.  The ``limit_up_pool`` /
+    ``limit_down_pool`` tables declare ``thscode`` NOT NULL, so letting such
+    rows through fails the whole fetch with a constraint error.  A row
+    without a security code cannot be joined to any symbol anyway.
+    """
+    return [item for item in items if item.get("thscode")]
+
+
 def parse_date(value: str) -> date:
     return date.fromisoformat(value)
 
@@ -612,7 +624,7 @@ def main() -> int:
             else:
                 data = response.payload.get("data") or {}
                 rows = []
-                for item in data.get("item") or []:
+                for item in _pool_items_with_thscode(data.get("item") or []):
                     rows.append(
                         {
                             "trade_date": args.date,
@@ -680,7 +692,7 @@ def main() -> int:
             else:
                 data = response.payload.get("data") or {}
                 rows = []
-                for item in data.get("item") or []:
+                for item in _pool_items_with_thscode(data.get("item") or []):
                     rows.append(
                         {
                             "trade_date": args.date,

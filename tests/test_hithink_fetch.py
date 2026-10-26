@@ -576,3 +576,19 @@ def test_fetch_hithink_postprocess_failure_does_not_write_unavailable_source_sta
     assert store.raw_ingestions == [
         (str(history_raw), "hithink", "market.history", False, "normalize failed")
     ]
+
+
+def test_pool_items_with_thscode_drops_delisted_null_code_rows():
+    # 上游涨/跌停池对退市股（如萃华退 002731）返回 thscode=null；
+    # limit_up_pool/limit_down_pool 表对 thscode 有 NOT NULL 约束，
+    # 放行会让整次抓取炸在写库上。无代码的行无法关联任何标的，应直接跳过。
+    items: list[dict[str, object]] = [
+        {"thscode": "600202.SH", "name": "哈空调", "last_price": 4.97},
+        {"thscode": None, "ticker": "002731", "name": "萃华退", "last_price": 0.28},
+        {"thscode": "002343.SZ", "name": "慈文传媒", "last_price": 9.8},
+        {"name": "无代码占位行"},
+    ]
+
+    kept = fetch_hithink._pool_items_with_thscode(items)
+
+    assert [item["thscode"] for item in kept] == ["600202.SH", "002343.SZ"]
