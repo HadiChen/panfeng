@@ -39,6 +39,22 @@ from panfeng.dashboard.decision_api import (
     DecisionTimeSeriesResponse,
 )
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
+from panfeng.dashboard.research_api import (
+    DEFAULT_FACTOR_TOP,
+    DEFAULT_ROTATION_TOP,
+    AttributionResponse,
+    EventGatesResponse,
+    FactorRankingResponse,
+    MlReadinessResponse,
+    ResearchArtifactInvalidError,
+    ResearchArtifactMissingError,
+    ResearchFilterError,
+    ResearchProjectionService,
+    ResearchArtifactStore,
+    RotationRankingResponse,
+    StopBaselineReplayResponse,
+    WalkForwardResponse,
+)
 from panfeng.contracts import DecisionStatus
 from panfeng.dashboard.schemas import (
     DataQualityResponse,
@@ -68,6 +84,7 @@ def create_app(
     *,
     service: DashboardService | None = None,
     decision_service: DecisionProjectionService | None = None,
+    research_service: ResearchProjectionService | None = None,
 ) -> FastAPI:
     """Build an app without opening storage until a request needs it."""
 
@@ -80,6 +97,7 @@ def create_app(
     app.state.dashboard_config = active_config
     app.state.dashboard_service = service
     app.state.decision_service = decision_service
+    app.state.research_service = research_service
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -131,6 +149,26 @@ def create_app(
             return
         yield DecisionProjectionService(
             DecisionBundleStore(active_config.project_root / "data" / "reports" / "v2")
+        )
+
+    def get_research_service() -> Generator[ResearchProjectionService, None, None]:
+        injected = app.state.research_service
+        if injected is not None:
+            yield injected
+            return
+        # config 的 __post_init__ 已把三个根解析到 project_root 之内；此处再
+        # 兜一次底 —— 配置缺失就是错误，不退回任何猜测路径。
+        factor_root = active_config.factor_reports_root
+        rotation_root = active_config.rotation_reports_root
+        evidence_root = active_config.evidence_root
+        if factor_root is None or rotation_root is None or evidence_root is None:
+            raise RuntimeError("research artifact roots are not configured")
+        yield ResearchProjectionService(
+            ResearchArtifactStore(
+                factor_root=factor_root,
+                rotation_root=rotation_root,
+                evidence_root=evidence_root,
+            )
         )
 
     @app.get("/api/v1/health", response_model=HealthResponse)
@@ -446,6 +484,75 @@ def create_app(
             prior_close = service.prior_close(thscode=tsc, trade_date=trade_date)
         return decision_service.timeseries(rid, tsc, bars, prior_close)
 
+    # 批次 57：研究族只读端点（UI 优化批次 C-1）。工件原样透传、不重算，
+    # 写方法由下面的 v2 通配守卫统一 405。
+    @app.get("/api/v2/research/factor-ranking", response_model=FactorRankingResponse)
+    def v2_research_factor_ranking(
+        date: str | None = Query(default=None),
+        top: int = Query(default=DEFAULT_FACTOR_TOP),
+        sort: str | None = Query(default=None),
+        evidence_status: str | None = Query(default=None),
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> FactorRankingResponse:
+        return research_service.factor_ranking(
+            trade_date=date, top=top, sort=sort, evidence_status=evidence_status
+        )
+
+    @app.get(
+        "/api/v2/research/rotation-ranking", response_model=RotationRankingResponse
+    )
+    def v2_research_rotation_ranking(
+        date: str | None = Query(default=None),
+        top: int = Query(default=DEFAULT_ROTATION_TOP),
+        tier: str | None = Query(default=None),
+        full_equity_curve: bool = Query(default=False),
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> RotationRankingResponse:
+        return research_service.rotation_ranking(
+            trade_date=date,
+            top=top,
+            tier=tier,
+            full_equity_curve=full_equity_curve,
+        )
+
+    @app.get(
+        "/api/v2/research/stop-baseline-replay",
+        response_model=StopBaselineReplayResponse,
+    )
+    def v2_research_stop_baseline_replay(
+        include_positions: bool = Query(default=False),
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> StopBaselineReplayResponse:
+        return research_service.stop_baseline_replay(
+            include_positions=include_positions
+        )
+
+    @app.get("/api/v2/research/walk-forward", response_model=WalkForwardResponse)
+    def v2_research_walk_forward(
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> WalkForwardResponse:
+        return research_service.walk_forward()
+
+    @app.get("/api/v2/research/ml-readiness", response_model=MlReadinessResponse)
+    def v2_research_ml_readiness(
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> MlReadinessResponse:
+        return research_service.ml_readiness()
+
+    @app.get("/api/v2/research/event-gates", response_model=EventGatesResponse)
+    def v2_research_event_gates(
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> EventGatesResponse:
+        return research_service.event_gates()
+
+    @app.get("/api/v2/research/attribution/{kind}", response_model=AttributionResponse)
+    def v2_research_attribution(
+        kind: str,
+        records: bool = Query(default=False),
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> AttributionResponse:
+        return research_service.attribution(kind, include_records=records)
+
     @app.api_route(
         "/api/v2/{v2_path:path}",
         methods=["POST", "PUT", "PATCH", "DELETE"],
@@ -576,6 +683,25 @@ def install_service_error_mapping(app: FastAPI) -> None:
             "decision filter is invalid",
             422,
         ),
+        # 批次 57：研究族端点复用同一套 fail-closed 语义。
+        (
+            ResearchArtifactMissingError,
+            "artifact_missing",
+            "research artifact is unavailable",
+            404,
+        ),
+        (
+            ResearchArtifactInvalidError,
+            "artifact_invalid",
+            "research artifact is invalid",
+            422,
+        ),
+        (
+            ResearchFilterError,
+            "research_filter_invalid",
+            "research filter is invalid",
+            422,
+        ),
     )
     for exception_type, code, message, status in mappings:
 
@@ -597,9 +723,15 @@ def create_dashboard_app(
     *,
     service: DashboardService | None = None,
     decision_service: DecisionProjectionService | None = None,
+    research_service: ResearchProjectionService | None = None,
 ) -> FastAPI:
     active_config = config or load_dashboard_config()
-    app = create_app(active_config, service=service, decision_service=decision_service)
+    app = create_app(
+        active_config,
+        service=service,
+        decision_service=decision_service,
+        research_service=research_service,
+    )
     _install_production_ui(app, active_config)
     return app
 

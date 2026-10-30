@@ -2,6 +2,30 @@
 
 export interface components {
   schemas: {
+    AttributionResponse: {
+      artifact_dir: string;
+      kind: string;
+      record_count?: number;
+      records?: Array<{ [key: string]: unknown }> | null;
+      records_key?: string | null;
+      source: string;
+      summary?: { [key: string]: unknown };
+      [key: string]: unknown;
+    };
+    BaselineSummary: {
+      avg_extra_loss_vs_fixed2_bps?: number | null;
+      execution_failures?: number | null;
+      exit_signals?: number | null;
+      horizon_exits?: number | null;
+      key: string;
+      net_pnl?: number | null;
+      positions?: number | null;
+      sold_too_early_count?: number | null;
+      sold_too_early_fraction?: number | null;
+      wrong_exit_count?: number | null;
+      wrong_exit_fraction?: number | null;
+      [key: string]: unknown;
+    };
     CandidateDetail: {
       candidate: { [key: string]: unknown };
       candidate_id: string;
@@ -143,6 +167,57 @@ export interface components {
       trade_date?: string | null;
       [key: string]: unknown;
     };
+    EventCapability: {
+      command?: string | null;
+      id: string;
+      paging?: string | null;
+      window?: string | null;
+      [key: string]: unknown;
+    };
+    EventGatesResponse: {
+      capabilities?: Array<components["schemas"]["EventCapability"]>;
+      capability_count?: number;
+      note?: string | null;
+      source: string;
+      task_gate_status: components["schemas"]["EventTaskGateStatus"];
+      [key: string]: unknown;
+    };
+    EventTaskGate: {
+      label?: string | null;
+      required_data?: Array<string>;
+      status?: string;
+      task: string;
+      [key: string]: unknown;
+    };
+    EventTaskGateStatus: {
+      missing_artifact_note?: string;
+      status?: string;
+      tasks?: Array<components["schemas"]["EventTaskGate"]>;
+      [key: string]: unknown;
+    };
+    FactorRankingResponse: {
+      as_of_date?: string | null;
+      blocked_reason?: string | null;
+      factor_names?: Array<string>;
+      family?: string | null;
+      rejected_counts?: { [key: string]: unknown };
+      returned_rows?: number;
+      rows?: Array<components["schemas"]["FactorRankingRow"]>;
+      schema_version?: number | string | null;
+      sort_by?: string | null;
+      sort_direction?: string;
+      status?: string | null;
+      total_rows?: number;
+      truncated?: boolean;
+      [key: string]: unknown;
+    };
+    FactorRankingRow: {
+      evidence_status?: string | null;
+      factor_percentiles?: { [key: string]: number | null };
+      factor_values?: { [key: string]: number | null };
+      thscode: string;
+      [key: string]: unknown;
+    };
     FinalAction: {
       action_type: string;
       classification?: string | null;
@@ -189,6 +264,53 @@ export interface components {
       count: number;
       thscode: string;
       trade_date: string;
+      [key: string]: unknown;
+    };
+    MlDiscrimination: {
+      auc_mean?: number | null;
+      auc_min?: number | null;
+      aucs?: Array<number>;
+      failed_checks?: Array<string>;
+      lift_mean?: number | null;
+      lift_min?: number | null;
+      passed?: boolean | null;
+      permutation_verdict?: string | null;
+      top_quantile_lift?: Array<number>;
+      verdict?: string | null;
+      [key: string]: unknown;
+    };
+    MlFold: {
+      embargo_days?: number | null;
+      fold?: number | null;
+      n_test?: number | null;
+      n_test_positives?: number | null;
+      n_train?: number | null;
+      n_train_positives?: number | null;
+      purge_days?: number | null;
+      test_end?: string | null;
+      test_start?: string | null;
+      train_end?: string | null;
+      train_start?: string | null;
+      [key: string]: unknown;
+    };
+    MlReadinessResponse: {
+      as_of_date?: string | null;
+      constraint_boundaries?: { [key: string]: unknown };
+      discrimination?: components["schemas"]["MlDiscrimination"] | null;
+      failed_gates?: Array<string>;
+      feature_mode?: string | null;
+      features?: Array<string>;
+      folds?: Array<components["schemas"]["MlFold"]>;
+      future_leakage?: { [key: string]: unknown };
+      generated_at?: string | null;
+      label_definition?: { [key: string]: unknown };
+      model_status?: string | null;
+      offline?: boolean | null;
+      overfit?: { [key: string]: unknown };
+      ready?: boolean | null;
+      research_only?: boolean | null;
+      run_id?: string | null;
+      schema_version?: number | string | null;
       [key: string]: unknown;
     };
     OpportunityPool: {
@@ -302,6 +424,51 @@ export interface components {
       total_count?: number;
       [key: string]: unknown;
     };
+    RotationRankingResponse: {
+      as_of_date?: string | null;
+      blocked_reason?: string | null;
+      composite_note?: string | null;
+      composite_score?: number | null;
+      coverage?: { [key: string]: unknown };
+      family?: string | null;
+      offline?: boolean | null;
+      replay?: components["schemas"]["RotationReplaySummary"] | null;
+      research_only?: boolean | null;
+      returned_rows?: number;
+      rows?: Array<components["schemas"]["RotationRankingRow"]>;
+      run_id?: string | null;
+      schema_version?: number | string | null;
+      scope_note?: string | null;
+      status?: string | null;
+      tier_counts?: { [key: string]: number };
+      total_rows?: number;
+      truncated?: boolean;
+      [key: string]: unknown;
+    };
+    RotationRankingRow: {
+      dimension_percentiles?: { [key: string]: number | null };
+      dimension_values?: { [key: string]: number | null };
+      evidence_status?: string | null;
+      name?: string | null;
+      rank?: number | null;
+      reason_codes?: Array<string>;
+      thscode: string;
+      tier?: string | null;
+      [key: string]: unknown;
+    };
+    RotationReplaySummary: {
+      equity_curve?: Array<Array<unknown>>;
+      equity_curve_sampled?: boolean;
+      equity_curve_total_points?: number;
+      max_drawdown?: number | null;
+      rebalance_count?: number | null;
+      scope_note?: string | null;
+      skipped_count?: number | null;
+      total_return?: number | null;
+      trade_count?: number | null;
+      turnover?: number | null;
+      [key: string]: unknown;
+    };
     SourceGateStatus:
       | "available"
       | "unavailable"
@@ -324,6 +491,35 @@ export interface components {
       provider?: string | null;
       source: string;
       status: string;
+      [key: string]: unknown;
+    };
+    StopBaselinePosition: {
+      baseline: string;
+      entry_date?: string | null;
+      entry_price?: number | null;
+      entry_regime?: string | null;
+      exit_date?: string | null;
+      exit_price?: number | null;
+      exit_reason?: string | null;
+      group?: string | null;
+      net_pnl?: number | null;
+      post_exit_min_low_10d?: number | null;
+      segment?: string | null;
+      size?: number | null;
+      sold_too_early?: boolean | null;
+      symbol?: string | null;
+      wrong_exit?: boolean | null;
+      [key: string]: unknown;
+    };
+    StopBaselineReplayResponse: {
+      baseline_keys?: Array<string>;
+      baselines?: Array<components["schemas"]["BaselineSummary"]>;
+      date_range?: Array<string>;
+      entries_replayed?: number | null;
+      experiment_id?: string | null;
+      market_regime?: string | null;
+      positions?: Array<components["schemas"]["StopBaselinePosition"]> | null;
+      symbols?: Array<string>;
       [key: string]: unknown;
     };
     TimeSeriesAction: {
@@ -359,6 +555,34 @@ export interface components {
       msg: string;
       type: string;
     };
+    WalkForwardResponse: {
+      aggregate?: { [key: string]: unknown };
+      benchmark_symbol?: string | null;
+      groups_by_symbol?: { [key: string]: string };
+      mode?: string | null;
+      research_only?: boolean | null;
+      schema_version?: number | string | null;
+      segments?: Array<components["schemas"]["WalkForwardSegment"]>;
+      selection?: { [key: string]: unknown };
+      strategy?: string | null;
+      strategy_version?: string | null;
+      tradable_symbols?: Array<string>;
+      [key: string]: unknown;
+    };
+    WalkForwardSegment: {
+      data_limitations?: Array<string>;
+      end?: string | null;
+      label?: string | null;
+      max_drawdown_pct?: number | null;
+      net_pnl?: number | null;
+      profit_factor?: number | null;
+      start?: string | null;
+      strategy_params?: { [key: string]: unknown };
+      total_return_pct?: number | null;
+      trade_count?: number | null;
+      win_rate_pct?: number | null;
+      [key: string]: unknown;
+    };
   };
 }
 
@@ -390,4 +614,11 @@ export interface paths {
   "/api/v2/decisions/{report_id}/evidence": { get: unknown };
   "/api/v2/decisions/{report_id}/review": { get: unknown };
   "/api/v2/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
+  "/api/v2/research/attribution/{kind}": { get: unknown };
+  "/api/v2/research/event-gates": { get: unknown };
+  "/api/v2/research/factor-ranking": { get: unknown };
+  "/api/v2/research/ml-readiness": { get: unknown };
+  "/api/v2/research/rotation-ranking": { get: unknown };
+  "/api/v2/research/stop-baseline-replay": { get: unknown };
+  "/api/v2/research/walk-forward": { get: unknown };
 }

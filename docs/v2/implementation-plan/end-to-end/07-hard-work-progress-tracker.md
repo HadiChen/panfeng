@@ -341,9 +341,28 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] 后端透传 2 字段：`execution_plans`/`pipeline_stage`（fail-closed 缺省空/None，pytest 2 用例红灯→绿灯；openapi/schema.d.ts 同步）
 - [x] 验证链全绿：pytest **3464 passed** → rspack build → rstest **72/72** → tsc → biome → playwright **20/20**（axe serious/critical 零违规，GET-only 双守卫通过）
 - [x] 修复批次 55 遗留 5 个存量 e2e 失败（批次 55 验收只跑了 12/20）：antd 6 Select ARIA 镜像节点/选中值不在 input.value/DatePicker 弹层遮挡/mobile page-stack flex 撑破/抽屉遮罩拦截——修复明细见批次文档 §六
-- [ ] 后续批次：C-1 策略族只读端点 / C 可视化扩容 / D 总览收口
+- [ ] 后续批次：~~C-1 策略族只读端点~~（批次 57 完成，库表端点拆批次 58）/ C 可视化扩容 / D 总览收口
 
 ---
+
+### 批次 57：研究族只读端点（UI 优化批次 C-1，后端）✅（2026-10-30）
+
+批次文档：`end-to-end/25-batch-57-research-readonly-api.md`。
+
+- [x] 7 个 GET 端点（`/api/v2/research/`）：factor-ranking（top/sort/evidence_status）、
+  rotation-ranking（tier/equity 抽样）、stop-baseline-replay、walk-forward、
+  ml-readiness、event-gates、attribution/{kind}
+- [x] 新增 `research_schemas.py`（18 个 DTO）+ `research_api.py`（store + service + 错误层级）；
+  config 增加三个工件根（强制位于 project_root 之内）
+- [x] fail-closed 全条：路径约束 + sidecar 摘要 + research_only/offline 标志 +
+  非有限数拒绝 + 非法参数 422 + 缺失 404 + 写方法 405（19 用例中 11 条对抗）
+- [x] 真实工件冒烟：因子 5362 行 / 轮动 333 行业 / 五基线 95 笔 / walk-forward 5 段 /
+  ML 3 折（auc_mean 0.563、model_status research-only）/ 95 条能力 / 三类归因
+- [x] 验证链全绿：pytest **3483 passed**（+19）→ rspack build → rstest 72/72 → tsc →
+  biome → playwright **20/20**；ruff/mypy 对改动文件全绿；openapi 纯增量（+18 schema/+7 path）
+- [x] 形状修正三处（真实工件驱动）：归因三类结构不同改通用透传、baseline_keys 字典序、
+  mypy 类型窄化收敛为 6 个辅助函数——明细见批次文档 §七
+- [ ] 后续批次：C-1b 库表端点 + 复盘聚合（批次 58）→ C 前端可视化四 tab → D 总览收口
 
 ---
 
