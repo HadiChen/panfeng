@@ -11,8 +11,8 @@ import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const navigation = [
-  { itemKey: "/", text: "概览", icon: <IconHome /> },
-  { itemKey: "/decisions", text: "v2 决策", icon: <IconCheckList /> },
+  { itemKey: "/", text: "研究总览", icon: <IconHome /> },
+  { itemKey: "/decisions", text: "决策工作台", icon: <IconCheckList /> },
   { itemKey: "/reports", text: "历史日报", icon: <IconCalendar /> },
   { itemKey: "/reviews", text: "复盘", icon: <IconRefresh /> },
   { itemKey: "/data-quality", text: "数据质量", icon: <IconHistogram /> },
@@ -61,10 +61,13 @@ export function AppShell() {
               : "panfeng-sider"
         }
       >
-        <div className="panfeng-mark">
+        <header className="panfeng-mark">
           <span>PF</span>
-          <strong>Panfeng</strong>
-        </div>
+          <div>
+            <strong>Panfeng</strong>
+            <small>RESEARCH SYSTEM</small>
+          </div>
+        </header>
         <Nav
           isCollapsed={isCollapsed}
           selectedKeys={[getSelectedNavigationKey(location.pathname)]}
@@ -89,9 +92,17 @@ export function AppShell() {
             }}
             className="mobile-nav-button"
           />
-          <div>
-            <Typography.Title heading={5}>本地研究台</Typography.Title>
-            <Typography.Text type="tertiary">只读 · 本机模式</Typography.Text>
+          <div className="header-title-block">
+            <Typography.Title heading={5}>A 股研究终端</Typography.Title>
+            <Typography.Text type="tertiary">
+              FROZEN EVIDENCE / LOCAL ONLY
+            </Typography.Text>
+          </div>
+          <div className="header-status">
+            <span className="status-dot" />
+            <span>LOCAL</span>
+            <span className="header-divider" />
+            <span>GET ONLY</span>
           </div>
         </Header>
         <Content className="panfeng-content">

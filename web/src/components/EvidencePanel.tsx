@@ -20,7 +20,7 @@ export function EvidencePanel({
     <section className="evidence-panel" aria-label="数据证据">
       <div className="evidence-heading">
         <div>
-          <Typography.Title heading={5}>数据证据</Typography.Title>
+          <Typography.Title heading={3}>数据证据</Typography.Title>
           <Typography.Text type="tertiary">
             {entries.length} 个冻结数据门
           </Typography.Text>

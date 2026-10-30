@@ -32,7 +32,7 @@ describe("DecisionPage", () => {
     // tab also embeds them, so match all occurrences.
     expect(screen.getByText("core")).toBeInTheDocument();
     expect(screen.getAllByText(/prefer_daily/).length).toBeGreaterThan(0);
-    expect(screen.getByText("downgrade")).toBeInTheDocument();
+    expect(screen.getAllByText("downgrade").length).toBeGreaterThan(0);
     expect(screen.getAllByText("no_action")).not.toHaveLength(0);
     expect(screen.getByText("action-600460")).toBeInTheDocument();
     expect(screen.getByText("追踪压力位，不追高")).toBeInTheDocument();

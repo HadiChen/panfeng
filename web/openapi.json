@@ -1776,6 +1776,39 @@
         "additionalProperties": true,
         "description": "One read-only time-series sample (P3-3 / 784 contract).\n\n``price`` / ``vwap`` / ``ma5`` / ``ma20`` are server-computed from the\nfrozen ``minute_bars`` evidence. The browser must consume them verbatim and\nnever recompute, fill gaps, or infer actions.",
         "properties": {
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
           "ma20": {
             "anyOf": [
               {
@@ -1798,6 +1831,17 @@
             ],
             "title": "Ma5"
           },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
           "price": {
             "anyOf": [
               {
@@ -1812,6 +1856,17 @@
           "time": {
             "title": "Time",
             "type": "string"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
           },
           "volume": {
             "anyOf": [

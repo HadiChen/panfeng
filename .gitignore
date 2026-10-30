@@ -30,6 +30,7 @@ build/
 .ruff_cache/
 web/*.tsbuildinfo
 web/test-results/
+web/output/playwright/
 .gstack/
 /.pytest-run
 /.workbuddy

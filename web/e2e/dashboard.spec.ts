@@ -95,7 +95,7 @@ test("reads the latest v2 decision bundle from the overview", async ({
   const audit = watchNetwork(page);
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "概览" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "研究总览" })).toBeVisible();
   await expect(page.getByText("2026-09-04", { exact: true })).toBeVisible();
   await expect(page.getByLabel("决策状态 部分可用")).toBeVisible();
   await expect(page.getByText("no_action", { exact: true })).toBeVisible();
@@ -256,7 +256,10 @@ test("supports keyboard navigation through navigation, filters, rows and SideShe
 
   const reportLink = page.getByRole("link", { name: latestReportId });
   await expect(reportLink).toBeVisible();
-  await reportLink.scrollIntoViewIfNeeded();
+  // The report table briefly replaces its row identities while the filtered
+  // query settles, so targeting the live locator (rather than a stale element
+  // handle) keeps the keyboard-navigation contract stable in real browsers.
+  await page.locator("body").press("End");
   await reportLink.focus();
   await expect(reportLink).toBeFocused();
   await page.keyboard.press("Enter");

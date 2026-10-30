@@ -14,11 +14,11 @@ describe("AppShell", () => {
         </Routes>
       </MemoryRouter>,
     );
-    expect(view.getByText("概览")).toBeInTheDocument();
+    expect(view.getByText("研究总览")).toBeInTheDocument();
     expect(view.getByText("历史日报")).toBeInTheDocument();
     expect(view.getByText("复盘")).toBeInTheDocument();
     expect(view.getByText("数据质量")).toBeInTheDocument();
-    expect(view.getByText("只读 · 本机模式")).toBeInTheDocument();
+    expect(view.getByText("FROZEN EVIDENCE / LOCAL ONLY")).toBeInTheDocument();
     expect(view.getByRole("button", { name: "打开导航" })).toBeInTheDocument();
   });
 

@@ -144,11 +144,16 @@ class TimeSeriesPoint(DashboardModel):
     """
 
     time: str
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    close: float | None = None
     price: float | None = None
     vwap: float | None = None
     ma5: float | None = None
     ma20: float | None = None
     volume: int | None = None
+    turnover: float | None = None
 
 
 class TimeSeriesAction(DashboardModel):

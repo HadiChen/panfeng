@@ -762,11 +762,16 @@ def _build_timeseries_response(
         points.append(
             TimeSeriesPoint(
                 time=ts,
+                open=_as_float(bar.get("open")),
+                high=_as_float(bar.get("high")),
+                low=_as_float(bar.get("low")),
+                close=close,
                 price=close,
                 vwap=vwap,
                 ma5=_mean(closes[-5:]),
                 ma20=_mean(closes[-20:]),
                 volume=volume,
+                turnover=turnover,
             )
         )
     gaps: list[TimeSeriesGap] = []

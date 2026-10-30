@@ -1,16 +1,12 @@
-import {
-  Card,
-  Descriptions,
-  Empty,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "@douyinfe/semi-ui";
+import { Empty, Table, Tag, Typography } from "@douyinfe/semi-ui";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
-import { EChartsTimeSeries } from "../components/EChartsTimeSeries";
+import {
+  EChartsTimeSeries,
+  type TimeSeriesView,
+} from "../components/EChartsTimeSeries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import {
   EmptyState,
@@ -42,6 +38,7 @@ export function DecisionTimeseriesPage() {
   const query = useQuery(
     dashboardQueries.decisionTimeseries(reportId, thscode),
   );
+  const [view, setView] = useState<TimeSeriesView>("candlestick");
 
   if (query.isLoading) return <LoadingState label="正在读取时序契约" />;
   if (query.isError && isNotFound(query.error, "decision_artifact_missing"))
@@ -61,75 +58,189 @@ export function DecisionTimeseriesPage() {
   const points = series.points ?? [];
   const gaps = series.gaps ?? [];
   const actions = series.actions ?? [];
+  const latest = points.at(-1);
+  const first = points[0];
+  const priceChange =
+    latest?.price != null && first?.open != null && first.open !== 0
+      ? (latest.price - first.open) / first.open
+      : null;
+  const turnover = points.reduce(
+    (total, point) => total + (point.turnover ?? 0),
+    0,
+  );
+  const latestAction = actions[0];
 
   return (
-    <PageFrame title={`时序 · ${series.thscode}`}>
-      <Space vertical align="start" spacing="medium" style={{ width: "100%" }}>
-        <Typography.Text type="tertiary">
-          决策 {series.report_id}
-          {series.trade_date ? ` · ${series.trade_date}` : ""}
-        </Typography.Text>
-        <Descriptions
-          row
-          data={[
-            {
-              key: "来源状态",
-              value: <SourceGateBadge value={series.source_status} />,
-            },
-            {
-              key: "样本数",
-              value: (
-                <span data-testid="timeseries-count">{points.length}</span>
-              ),
-            },
-            {
-              key: "动作",
-              value:
-                actions.length > 0 ? (
-                  <Space wrap>
-                    {actions.map((action) => (
-                      <Tag
-                        key={`${action.action_type}:${action.label}:${action.time ?? "series"}`}
-                        color="blue"
-                      >
-                        {action.action_type}: {action.label}
-                      </Tag>
-                    ))}
-                  </Space>
-                ) : (
-                  <span>无候选动作</span>
-                ),
-            },
-          ]}
-        />
-        <Card title="日内序列（只读，逐字对应冻结数据）">
+    <PageFrame
+      title="行情工作台"
+      action={
+        <div className="symbol-identity">
+          <strong>{series.thscode}</strong>
+          <span>{series.trade_date ?? "交易日未标注"}</span>
+        </div>
+      }
+    >
+      <div className="market-workspace">
+        <section className="market-tape" aria-label="行情摘要">
+          <div className="tape-lead">
+            <span className="eyebrow">FROZEN MINUTE EVIDENCE</span>
+            <div className="tape-price-row">
+              <strong>{latest?.price?.toFixed(2) ?? "—"}</strong>
+              <span
+                className={
+                  priceChange == null
+                    ? "tape-change"
+                    : priceChange >= 0
+                      ? "tape-change is-up"
+                      : "tape-change is-down"
+                }
+              >
+                {priceChange == null
+                  ? "变化未知"
+                  : `${priceChange >= 0 ? "+" : ""}${(priceChange * 100).toFixed(2)}%`}
+              </span>
+            </div>
+            <span className="tape-caption">收盘价 · 相对本段首根开盘价</span>
+          </div>
+          <dl className="tape-metrics">
+            <div>
+              <dt>VWAP</dt>
+              <dd>{latest?.vwap?.toFixed(2) ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>MA5 / MA20</dt>
+              <dd>
+                {latest?.ma5?.toFixed(2) ?? "—"} /{" "}
+                {latest?.ma20?.toFixed(2) ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt>成交额</dt>
+              <dd>{turnover ? turnover.toLocaleString("zh-CN") : "—"}</dd>
+            </div>
+            <div>
+              <dt>样本 / 缺口</dt>
+              <dd>
+                <span data-testid="timeseries-count">{points.length}</span> /{" "}
+                {gaps.length}
+              </dd>
+            </div>
+          </dl>
+          <div className="tape-gate">
+            <span>数据门</span>
+            <SourceGateBadge value={series.source_status} />
+          </div>
+        </section>
+
+        <section className="chart-terminal" aria-label="价格与成交量图">
+          <header className="chart-toolbar">
+            <div>
+              <span className="section-kicker">PRICE ACTION</span>
+              <h2>价格 · 量能 · 均线</h2>
+            </div>
+            <fieldset className="segmented-control" aria-label="图表模式">
+              <button
+                type="button"
+                className={view === "candlestick" ? "is-selected" : ""}
+                aria-pressed={view === "candlestick"}
+                onClick={() => setView("candlestick")}
+              >
+                K 线
+              </button>
+              <button
+                type="button"
+                className={view === "intraday" ? "is-selected" : ""}
+                aria-pressed={view === "intraday"}
+                onClick={() => setView("intraday")}
+              >
+                分时
+              </button>
+            </fieldset>
+          </header>
           {points.length >= 2 ? (
-            <EChartsTimeSeries points={points} gaps={gaps} actions={actions} />
+            <EChartsTimeSeries
+              points={points}
+              gaps={gaps}
+              actions={actions}
+              view={view}
+            />
           ) : (
             <Empty description="该决策没有可绘图的时序样本" />
           )}
-        </Card>
-        <Card title="缺口">
-          {gaps.length === 0 ? (
-            <Empty description="无缺口标注" />
-          ) : (
-            <Table
-              size="small"
-              dataSource={gaps.map((gap) => ({
-                key: `${gap.time}:${gap.gap_type}`,
-                time: gap.time,
-                type: gap.gap_type,
-                pct: formatPct(gap.pct),
-              }))}
-              columns={[
-                { title: "时间", dataIndex: "time" },
-                { title: "类型", dataIndex: "type" },
-                { title: "幅度", dataIndex: "pct" },
-              ]}
-            />
-          )}
-        </Card>
-      </Space>
+          <footer className="chart-footnote">
+            <span>OHLC / VWAP / MA 均由服务端从冻结分钟数据计算</span>
+            <span>滚轮缩放 · 拖拽平移</span>
+          </footer>
+        </section>
+
+        <div className="market-lower">
+          <section className="terminal-card">
+            <header className="card-heading">
+              <div>
+                <span className="section-kicker">DECISION MARKERS</span>
+                <h2>冻结动作</h2>
+              </div>
+              <Tag color="blue">READ ONLY</Tag>
+            </header>
+            {actions.length ? (
+              <div className="signal-list">
+                {actions.map((action) => (
+                  <div
+                    className="signal-row"
+                    key={`${action.action_type}:${action.label}:${action.time ?? "series"}`}
+                  >
+                    <span className="signal-code">{action.action_type}</span>
+                    <strong>{action.label}</strong>
+                    <span>{action.time ?? "覆盖整段序列"}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Empty description="无候选动作" />
+            )}
+            <div className="research-note">
+              <span>本次查询</span>
+              <code>{series.report_id}</code>
+              {latestAction ? (
+                <span className="research-note-action">
+                  {latestAction.action_type}
+                </span>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="terminal-card">
+            <header className="card-heading">
+              <div>
+                <span className="section-kicker">GAP LEDGER</span>
+                <h2>缺口台账</h2>
+              </div>
+              <span className="card-count">{gaps.length}</span>
+            </header>
+            {gaps.length === 0 ? (
+              <Empty description="无缺口标注" />
+            ) : (
+              <Table
+                size="small"
+                dataSource={gaps.map((gap) => ({
+                  key: `${gap.time}:${gap.gap_type}`,
+                  time: gap.time,
+                  type: gap.gap_type,
+                  pct: formatPct(gap.pct),
+                }))}
+                columns={[
+                  { title: "时间", dataIndex: "time" },
+                  { title: "类型", dataIndex: "type" },
+                  { title: "幅度", dataIndex: "pct" },
+                ]}
+              />
+            )}
+          </section>
+        </div>
+        <Typography.Text type="tertiary" className="workspace-footnote">
+          决策 {series.report_id} · 该页面只读取冻结工件，不连接实时行情。
+        </Typography.Text>
+      </div>
     </PageFrame>
   );
 }

@@ -41,6 +41,16 @@ const labels: Record<
     color: "blue",
     icon: <IconInfoCircle aria-label="单源图标" />,
   },
+  partial: {
+    text: "部分可用",
+    color: "orange",
+    icon: <IconAlertTriangle aria-label="部分可用图标" />,
+  },
+  unknown: {
+    text: "未判定",
+    color: "grey",
+    icon: <IconHelpCircle aria-label="未判定图标" />,
+  },
 };
 
 export function SourceGateBadge({ value }: { value: string }) {

@@ -1,17 +1,12 @@
-import { BarChart, LineChart } from "echarts/charts";
+import { BarChart, CandlestickChart, LineChart } from "echarts/charts";
 import {
+  AxisPointerComponent,
+  DataZoomComponent,
   GridComponent,
   MarkLineComponent,
   MarkPointComponent,
   TooltipComponent,
 } from "echarts/components";
-
-// P3-3 / TODO:785, 798: ECharts 只消费后端时序契约（points / gaps / actions）。
-// 浏览器不重算指标、不填补缺失点、不推断动作：
-// - 指标（vwap/ma5/ma20）由服务端算好，逐字绘制；
-// - null 样本在 connectNulls:false 下画成断线，绝不桥接；
-// - 缺口以 markLine 显式标注，动作以 markPoint 显式标注。
-// echarts 按需引入（core + 用到的图/组件），配合 rspack 的 vendor-echarts 分包。
 import * as echarts from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
@@ -21,62 +16,107 @@ import type {
   TimeSeriesPoint,
 } from "../api/models";
 
+// P3-3 / TODO:785, 798: ECharts consumes the server-frozen time-series
+// contract verbatim. It never fills gaps, recomputes indicators, or infers
+// actions. OHLC is rendered only when every field in a sample is present;
+// otherwise the chart explicitly falls back to the close-price line.
 echarts.use([
   LineChart,
   BarChart,
+  CandlestickChart,
   GridComponent,
   TooltipComponent,
+  AxisPointerComponent,
+  DataZoomComponent,
   MarkLineComponent,
   MarkPointComponent,
   SVGRenderer,
 ]);
 
+export type TimeSeriesView = "candlestick" | "intraday";
+
 const SERIES = [
-  { key: "price", label: "价格", color: "#2563eb" },
-  { key: "vwap", label: "VWAP", color: "#16a34a" },
-  { key: "ma5", label: "MA5", color: "#f59e0b" },
-  { key: "ma20", label: "MA20", color: "#a855f7" },
+  { key: "price", label: "收盘", color: "#e3523f" },
+  { key: "vwap", label: "VWAP", color: "#e3a329" },
+  { key: "ma5", label: "MA5", color: "#2d7568" },
+  { key: "ma20", label: "MA20", color: "#8a78a8" },
 ] as const;
+
+const PALETTE = {
+  up: "#d95842",
+  down: "#2d7568",
+  ink: "#17252a",
+  muted: "#718086",
+  line: "#dfe4e0",
+  grid: "#ecece7",
+};
 
 function numberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function compactTime(value: string): string {
+  const match = value.match(/(?:\d{4}-)?\d\d-\d\d[T ](\d\d:\d\d)/);
+  return match?.[1] ?? value;
+}
+
+function canRenderCandles(points: TimeSeriesPoint[]): boolean {
+  return points.some(
+    (point) =>
+      numberOrNull(point.open) !== null &&
+      numberOrNull(point.high) !== null &&
+      numberOrNull(point.low) !== null &&
+      numberOrNull(point.close ?? point.price) !== null,
+  );
+}
+
+function markPointData(points: TimeSeriesPoint[], actions: TimeSeriesAction[]) {
+  return actions
+    .filter((action) => typeof action.time === "string")
+    .map((action) => ({
+      coord: [
+        action.time,
+        numberOrNull(points.find((point) => point.time === action.time)?.price),
+      ],
+      value: action.action_type,
+      name: action.label,
+    }));
 }
 
 function buildOption(
   points: TimeSeriesPoint[],
   gaps: TimeSeriesGap[],
   actions: TimeSeriesAction[],
+  view: TimeSeriesView,
 ): echarts.EChartsCoreOption {
   const times = points.map((point) => point.time);
-  const lineSeries = SERIES.map(({ key, label, color }) => ({
+  const showCandles = view === "candlestick" && canRenderCandles(points);
+  const candleData = points.map((point) => {
+    const open = numberOrNull(point.open);
+    const close = numberOrNull(point.close ?? point.price);
+    const low = numberOrNull(point.low);
+    const high = numberOrNull(point.high);
+    return open !== null && close !== null && low !== null && high !== null
+      ? [open, close, low, high]
+      : [null, null, null, null];
+  });
+  const lines = SERIES.map(({ key, label, color }) => ({
     name: label,
     type: "line" as const,
-    // 断档必须显示为断档：null 值断线，禁止插值成有效证据（TODO:798）。
     connectNulls: false,
     showSymbol: false,
-    symbolSize: 6,
-    lineStyle: { width: 1.5, color },
+    smooth: false,
+    lineStyle: { width: key === "price" ? 1.5 : 1, color },
     itemStyle: { color },
-    encode: { x: 0, y: 1 },
     data: points.map((point) => numberOrNull(point[key])),
     markPoint:
       key === "price"
         ? {
             symbol: "pin",
-            symbolSize: 42,
-            label: { fontSize: 9 },
-            data: actions
-              .filter((action) => typeof action.time === "string")
-              .map((action) => ({
-                coord: [
-                  action.time,
-                  numberOrNull(
-                    points.find((point) => point.time === action.time)?.price,
-                  ),
-                ],
-                value: action.action_type,
-                name: action.label,
-              })),
+            symbolSize: 40,
+            label: { color: "#fff", fontSize: 9 },
+            itemStyle: { color: PALETTE.ink },
+            data: markPointData(points, actions),
           }
         : undefined,
     markLine:
@@ -84,53 +124,161 @@ function buildOption(
         ? {
             silent: true,
             symbol: "none",
-            lineStyle: { color: "#dc2626", type: "dashed" as const },
-            label: { formatter: "{b}" },
+            lineStyle: { color: PALETTE.down, type: "dashed" as const },
+            label: {
+              color: PALETTE.down,
+              backgroundColor: "#f4f3ef",
+              padding: [2, 4],
+              formatter: "{b}",
+            },
             data: gaps.map((gap) => ({
               xAxis: gap.time,
-              name: `${((gap.pct ?? 0) * 100).toFixed(2)}%`,
+              name: `${gap.gap_type} ${((gap.pct ?? 0) * 100).toFixed(2)}%`,
             })),
           }
         : undefined,
   }));
+
+  const volumeColors = points.map((point) => {
+    const open = numberOrNull(point.open);
+    const close = numberOrNull(point.close ?? point.price);
+    return open !== null && close !== null && close < open
+      ? PALETTE.down
+      : PALETTE.up;
+  });
+
+  const priceSeries = showCandles
+    ? [
+        {
+          name: "K线",
+          type: "candlestick" as const,
+          data: candleData,
+          itemStyle: {
+            color: PALETTE.up,
+            color0: PALETTE.down,
+            borderColor: PALETTE.up,
+            borderColor0: PALETTE.down,
+          },
+        },
+        ...lines.filter(({ name }) => name !== "收盘"),
+      ]
+    : lines;
+
   return {
     animation: false,
-    tooltip: { trigger: "axis" },
+    backgroundColor: "transparent",
+    axisPointer: { link: [{ xAxisIndex: "all" }] },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "cross" },
+      backgroundColor: "rgba(23, 37, 42, 0.96)",
+      borderWidth: 0,
+      textStyle: { color: "#f8f6ef", fontSize: 11 },
+      formatter: (params: unknown) => {
+        const items = Array.isArray(params) ? params : [params];
+        const first = items[0] as { dataIndex?: number } | undefined;
+        const index = first?.dataIndex;
+        if (typeof index !== "number") return "";
+        const point = points[index];
+        if (!point) return "";
+        const rows = [
+          `<strong>${compactTime(point.time)}</strong>`,
+          point.open != null ? `开 ${point.open.toFixed(2)}` : "",
+          point.high != null ? `高 ${point.high.toFixed(2)}` : "",
+          point.low != null ? `低 ${point.low.toFixed(2)}` : "",
+          point.price != null ? `收 ${point.price.toFixed(2)}` : "",
+          point.vwap != null ? `VWAP ${point.vwap.toFixed(2)}` : "",
+          point.volume != null
+            ? `量 ${point.volume.toLocaleString("zh-CN")}`
+            : "",
+        ].filter(Boolean);
+        return rows.join("&nbsp;&nbsp;");
+      },
+    },
     legend: {
-      data: [...SERIES.map(({ label }) => label), "成交量"],
-      bottom: 0,
+      top: 0,
+      right: 4,
+      icon: "roundRect",
+      itemWidth: 14,
+      itemHeight: 2,
+      textStyle: { color: PALETTE.muted, fontSize: 10 },
+      data: showCandles
+        ? ["K线", "VWAP", "MA5", "MA20", "成交量"]
+        : ["收盘", "VWAP", "MA5", "MA20", "成交量"],
     },
     grid: [
-      { left: 48, right: 16, top: 12, height: "58%" },
-      { left: 48, right: 16, top: "74%", height: "14%" },
+      { left: 54, right: 16, top: 40, height: "60%" },
+      { left: 54, right: 16, top: "76%", height: "14%" },
     ],
     xAxis: [
       {
         type: "category",
         data: times,
         gridIndex: 0,
+        boundaryGap: true,
+        axisLine: { lineStyle: { color: PALETTE.line } },
+        axisTick: { show: false },
         axisLabel: { show: false },
+        splitLine: { show: false },
       },
       {
         type: "category",
         data: times,
         gridIndex: 1,
-        axisLabel: { fontSize: 9 },
+        boundaryGap: true,
+        axisLine: { lineStyle: { color: PALETTE.line } },
+        axisTick: { show: false },
+        axisLabel: {
+          color: PALETTE.muted,
+          fontSize: 9,
+          formatter: compactTime,
+        },
+        splitLine: { show: false },
       },
     ],
     yAxis: [
-      { type: "value", gridIndex: 0, scale: true },
-      { type: "value", gridIndex: 1, axisLabel: { fontSize: 9 } },
+      {
+        type: "value",
+        gridIndex: 0,
+        scale: true,
+        position: "right",
+        axisLabel: { color: PALETTE.muted, fontSize: 9 },
+        splitLine: { lineStyle: { color: PALETTE.grid } },
+      },
+      {
+        type: "value",
+        gridIndex: 1,
+        position: "right",
+        axisLabel: { color: PALETTE.muted, fontSize: 9 },
+        splitLine: { show: false },
+      },
+    ],
+    dataZoom: [
+      { type: "inside", xAxisIndex: [0, 1], start: 0, end: 100 },
+      {
+        type: "slider",
+        xAxisIndex: [0, 1],
+        bottom: 0,
+        height: 14,
+        borderColor: "transparent",
+        backgroundColor: "#f0f1ed",
+        fillerColor: "rgba(45, 117, 104, 0.12)",
+        handleStyle: { color: PALETTE.down },
+        textStyle: { fontSize: 8, color: PALETTE.muted },
+      },
     ],
     series: [
-      ...lineSeries,
+      ...priceSeries,
       {
         name: "成交量",
         type: "bar",
         xAxisIndex: 1,
         yAxisIndex: 1,
-        itemStyle: { color: "#94a3b8" },
-        // 缺失成交量留空：不做任何填补或估算。
+        barMaxWidth: 8,
+        itemStyle: {
+          color: (params: { dataIndex: number }) =>
+            volumeColors[params.dataIndex],
+        },
         data: points.map((point) => numberOrNull(point.volume)),
       },
     ],
@@ -141,10 +289,12 @@ export function EChartsTimeSeries({
   points,
   gaps,
   actions,
+  view = "candlestick",
 }: {
   points: TimeSeriesPoint[];
   gaps: TimeSeriesGap[];
   actions: TimeSeriesAction[];
+  view?: TimeSeriesView;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
@@ -155,26 +305,32 @@ export function EChartsTimeSeries({
       renderer: "svg",
     });
     chartRef.current = chart;
+    const observer = new ResizeObserver(() => chart.resize());
+    observer.observe(containerRef.current);
     return () => {
+      observer.disconnect();
       chart.dispose();
       chartRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption(buildOption(points, gaps, actions), {
+    chartRef.current?.setOption(buildOption(points, gaps, actions, view), {
       notMerge: true,
     });
-  }, [points, gaps, actions]);
+  }, [points, gaps, actions, view]);
 
+  const chartMode =
+    view === "candlestick" && canRenderCandles(points) ? "candlestick" : "line";
   return (
     <div
       ref={containerRef}
       data-testid="timeseries-chart"
-      data-series={SERIES.map(({ label }) => label).join(",")}
+      data-chart-mode={chartMode}
+      data-series="K线,VWAP,MA5,MA20,成交量"
       role="img"
-      aria-label="v2 只读时序图"
-      style={{ width: "100%", height: 360 }}
+      aria-label="冻结分钟行情图，包含价格、VWAP、均线与成交量"
+      className="terminal-chart"
     />
   );
 }

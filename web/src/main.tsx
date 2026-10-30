@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import "@douyinfe/semi-ui/lib/es/_base/base.css";
 import { DashboardRouter } from "./app/router";
 import "./styles/theme.css";
+import "./styles/terminal.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("dashboard root element is missing");

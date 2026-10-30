@@ -31,7 +31,7 @@ test("renders the persisted time-series contract verbatim", async ({
   await expect(page.getByTestId("timeseries-count")).toHaveText("3");
 
   // Source status is surfaced from the bundle, not re-derived.
-  await expect(page.getByText(/partial/).first()).toBeVisible();
+  await expect(page.getByLabel("数据门状态 部分可用")).toBeVisible();
 
   // The overnight gap is an explicit annotation (open 10.5 vs prior 10.0):
   // it appears both in the ECharts markLine label and the gap table, so

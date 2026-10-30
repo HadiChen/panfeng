@@ -337,10 +337,15 @@ export interface components {
       [key: string]: unknown;
     };
     TimeSeriesPoint: {
+      close?: number | null;
+      high?: number | null;
+      low?: number | null;
       ma20?: number | null;
       ma5?: number | null;
+      open?: number | null;
       price?: number | null;
       time: string;
+      turnover?: number | null;
       volume?: number | null;
       vwap?: number | null;
       [key: string]: unknown;

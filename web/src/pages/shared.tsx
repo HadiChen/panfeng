@@ -14,13 +14,13 @@ export function PageFrame({
   action?: ReactNode;
 }) {
   return (
-    <main className="dashboard-page">
+    <div className="dashboard-page">
       <div className="page-heading">
         <Typography.Title heading={2}>{title}</Typography.Title>
         {action}
       </div>
       {children}
-    </main>
+    </div>
   );
 }
 
@@ -119,6 +119,11 @@ export function textValue(value: unknown, fallback = "-") {
     return String(value);
   if (typeof value === "boolean") return value ? "是" : "否";
   return fallback;
+}
+
+export function formatDate(value: unknown): string {
+  const raw = textValue(value, "");
+  return raw.includes("T") ? raw.slice(0, 10) : raw || "未提供";
 }
 
 export function stringList(value: unknown): string[] {

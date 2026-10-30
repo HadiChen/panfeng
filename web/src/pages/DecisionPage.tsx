@@ -1,3 +1,4 @@
+import { IconArrowRight } from "@douyinfe/semi-icons";
 import {
   Banner,
   Button,
@@ -132,38 +133,93 @@ export function DecisionPage() {
   const market = asRecord(decision.market_state);
   const sector = asRecord(decision.sector_state);
   const account = asRecord(decision.account_constraints);
-
+  const primaryCandidate = asRecord(candidates[0]);
+  const primarySymbol = textValue(
+    primaryCandidate.code ??
+      primaryCandidate.symbol ??
+      primaryCandidate.candidate_id,
+    "",
+  );
+  const primaryName = textValue(primaryCandidate.name, "");
+  const candidateStage = textValue(
+    primaryCandidate.signal_stage ??
+      primaryCandidate.setup_status ??
+      primaryCandidate.classification,
+    "未分类",
+  );
+  const candidateRisk = textValue(
+    asRecord(primaryCandidate.risk_overlay).status ??
+      primaryCandidate.risk_overlay,
+    "未提供",
+  );
+  const numericValue = (value: unknown): number => {
+    if (typeof value === "number") return value;
+    if (typeof value === "string" && value.trim() !== "") return Number(value);
+    return Number.NaN;
+  };
+  const candidatePrice = numericValue(primaryCandidate.current_price);
+  const candidatePressure = numericValue(primaryCandidate.pressure);
+  const candidateInvalidation = numericValue(
+    primaryCandidate.invalidation_price ?? primaryCandidate.invalidation,
+  );
+  const hasCandidateLevels = [
+    candidatePrice,
+    candidatePressure,
+    candidateInvalidation,
+  ].every((value) => Number.isFinite(value) && value > 0);
+  const primaryPath =
+    primarySymbol && reportId
+      ? `/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(primarySymbol)}`
+      : "";
   return (
     <PageFrame
-      title="v2 决策包"
+      title="决策工作台"
       action={
-        <Space>
-          <Tag color="blue">只读</Tag>
+        <div className="page-actions">
+          <span className="readonly-chip">IMMUTABLE · READ ONLY</span>
           <Button type="tertiary" onClick={() => void query.refetch()}>
             重新读取
           </Button>
-        </Space>
+        </div>
       }
     >
-      <div className="page-stack decision-stack">
+      <div className="page-stack decision-stack terminal-page">
         <section className="decision-hero" aria-label="决策包摘要">
-          <div>
-            <span className="eyebrow">IMMUTABLE V2 DECISION BUNDLE</span>
-            <Typography.Title heading={1}>
-              {decisionHeading(decision)}
-            </Typography.Title>
-            <Typography.Text>
-              报告 {decision.report_id} · 输入 {decision.input_manifest_hash}
+          <div className="decision-hero-main">
+            <span className="eyebrow">PANFENG / DECISION WORKBENCH</span>
+            <div className="decision-title-row">
+              <Typography.Title heading={1}>
+                {decisionHeading(decision)}
+              </Typography.Title>
+              <DecisionStatusTag value={decision.status} />
+            </div>
+            <Typography.Text className="decision-report-id">
+              {decision.report_id}
             </Typography.Text>
+            <div className="decision-hero-actions">
+              {primaryPath ? (
+                <Link className="primary-action" to={primaryPath}>
+                  打开行情图 <IconArrowRight />
+                </Link>
+              ) : null}
+              <span className="decision-mode">
+                {decision.research_only && decision.offline
+                  ? "LOCAL OFFLINE RESEARCH"
+                  : "RESEARCH MODE OFF"}
+              </span>
+            </div>
           </div>
           <div className="decision-hero-meta">
-            <span>决策状态</span>
-            <DecisionStatusTag value={decision.status} />
-            <span>
-              {decision.research_only && decision.offline
-                ? "本地离线研究"
-                : "非研究模式"}
-            </span>
+            <span className="meta-label">市场 / 板块</span>
+            <strong>{textValue(market.status, "unknown")}</strong>
+            <span>{textValue(sector.stage ?? sector.status, "unknown")}</span>
+            <span className="meta-label">动作边界</span>
+            <strong
+              className={execution.executable === true ? "is-up" : "is-down"}
+            >
+              {execution.executable === true ? "可执行" : "不可执行"}
+            </strong>
+            <span>{textValue(execution.action_type, "no_action")}</span>
           </div>
         </section>
 
@@ -179,8 +235,46 @@ export function DecisionPage() {
           />
         ) : null}
 
-        <div className="decision-columns">
-          <Card title="市场与板块">
+        <section className="decision-candidate-brief" aria-label="首要候选摘要">
+          <div className="candidate-brief-identity">
+            <span className="section-kicker">LEAD CANDIDATE</span>
+            <strong>{primarySymbol || "暂无候选"}</strong>
+            <span>
+              {primaryName ||
+                textValue(primaryCandidate.candidate_id, "候选身份未提供")}
+            </span>
+          </div>
+          <dl className="candidate-brief-metrics">
+            <div>
+              <dt>阶段</dt>
+              <dd>{candidateStage}</dd>
+            </div>
+            <div>
+              <dt>风险覆盖</dt>
+              <dd>{candidateRisk}</dd>
+            </div>
+            <div>
+              <dt>当前 / 压力 / 失效</dt>
+              <dd>
+                {hasCandidateLevels
+                  ? `${candidatePrice.toFixed(2)} / ${candidatePressure.toFixed(2)} / ${candidateInvalidation.toFixed(2)}`
+                  : "证据未提供"}
+              </dd>
+            </div>
+            <div>
+              <dt>执行边界</dt>
+              <dd>{execution.executable === true ? "可执行" : "不可执行"}</dd>
+            </div>
+          </dl>
+          {primaryPath ? (
+            <Link className="brief-action" to={primaryPath}>
+              进入行情 <IconArrowRight />
+            </Link>
+          ) : null}
+        </section>
+
+        <div className="decision-facts">
+          <Card title="市场与板块" className="terminal-card">
             <Descriptions>
               <Descriptions.Item itemKey="市场状态">
                 {textValue(market.status, "unknown")}
@@ -193,7 +287,7 @@ export function DecisionPage() {
               </Descriptions.Item>
             </Descriptions>
           </Card>
-          <Card title="账户约束与预算">
+          <Card title="账户约束与预算" className="terminal-card">
             <Descriptions>
               {Object.entries(account).map(([key, value]) => (
                 <Descriptions.Item
@@ -207,7 +301,7 @@ export function DecisionPage() {
           </Card>
         </div>
 
-        <Card title="冲突与生命周期">
+        <Card title="冲突与生命周期" className="terminal-card">
           <Descriptions>
             {Object.entries(asRecord(decision.lifecycle_scope)).map(
               ([key, value]) => (
@@ -226,10 +320,10 @@ export function DecisionPage() {
           )}
         </Card>
 
-        <Tabs type="line" defaultActiveKey="actions">
+        <Tabs type="line" defaultActiveKey="actions" className="terminal-tabs">
           <Tabs.TabPane tab="动作与候选" itemKey="actions">
             <div className="decision-columns">
-              <Card title="执行计划">
+              <Card title="执行计划" className="terminal-card">
                 <Descriptions>
                   <Descriptions.Item itemKey="动作">
                     {textValue(execution.action_type)}
@@ -269,7 +363,7 @@ export function DecisionPage() {
                   </Descriptions.Item>
                 </Descriptions>
               </Card>
-              <Card title="T+1 与账户约束">
+              <Card title="T+1 与账户约束" className="terminal-card">
                 <Descriptions>
                   <Descriptions.Item itemKey="次日计划">
                     {textValue(execution.next_day_plan)}
@@ -303,7 +397,10 @@ export function DecisionPage() {
                 </Descriptions>
               </Card>
             </div>
-            <Card title="策略候选" className="decision-candidate-card">
+            <Card
+              title="策略候选"
+              className="terminal-card decision-candidate-card"
+            >
               {candidates.length ? (
                 <Table
                   rowKey={(row) =>
@@ -389,7 +486,7 @@ export function DecisionPage() {
             </Card>
           </Tabs.TabPane>
           <Tabs.TabPane tab="最终动作" itemKey="final-actions">
-            <Card title="持仓动作">
+            <Card title="持仓动作" className="terminal-card">
               {actions.length ? (
                 <Table
                   rowKey={(row) => `${row?.action_type}-${row?.code ?? ""}`}
@@ -425,7 +522,7 @@ export function DecisionPage() {
             </Card>
           </Tabs.TabPane>
           <Tabs.TabPane tab="证据与复盘" itemKey="evidence">
-            <Card title="数据完整性">
+            <Card title="数据完整性" className="terminal-card">
               <Descriptions>
                 <Descriptions.Item itemKey="状态">
                   {statusLabel(textValue(integrity.status, "unknown"))}
@@ -450,7 +547,7 @@ export function DecisionPage() {
                 })}
               </div>
             </Card>
-            <Card title="复盘钩子与迁移">
+            <Card title="复盘钩子与迁移" className="terminal-card">
               <pre className="decision-json">
                 {jsonText(decision.review_hooks)}
               </pre>
@@ -460,7 +557,7 @@ export function DecisionPage() {
             </Card>
           </Tabs.TabPane>
           <Tabs.TabPane tab="原始 DTO" itemKey="raw">
-            <Card title="冻结 v2 DTO">
+            <Card title="冻结 v2 DTO" className="terminal-card">
               <pre className="decision-json">{jsonText(decision)}</pre>
             </Card>
           </Tabs.TabPane>

@@ -229,6 +229,11 @@ def test_build_timeseries_computes_vwap_ma_and_gap(tmp_path):
     assert len(response.points) == 6
     first = response.points[0]
     assert first.price == 10.5
+    assert first.open == 10.5
+    assert first.high == 10.6
+    assert first.low == 10.4
+    assert first.close == 10.5
+    assert first.turnover == 10500
     assert first.ma5 == 10.5  # single sample so far
     assert first.ma20 == 10.5
     # VWAP at the first bar = turnover / volume.
@@ -304,6 +309,10 @@ def test_timeseries_endpoint_returns_contract(tmp_path):
     # 6 intraday bars, future bar excluded.
     assert len(body["points"]) == 6
     assert body["points"][0]["price"] == 10.5
+    assert body["points"][0]["open"] == 10.5
+    assert body["points"][0]["high"] == 10.6
+    assert body["points"][0]["low"] == 10.4
+    assert body["points"][0]["close"] == 10.5
     assert body["gaps"][0]["gap_type"] == "overnight_open"
     # Candidate action annotation is surfaced.
     assert body["actions"][0]["action_type"] == "tomorrow_confirm"

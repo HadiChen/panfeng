@@ -34,14 +34,18 @@ test("shows the persisted partial decision and candidate evidence", async ({
   const assertNoMutations = watchMutations(page);
   await page.goto("/decisions");
 
-  await expect(page.getByRole("heading", { name: "v2 决策包" })).toBeVisible();
-  await expect(page.getByText("risk_on", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "决策工作台" })).toBeVisible();
+  await expect(
+    page.getByText("risk_on", { exact: true }).first(),
+  ).toBeVisible();
   await expect(page.getByLabel("决策状态 部分可用")).toBeVisible();
   await expect(
     page.getByText("intraday_confirmation_missing").first(),
   ).toBeVisible();
   await expect(page.getByText("500 股", { exact: true })).toBeVisible();
-  await expect(page.getByText("downgrade", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("downgrade", { exact: true }).first(),
+  ).toBeVisible();
   await expect(page.getByText("action-600460", { exact: true })).toBeVisible();
   await expect(
     page.getByText("追踪压力位，不追高", { exact: true }),
@@ -60,7 +64,7 @@ test("shows the persisted partial decision and candidate evidence", async ({
     page.getByText("#/canonical_objects/0", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("candidate-600460", { exact: true }),
+    page.getByText("candidate-600460", { exact: true }).last(),
   ).toBeVisible();
 
   await expectAccessible(page);

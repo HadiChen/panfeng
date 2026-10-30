@@ -1,3 +1,4 @@
+import { IconArrowRight } from "@douyinfe/semi-icons";
 import {
   Banner,
   Button,
@@ -14,6 +15,7 @@ import { EvidencePanel } from "../components/EvidencePanel";
 import {
   asRecord,
   ErrorState,
+  formatDate,
   isNotFound,
   LoadingState,
   PageFrame,
@@ -98,47 +100,75 @@ export function OverviewPage() {
 
   return (
     <PageFrame
-      title="概览"
+      title="研究总览"
       action={
-        <Button type="tertiary" onClick={() => void query.refetch()}>
-          重新读取
-        </Button>
+        <div className="page-actions">
+          <span className="readonly-chip">READ ONLY · LOCAL</span>
+          <Button type="tertiary" onClick={() => void query.refetch()}>
+            重新读取
+          </Button>
+        </div>
       }
     >
-      <div className="page-stack overview-stack">
+      <div className="page-stack overview-stack terminal-page">
         <section className="overview-intro" aria-label="决策包摘要">
           <div className="overview-intro-copy">
-            <span className="eyebrow">IMMUTABLE V2 DECISION BUNDLE</span>
-            <Typography.Title heading={1}>{marketLabel}</Typography.Title>
+            <span className="eyebrow">PANFENG / DAILY RESEARCH TERMINAL</span>
+            <div className="overview-title-row">
+              <Typography.Title heading={1}>{marketLabel}</Typography.Title>
+              <span className="market-badge">{sessionLabel}</span>
+            </div>
             <Typography.Text>
-              以冻结决策包为事实源，今日仅保留可审计的研究结论。
+              从市场状态到个股动作，只呈现冻结证据与可审计结论。
             </Typography.Text>
+            <div className="overview-hero-actions">
+              <Link
+                className="primary-action"
+                to={`/decisions/${encodeURIComponent(decision.report_id)}`}
+              >
+                打开决策工作台 <IconArrowRight />
+              </Link>
+              <Link
+                className="secondary-action"
+                to={`/decisions/${encodeURIComponent(decision.report_id)}/timeseries?symbol=${encodeURIComponent(
+                  textValue(
+                    asRecord(candidates[0])?.code ??
+                      asRecord(candidates[0])?.candidate_id,
+                    "600460.SH",
+                  ),
+                )}`}
+              >
+                查看候选行情
+              </Link>
+            </div>
           </div>
           <div className="overview-intro-meta">
-            <span className="meta-label">交易日</span>
-            <strong>{textValue(decision.trade_date, "未提供")}</strong>
-            <span className="meta-session">{sessionLabel}</span>
-            <DecisionStatusTag value={decision.status} />
+            <div className="intro-meta-top">
+              <span className="meta-label">决策快照</span>
+              <DecisionStatusTag value={decision.status} />
+            </div>
+            <strong>{formatDate(decision.trade_date)}</strong>
+            <span className="meta-session">{sessionLabel} CONTEXT</span>
             <span className="meta-generated">
-              生成于 {textValue(decision.generated_at, "未提供")}
+              {textValue(decision.generated_at, "未提供")}
             </span>
           </div>
         </section>
 
         <section className="overview-kpis" aria-label="决策包统计">
-          <div className="kpi-tile">
+          <div className="kpi-tile kpi-tile--signal">
             <span className="kpi-label">策略候选</span>
             <strong>{candidates.length}</strong>
             <span className="kpi-note">候选池快照</span>
           </div>
-          <div className="kpi-tile">
+          <div className="kpi-tile kpi-tile--execute">
             <span className="kpi-label">可执行动作</span>
             <strong className={executableCount ? "is-positive" : ""}>
               {executableCount}
             </strong>
             <span className="kpi-note">共 {actions.length} 条持仓动作</span>
           </div>
-          <div className="kpi-tile">
+          <div className="kpi-tile kpi-tile--risk">
             <span className="kpi-label">冲突数据门</span>
             <strong className={conflictCount ? "is-warning" : ""}>
               {conflictCount}
@@ -149,17 +179,20 @@ export function OverviewPage() {
 
         <div className="overview-columns">
           <Card
-            className="decision-card"
+            className="terminal-card decision-card"
             title={
               <div className="card-title-row">
                 <span>执行计划</span>
-                <span className="card-title-note">冻结结论</span>
+                <span className="card-title-note">FINAL PLAN</span>
               </div>
             }
           >
             <div className="action-row">
               <div className="action-main">
-                <strong>{textValue(execution.action_type, "未提供")}</strong>
+                <span className="action-eyebrow">执行结论</span>
+                <strong className="action-title">
+                  {textValue(execution.action_type, "未提供")}
+                </strong>
                 <span>板块状态：{sectorLabel}</span>
               </div>
               <div className="action-meta">
@@ -175,9 +208,10 @@ export function OverviewPage() {
                 ))}
               </div>
             </div>
-            <div className="action-row">
+            <div className="action-row account-row">
               <div className="action-main">
-                <strong>账户约束</strong>
+                <span className="action-eyebrow">账户约束</span>
+                <strong>资金与 T+1 边界</strong>
                 <span>
                   可用资金 {textValue(constraints.cash_available, "未提供")} ·
                   可卖 {textValue(constraints.sellable_quantity, "0")} 股 ·
@@ -188,10 +222,10 @@ export function OverviewPage() {
           </Card>
 
           <Card
-            className="candidate-card"
+            className="terminal-card candidate-card"
             title={
               <div className="card-title-row">
-                <span>策略候选</span>
+                <span>候选队列</span>
                 <Link
                   to={`/decisions/${encodeURIComponent(decision.report_id)}`}
                 >
@@ -201,7 +235,7 @@ export function OverviewPage() {
             }
           >
             {candidates.length ? (
-              candidates.map((candidate) => {
+              candidates.map((candidate, index) => {
                 const row = asRecord(candidate);
                 const code = textValue(
                   row.code ?? row.candidate_id,
@@ -212,6 +246,7 @@ export function OverviewPage() {
                     className="candidate-row"
                     key={textValue(row.candidate_id, code)}
                   >
+                    <div className="candidate-rank">0{index + 1}</div>
                     <div className="candidate-identity">
                       <Link
                         to={`/decisions/${encodeURIComponent(decision.report_id)}`}
@@ -228,6 +263,10 @@ export function OverviewPage() {
                         textValue(row.setup_status, "未分类"),
                       )}
                     </Tag>
+                    <div className="candidate-signal">
+                      <span className="candidate-arrow">↗</span>
+                      <span>观察窗口</span>
+                    </div>
                     <div className="candidate-reasons">
                       {stringList(row.reason_codes).map((reason) => (
                         <Tag key={reason}>{reason}</Tag>

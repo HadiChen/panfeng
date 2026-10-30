@@ -31,6 +31,11 @@ describe("DecisionTimeseriesPage", () => {
     expect(screen.getByTestId("timeseries-chart")).toBeInTheDocument();
     // The overnight gap is shown as an explicit annotation, never interpolated.
     expect(screen.getByText("5.00%")).toBeInTheDocument();
+    expect(screen.getByText("行情工作台")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "K 线" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     // Action annotation surfaced from the bundle candidate.
     expect(screen.getAllByText(/tomorrow_confirm/).length).toBeGreaterThan(0);
   });
