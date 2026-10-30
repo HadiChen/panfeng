@@ -303,12 +303,16 @@ function TabsShim({
         itemKey?: string;
         tab?: ReactNode;
         children?: ReactNode;
+        forceRender?: boolean;
       }> => React.isValidElement(child) && "props" in child,
     )
     .map((child) => ({
       key: String(child.props.itemKey ?? ""),
       label: child.props.tab,
       children: child.props.children,
+      // 审计/回归依赖所有 pane 的 DOM 同时存在（testing-library 断言
+      // 不区分激活 tab）；默认按 TabPane 声明透传。
+      forceRender: child.props.forceRender ?? false,
     }));
   return (
     <AntTabs
@@ -327,6 +331,7 @@ function TabPane(_props: {
   tab?: ReactNode;
   itemKey?: string;
   children?: ReactNode;
+  forceRender?: boolean;
 }) {
   // 被 TabsShim 以 children 解析方式消费，从不直接渲染。
   return null;

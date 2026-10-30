@@ -98,7 +98,99 @@ describe("DecisionPage", () => {
     });
 
     expect(await screen.findByLabelText("决策状态 阻断")).toBeInTheDocument();
-    expect(screen.getByText("source_conflict")).toBeInTheDocument();
+    expect(screen.getAllByText("source_conflict").length).toBeGreaterThan(0);
     expect(screen.getAllByText("不可执行")).not.toHaveLength(0);
+  });
+
+  it("surfaces setup conditions, price levels, stage history, risk flags, holdings, budget decisions, per-symbol plans and behavioral reminders", async () => {
+    renderPage({
+      route: "/decisions",
+      path: "/decisions",
+      element: <DecisionPage />,
+    });
+
+    await screen.findByLabelText("决策状态 部分可用");
+
+    // setup 条件清单（结构化，不再是 JSON dump）
+    const core = screen.getByLabelText("setup条件 core_setup_confirmed");
+    expect(core).toHaveTextContent("通过");
+    expect(core).toHaveTextContent("必选");
+    expect(screen.getByText("否决项")).toBeVisible();
+    expect(screen.getByText("source_conflict")).toBeInTheDocument();
+
+    // 价格位（首要候选）
+    const levels = screen.getAllByLabelText("价格位")[0];
+    expect(levels).toHaveTextContent("24.30");
+    expect(levels).toHaveTextContent("26.80");
+    expect(levels).toHaveTextContent("22.70");
+    expect(levels).toHaveTextContent("26.35");
+    expect(levels).toHaveTextContent("24.10 – 24.50");
+
+    // 候选阶段流水
+    expect(screen.getAllByLabelText("阶段流水").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("pre_launch").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("stage_confirmed").length).toBeGreaterThan(0);
+
+    // 风险/纪律标记
+    expect(screen.getAllByText("downgrade").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("divergence_warning").length).toBeGreaterThan(0);
+
+    // 板块逐板块 stage 徽章
+    expect(screen.getAllByText("885430.TI").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("right_side_confirmed").length).toBeGreaterThan(
+      0,
+    );
+
+    // pipeline 审阅阶段
+    expect(screen.getAllByText("review_pending").length).toBeGreaterThan(0);
+
+    // 持仓卡（inactive tab 的 pane 由 forceRender 渲染、CSS 隐藏，
+    // 这里断言 DOM 存在，切 tab 即可见）
+    expect(screen.getByLabelText("持仓明细")).toBeInTheDocument();
+    expect(screen.getAllByText("trading_position").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("2 批").length).toBeGreaterThan(0);
+
+    // 预算决策卡
+    expect(screen.getByLabelText("预算决策")).toBeInTheDocument();
+    expect(screen.getAllByText("no_budget_leg").length).toBeGreaterThan(0);
+
+    // 每标的执行计划
+    expect(screen.getByLabelText("每标的执行计划")).toBeInTheDocument();
+    expect(screen.getAllByText("order_side").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("position_ratio").length).toBeGreaterThan(0);
+
+    // 行为纪律提醒
+    expect(screen.getByLabelText("行为纪律提醒")).toBeInTheDocument();
+    expect(screen.getAllByText("confirmation_bias").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("conflicting_evidence_present").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("stays fail-closed when the candidate lacks setup evaluation and levels", async () => {
+    server.use(
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json({
+          ...decisionDetail,
+          strategy_candidates: [
+            {
+              candidate_id: "bare-candidate",
+              code: "000001.SZ",
+              classification: "watch_only",
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage({
+      route: "/decisions",
+      path: "/decisions",
+      element: <DecisionPage />,
+    });
+
+    expect(
+      await screen.findByLabelText("决策状态 部分可用"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("未提供").length).toBeGreaterThanOrEqual(3);
   });
 });

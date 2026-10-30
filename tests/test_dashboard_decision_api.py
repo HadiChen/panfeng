@@ -286,3 +286,40 @@ def test_legacy_bundle_without_behavioral_reminders_defaults_to_empty(
     client = TestClient(app)
     detail = client.get(f"/api/v1/decisions/{REPORT_ID}").json()
     assert detail["behavioral_reminders"] == []
+
+
+def test_v2_decision_detail_surfaces_per_symbol_execution_plans(
+    tmp_path: Path,
+) -> None:
+    # 批次 56：execution_plans（每标的执行计划）原样透传，展示层不做加工。
+    plans = [
+        {
+            "symbol": "600460.SH",
+            "plan": {
+                "action_type": "hold",
+                "order_side": "hold",
+                "size": 500,
+                "entry_band": None,
+                "no_chase": True,
+                "reason_codes": ["intraday_confirmation_missing"],
+            },
+        }
+    ]
+    payload = _payload()
+    payload["execution_plans"] = plans
+    payload["pipeline_stage"] = "review_pending"
+    app, _ = _app(tmp_path, payload=payload)
+
+    detail = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}").json()
+    assert detail["execution_plans"] == plans
+    assert detail["pipeline_stage"] == "review_pending"
+
+
+def test_legacy_bundle_without_execution_plans_defaults_to_empty(
+    tmp_path: Path,
+) -> None:
+    # 旧工件缺该段：缺省空列表 / None，不补值、不重算。
+    app, _ = _app(tmp_path)
+    detail = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}").json()
+    assert detail["execution_plans"] == []
+    assert detail["pipeline_stage"] is None

@@ -327,7 +327,21 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] 设计系统单点：`web/src/theme/antdTheme.ts`（A 股红涨绿跌 token）+ `web/src/styles/app.css`（删 theme.css 1020 行 + terminal.css 1228 行的 Semi 内部覆盖）
 - [x] 验证链全绿：rspack build → rstest 57/57 → tsc → biome → playwright 12 passed（桌面+移动，axe serious/critical 零违规，GET-only 双守卫原样通过）
 - [x] 测试基建修复：jsdom 锁 25.0.1（jsdom 26+ computed-style 对 antd 6 大样式表单次 getComputedStyle 200ms+，role 查询单次 8.3s、用例 40s 超时；CPU profile 定位，25.x 快 190 倍）
-- [ ] 后续批次：B 决策工作台重构 / C-1 策略族只读端点 / C 可视化扩容 / D 总览收口（见 business-review/2026-10-30-ui-overhaul-analysis.md）
+- [ ] 后续批次：~~B 决策工作台重构~~（批次 56 完成）/ C-1 策略族只读端点 / C 可视化扩容 / D 总览收口（见 business-review/2026-10-30-ui-overhaul-analysis.md）
+
+---
+
+### 批次 56：决策工作台重构（UI 优化批次 B）✅（2026-10-30）
+
+批次文档：`end-to-end/24-batch-56-decision-workbench.md`。
+
+- [x] 信息分层重排：候选/执行与 T+1/持仓与预算/最终动作/审计/原始 DTO 六 tab（全 forceRender，e2e 按用户路径切 tab 断言）
+- [x] 候选卡列表替代表格：setup 条件清单/价格位/阶段流水/风险纪律标记/证据表 + SideSheet 证据抽屉
+- [x] 审计区结构化：冲突处置卡/行为纪律提醒/持仓明细/预算决策/每标的执行计划/T+1 三场景直显
+- [x] 后端透传 2 字段：`execution_plans`/`pipeline_stage`（fail-closed 缺省空/None，pytest 2 用例红灯→绿灯；openapi/schema.d.ts 同步）
+- [x] 验证链全绿：pytest **3464 passed** → rspack build → rstest **72/72** → tsc → biome → playwright **20/20**（axe serious/critical 零违规，GET-only 双守卫通过）
+- [x] 修复批次 55 遗留 5 个存量 e2e 失败（批次 55 验收只跑了 12/20）：antd 6 Select ARIA 镜像节点/选中值不在 input.value/DatePicker 弹层遮挡/mobile page-stack flex 撑破/抽屉遮罩拦截——修复明细见批次文档 §六
+- [ ] 后续批次：C-1 策略族只读端点 / C 可视化扩容 / D 总览收口
 
 ---
 

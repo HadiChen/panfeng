@@ -29,7 +29,12 @@
             "type": "string"
           }
         },
-        "required": ["report_id", "candidate_id", "index", "candidate"],
+        "required": [
+          "report_id",
+          "candidate_id",
+          "index",
+          "candidate"
+        ],
         "title": "CandidateDetail",
         "type": "object"
       },
@@ -70,7 +75,9 @@
             "type": "string"
           }
         },
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "DataIntegrity",
         "type": "object"
       },
@@ -89,7 +96,10 @@
             "type": "array"
           }
         },
-        "required": ["report_id", "rows"],
+        "required": [
+          "report_id",
+          "rows"
+        ],
         "title": "DataQualityResponse",
         "type": "object"
       },
@@ -126,7 +136,11 @@
             "$ref": "#/components/schemas/SourceGateStatus"
           }
         },
-        "required": ["gate_key", "status", "allowed"],
+        "required": [
+          "gate_key",
+          "status",
+          "allowed"
+        ],
         "title": "DataQualityRow",
         "type": "object"
       },
@@ -198,7 +212,10 @@
             "type": "string"
           }
         },
-        "required": ["report_id", "status"],
+        "required": [
+          "report_id",
+          "status"
+        ],
         "title": "DecisionDataQualityResponse",
         "type": "object"
       },
@@ -278,7 +295,11 @@
             "type": "string"
           }
         },
-        "required": ["gate_key", "status", "allowed"],
+        "required": [
+          "gate_key",
+          "status",
+          "allowed"
+        ],
         "title": "DecisionDataQualityRow",
         "type": "object"
       },
@@ -336,6 +357,14 @@
             "title": "Execution Plan",
             "type": "object"
           },
+          "execution_plans": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Execution Plans",
+            "type": "array"
+          },
           "generated_at": {
             "anyOf": [
               {
@@ -365,6 +394,17 @@
           "offline": {
             "title": "Offline",
             "type": "boolean"
+          },
+          "pipeline_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline Stage"
           },
           "position_actions": {
             "items": {
@@ -624,7 +664,9 @@
             "title": "Thscode"
           }
         },
-        "required": ["source"],
+        "required": [
+          "source"
+        ],
         "title": "DecisionQualityObservation",
         "type": "object"
       },
@@ -657,12 +699,20 @@
             "type": "array"
           }
         },
-        "required": ["report_id", "review_hooks", "transition_history"],
+        "required": [
+          "report_id",
+          "review_hooks",
+          "transition_history"
+        ],
         "title": "DecisionReviewHooks",
         "type": "object"
       },
       "DecisionStatus": {
-        "enum": ["ready", "partial", "blocked"],
+        "enum": [
+          "ready",
+          "partial",
+          "blocked"
+        ],
         "title": "DecisionStatus",
         "type": "string"
       },
@@ -795,7 +845,11 @@
             "title": "Trade Date"
           }
         },
-        "required": ["report_id", "thscode", "source_status"],
+        "required": [
+          "report_id",
+          "thscode",
+          "source_status"
+        ],
         "title": "DecisionTimeSeriesResponse",
         "type": "object"
       },
@@ -862,7 +916,11 @@
             "title": "Summary"
           }
         },
-        "required": ["rank", "action_type", "executable"],
+        "required": [
+          "rank",
+          "action_type",
+          "executable"
+        ],
         "title": "FinalAction",
         "type": "object"
       },
@@ -905,7 +963,11 @@
             "type": "string"
           }
         },
-        "required": ["status", "database_readable", "reports_readable"],
+        "required": [
+          "status",
+          "database_readable",
+          "reports_readable"
+        ],
         "title": "HealthResponse",
         "type": "object"
       },
@@ -1067,7 +1129,11 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "trade_date", "count"],
+        "required": [
+          "thscode",
+          "trade_date",
+          "count"
+        ],
         "title": "MinuteBarListResponse",
         "type": "object"
       },
@@ -1238,7 +1304,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "ReportListResponse",
         "type": "object"
       },
@@ -1398,7 +1466,9 @@
             "type": "array"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "ReviewListResponse",
         "type": "object"
       },
@@ -1469,7 +1539,10 @@
             "type": "array"
           }
         },
-        "required": ["code", "review_result"],
+        "required": [
+          "code",
+          "review_result"
+        ],
         "title": "ReviewSignal",
         "type": "object"
       },
@@ -1627,7 +1700,10 @@
             "$ref": "#/components/schemas/SourceGateStatus"
           }
         },
-        "required": ["status", "allowed"],
+        "required": [
+          "status",
+          "allowed"
+        ],
         "title": "SourceGateView",
         "type": "object"
       },
@@ -1712,7 +1788,10 @@
             "type": "string"
           }
         },
-        "required": ["source", "status"],
+        "required": [
+          "source",
+          "status"
+        ],
         "title": "SourceObservation",
         "type": "object"
       },
@@ -1740,7 +1819,10 @@
             "title": "Time"
           }
         },
-        "required": ["label", "action_type"],
+        "required": [
+          "label",
+          "action_type"
+        ],
         "title": "TimeSeriesAction",
         "type": "object"
       },
@@ -1768,7 +1850,10 @@
             "type": "string"
           }
         },
-        "required": ["time", "gap_type"],
+        "required": [
+          "time",
+          "gap_type"
+        ],
         "title": "TimeSeriesGap",
         "type": "object"
       },
@@ -1891,7 +1976,9 @@
             "title": "Vwap"
           }
         },
-        "required": ["time"],
+        "required": [
+          "time"
+        ],
         "title": "TimeSeriesPoint",
         "type": "object"
       },
@@ -1927,7 +2014,11 @@
             "type": "string"
           }
         },
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError",
         "type": "object"
       }

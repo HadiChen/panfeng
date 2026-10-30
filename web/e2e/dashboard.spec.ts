@@ -89,6 +89,20 @@ async function expectNoSeriousAccessibilityViolations(page: Page) {
   ).toEqual([]);
 }
 
+/**
+ * antd 6 的 Select 把 role="option" 移到了隐藏的 ARIA 镜像节点
+ * （width/height 0），可见选项是 .ant-select-item-option（无 role）。
+ * 按 label 文本点击可见选项，避免命中不可见镜像。
+ */
+async function pickSelectOption(page: Page, label: string) {
+  await page
+    .locator(
+      ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option",
+    )
+    .filter({ hasText: label })
+    .click();
+}
+
 test("reads the latest v2 decision bundle from the overview", async ({
   page,
 }) => {
@@ -149,16 +163,24 @@ test("round-trips historical report filters through a reload", async ({
 
   await page.getByPlaceholder("开始日期").fill("2026-08-28");
   await page.getByPlaceholder("结束日期").fill("2026-08-28");
+  // antd 6 DatePicker 聚焦即弹出日历面板，会盖住下方的 Select；
+  // Enter 提交输入值并关闭面板（Escape 会丢弃未提交的文本）。
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator(".ant-picker-dropdown:not(.ant-picker-dropdown-hidden)"),
+  ).toHaveCount(0);
   const reportsForm = page.locator('section[aria-label="日报筛选"]');
   await reportsForm.getByRole("combobox", { name: "时段" }).click();
-  await page.getByRole("option", { name: /收盘|close/i }).click();
-  await expect(
-    reportsForm.getByRole("combobox", { name: "时段" }),
-  ).toContainText("收盘");
+  await pickSelectOption(page, "收盘");
+  // antd 6 的选中值渲染在 .ant-select-content 文本里，input.value 恒为空，
+  // 因此对 Select 容器（data-testid）断言而不是 combobox input。
+  await expect(reportsForm.getByTestId("reports-session-filter")).toContainText(
+    "收盘",
+  );
   await reportsForm.getByRole("combobox", { name: "决策状态" }).click();
-  await page.getByRole("option", { name: /就绪|ready/i }).click();
+  await pickSelectOption(page, "就绪");
   await expect(
-    reportsForm.getByRole("combobox", { name: "决策状态" }),
+    reportsForm.getByTestId("reports-decision-status-filter"),
   ).toContainText("就绪");
   await page.getByRole("button", { name: "应用筛选" }).click();
 
@@ -218,7 +240,7 @@ test("filters only the selected decision's frozen source gates", async ({
     .getByRole("combobox")
     .last()
     .click();
-  await page.getByRole("option", { name: /冲突|conflict/i }).click();
+  await pickSelectOption(page, "冲突");
   await page.getByRole("button", { name: "应用筛选" }).click();
 
   await expect(page.getByText("intraday", { exact: true })).toHaveCount(0);

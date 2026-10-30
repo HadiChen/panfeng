@@ -68,11 +68,13 @@ export interface components {
       data_integrity: { [key: string]: unknown };
       evidence_refs: Array<string>;
       execution_plan: { [key: string]: unknown };
+      execution_plans?: Array<{ [key: string]: unknown }>;
       generated_at?: string | null;
       input_manifest_hash: string;
       lifecycle_scope?: { [key: string]: unknown };
       market_state: { [key: string]: unknown };
       offline: boolean;
+      pipeline_stage?: string | null;
       position_actions: Array<{ [key: string]: unknown }>;
       report_id: string;
       research_only: boolean;

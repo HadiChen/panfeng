@@ -4,6 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
+import { ConflictResolutionCard } from "../components/decision/ConflictResolutionCard";
+import { PriceLevels } from "../components/decision/PriceLevels";
+import { SetupConditionList } from "../components/decision/SetupConditionList";
+import { StageTimeline } from "../components/decision/StageTimeline";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import {
   Banner,
@@ -55,6 +59,21 @@ const ACCOUNT_LABELS: Record<string, string> = {
   locked_quantity: "锁定数量",
 };
 
+// 批次 56：T+1 场景卡的富对象键位标签；字符串值（真实工件形状）直显。
+const T1_FIELDS: Record<string, string> = {
+  trigger: "触发",
+  wait: "等待",
+  cancel: "取消",
+  invalidation: "失效",
+  becomes_sellable: "次日可卖",
+};
+
+const T1_SCENARIOS: Array<[string, string, string]> = [
+  ["high_open", "高开", "T+1场景 高开"],
+  ["flat_open", "平开", "T+1场景 平开"],
+  ["low_open", "低开", "T+1场景 低开"],
+];
+
 function decisionHeading(decision: {
   trade_date?: string | null;
   session?: string | null;
@@ -65,6 +84,27 @@ function decisionHeading(decision: {
   const parts = [decision.trade_date ?? "", sessionLabel(decision.session)];
   const heading = parts.filter(Boolean).join(" · ");
   return heading || "决策包";
+}
+
+function asRecordLoose(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function numericValue(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim() !== "") return Number(value);
+  return Number.NaN;
+}
+
+/** 风险覆盖的可显示文本：兼容 {overlay}（真实形状）与 {status}（旧形状）。 */
+function riskOverlayText(row: Record<string, unknown>): string {
+  const overlay = asRecordLoose(row.risk_overlay);
+  return textValue(
+    overlay.overlay ?? overlay.status ?? row.risk_overlay,
+    "未提供",
+  );
 }
 
 export function DecisionPage() {
@@ -90,18 +130,6 @@ export function DecisionPage() {
   // 都重新 stringify（SideSheet 打开期间的多次重渲染会让测试显著变慢）。
   const rawDecisionJson = useMemo(
     () => (query.data ? jsonText(query.data) : ""),
-    [query.data],
-  );
-  const conflictJson = useMemo(
-    () => jsonText(query.data?.conflict_resolutions ?? null),
-    [query.data],
-  );
-  const reviewHooksJson = useMemo(
-    () => jsonText(query.data?.review_hooks ?? null),
-    [query.data],
-  );
-  const transitionJson = useMemo(
-    () => jsonText(query.data?.transition_history ?? null),
     [query.data],
   );
   const candidateJson = useMemo(
@@ -140,13 +168,22 @@ export function DecisionPage() {
   // backend path emits it — so reading it rendered three permanently empty
   // rows while the e2e mock and the test fixture quietly supplied the field
   // the real payload never carries.
-  const nextDayPaths = asRecord(decision.t1_plan);
   const integrity = asRecord(decision.data_integrity);
-  const gates = asRecord(integrity.source_gates);
   const blocked = decision.status !== "ready" || execution.executable !== true;
   const market = asRecord(decision.market_state);
   const sector = asRecord(decision.sector_state);
+  const sectors = asRecord(sector.sectors);
   const account = asRecord(decision.account_constraints);
+  const positions = Array.isArray(account.positions) ? account.positions : [];
+  const budgetDecisions = Array.isArray(account.budget_decisions)
+    ? account.budget_decisions
+    : [];
+  const executionPlans = Array.isArray(decision.execution_plans)
+    ? decision.execution_plans
+    : [];
+  const reminders = Array.isArray(decision.behavioral_reminders)
+    ? decision.behavioral_reminders
+    : [];
   const primaryCandidate = asRecord(candidates[0]);
   const primarySymbol = textValue(
     primaryCandidate.code ??
@@ -161,16 +198,7 @@ export function DecisionPage() {
       primaryCandidate.classification,
     "未分类",
   );
-  const candidateRisk = textValue(
-    asRecord(primaryCandidate.risk_overlay).status ??
-      primaryCandidate.risk_overlay,
-    "未提供",
-  );
-  const numericValue = (value: unknown): number => {
-    if (typeof value === "number") return value;
-    if (typeof value === "string" && value.trim() !== "") return Number(value);
-    return Number.NaN;
-  };
+  const candidateRisk = riskOverlayText(primaryCandidate);
   const candidatePrice = numericValue(primaryCandidate.current_price);
   const candidatePressure = numericValue(primaryCandidate.pressure);
   const candidateInvalidation = numericValue(
@@ -234,6 +262,12 @@ export function DecisionPage() {
               {execution.executable === true ? "可执行" : "不可执行"}
             </strong>
             <span>{textValue(execution.action_type, "no_action")}</span>
+            {typeof decision.pipeline_stage === "string" ? (
+              <>
+                <span className="meta-label">审阅阶段</span>
+                <span>{decision.pipeline_stage}</span>
+              </>
+            ) : null}
           </div>
         </section>
 
@@ -300,17 +334,42 @@ export function DecisionPage() {
                 {textValue(sector.stage, "unknown")}
               </Descriptions.Item>
             </Descriptions>
+            {Object.keys(sectors).length ? (
+              <section
+                className="decision-sector-list"
+                aria-label="板块状态明细"
+              >
+                {Object.entries(sectors).map(([id, stage]) => (
+                  <span className="decision-sector-row" key={id}>
+                    <code>{id}</code>
+                    <Tag
+                      color={
+                        stage === "retreat" || stage === "breakdown"
+                          ? "red"
+                          : stage === "pre_launch" || stage === "rotation"
+                            ? "orange"
+                            : "green"
+                      }
+                    >
+                      {textValue(stage, "unknown")}
+                    </Tag>
+                  </span>
+                ))}
+              </section>
+            ) : null}
           </Card>
           <Card title="账户约束与预算" className="terminal-card">
             <Descriptions>
-              {Object.entries(account).map(([key, value]) => (
-                <Descriptions.Item
-                  itemKey={ACCOUNT_LABELS[key] ?? key}
-                  key={key}
-                >
-                  {textValue(value, "0")}
-                </Descriptions.Item>
-              ))}
+              {Object.entries(account).map(([key, value]) =>
+                Array.isArray(value) ? null : (
+                  <Descriptions.Item
+                    itemKey={ACCOUNT_LABELS[key] ?? key}
+                    key={key}
+                  >
+                    {textValue(value, "0")}
+                  </Descriptions.Item>
+                ),
+              )}
             </Descriptions>
           </Card>
         </div>
@@ -325,23 +384,249 @@ export function DecisionPage() {
               ),
             )}
           </Descriptions>
-          {(decision.conflict_resolutions ?? []).length ? (
-            <pre
-              className="decision-json"
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
-              tabIndex={0}
-            >
-              {conflictJson}
-            </pre>
-          ) : (
-            <Empty description="无冲突处置记录" />
-          )}
+          <ConflictResolutionCard resolutions={decision.conflict_resolutions} />
         </Card>
 
-        <Tabs type="line" defaultActiveKey="actions" className="terminal-tabs">
-          <Tabs.TabPane tab="动作与候选" itemKey="actions">
+        <Tabs
+          type="line"
+          defaultActiveKey="candidates"
+          className="terminal-tabs"
+        >
+          <Tabs.TabPane tab="候选" itemKey="candidates" forceRender>
+            {candidates.length ? (
+              <div className="decision-candidate-cards">
+                {candidates.map((raw, index) => {
+                  const row = asRecordLoose(raw);
+                  const id = textValue(
+                    row.candidate_id ?? row.code ?? row.symbol,
+                    "",
+                  );
+                  const code = textValue(
+                    row.code ?? row.symbol ?? row.candidate_id,
+                    "",
+                  );
+                  const name = textValue(row.name, "");
+                  const overlay = asRecordLoose(row.risk_overlay);
+                  const snapshot = asRecordLoose(row.risk_snapshot);
+                  const structure = asRecordLoose(row.structure_snapshot);
+                  const evidence = Array.isArray(row.evidence)
+                    ? row.evidence
+                    : [];
+                  const riskFlags: Array<[string, unknown]> = [
+                    ["顶部结构", snapshot.top_structure ?? row.top_structure],
+                    [
+                      "高量滞涨",
+                      snapshot.high_volume_stalling ?? row.high_volume_stalling,
+                    ],
+                    [
+                      "顶背离",
+                      snapshot.bearish_divergence ?? row.bearish_divergence,
+                    ],
+                    [
+                      "加速风险",
+                      snapshot.acceleration_risk ?? row.acceleration_risk,
+                    ],
+                    ["低风险入场错失", row.missed_low_risk_entry],
+                  ];
+                  return (
+                    <Card
+                      title={`${code}${name && name !== code ? ` · ${name}` : ""}`}
+                      className="terminal-card decision-candidate-card"
+                      key={id || index}
+                      aria-label={`候选 ${code}`}
+                    >
+                      <Descriptions>
+                        <Descriptions.Item itemKey="候选 ID">
+                          {textValue(id, "未提供")}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="策略">
+                          {textValue(row.strategy_id, "未提供")}
+                          {typeof row.strategy_version === "string"
+                            ? `@${row.strategy_version}`
+                            : ""}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="角色">
+                          {textValue(row.role, "未提供")}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="分类（原始）">
+                          {textValue(row.classification, "未提供")}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="分类（resolved）">
+                          {textValue(
+                            row.resolved_classification ?? row.classification,
+                            "未提供",
+                          )}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="信号阶段">
+                          {textValue(
+                            row.signal_stage ?? row.setup_status,
+                            "未提供",
+                          )}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="结构">
+                          {textValue(
+                            structure.structure_rule ??
+                              row.structure_rule ??
+                              row.structure_stage,
+                            "未提供",
+                          )}
+                          {typeof structure.structure_transition === "string"
+                            ? ` · ${structure.structure_transition}`
+                            : ""}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="板块">
+                          {textValue(row.sector_id, "未提供")}
+                          {typeof row.sector_stage === "string"
+                            ? ` · ${row.sector_stage}`
+                            : ""}
+                        </Descriptions.Item>
+                        <Descriptions.Item itemKey="市场状态">
+                          {textValue(row.market_regime, "未提供")}
+                        </Descriptions.Item>
+                      </Descriptions>
+
+                      <PriceLevels candidate={row} />
+
+                      <section
+                        className="decision-candidate-section"
+                        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+                        tabIndex={0}
+                      >
+                        <Typography.Text className="decision-section-label">
+                          setup 条件清单
+                        </Typography.Text>
+                        <SetupConditionList evaluation={row.setup_evaluation} />
+                      </section>
+
+                      <section
+                        className="decision-candidate-section"
+                        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+                        tabIndex={0}
+                      >
+                        <Typography.Text className="decision-section-label">
+                          阶段流水
+                        </Typography.Text>
+                        <StageTimeline history={row.transition_history} />
+                      </section>
+
+                      <section
+                        className="decision-candidate-section"
+                        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+                        tabIndex={0}
+                      >
+                        <Typography.Text className="decision-section-label">
+                          风险与纪律标记
+                        </Typography.Text>
+                        <div className="decision-risk-flags">
+                          <span>
+                            风险覆盖：
+                            <Tag color="orange">
+                              {textValue(
+                                overlay.overlay ?? overlay.status,
+                                "未提供",
+                              )}
+                            </Tag>
+                          </span>
+                          {overlay.hard_veto === true ? (
+                            <Tag color="red">硬否决</Tag>
+                          ) : null}
+                          {typeof overlay.action_before === "string" &&
+                          typeof overlay.action_after === "string" ? (
+                            <span>
+                              动作：{overlay.action_before} →{" "}
+                              {overlay.action_after}
+                            </span>
+                          ) : null}
+                          {stringList(overlay.reason_codes).length ? (
+                            <span>
+                              {stringList(overlay.reason_codes).join("、")}
+                            </span>
+                          ) : null}
+                          {row.no_chase === true ? (
+                            <Tag color="orange">禁追</Tag>
+                          ) : null}
+                          {riskFlags
+                            .filter(([, value]) => value !== undefined)
+                            .map(([label, value]) => (
+                              <span key={label}>
+                                {label}：
+                                {value === true ? (
+                                  <Tag color="red">是</Tag>
+                                ) : value === false ? (
+                                  <Tag color="grey">否</Tag>
+                                ) : (
+                                  textValue(value, "未提供")
+                                )}
+                              </span>
+                            ))}
+                        </div>
+                      </section>
+
+                      {evidence.length ? (
+                        <section
+                          className="decision-candidate-section"
+                          // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+                          tabIndex={0}
+                        >
+                          <Typography.Text className="decision-section-label">
+                            证据条目
+                          </Typography.Text>
+                          <Table
+                            rowKey={(row2: Record<string, unknown>) =>
+                              textValue(row2.evidence_id, `ev-${index}`)
+                            }
+                            dataSource={evidence as Record<string, unknown>[]}
+                            pagination={false}
+                            columns={[
+                              {
+                                title: "证据 ID",
+                                dataIndex: "evidence_id",
+                              },
+                              { title: "类型", dataIndex: "kind" },
+                              { title: "状态", dataIndex: "status" },
+                              {
+                                title: "置信度",
+                                dataIndex: "confidence",
+                              },
+                              {
+                                title: "硬约束",
+                                dataIndex: "is_hard_constraint",
+                              },
+                            ]}
+                          />
+                        </section>
+                      ) : null}
+
+                      <Space>
+                        {id ? (
+                          <Button
+                            type="tertiary"
+                            size="small"
+                            onClick={() => setSelectedCandidate(id)}
+                          >
+                            查看证据
+                          </Button>
+                        ) : null}
+                        {code ? (
+                          <Link
+                            to={`/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(code)}`}
+                          >
+                            时序
+                          </Link>
+                        ) : null}
+                      </Space>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty description="没有候选" />
+            )}
+          </Tabs.TabPane>
+
+          <Tabs.TabPane tab="执行与 T+1" itemKey="execution" forceRender>
             <div className="decision-columns">
-              <Card title="执行计划" className="terminal-card">
+              <Card title="全局执行计划" className="terminal-card">
                 <Descriptions>
                   <Descriptions.Item itemKey="动作">
                     {textValue(execution.action_type)}
@@ -381,18 +666,35 @@ export function DecisionPage() {
                   </Descriptions.Item>
                 </Descriptions>
               </Card>
-              <Card title="T+1 与账户约束" className="terminal-card">
+              <Card title="T+1 三场景" className="terminal-card">
+                {T1_SCENARIOS.map(([key, label, ariaLabel]) => {
+                  const value = t1[key];
+                  const record = asRecordLoose(value);
+                  return (
+                    <section
+                      className="decision-t1-scenario"
+                      key={key}
+                      aria-label={ariaLabel}
+                    >
+                      <Typography.Text strong>{label}</Typography.Text>
+                      {value === undefined || value === null ? (
+                        <span className="decision-missing">未提供</span>
+                      ) : typeof value === "string" ? (
+                        <span>{value}</span>
+                      ) : (
+                        <dl className="decision-t1-fields">
+                          {Object.entries(record).map(([field, text]) => (
+                            <div key={field}>
+                              <dt>{T1_FIELDS[field] ?? field}</dt>
+                              <dd>{textValue(text, "-")}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                    </section>
+                  );
+                })}
                 <Descriptions>
-                  <Descriptions.Item itemKey="次日计划">
-                    {textValue(execution.next_day_plan)}
-                  </Descriptions.Item>
-                  {(["high_open", "flat_open", "low_open"] as const).map(
-                    (path) => (
-                      <Descriptions.Item itemKey={path} key={path}>
-                        {textValue(asRecord(nextDayPaths[path]).trigger)}
-                      </Descriptions.Item>
-                    ),
-                  )}
                   <Descriptions.Item itemKey="盘中证据">
                     <SourceGateBadge
                       value={textValue(
@@ -407,103 +709,197 @@ export function DecisionPage() {
                   <Descriptions.Item itemKey="今日锁定">
                     {textValue(execution.locked_quantity, "0")} 股
                   </Descriptions.Item>
-                  {Object.entries(t1).map(([key, value]) => (
-                    <Descriptions.Item itemKey={key} key={key}>
-                      {textValue(value)}
-                    </Descriptions.Item>
-                  ))}
                 </Descriptions>
               </Card>
             </div>
-            <Card
-              title="策略候选"
-              className="terminal-card decision-candidate-card"
-            >
-              {candidates.length ? (
-                <Table
-                  rowKey={(row) =>
-                    String(row?.candidate_id ?? row?.code ?? row?.symbol)
-                  }
-                  dataSource={candidates}
-                  pagination={false}
-                  columns={[
-                    {
-                      title: "标的",
-                      render: (_value: unknown, row: Record<string, unknown>) =>
-                        textValue(
-                          row?.code ?? row?.symbol ?? row?.candidate_id,
-                        ),
-                    },
-                    {
-                      title: "策略",
-                      render: (_value: unknown, row: Record<string, unknown>) =>
-                        textValue(row?.strategy_id ?? row?.strategy),
-                    },
-                    {
-                      title: "阶段",
-                      render: (_value: unknown, row: Record<string, unknown>) =>
-                        textValue(row?.signal_stage ?? row?.classification),
-                    },
-                    {
-                      title: "风险覆盖",
-                      render: (
-                        _value: unknown,
-                        row: Record<string, unknown>,
-                      ) => {
-                        const overlay = asRecord(row?.risk_overlay);
-                        return textValue(
-                          overlay.status ?? row?.risk_overlay,
-                          "未提供",
-                        );
-                      },
-                    },
-                    {
-                      title: "理由",
-                      render: (_value: unknown, row: Record<string, unknown>) =>
-                        stringList(row?.reason_codes).join(" · ") || "-",
-                    },
-                    {
-                      title: "证据",
-                      render: (
-                        _value: unknown,
-                        row: Record<string, unknown>,
-                      ) => {
-                        const id = textValue(
-                          row?.candidate_id ?? row?.code ?? row?.symbol,
-                          "",
-                        );
-                        const code = textValue(
-                          row?.code ?? row?.symbol ?? row?.candidate_id,
-                          "",
-                        );
-                        return (
-                          <Space>
-                            <Button
-                              type="tertiary"
-                              size="small"
-                              onClick={() => setSelectedCandidate(id)}
+            <Card title="每标的执行计划" className="terminal-card">
+              <section aria-label="每标的执行计划">
+                {executionPlans.length ? (
+                  <div className="decision-plan-list">
+                    {executionPlans.map((raw, index) => {
+                      const entry = asRecordLoose(raw);
+                      const plan = asRecordLoose(entry.plan);
+                      const conditions = asRecordLoose(
+                        plan.strategy_conditions,
+                      );
+                      const band = asRecordLoose(plan.entry_band);
+                      return (
+                        <div
+                          className="decision-plan-row"
+                          key={textValue(entry.symbol, `plan-${index}`)}
+                        >
+                          <div className="decision-plan-head">
+                            <code>{textValue(entry.symbol, "-")}</code>
+                            <Tag
+                              color={
+                                plan.executable === true ? "green" : "grey"
+                              }
                             >
-                              查看证据
-                            </Button>
-                            {code ? (
-                              <Link
-                                to={`/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(code)}`}
-                              >
-                                时序
-                              </Link>
+                              {textValue(plan.action_type, "no_action")}
+                            </Tag>
+                            {typeof plan.order_side === "string" ? (
+                              <Tag color="blue">{plan.order_side}</Tag>
                             ) : null}
-                          </Space>
-                        );
-                      },
-                    },
-                  ]}
-                />
-              ) : (
-                <Empty description="没有候选" />
-              )}
+                          </div>
+                          <dl className="decision-plan-fields">
+                            <div>
+                              <dt>order_side</dt>
+                              <dd>{textValue(plan.order_side, "-")}</dd>
+                            </div>
+                            <div>
+                              <dt>size</dt>
+                              <dd>{textValue(plan.size, "0")}</dd>
+                            </div>
+                            <div>
+                              <dt>position_ratio</dt>
+                              <dd>
+                                {plan.position_ratio === null ||
+                                plan.position_ratio === undefined
+                                  ? "-"
+                                  : textValue(plan.position_ratio)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>pressure / invalidation</dt>
+                              <dd>
+                                {textValue(plan.pressure, "-")} /{" "}
+                                {textValue(plan.invalidation, "-")}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>trigger_price</dt>
+                              <dd>{textValue(plan.trigger_price, "-")}</dd>
+                            </div>
+                            <div>
+                              <dt>entry_band</dt>
+                              <dd>
+                                {band.low !== undefined
+                                  ? `${textValue(band.low)} – ${textValue(band.high)}`
+                                  : "-"}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>next_day_plan</dt>
+                              <dd>{textValue(plan.next_day_plan, "-")}</dd>
+                            </div>
+                            <div>
+                              <dt>no_chase</dt>
+                              <dd>{plan.no_chase === true ? "是" : "否"}</dd>
+                            </div>
+                          </dl>
+                          <p className="decision-plan-conditions">
+                            必选：
+                            {(Array.isArray(conditions.required)
+                              ? conditions.required
+                              : []
+                            ).join("、") || "-"}{" "}
+                            · 辅助：
+                            {(Array.isArray(conditions.supporting)
+                              ? conditions.supporting
+                              : []
+                            ).join("、") || "-"}{" "}
+                            · 否决：
+                            {(Array.isArray(conditions.veto)
+                              ? conditions.veto
+                              : []
+                            ).join("、") || "-"}
+                          </p>
+                          {stringList(plan.reason_codes).length ? (
+                            <p className="decision-plan-reasons">
+                              {stringList(plan.reason_codes).join(" · ")}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Empty description="工件没有每标的执行计划段" />
+                )}
+              </section>
             </Card>
           </Tabs.TabPane>
-          <Tabs.TabPane tab="最终动作" itemKey="final-actions">
+
+          <Tabs.TabPane tab="持仓与预算" itemKey="holdings" forceRender>
+            <Card title="持仓明细" className="terminal-card">
+              <section aria-label="持仓明细">
+                {positions.length ? (
+                  <Table
+                    rowKey={(row: Record<string, unknown>) =>
+                      textValue(row.symbol, `pos-${String(row.role ?? "")}`)
+                    }
+                    dataSource={positions as Record<string, unknown>[]}
+                    pagination={false}
+                    columns={[
+                      { title: "标的", dataIndex: "symbol" },
+                      { title: "角色", dataIndex: "role" },
+                      { title: "总数量", dataIndex: "total_quantity" },
+                      { title: "可卖", dataIndex: "sellable_quantity" },
+                      { title: "锁定", dataIndex: "locked_quantity" },
+                      { title: "策略", dataIndex: "strategy_id" },
+                      {
+                        title: "批次",
+                        render: (_v: unknown, row: Record<string, unknown>) =>
+                          Array.isArray(row.lot_ids)
+                            ? `${row.lot_ids.length} 批`
+                            : "-",
+                      },
+                    ]}
+                  />
+                ) : (
+                  <Empty description="工件没有持仓明细段" />
+                )}
+              </section>
+            </Card>
+            <Card title="预算决策" className="terminal-card">
+              <section aria-label="预算决策">
+                {budgetDecisions.length ? (
+                  <Table
+                    rowKey={(row: Record<string, unknown>) =>
+                      textValue(
+                        row.symbol ?? row.decision_id,
+                        `budget-${String(row.status ?? "")}`,
+                      )
+                    }
+                    dataSource={budgetDecisions as Record<string, unknown>[]}
+                    pagination={false}
+                    columns={[
+                      { title: "标的", dataIndex: "symbol" },
+                      {
+                        title: "状态",
+                        render: (_v: unknown, row: Record<string, unknown>) => (
+                          <Tag
+                            color={row.status === "approved" ? "green" : "red"}
+                          >
+                            {textValue(row.status, "unknown")}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: "申报数量",
+                        dataIndex: "proposed_quantity",
+                      },
+                      { title: "现金变动", dataIndex: "cash_delta" },
+                      { title: "敞口变动", dataIndex: "exposure_delta" },
+                      {
+                        title: "约束上限",
+                        dataIndex: "binding_cap",
+                      },
+                      {
+                        title: "理由",
+                        render: (_v: unknown, row: Record<string, unknown>) =>
+                          stringList(row.reason_codes).join(" · ") || "-",
+                      },
+                    ]}
+                  />
+                ) : (
+                  <Empty description="工件没有预算决策段" />
+                )}
+              </section>
+            </Card>
+          </Tabs.TabPane>
+
+          <Tabs.TabPane tab="最终动作" itemKey="final-actions" forceRender>
             <Card title="持仓动作" className="terminal-card">
               {actions.length ? (
                 <Table
@@ -539,7 +935,8 @@ export function DecisionPage() {
               )}
             </Card>
           </Tabs.TabPane>
-          <Tabs.TabPane tab="证据与复盘" itemKey="evidence">
+
+          <Tabs.TabPane tab="审计" itemKey="audit" forceRender>
             <Card title="数据完整性" className="terminal-card">
               <Descriptions>
                 <Descriptions.Item itemKey="状态">
@@ -550,39 +947,80 @@ export function DecisionPage() {
                 </Descriptions.Item>
               </Descriptions>
               <div className="decision-gate-list">
-                {Object.entries(gates).map(([key, rawGate]) => {
-                  const gate = asRecord(rawGate);
-                  return (
-                    <div className="decision-gate-row" key={key}>
-                      <code>{key}</code>
-                      <SourceGateBadge
-                        value={textValue(gate.status, "unknown")}
-                      />
-                      <span>{gate.allowed === true ? "允许" : "阻断"}</span>
-                      <span>{textValue(gate.reason)}</span>
-                    </div>
-                  );
-                })}
+                {Object.entries(asRecord(integrity.source_gates)).map(
+                  ([key, rawGate]) => {
+                    const gate = asRecordLoose(rawGate);
+                    return (
+                      <div className="decision-gate-row" key={key}>
+                        <code>{key}</code>
+                        <SourceGateBadge
+                          value={textValue(gate.status, "unknown")}
+                        />
+                        <span>{gate.allowed === true ? "允许" : "阻断"}</span>
+                        <span>{textValue(gate.reason)}</span>
+                      </div>
+                    );
+                  },
+                )}
               </div>
             </Card>
             <Card title="复盘钩子与迁移" className="terminal-card">
-              <pre
-                className="decision-json"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
-                tabIndex={0}
-              >
-                {reviewHooksJson}
-              </pre>
-              <pre
-                className="decision-json"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
-                tabIndex={0}
-              >
-                {transitionJson}
-              </pre>
+              <Descriptions>
+                {Object.entries(asRecord(decision.review_hooks)).map(
+                  ([key, value]) => (
+                    <Descriptions.Item itemKey={key} key={key}>
+                      {textValue(value, "-")}
+                    </Descriptions.Item>
+                  ),
+                )}
+              </Descriptions>
+              <StageTimeline history={decision.transition_history} />
+            </Card>
+            <Card title="行为纪律提醒" className="terminal-card">
+              <section aria-label="行为纪律提醒">
+                {reminders.length ? (
+                  <ul className="decision-reminder-list">
+                    {reminders.map((raw, index) => {
+                      const item = asRecordLoose(raw);
+                      return (
+                        <li
+                          className="decision-reminder-row"
+                          // 冻结工件行：内容即身份且永不重排，用内容摘要作 key。
+                          key={JSON.stringify(raw)}
+                          aria-label={`行为提醒 ${index + 1}`}
+                        >
+                          <div className="decision-reminder-head">
+                            <Tag color="orange">
+                              {textValue(item.kind, "unknown")}
+                            </Tag>
+                            <code>{textValue(item.trigger, "未提供")}</code>
+                          </div>
+                          {typeof item.counter_evidence === "string" ? (
+                            <p>{item.counter_evidence}</p>
+                          ) : null}
+                          <p className="decision-reminder-refs">
+                            {[
+                              item.evidence,
+                              item.invalidation_ref,
+                              item.next_day_plan_ref,
+                            ]
+                              .filter(
+                                (ref): ref is string => typeof ref === "string",
+                              )
+                              .join(" · ")}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <Empty description="工件没有行为纪律提醒段" />
+                )}
+              </section>
             </Card>
           </Tabs.TabPane>
-          <Tabs.TabPane tab="原始 DTO" itemKey="raw">
+
+          <Tabs.TabPane tab="原始 DTO" itemKey="raw" forceRender>
             <Card title="冻结 v2 DTO" className="terminal-card">
               <pre
                 className="decision-json"

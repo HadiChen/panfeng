@@ -41,6 +41,10 @@ class DecisionDetail(DecisionSummary):
     strategy_candidates: list[dict[str, Any]]
     position_actions: list[dict[str, Any]]
     execution_plan: dict[str, Any]
+    # 批次 56：每标的执行计划原样透传；旧于该段的工件缺省为空。
+    execution_plans: list[dict[str, Any]] = Field(default_factory=list)
+    # 批次 56：pipeline 审阅阶段（如 review_pending）；缺该段的工件为 None。
+    pipeline_stage: str | None = None
     t1_plan: dict[str, Any]
     review_hooks: dict[str, Any] | list[Any]
     canonical_objects: list[dict[str, Any]]

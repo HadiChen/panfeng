@@ -42,10 +42,16 @@ test("shows the persisted partial decision and candidate evidence", async ({
   await expect(
     page.getByText("intraday_confirmation_missing").first(),
   ).toBeVisible();
-  await expect(page.getByText("500 股", { exact: true })).toBeVisible();
   await expect(
     page.getByText("downgrade", { exact: true }).first(),
   ).toBeVisible();
+  await expect(
+    page.getByText("600460.SH", { exact: true }).first(),
+  ).toBeVisible();
+
+  // 批次 56 信息架构：全局执行计划与 T+1 场景在"执行与 T+1"tab。
+  await page.getByRole("tab", { name: "执行与 T+1" }).click();
+  await expect(page.getByText("500 股", { exact: true })).toBeVisible();
   await expect(page.getByText("action-600460", { exact: true })).toBeVisible();
   await expect(
     page.getByText("追踪压力位，不追高", { exact: true }),
@@ -54,10 +60,9 @@ test("shows the persisted partial decision and candidate evidence", async ({
   await expect(
     page.getByText("跌破失效位则减仓", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("600460.SH", { exact: true }).first(),
-  ).toBeVisible();
 
+  // 回到候选 tab 打开证据抽屉。
+  await page.getByRole("tab", { name: "候选" }).click();
   await page.getByRole("button", { name: "查看证据" }).click();
   await expect(page.getByRole("heading", { name: "候选证据" })).toBeVisible();
   await expect(
@@ -65,6 +70,55 @@ test("shows the persisted partial decision and candidate evidence", async ({
   ).toBeVisible();
   await expect(
     page.getByText("candidate-600460", { exact: true }).last(),
+  ).toBeVisible();
+
+  // 批次 56：结构化露出（不再只沉在 JSON dump）。
+  const coreCondition = page.getByLabel("setup条件 core_setup_confirmed");
+  await expect(coreCondition).toBeVisible();
+  await expect(coreCondition).toContainText("通过");
+  await expect(coreCondition).toContainText("必选");
+  await expect(
+    page.getByText("missing_required:volume_confirm", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("否决项", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("source_conflict", { exact: true }).first(),
+  ).toBeVisible();
+
+  const levels = page.getByLabel("价格位").first();
+  await expect(levels).toContainText("24.30");
+  await expect(levels).toContainText("26.80");
+  await expect(levels).toContainText("22.70");
+  await expect(levels).toContainText("24.10 – 24.50");
+
+  await expect(page.getByLabel("阶段流水").first()).toContainText("pre_launch");
+  await expect(
+    page.getByText("review_pending", { exact: true }).first(),
+  ).toBeVisible();
+
+  // 抽屉遮罩会拦截后续 tab 点击，先按 Esc 关闭再继续（antd Drawer 默认 keyboard）。
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("候选证据")).toBeHidden();
+
+  // inactive tab 的 pane 默认 CSS 隐藏，按用户路径切 tab 后断言。
+  await page.getByRole("tab", { name: "执行与 T+1" }).click();
+  await expect(page.getByLabel("每标的执行计划")).toBeVisible();
+  await expect(page.getByText("order_side", { exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "持仓与预算" }).click();
+  await expect(page.getByLabel("持仓明细")).toBeVisible();
+  await expect(
+    page.getByText("trading_position", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByLabel("预算决策")).toBeVisible();
+  await expect(
+    page.getByText("no_budget_leg", { exact: true }).first(),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "审计" }).click();
+  await expect(page.getByLabel("行为纪律提醒")).toBeVisible();
+  await expect(
+    page.getByText("confirmation_bias", { exact: true }).first(),
   ).toBeVisible();
 
   await expectAccessible(page);

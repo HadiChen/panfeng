@@ -157,6 +157,13 @@ body {
   gap: 18px;
 }
 
+/* page-stack 的 flex 子项默认 min-width:auto，会被宽表格/宽卡片撑破容器
+   （移动视口下尤其明显）；归零后由内部的 .table-scroll-region 提供横向滚动。 */
+.page-stack > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .page-state {
   display: flex;
   flex-direction: column;
@@ -537,6 +544,380 @@ body {
 .decision-gate-row code {
   font-family: var(--mono);
   font-size: 11px;
+}
+
+/* ---- 批次 56：候选卡 / 价格位 / 阶段流水 / 冲突处置 / 持仓预算 ---- */
+
+.decision-candidate-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.decision-candidate-section {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* 小视口下表格按内容宽度撑出卡片，容器横向滚动而不是遮挡兄弟节点。 */
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* 可聚焦的横向滚动区域：小视口下宽表格在容器内滚动，而不是撑破页面。 */
+.table-scroll-region {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.decision-section-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.decision-missing {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.decision-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.decision-condition-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decision-condition-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.decision-condition-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.decision-condition-req {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.decision-condition-reason {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.decision-condition-refs {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.decision-condition-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.decision-condition-groups dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.decision-condition-groups dd {
+  margin: 2px 0 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.decision-levels {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.decision-level-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.decision-level-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+}
+
+.decision-level-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.decision-level-value {
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.decision-level-context .decision-level-value {
+  font-size: 12px;
+}
+
+.decision-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.decision-timeline-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+}
+
+.decision-timeline-stage {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.decision-timeline-arrow {
+  color: var(--muted);
+}
+
+.decision-timeline-rule {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.decision-timeline-at {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.decision-risk-flags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.decision-conflicts {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.decision-conflict-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.decision-conflict-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.decision-conflict-row code {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.decision-conflict-winner,
+.decision-conflict-reconfirm,
+.decision-conflict-suppressed {
+  margin: 0;
+  color: inherit;
+}
+
+.decision-sector-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 12px;
+}
+
+.decision-sector-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.decision-sector-row code {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.decision-t1-scenario {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.decision-t1-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.decision-t1-fields dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.decision-t1-fields dd {
+  margin: 0;
+  font-size: 12px;
+}
+
+.decision-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.decision-plan-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.decision-plan-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.decision-plan-head code {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.decision-plan-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.decision-plan-fields dt {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.decision-plan-fields dd {
+  margin: 0;
+  font-size: 12px;
+}
+
+.decision-plan-conditions,
+.decision-plan-reasons {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.decision-reminder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.decision-reminder-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #faf9f4;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.decision-reminder-row p {
+  margin: 0;
+}
+
+.decision-reminder-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.decision-reminder-refs {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (max-width: 960px) {
+  .decision-condition-groups,
+  .decision-level-grid,
+  .decision-plan-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .candidate-side-sheet-content {

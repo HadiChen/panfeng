@@ -312,54 +312,60 @@ export function ReportDetailPage() {
 
           <Tabs.TabPane tab="候选" itemKey="candidates">
             {candidates.length ? (
-              <Table
-                rowKey="code"
-                pagination={false}
-                dataSource={candidates}
-                columns={[
-                  {
-                    title: "标的",
-                    dataIndex: "code",
-                    render: (value: unknown) => (
-                      <span id={`candidate-${textValue(value)}`}>
-                        {textValue(value)}
-                      </span>
-                    ),
-                  },
-                  { title: "名称", dataIndex: "name" },
-                  { title: "分类", dataIndex: "classification" },
-                  {
-                    title: "理由码",
-                    dataIndex: "reason_codes",
-                    render: (value: unknown) => (
-                      <Space wrap>
-                        {stringList(value).map((reason) => (
-                          <Tag key={reason}>{reason}</Tag>
-                        ))}
-                      </Space>
-                    ),
-                  },
-                  {
-                    title: "证据",
-                    render: (
-                      _value: unknown,
-                      row?: Record<string, unknown>,
-                    ) => {
-                      if (!row) return null;
-                      const code = textValue(row.code);
-                      return (
-                        <Button
-                          type="tertiary"
-                          aria-label={`查看候选 ${code}`}
-                          onClick={() => openCandidate(row)}
-                        >
-                          查看
-                        </Button>
-                      );
+              <div
+                className="table-scroll-region"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+                tabIndex={0}
+              >
+                <Table
+                  rowKey="code"
+                  pagination={false}
+                  dataSource={candidates}
+                  columns={[
+                    {
+                      title: "标的",
+                      dataIndex: "code",
+                      render: (value: unknown) => (
+                        <span id={`candidate-${textValue(value)}`}>
+                          {textValue(value)}
+                        </span>
+                      ),
                     },
-                  },
-                ]}
-              />
+                    { title: "名称", dataIndex: "name" },
+                    { title: "分类", dataIndex: "classification" },
+                    {
+                      title: "理由码",
+                      dataIndex: "reason_codes",
+                      render: (value: unknown) => (
+                        <Space wrap>
+                          {stringList(value).map((reason) => (
+                            <Tag key={reason}>{reason}</Tag>
+                          ))}
+                        </Space>
+                      ),
+                    },
+                    {
+                      title: "证据",
+                      render: (
+                        _value: unknown,
+                        row?: Record<string, unknown>,
+                      ) => {
+                        if (!row) return null;
+                        const code = textValue(row.code);
+                        return (
+                          <Button
+                            type="tertiary"
+                            aria-label={`查看候选 ${code}`}
+                            onClick={() => openCandidate(row)}
+                          >
+                            查看
+                          </Button>
+                        );
+                      },
+                    },
+                  ]}
+                />
+              </div>
             ) : (
               <Empty description="没有候选" />
             )}

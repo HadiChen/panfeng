@@ -113,7 +113,13 @@ def build_decision_artifacts(root: Path) -> None:
                 "pressure": 26.8,
                 "invalidation": 22.7,
                 "invalidation_price": 22.7,
+                "trigger_price": 25.9,
+                "chase_forbidden_above": 26.35,
+                "entry_band": {"low": 24.1, "high": 24.5},
                 "ma5": 23.9,
+                "atr": 0.92,
+                "atr_pct": 0.038,
+                "volume_ma5": 41230000,
                 "candidate_classification": "tomorrow_confirm",
                 "classification": "watch_only",
                 "setup": {"setup_type": "trend_breakout_pullback"},
@@ -142,6 +148,59 @@ def build_decision_artifacts(root: Path) -> None:
                     "status": "downgrade",
                     "reason_codes": ["divergence_warning"],
                 },
+                # 批次 56：setup 条件清单 / 阶段流水 / 风险快照，形状对照
+                # 2026-10-30 intraday 真实工件。
+                "setup_evaluation": {
+                    "status": "watch",
+                    "setup_type": "trend_breakout_pullback",
+                    "t1_required": True,
+                    "trigger_price": 25.9,
+                    "invalidation_price": 22.7,
+                    "no_chase": False,
+                    "exit_record": None,
+                    "reason_codes": [],
+                    "required": ["core_setup_confirmed"],
+                    "supporting": ["volume_confirm"],
+                    "veto": ["source_conflict"],
+                    "conditions": [
+                        {
+                            "name": "core_setup_confirmed",
+                            "state": "passed",
+                            "required": True,
+                            "reason_code": "condition_passed:core_setup_confirmed",
+                            "evidence_refs": [
+                                "fact:600460.SH:2026-09-04",
+                            ],
+                        },
+                        {
+                            "name": "volume_confirm",
+                            "state": "missing",
+                            "required": False,
+                            "reason_code": "missing_required:volume_confirm",
+                            "evidence_refs": [],
+                        },
+                    ],
+                },
+                "risk_snapshot": {
+                    "top_structure": False,
+                    "high_volume_stalling": False,
+                    "bearish_divergence": False,
+                    "acceleration_risk": "none",
+                },
+                "structure_snapshot": {
+                    "structure_rule": "trend_reclaim",
+                    "structure_transition": "stage_confirmed",
+                    "trigger_price": 25.9,
+                },
+                "transition_history": [
+                    {
+                        "stage": "pre_launch",
+                        "transition": "stage_confirmed",
+                        "rule": "trend_reclaim",
+                    },
+                ],
+                "sector_id": "885430.TI",
+                "sector_stage": "rotation",
             }
         ],
         "position_actions": [
@@ -193,6 +252,32 @@ def build_decision_artifacts(root: Path) -> None:
                 "becomes_sellable": "次日可卖",
             },
         },
+        # 批次 56：每标的执行计划 / 审阅阶段，形状对照真实工件。
+        "execution_plans": [
+            {
+                "symbol": "600460.SH",
+                "plan": {
+                    "action_type": "hold",
+                    "order_side": "hold",
+                    "size": 500,
+                    "entry_band": {"low": 24.1, "high": 24.5},
+                    "pressure": 26.8,
+                    "invalidation": 22.7,
+                    "trigger_price": 25.9,
+                    "no_chase": True,
+                    "position_ratio": 0.1,
+                    "intraday_evidence_status": "single_source",
+                    "next_day_plan": "flat_open",
+                    "strategy_conditions": {
+                        "required": ["core_setup_confirmed"],
+                        "supporting": [],
+                        "veto": [],
+                    },
+                    "reason_codes": ["intraday_confirmation_missing"],
+                },
+            }
+        ],
+        "pipeline_stage": "review_pending",
         "review_hooks": {"review_due": "2026-09-08", "horizon": 3},
         "canonical_objects": [
             {"object_type": "action_plan", "object_id": "action-600460"}
@@ -206,7 +291,43 @@ def build_decision_artifacts(root: Path) -> None:
             "cash_available": 100000,
             "sellable_quantity": 500,
             "locked_quantity": 100,
+            "positions": [
+                {
+                    "symbol": "600460.SH",
+                    "role": "trading_position",
+                    "total_quantity": 500,
+                    "sellable_quantity": 500,
+                    "locked_quantity": 100,
+                    "strategy_id": "trend_breakout_pullback",
+                    "lot_ids": ["lot-0001", "lot-0002"],
+                }
+            ],
+            "budget_decisions": [
+                {
+                    "symbol": "600460.SH",
+                    "status": "rejected",
+                    "proposed_quantity": 0,
+                    "cash_delta": "0",
+                    "exposure_delta": "0",
+                    "binding_cap": None,
+                    "reason_codes": ["no_budget_leg"],
+                }
+            ],
         },
+        # 批次 56：行为纪律提醒（只读展示件）。
+        "behavioral_reminders": [
+            {
+                "kind": "confirmation_bias",
+                "trigger": "conflicting_evidence_present",
+                "counter_evidence": (
+                    "conflicting sources were adjudicated; re-read veto "
+                    "reasons before acting"
+                ),
+                "evidence": "#/conflict_resolutions",
+                "invalidation_ref": "#/execution_plan",
+                "next_day_plan_ref": "#/t1_plan",
+            }
+        ],
     }
     # `latest` only honors ids built by make_report_id; the E2E fixture must use
     # the production naming contract or /decisions would have nothing to show.

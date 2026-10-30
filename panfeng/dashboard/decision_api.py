@@ -607,6 +607,12 @@ def _detail(bundle: DecisionBundle, content_sha256: str) -> DecisionDetail:
             dict(item) for item in _mapping_sequence(payload["position_actions"])
         ],
         execution_plan=dict(_mapping(payload["execution_plan"])),
+        execution_plans=[
+            dict(item) for item in _mapping_sequence(payload.get("execution_plans"))
+        ],
+        pipeline_stage=(
+            stage if isinstance(stage := payload.get("pipeline_stage"), str) else None
+        ),
         t1_plan=dict(_mapping(payload["t1_plan"])),
         review_hooks=_jsonable(payload["review_hooks"]),
         canonical_objects=[
