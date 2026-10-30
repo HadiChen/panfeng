@@ -1,5 +1,4 @@
 import path from "node:path";
-import { SemiRspackPlugin } from "@douyinfe/semi-rspack-plugin";
 import type { Configuration } from "@rspack/core";
 import { rspack } from "@rspack/core";
 
@@ -44,7 +43,7 @@ const config: Configuration = {
     ],
   },
   // P3-3 / TODO:786, 799: 第三方依赖级分包。echarts（体量大且只有时序页用到，
-  // 配合组件级动态 import 单独成块）、semi-ui 与 react 全家桶各自成 vendor 块，
+  // 配合组件级动态 import 单独成块）、antd 与 react 全家桶各自成 vendor 块，
   // 主入口只保留业务代码与框架引导。
   optimization: {
     splitChunks: {
@@ -56,9 +55,9 @@ const config: Configuration = {
           priority: 30,
           reuseExistingChunk: true,
         },
-        semi: {
-          test: /[\\/]node_modules[\\/]@douyinfe[\\/]/,
-          name: "vendor-semi",
+        antd: {
+          test: /[\\/]node_modules[\\/](antd|@ant-design|rc-motion|rc-picker|rc-table|rc-tree)[\\/]/,
+          name: "vendor-antd",
           priority: 20,
           reuseExistingChunk: true,
         },
@@ -76,19 +75,7 @@ const config: Configuration = {
     maxAssetSize: 300 * 1024,
     maxEntrypointSize: 500 * 1024,
   },
-  plugins:
-    process.env.NODE_ENV === "test"
-      ? [new rspack.HtmlRspackPlugin({ template: "./index.html" })]
-      : [
-          new rspack.HtmlRspackPlugin({ template: "./index.html" }),
-          new SemiRspackPlugin({
-            // Semi's Rspack theme loader emits CSS from the imported component
-            // styles, while the app already imports the compiled base CSS.
-            // Keep the plugin's CSS rewrite disabled until its loader emits a
-            // native Rspack CSS module instead of JavaScript source.
-            omitCss: true,
-          }),
-        ],
+  plugins: [new rspack.HtmlRspackPlugin({ template: "./index.html" })],
   devServer: {
     host: "127.0.0.1",
     port: 5173,

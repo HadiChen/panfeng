@@ -1,6 +1,6 @@
-import { Spin } from "@douyinfe/semi-ui";
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { Spin } from "../ui";
 import { AppShell } from "./AppShell";
 
 // P3-3 / 785: route-level code splitting. Each page is a separate async chunk so

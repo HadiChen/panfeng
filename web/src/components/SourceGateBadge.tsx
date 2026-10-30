@@ -1,12 +1,12 @@
 import {
-  IconAlertTriangle,
-  IconHelpCircle,
-  IconInfoCircle,
-  IconStop,
-  IconTickCircle,
-} from "@douyinfe/semi-icons";
-import { Tag } from "@douyinfe/semi-ui";
+  CheckCircleOutlined,
+  InfoCircleOutlined,
+  QuestionCircleOutlined,
+  StopOutlined,
+  WarningOutlined,
+} from "@ant-design/icons";
 import type { ReactNode } from "react";
+import { Tag } from "../ui";
 
 const labels: Record<
   string,
@@ -19,37 +19,37 @@ const labels: Record<
   available: {
     text: "可用",
     color: "green",
-    icon: <IconTickCircle aria-label="可用图标" />,
+    icon: <CheckCircleOutlined aria-label="可用图标" />,
   },
   unavailable: {
     text: "不可用",
     color: "red",
-    icon: <IconStop aria-label="不可用图标" />,
+    icon: <StopOutlined aria-label="不可用图标" />,
   },
   stale: {
     text: "过期",
     color: "orange",
-    icon: <IconAlertTriangle aria-label="过期图标" />,
+    icon: <WarningOutlined aria-label="过期图标" />,
   },
   conflict: {
     text: "冲突",
     color: "red",
-    icon: <IconAlertTriangle aria-label="冲突图标" />,
+    icon: <WarningOutlined aria-label="冲突图标" />,
   },
   single_source: {
     text: "单源",
     color: "blue",
-    icon: <IconInfoCircle aria-label="单源图标" />,
+    icon: <InfoCircleOutlined aria-label="单源图标" />,
   },
   partial: {
     text: "部分可用",
     color: "orange",
-    icon: <IconAlertTriangle aria-label="部分可用图标" />,
+    icon: <WarningOutlined aria-label="部分可用图标" />,
   },
   unknown: {
     text: "未判定",
     color: "grey",
-    icon: <IconHelpCircle aria-label="未判定图标" />,
+    icon: <QuestionCircleOutlined aria-label="未判定图标" />,
   },
 };
 
@@ -58,7 +58,7 @@ export function SourceGateBadge({ value }: { value: string }) {
   const state = labels[value] ?? {
     text: `未知状态: ${boundedValue}`,
     color: "grey" as const,
-    icon: <IconHelpCircle aria-label="未知状态图标" />,
+    icon: <QuestionCircleOutlined aria-label="未知状态图标" />,
   };
   return (
     <Tag

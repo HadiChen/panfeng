@@ -1,3 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { dashboardQueries } from "../api/queries";
+import { SourceGateBadge } from "../components/SourceGateBadge";
 import {
   Button,
   Card,
@@ -8,12 +13,7 @@ import {
   Table,
   Tag,
   Typography,
-} from "@douyinfe/semi-ui";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { dashboardQueries } from "../api/queries";
-import { SourceGateBadge } from "../components/SourceGateBadge";
+} from "../ui";
 import {
   EmptyState,
   ErrorState,

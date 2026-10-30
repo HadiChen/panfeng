@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@rstest/core";
 import { fireEvent, render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { AppShell, getSelectedNavigationKey } from "./AppShell";
+import { AppShell } from "./AppShell";
+import { getSelectedNavigationKey } from "./navigation";
 
 describe("AppShell", () => {
   it("shows the four read-only dashboard modules and mobile navigation control", () => {
@@ -46,7 +47,7 @@ describe("AppShell", () => {
     );
 
     expect(
-      view.getByText("复盘").closest(".semi-navigation-item-selected"),
+      view.getByText("复盘").closest(".ant-menu-item-selected"),
     ).not.toBeNull();
   });
 

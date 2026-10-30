@@ -1,17 +1,10 @@
-import { IconArrowRight } from "@douyinfe/semi-icons";
-import {
-  Banner,
-  Button,
-  Card,
-  Empty,
-  Tag,
-  Typography,
-} from "@douyinfe/semi-ui";
+import { ArrowRightOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
+import { Banner, Button, Card, Empty, Tag, Typography } from "../ui";
 import {
   asRecord,
   ErrorState,
@@ -126,7 +119,7 @@ export function OverviewPage() {
                 className="primary-action"
                 to={`/decisions/${encodeURIComponent(decision.report_id)}`}
               >
-                打开决策工作台 <IconArrowRight />
+                打开决策工作台 <ArrowRightOutlined />
               </Link>
               <Link
                 className="secondary-action"

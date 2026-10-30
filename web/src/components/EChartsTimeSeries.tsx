@@ -44,9 +44,10 @@ const SERIES = [
 
 const PALETTE = {
   up: "#d95842",
+  upText: "#b93f2c",
   down: "#2d7568",
   ink: "#17252a",
-  muted: "#718086",
+  muted: "#566059",
   line: "#dfe4e0",
   grid: "#ecece7",
 };
@@ -126,7 +127,7 @@ function buildOption(
             symbol: "none",
             lineStyle: { color: PALETTE.down, type: "dashed" as const },
             label: {
-              color: PALETTE.down,
+              color: PALETTE.upText,
               backgroundColor: "#f4f3ef",
               padding: [2, 4],
               formatter: "{b}",

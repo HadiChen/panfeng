@@ -1,4 +1,4 @@
-import { Banner, Typography } from "@douyinfe/semi-ui";
+import { Banner, Typography } from "../ui";
 import { SourceGateBadge } from "./SourceGateBadge";
 
 type Gate = { status?: string; reason?: unknown; allowed?: boolean };

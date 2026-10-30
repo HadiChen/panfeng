@@ -1,4 +1,11 @@
-import { IconClose } from "@douyinfe/semi-icons";
+import { CloseOutlined } from "@ant-design/icons";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { dashboardQueries } from "../api/queries";
+import { DecisionStatusTag } from "../components/DecisionStatusTag";
+import { EvidencePanel } from "../components/EvidencePanel";
+import { SourceGateBadge } from "../components/SourceGateBadge";
 import {
   Banner,
   Button,
@@ -11,14 +18,7 @@ import {
   Tabs,
   Tag,
   Typography,
-} from "@douyinfe/semi-ui";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { dashboardQueries } from "../api/queries";
-import { DecisionStatusTag } from "../components/DecisionStatusTag";
-import { EvidencePanel } from "../components/EvidencePanel";
-import { SourceGateBadge } from "../components/SourceGateBadge";
+} from "../ui";
 import {
   asRecord,
   asRecords,
@@ -33,8 +33,6 @@ import {
 } from "./shared";
 
 const candidateSideSheetTitleId = "candidate-side-sheet-title";
-// Semi's body owns the overflow; keep a keyboard target inside that scroll region.
-const keyboardScrollableRegionProps = { tabIndex: 0 };
 
 function CandidateSideSheet({
   candidate,
@@ -50,11 +48,8 @@ function CandidateSideSheet({
   const t1Plan = asRecord(candidate?.t1_plan);
   useEffect(() => {
     if (!candidate) return;
-    const dialog = document.querySelector<HTMLElement>(
-      '.semi-sidesheet-inner[role="dialog"]',
-    );
-    dialog?.setAttribute("aria-labelledby", candidateSideSheetTitleId);
-    return () => dialog?.removeAttribute("aria-labelledby");
+    // antd Drawer 会把 aria-labelledby 透传到 dialog 容器，无需再手动挂。
+    return undefined;
   }, [candidate]);
 
   return (
@@ -62,14 +57,11 @@ function CandidateSideSheet({
       visible={Boolean(candidate)}
       onCancel={onClose}
       closable={false}
-      closeOnEsc
-      maskClosable
-      size="medium"
       title={<span id={candidateSideSheetTitleId}>{`候选详情：${code}`}</span>}
       footer={
         <Button
           type="tertiary"
-          icon={<IconClose aria-hidden="true" />}
+          icon={<CloseOutlined aria-hidden="true" />}
           aria-label="关闭候选详情"
           onClick={onClose}
         >
@@ -80,7 +72,8 @@ function CandidateSideSheet({
       {candidate ? (
         <section
           aria-label={`候选详情内容：${code}`}
-          {...keyboardScrollableRegionProps}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动证据区域可聚焦
+          tabIndex={0}
           className="candidate-side-sheet-content"
         >
           <Space vertical align="start" spacing="medium" className="page-stack">

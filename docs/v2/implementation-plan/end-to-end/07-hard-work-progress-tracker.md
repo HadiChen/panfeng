@@ -319,6 +319,18 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] :809 二十项缺口最小复现：`tests/test_min_repro_gaps.py` **25 项全绿**，逐项走生产代码路径（含 AST 级 v1 旁路检查、真实工件 schema 检查、LotLedger 批次归属、预算/契约枚举识别、decision_report 冻结工具性质）
 - [x] :815 链路 16 段证据齐全；:816 记 `time_gated`（本次给出真实**无动作**样本，真实**可执行候选**待真实交易日）；:817 七问对最新真实报告核对 **7/7 齐备**；:818 pytest/ruff/mypy 实测通过（前端构建批次 35 已验证）；:819 `full_ready_claim=false` + **8 项未完成 P2/P3** 逐项标记 research_only/candidate/not_implemented/time_gated；:820 两段式结论 = 盯盘（research-only）可用，**自动化持仓决策暂不宣称**
 
+### 批次 55：UI 换库 antd 6 + 设计系统重建（UI 优化批次 A）✅（2026-10-30）
+
+批次文档：`end-to-end/23-batch-55-ui-antd6-migration.md`；基线 `51dac04`。
+
+- [x] Semi UI → antd 6 全量迁移：兼容层 `web/src/ui.tsx` 单点 shim，8 页面 + 徽章组件 + EvidencePanel 全换 import 来源，业务逻辑/aria 语义/fail-closed 零改动；`@douyinfe` 零残留
+- [x] 设计系统单点：`web/src/theme/antdTheme.ts`（A 股红涨绿跌 token）+ `web/src/styles/app.css`（删 theme.css 1020 行 + terminal.css 1228 行的 Semi 内部覆盖）
+- [x] 验证链全绿：rspack build → rstest 57/57 → tsc → biome → playwright 12 passed（桌面+移动，axe serious/critical 零违规，GET-only 双守卫原样通过）
+- [x] 测试基建修复：jsdom 锁 25.0.1（jsdom 26+ computed-style 对 antd 6 大样式表单次 getComputedStyle 200ms+，role 查询单次 8.3s、用例 40s 超时；CPU profile 定位，25.x 快 190 倍）
+- [ ] 后续批次：B 决策工作台重构 / C-1 策略族只读端点 / C 可视化扩容 / D 总览收口（见 business-review/2026-10-30-ui-overhaul-analysis.md）
+
+---
+
 ---
 
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）

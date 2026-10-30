@@ -1,9 +1,9 @@
-import { Button, Card, Empty, Space, Table, Tag } from "@douyinfe/semi-ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { ReviewResultTag } from "../components/ReviewResultTag";
+import { Button, Card, Empty, Space, Table, Tag } from "../ui";
 import {
   EmptyState,
   ErrorState,

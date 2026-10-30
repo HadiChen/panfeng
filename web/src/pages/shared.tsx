@@ -1,8 +1,8 @@
-import { IconRefresh } from "@douyinfe/semi-icons";
-import { Banner, Button, Empty, Spin, Typography } from "@douyinfe/semi-ui";
+import { ReloadOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { DashboardApiError } from "../api/client";
+import { Banner, Button, Empty, Spin, Typography } from "../ui";
 
 export function PageFrame({
   title,
@@ -88,7 +88,7 @@ export function ErrorState({
       closeIcon={null}
     >
       {onRetry ? (
-        <Button type="tertiary" icon={<IconRefresh />} onClick={onRetry}>
+        <Button type="tertiary" icon={<ReloadOutlined />} onClick={onRetry}>
           重新读取
         </Button>
       ) : null}

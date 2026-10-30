@@ -1,11 +1,11 @@
 import {
-  IconAlertTriangle,
-  IconHelpCircle,
-  IconStop,
-  IconTickCircle,
-} from "@douyinfe/semi-icons";
-import { Tag } from "@douyinfe/semi-ui";
+  CheckCircleOutlined,
+  QuestionCircleOutlined,
+  StopOutlined,
+  WarningOutlined,
+} from "@ant-design/icons";
 import type { ReactNode } from "react";
+import { Tag } from "../ui";
 
 const labels: Record<
   string,
@@ -18,17 +18,17 @@ const labels: Record<
   ready: {
     text: "就绪",
     color: "green",
-    icon: <IconTickCircle aria-label="就绪图标" />,
+    icon: <CheckCircleOutlined aria-label="就绪图标" />,
   },
   partial: {
     text: "部分可用",
     color: "orange",
-    icon: <IconAlertTriangle aria-label="部分可用图标" />,
+    icon: <WarningOutlined aria-label="部分可用图标" />,
   },
   blocked: {
     text: "阻断",
     color: "red",
-    icon: <IconStop aria-label="阻断图标" />,
+    icon: <StopOutlined aria-label="阻断图标" />,
   },
 };
 
@@ -37,7 +37,7 @@ export function DecisionStatusTag({ value }: { value: string }): ReactNode {
   const state = labels[value] ?? {
     text: `未知状态: ${boundedValue}`,
     color: "grey" as const,
-    icon: <IconHelpCircle aria-label="未知状态图标" />,
+    icon: <QuestionCircleOutlined aria-label="未知状态图标" />,
   };
   return (
     <Tag

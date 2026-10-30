@@ -1,0 +1,529 @@
+/**
+ * 批次 55：Semi → antd 6 兼容层。
+ *
+ * 目的：把 Semi 特有的 prop 形状（Banner/Empty 的 title、Button 的
+ * tertiary、Tag 的 prefixIcon、Descriptions 的 itemKey 子组件、Tabs 的
+ * TabPane、SideSheet、Space 的 vertical、DatePicker 的字符串值、Select 的
+ * optionList、Typography 的 tertiary）收敛到这一处 shim，页面层只改
+ * import 来源，业务逻辑零改动。
+ *
+ * 纪律：本层不做任何数据加工；aria-label / data-testid 原样透传。
+ */
+import {
+  Alert,
+  Button as AntButton,
+  DatePicker as AntDatePicker,
+  Descriptions as AntDescriptions,
+  Drawer as AntDrawer,
+  Empty as AntEmpty,
+  Input as AntInput,
+  Select as AntSelect,
+  Space as AntSpace,
+  Tabs as AntTabs,
+  Tag as AntTag,
+  Typography as AntTypography,
+} from "antd";
+import dayjs from "dayjs";
+import type { CSSProperties, ReactNode } from "react";
+import React from "react";
+
+// 直接兼容的组件：Semi 与 antd 的用法在该项目里一致，原样再导出。
+export { Card, Spin, Table } from "antd";
+
+/* ---------------- Banner → Alert ---------------- */
+
+type BannerType = "info" | "warning" | "danger";
+
+export function Banner({
+  type = "info",
+  title,
+  description,
+  children,
+  className,
+}: {
+  type?: BannerType;
+  title?: ReactNode;
+  description?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  closeIcon?: unknown;
+}) {
+  const body = description ?? children;
+  const alertType = type === "danger" ? "error" : type;
+  if (title == null) {
+    return (
+      <Alert
+        className={className}
+        type={alertType}
+        showIcon={false}
+        title={typeof body === "string" || typeof body === "number" ? body : ""}
+        description={
+          typeof body === "string" || typeof body === "number"
+            ? undefined
+            : body
+        }
+      />
+    );
+  }
+  return (
+    <Alert
+      className={className}
+      type={alertType}
+      showIcon
+      title={title}
+      description={body}
+    />
+  );
+}
+
+/* ---------------- Button ---------------- */
+
+type SemiButtonProps = {
+  type?: "primary" | "tertiary" | "secondary" | "danger" | "warning";
+  theme?: string;
+  size?: "small" | "default" | "large";
+  icon?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  disabled?: boolean;
+  onClick?: () => void;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "data-testid"?: string;
+};
+
+export function Button({
+  type,
+  theme,
+  size,
+  children,
+  ...rest
+}: SemiButtonProps) {
+  void theme;
+  return (
+    <AntButton
+      {...rest}
+      size={size === "default" ? undefined : size}
+      type={
+        type === "tertiary"
+          ? "text"
+          : type === "primary"
+            ? "primary"
+            : type === "danger"
+              ? "primary"
+              : "default"
+      }
+      danger={type === "danger"}
+    >
+      {children}
+    </AntButton>
+  );
+}
+
+/* ---------------- Typography ---------------- */
+
+export const Typography = {
+  Title: ({
+    heading,
+    children,
+    ...rest
+  }: {
+    heading?: 1 | 2 | 3 | 4 | 5 | 6;
+    children?: ReactNode;
+    id?: string;
+    className?: string;
+    style?: CSSProperties;
+  }) => (
+    <AntTypography.Title
+      level={(heading ? Math.min(heading, 5) : 5) as 1 | 2 | 3 | 4 | 5}
+      {...rest}
+    >
+      {children}
+    </AntTypography.Title>
+  ),
+  Text: ({
+    type,
+    children,
+    ...rest
+  }: {
+    type?: "primary" | "secondary" | "tertiary" | "quaternary" | "danger";
+    children?: ReactNode;
+    className?: string;
+    strong?: boolean;
+    code?: boolean;
+    style?: CSSProperties;
+  }) => (
+    <AntTypography.Text
+      {...rest}
+      type={
+        type === "tertiary" || type === "quaternary"
+          ? "secondary"
+          : type === "primary"
+            ? undefined
+            : type
+      }
+    >
+      {children}
+    </AntTypography.Text>
+  ),
+};
+
+/* ---------------- Tag ---------------- */
+
+// antd 预设 Tag 色（orange/green 等）对白底的对比度不满足 axe serious 门槛，
+// 这里统一改为自定深色底 + 白字，对比度全部 ≥ 4.5。
+const TAG_STYLES: Record<string, CSSProperties | undefined> = {
+  grey: { color: "#566059", background: "#f2f2f2", borderColor: "#d9d9d9" },
+  green: { color: "#ffffff", background: "#1e6b45", borderColor: "#1e6b45" },
+  red: { color: "#ffffff", background: "#b93f2c", borderColor: "#b93f2c" },
+  blue: { color: "#ffffff", background: "#31598a", borderColor: "#31598a" },
+  orange: { color: "#ffffff", background: "#9c611c", borderColor: "#9c611c" },
+  purple: { color: "#ffffff", background: "#5a4a8a", borderColor: "#5a4a8a" },
+  cyan: { color: "#ffffff", background: "#1f6b6b", borderColor: "#1f6b6b" },
+};
+
+export function Tag({
+  color,
+  prefixIcon,
+  children,
+  ...rest
+}: {
+  color?: string;
+  prefixIcon?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  "aria-label"?: string;
+  "data-testid"?: string;
+}) {
+  const mapped = color ? TAG_STYLES[color] : undefined;
+  return (
+    <AntTag
+      {...rest}
+      style={mapped ? { ...mapped, ...rest.style } : rest.style}
+      color={mapped ? undefined : color}
+      icon={prefixIcon}
+    >
+      {children}
+    </AntTag>
+  );
+}
+
+/* ---------------- Empty ---------------- */
+
+export function Empty({
+  title,
+  description,
+}: {
+  title?: ReactNode;
+  description?: ReactNode;
+}) {
+  return (
+    <AntEmpty
+      description={
+        <>
+          {title ? <strong>{title}</strong> : null}
+          {description ? <div>{description}</div> : null}
+        </>
+      }
+    />
+  );
+}
+
+/* ---------------- Descriptions ---------------- */
+
+function DescriptionsShim({
+  data,
+  children,
+  row,
+  className,
+}: {
+  data?: Array<{ key: ReactNode; value: ReactNode }>;
+  children?: ReactNode;
+  row?: boolean;
+  className?: string;
+}) {
+  void row;
+  const items = data
+    ? data.map((entry, index) => ({
+        key: `${index}`,
+        label: entry.key,
+        children: entry.value,
+      }))
+    : React.Children.toArray(children)
+        .filter(
+          (
+            child,
+          ): child is React.ReactElement<{
+            itemKey?: ReactNode;
+            children?: ReactNode;
+          }> => React.isValidElement(child) && "props" in child,
+        )
+        .map((child, index) => ({
+          key: `${index}`,
+          label: child.props.itemKey,
+          children: child.props.children,
+        }));
+  return <AntDescriptions className={className} column={1} items={items} />;
+}
+
+export function Descriptions(
+  props: React.ComponentProps<typeof DescriptionsShim>,
+) {
+  return <DescriptionsShim {...props} />;
+}
+
+function DescriptionsItem(_props: {
+  itemKey?: ReactNode;
+  children?: ReactNode;
+}) {
+  // 被 DescriptionsShim 以 children 解析方式消费，从不直接渲染。
+  return null;
+}
+Descriptions.Item = DescriptionsItem;
+
+/* ---------------- Tabs ---------------- */
+
+function TabsShim({
+  children,
+  className,
+  defaultActiveKey,
+}: {
+  children?: ReactNode;
+  className?: string;
+  type?: string;
+  defaultActiveKey?: string;
+}) {
+  const items = React.Children.toArray(children)
+    .filter(
+      (
+        child,
+      ): child is React.ReactElement<{
+        itemKey?: string;
+        tab?: ReactNode;
+        children?: ReactNode;
+      }> => React.isValidElement(child) && "props" in child,
+    )
+    .map((child) => ({
+      key: String(child.props.itemKey ?? ""),
+      label: child.props.tab,
+      children: child.props.children,
+    }));
+  return (
+    <AntTabs
+      className={className}
+      defaultActiveKey={defaultActiveKey}
+      items={items}
+    />
+  );
+}
+
+export function Tabs(props: React.ComponentProps<typeof TabsShim>) {
+  return <TabsShim {...props} />;
+}
+
+function TabPane(_props: {
+  tab?: ReactNode;
+  itemKey?: string;
+  children?: ReactNode;
+}) {
+  // 被 TabsShim 以 children 解析方式消费，从不直接渲染。
+  return null;
+}
+Tabs.TabPane = TabPane;
+
+/* ---------------- SideSheet → Drawer ---------------- */
+
+export function SideSheet({
+  visible,
+  onCancel,
+  title,
+  footer,
+  children,
+  width,
+  closable,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+}: {
+  visible: boolean;
+  onCancel?: () => void;
+  title?: ReactNode;
+  footer?: ReactNode;
+  children?: ReactNode;
+  width?: number;
+  size?: string;
+  placement?: string;
+  closable?: boolean;
+  closeOnEsc?: boolean;
+  maskClosable?: boolean;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+}) {
+  void closable;
+  return (
+    <AntDrawer
+      open={visible}
+      onClose={onCancel}
+      title={title}
+      footer={footer}
+      width={width ?? 520}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      destroyOnHidden
+    >
+      {children}
+    </AntDrawer>
+  );
+}
+
+/* ---------------- Space ---------------- */
+
+export function Space({
+  vertical,
+  spacing,
+  align,
+  children,
+  className,
+  "aria-label": ariaLabel,
+  wrap,
+}: {
+  vertical?: boolean;
+  spacing?: "small" | "medium" | "large" | "spacing";
+  align?: "start" | "end" | "center" | "baseline";
+  children?: ReactNode;
+  className?: string;
+  "aria-label"?: string;
+  wrap?: boolean;
+}) {
+  return (
+    <AntSpace
+      className={className}
+      orientation={vertical ? "vertical" : "horizontal"}
+      align={align}
+      size={
+        spacing === "medium"
+          ? "middle"
+          : spacing === "spacing"
+            ? undefined
+            : spacing
+      }
+      aria-label={ariaLabel}
+      wrap={wrap ?? true}
+    >
+      {children}
+    </AntSpace>
+  );
+}
+
+/* ---------------- DatePicker ---------------- */
+
+export function DatePicker({
+  value,
+  onChange,
+  format,
+  placeholder,
+  className,
+  style,
+  "aria-labelledby": ariaLabelledBy,
+}: {
+  value?: string;
+  onChange?: (date: unknown, value: string | string[]) => void;
+  format?: string;
+  placeholder?: string;
+  className?: string;
+  style?: CSSProperties;
+  type?: string;
+  inputReadOnly?: boolean;
+  "aria-labelledby"?: string;
+}) {
+  void format;
+  return (
+    <AntDatePicker
+      className={className}
+      style={style}
+      value={value ? dayjs(value) : null}
+      placeholder={placeholder}
+      aria-labelledby={ariaLabelledBy}
+      format="YYYY-MM-DD"
+      onChange={(_date, dateString) => {
+        const text =
+          typeof dateString === "string" ? dateString : (dateString?.[0] ?? "");
+        onChange?.(null, text);
+      }}
+    />
+  );
+}
+
+/* ---------------- Select ---------------- */
+
+export function Select({
+  optionList,
+  showClear,
+  onChange,
+  value,
+  placeholder,
+  className,
+  style,
+  id,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  "data-testid": dataTestId,
+}: {
+  optionList?: Array<{ label: ReactNode; value: string }>;
+  showClear?: boolean;
+  onChange?: (value: unknown) => void;
+  value?: string;
+  placeholder?: string;
+  className?: string;
+  style?: CSSProperties;
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "data-testid"?: string;
+}) {
+  return (
+    <AntSelect
+      className={className}
+      style={style}
+      id={id}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      data-testid={dataTestId}
+      value={value ?? null}
+      placeholder={placeholder}
+      allowClear={showClear}
+      options={optionList}
+      onChange={(next) => onChange?.(typeof next === "string" ? next : "")}
+    />
+  );
+}
+
+/* ---------------- Input ---------------- */
+
+export function Input({
+  onChange,
+  value,
+  className,
+  style,
+  id,
+  "aria-label": ariaLabel,
+}: {
+  onChange?: (value: string) => void;
+  value?: string;
+  className?: string;
+  style?: CSSProperties;
+  id?: string;
+  "aria-label"?: string;
+}) {
+  return (
+    <AntInput
+      className={className}
+      style={style}
+      id={id}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(event) => onChange?.(event.target.value)}
+    />
+  );
+}

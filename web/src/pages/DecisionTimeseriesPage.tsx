@@ -1,4 +1,3 @@
-import { Empty, Table, Tag, Typography } from "@douyinfe/semi-ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -8,6 +7,7 @@ import {
   type TimeSeriesView,
 } from "../components/EChartsTimeSeries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
+import { Empty, Table, Tag, Typography } from "../ui";
 import {
   EmptyState,
   ErrorState,

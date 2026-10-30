@@ -1,4 +1,10 @@
-import { IconArrowRight } from "@douyinfe/semi-icons";
+import { ArrowRightOutlined } from "@ant-design/icons";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { dashboardQueries } from "../api/queries";
+import { DecisionStatusTag } from "../components/DecisionStatusTag";
+import { SourceGateBadge } from "../components/SourceGateBadge";
 import {
   Banner,
   Button,
@@ -11,13 +17,7 @@ import {
   Tabs,
   Tag,
   Typography,
-} from "@douyinfe/semi-ui";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { dashboardQueries } from "../api/queries";
-import { DecisionStatusTag } from "../components/DecisionStatusTag";
-import { SourceGateBadge } from "../components/SourceGateBadge";
+} from "../ui";
 import {
   asRecord,
   EmptyState,
@@ -82,17 +82,31 @@ export function DecisionPage() {
       setSelectedCandidate(null);
     }
   }, [query.data?.report_id, routeReportId]);
-  useEffect(() => {
-    if (!selectedCandidate) return;
-    const dialog = document.querySelector<HTMLElement>(
-      ".semi-sidesheet-inner[role=dialog]",
-    );
-    dialog?.setAttribute("aria-label", "候选证据");
-    return () => dialog?.removeAttribute("aria-label");
-  }, [selectedCandidate]);
   const reportId = query.data?.report_id ?? routeReportId;
   const candidateQuery = useQuery(
     dashboardQueries.decisionCandidate(reportId, selectedCandidate ?? ""),
+  );
+  // 大 JSON 只依赖 decision/candidate 引用；memo 化避免每次整页重渲染
+  // 都重新 stringify（SideSheet 打开期间的多次重渲染会让测试显著变慢）。
+  const rawDecisionJson = useMemo(
+    () => (query.data ? jsonText(query.data) : ""),
+    [query.data],
+  );
+  const conflictJson = useMemo(
+    () => jsonText(query.data?.conflict_resolutions ?? null),
+    [query.data],
+  );
+  const reviewHooksJson = useMemo(
+    () => jsonText(query.data?.review_hooks ?? null),
+    [query.data],
+  );
+  const transitionJson = useMemo(
+    () => jsonText(query.data?.transition_history ?? null),
+    [query.data],
+  );
+  const candidateJson = useMemo(
+    () => (candidateQuery.data ? jsonText(candidateQuery.data.candidate) : ""),
+    [candidateQuery.data],
   );
 
   if (query.isLoading) return <LoadingState label="正在读取 v2 决策包" />;
@@ -199,7 +213,7 @@ export function DecisionPage() {
             <div className="decision-hero-actions">
               {primaryPath ? (
                 <Link className="primary-action" to={primaryPath}>
-                  打开行情图 <IconArrowRight />
+                  打开行情图 <ArrowRightOutlined />
                 </Link>
               ) : null}
               <span className="decision-mode">
@@ -268,7 +282,7 @@ export function DecisionPage() {
           </dl>
           {primaryPath ? (
             <Link className="brief-action" to={primaryPath}>
-              进入行情 <IconArrowRight />
+              进入行情 <ArrowRightOutlined />
             </Link>
           ) : null}
         </section>
@@ -312,8 +326,12 @@ export function DecisionPage() {
             )}
           </Descriptions>
           {(decision.conflict_resolutions ?? []).length ? (
-            <pre className="decision-json">
-              {jsonText(decision.conflict_resolutions)}
+            <pre
+              className="decision-json"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+              tabIndex={0}
+            >
+              {conflictJson}
             </pre>
           ) : (
             <Empty description="无冲突处置记录" />
@@ -548,23 +566,38 @@ export function DecisionPage() {
               </div>
             </Card>
             <Card title="复盘钩子与迁移" className="terminal-card">
-              <pre className="decision-json">
-                {jsonText(decision.review_hooks)}
+              <pre
+                className="decision-json"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+                tabIndex={0}
+              >
+                {reviewHooksJson}
               </pre>
-              <pre className="decision-json">
-                {jsonText(decision.transition_history)}
+              <pre
+                className="decision-json"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+                tabIndex={0}
+              >
+                {transitionJson}
               </pre>
             </Card>
           </Tabs.TabPane>
           <Tabs.TabPane tab="原始 DTO" itemKey="raw">
             <Card title="冻结 v2 DTO" className="terminal-card">
-              <pre className="decision-json">{jsonText(decision)}</pre>
+              <pre
+                className="decision-json"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+                tabIndex={0}
+              >
+                {rawDecisionJson}
+              </pre>
             </Card>
           </Tabs.TabPane>
         </Tabs>
       </div>
       <SideSheet
-        title="候选证据"
+        title={<h2>候选证据</h2>}
+        aria-label="候选证据"
         visible={Boolean(selectedCandidate)}
         onCancel={() => setSelectedCandidate(null)}
         placement="right"
@@ -581,8 +614,12 @@ export function DecisionPage() {
             <Typography.Title heading={5}>
               {candidateQuery.data.candidate_id}
             </Typography.Title>
-            <pre className="decision-json">
-              {jsonText(candidateQuery.data.candidate)}
+            <pre
+              className="decision-json"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+              tabIndex={0}
+            >
+              {candidateJson}
             </pre>
             <Typography.Text type="tertiary">
               {(candidateQuery.data.evidence_refs ?? []).join("\n") ||

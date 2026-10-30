@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import { dashboardQueries } from "../api/queries";
+import { ReviewResultTag } from "../components/ReviewResultTag";
 import {
   Banner,
   Button,
@@ -7,11 +11,7 @@ import {
   Table,
   Tag,
   Typography,
-} from "@douyinfe/semi-ui";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { dashboardQueries } from "../api/queries";
-import { ReviewResultTag } from "../components/ReviewResultTag";
+} from "../ui";
 import {
   asRecord,
   EmptyState,
