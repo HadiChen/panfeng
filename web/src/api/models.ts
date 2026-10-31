@@ -37,6 +37,11 @@ export type MlReadinessResponse = components["schemas"]["MlReadinessResponse"];
 export type EventGatesResponse = components["schemas"]["EventGatesResponse"];
 export type AnomaliesResponse = components["schemas"]["AnomaliesResponse"];
 export type MfeMaeResponse = components["schemas"]["MfeMaeResponse"];
+export type AccountSummaryResponse =
+  components["schemas"]["AccountSummaryResponse"];
+export type PaperRoundResponse = components["schemas"]["PaperRoundResponse"];
+export type SourceStatusResponse =
+  components["schemas"]["SourceStatusResponse"];
 
 export type DecisionFilters = {
   trade_date?: string;

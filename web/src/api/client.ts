@@ -1,4 +1,5 @@
 import type {
+  AccountSummaryResponse,
   AnomaliesResponse,
   CandidateDetail,
   DataQualityResponse,
@@ -16,12 +17,14 @@ import type {
   MetaResponse,
   MfeMaeResponse,
   MlReadinessResponse,
+  PaperRoundResponse,
   ReportDetail,
   ReportFilters,
   ReportListResponse,
   ReviewDetail,
   ReviewListResponse,
   RotationRankingResponse,
+  SourceStatusResponse,
   StopBaselineReplayResponse,
   WalkForwardResponse,
 } from "./models";
@@ -525,4 +528,35 @@ export const dashboardApi = {
     ),
   mfeMae: (signal?: AbortSignal) =>
     getJson<MfeMaeResponse>("/api/v2/reviews/mfe-mae", signal, isMfeMae),
+  // 批次 D：Overview 研究族 KPI 消费的三个端点。
+  accountSummary: (signal?: AbortSignal) =>
+    getJson<AccountSummaryResponse>(
+      "/api/v2/account/summary",
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isArrayOf(
+          body.accounts ?? [],
+          (row) => isRecord(row) && isString(row.account_id),
+        ),
+    ),
+  opsSourceStatus: (signal?: AbortSignal) =>
+    getJson<SourceStatusResponse>(
+      "/api/v2/ops/source-status?window_days=7",
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isNumber(body.current_row_count) &&
+        isArrayOf(
+          body.current ?? [],
+          (row) => isRecord(row) && isString(row.status),
+        ),
+    ),
+  accountPaperRound: (signal?: AbortSignal) =>
+    getJson<PaperRoundResponse>(
+      "/api/v2/account/paper-round",
+      signal,
+      (body) =>
+        isRecord(body) && isString(body.date) && isRecord(body.artifact),
+    ),
 };

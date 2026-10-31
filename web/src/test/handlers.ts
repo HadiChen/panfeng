@@ -103,4 +103,38 @@ export const handlers = [
       { status: 404 },
     );
   }),
+  // 批次 D：Overview 研究族 KPI 默认 handler（fail-closed 空态形状）。
+  http.get("*/api/v2/account/summary", () =>
+    HttpResponse.json({ row_count: 0, accounts: [] }),
+  ),
+  http.get("*/api/v2/ops/source-status", () =>
+    HttpResponse.json({
+      window_days: 7,
+      current_row_count: 0,
+      current: [],
+      history_daily: [],
+    }),
+  ),
+  http.get("*/api/v2/account/paper-round", () =>
+    HttpResponse.json(
+      {
+        error: {
+          code: "artifact_missing",
+          message: "paper round artifact not found",
+          request_id: "request-paper-missing",
+        },
+      },
+      { status: 404 },
+    ),
+  ),
+  http.get("*/api/v2/reviews/mfe-mae", () =>
+    HttpResponse.json({
+      window: { from: null, to: null },
+      artifact_count: 0,
+      signal_count: 0,
+      skipped_counts: { missing_baseline: 0, missing_window_bars: 0 },
+      review_result_dist: {},
+      groups: [],
+    }),
+  ),
 ];

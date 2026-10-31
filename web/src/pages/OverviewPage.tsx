@@ -16,11 +16,93 @@ import {
   textValue,
 } from "./shared";
 
+// 批次 D：研究族 KPI 区块。数字全部来自端点透传（前端零计算），
+// 端点失败时区块级降级，不阻塞 Overview 主内容。
+
 const SESSION_LABELS: Record<string, string> = {
   intraday: "盘中",
   close: "收盘",
   preopen: "盘前",
 };
+
+function kpiText(value: number | null | undefined, fallback = "—"): string {
+  return typeof value === "number" && Number.isFinite(value)
+    ? String(value)
+    : fallback;
+}
+
+function pctText(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value)
+    ? `${value.toFixed(2)}%`
+    : "—";
+}
+
+function ResearchKpiSection() {
+  const account = useQuery(dashboardQueries.accountSummary());
+  const mfeMae = useQuery(dashboardQueries.reviewMfeMae());
+  const sourceStatus = useQuery(dashboardQueries.opsSourceStatus());
+  const paperRound = useQuery(dashboardQueries.accountPaperRound());
+
+  const paper = (account.data?.accounts ?? []).find(
+    (row) => row.account_id === "paper-account-001",
+  );
+  const watchOnly = (mfeMae.data?.groups ?? []).find(
+    (group) => group.classification === "watch_only",
+  );
+  const sourceCurrent = sourceStatus.data?.current ?? [];
+  const sourceOk = sourceCurrent.filter((row) => row.status === "ok").length;
+  const sourceDegraded = sourceCurrent.length - sourceOk;
+  const paperArtifact = paperRound.data?.artifact as
+    | { reconciliation?: { consistent?: boolean }; trade_date?: string }
+    | undefined;
+
+  return (
+    <section
+      className="overview-kpis"
+      aria-label="研究族运行状态"
+      data-testid="overview-research-kpis"
+    >
+      <div className="kpi-tile kpi-tile--risk">
+        <span className="kpi-label">Paper 账户权益</span>
+        <strong>{kpiText(paper?.total_equity ?? null)}</strong>
+        <span className="kpi-note">
+          可用 {kpiText(paper?.cash_available ?? null)} · 风险预算{" "}
+          {kpiText(paper?.risk_budget ?? null)}
+        </span>
+      </div>
+      <div className="kpi-tile kpi-tile--signal">
+        <span className="kpi-label">复盘可证伪统计</span>
+        <strong>{pctText(watchOnly?.win_rate_pct ?? null)}</strong>
+        <span className="kpi-note">
+          watch_only 胜率 · outcome{" "}
+          {kpiText(watchOnly?.outcome_samples ?? null)} 样本
+        </span>
+      </div>
+      <div className="kpi-tile kpi-tile--execute">
+        <span className="kpi-label">数据源健康</span>
+        <strong className={sourceDegraded ? "is-warning" : ""}>
+          {account.isError || sourceStatus.isError
+            ? "—"
+            : `${sourceOk}/${sourceCurrent.length}`}
+        </strong>
+        <span className="kpi-note">
+          {sourceDegraded ? `${sourceDegraded} 个非 ok` : "全部 ok"}
+        </span>
+      </div>
+      <div className="kpi-tile">
+        <span className="kpi-label">Paper 轮</span>
+        <strong>{paperRound.data?.date ?? "—"}</strong>
+        <span className="kpi-note">
+          {paperArtifact?.reconciliation
+            ? paperArtifact.reconciliation.consistent === true
+              ? "对账一致"
+              : "对账存在差异"
+            : "暂无工件"}
+        </span>
+      </div>
+    </section>
+  );
+}
 
 type GateView = { status?: string; reason?: unknown; allowed?: boolean };
 
@@ -169,6 +251,8 @@ export function OverviewPage() {
             <span className="kpi-note">需保持谨慎</span>
           </div>
         </section>
+
+        <ResearchKpiSection />
 
         <div className="overview-columns">
           <Card

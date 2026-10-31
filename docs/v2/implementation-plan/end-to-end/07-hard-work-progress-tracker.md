@@ -384,7 +384,38 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
   胜率 53.4%（详见批次文档 §七）
 - [x] 验证链全绿：pytest **3523 passed**（+40）→ build → rstest 72/72 → tsc → biome；
   ruff/mypy 改动文件全绿；openapi 纯增量（16 path / +22 schema）
-- [ ] 后续批次：C 前端可视化四 tab（批次 59，消费 57+58 端点）→ D 总览收口
+- [x] 后续批次：~~C 前端可视化（批次 59）~~ / ~~D 总览收口~~ 均完成（2026-10-31）
+
+### 批次 59：策略族研究可视化（UI 优化批次 C，前端）✅（2026-10-31）
+
+批次文档：`end-to-end/27-batch-59-research-visualization.md`。
+
+- [x] `/research` 五 tab：因子截面（动态因子选择 + top-N 表 + rejected_counts）、
+  行业轮动（tier Tags + 回放资金曲线 ECharts 折线 + scope_note/composite None 逐字）、
+  回放与复盘（五基线 + walk-forward + MFE/MAE 分组表 + p2-7 异常）、
+  事件日内（门状态板恒 unknown + 95 条能力清单）、ML 就绪（红字 research-only 永不 eligible）
+- [x] 新增 `ResearchPage.tsx`（6 rstest 用例红灯先行）、`EChartsLine.tsx`
+  （echarts/core 按需轻量折线，只画传入点零计算）、`research.spec.ts`（桌面+移动+axe）
+- [x] ui.tsx shim 加性补齐（Alert/Paragraph/Title level/Space style/Select options/
+  Tabs items 模式），既有页面零改动；Tag 走 shim 对比度映射修复 axe ×20
+- [x] 真实数据联调：因子 5362 行、轮动回放曲线、五基线 95 笔、walk-forward 分段全渲染
+- [x] 验证链全绿：biome → tsc → build → rstest **18 文件 80 测试** → e2e 全量 **24/24**
+  （axe serious/critical 零违规）；执行发现与修复明细见批次文档 §七
+  （含：schema.d.ts 漏生成重跑修复；e2e mfe-mae 断言改为 fail-closed 降级态——
+  fixture json_path 按生产契约相对仓库根解析必 404，fail-closed 按设计工作）
+
+### 批次 D：总览收口（Overview 真 KPI + 全站回归）✅（2026-10-31）
+
+批次文档：`end-to-end/28-batch-d-overview-finalize.md`。
+
+- [x] Overview 新增「研究族 KPI」区块（`ResearchKpiSection`）：paper 权益/可用/风险预算、
+  watch_only 胜率 + outcome 样本、数据源 ok/退化计数、paper 轮日期 + reconciliation；
+  数字全端点透传，区块级降级不阻塞主内容
+- [x] OverviewPage.test.tsx +2（透传渲染 + 降级）；test/handlers.ts 补 4 端点默认 handler
+- [x] 全站回归：e2e 全量 24/24 + axe 零违规（批次 59/D 同一 dist 一并验证）
+- [x] **UI 优化系列全部收口**：A/55 ✅ B/56 ✅ C-1/57 ✅ C-1b/58 ✅ C/59 ✅ D ✅
+- [ ] 划出项（已在批次文档声明，非遗漏）：行业指数行情图、退潮段色带、
+  paper 净值时间轴——等 paper 攒出真实净值样本后按需立项
 
 ---
 

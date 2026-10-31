@@ -161,4 +161,23 @@ export const dashboardQueries = {
       queryFn: ({ signal }) => dashboardApi.mfeMae(signal),
       ...manualRefreshOptions,
     }),
+  // 批次 D：Overview 研究族 KPI。
+  accountSummary: () =>
+    queryOptions({
+      queryKey: ["dashboard", "account-summary"],
+      queryFn: ({ signal }) => dashboardApi.accountSummary(signal),
+      ...manualRefreshOptions,
+    }),
+  opsSourceStatus: () =>
+    queryOptions({
+      queryKey: ["dashboard", "ops-source-status"],
+      queryFn: ({ signal }) => dashboardApi.opsSourceStatus(signal),
+      ...manualRefreshOptions,
+    }),
+  accountPaperRound: () =>
+    queryOptions({
+      queryKey: ["dashboard", "account-paper-round"],
+      queryFn: ({ signal }) => dashboardApi.accountPaperRound(signal),
+      ...manualRefreshOptions,
+    }),
 };
