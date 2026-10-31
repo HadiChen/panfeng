@@ -1,0 +1,369 @@
+"""批次 58：行情组只读端点（daily/index/fund bars、涨跌停池、情绪、板块、指标）。
+
+数据全部来自 duckdb 只读连接；库/表缺失是空态不是错误（照 read_minute_bars
+模式），但参数非法永远是 422。按日快照表（pools/sentiment/sectors）无数据日
+是 404 no_data，不返回空壳。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, timedelta
+from typing import Any
+
+import duckdb
+
+from panfeng.dashboard.market_schemas import (
+    BarRow,
+    BarsResponse,
+    IndicatorResponse,
+    LimitPoolRow,
+    LimitPoolsResponse,
+    SectorRow,
+    SectorsResponse,
+    SentimentResponse,
+)
+
+MAX_PAGE_SIZE = 500
+DEFAULT_BARS_LIMIT = 120
+_SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+# 严格 YYYY-MM-DD：date.fromisoformat 在 3.11+ 会接受带时间的 ISO 串，
+# 与 fail-closed 的"非法即 422"口径不符，先正则后解析。
+_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+BAR_TABLES = {
+    "daily_bars",
+    "index_daily_bars",
+    "fund_daily_bars",
+}
+_SNAPSHOT_BAR_COLUMNS = (
+    "trade_date, open, high, low, close, volume, turnover, source, adjust"
+)
+
+
+class MarketFilterError(ValueError):
+    """非法查询参数（422）。"""
+
+
+class MarketNoDataError(LookupError):
+    """按日快照无数据（404 no_data）。"""
+
+
+def _parse_date(value: str | None, *, field: str) -> date | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _DATE_PATTERN.match(value):
+        raise MarketFilterError(f"{field} must be YYYY-MM-DD")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise MarketFilterError(f"{field} must be YYYY-MM-DD") from exc
+
+
+def _require_date(value: str | None, *, field: str) -> date:
+    parsed = _parse_date(value, field=field)
+    if parsed is None:
+        raise MarketFilterError(f"{field} is required")
+    return parsed
+
+
+def _require_symbol(value: str) -> str:
+    if not isinstance(value, str) or not _SYMBOL_PATTERN.match(value):
+        raise MarketFilterError("invalid thscode")
+    return value
+
+
+def _require_limit(value: int, *, default: int) -> int:
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise MarketFilterError("limit must be an integer")
+    if not 1 <= value <= MAX_PAGE_SIZE:
+        raise MarketFilterError(f"limit must be between 1 and {MAX_PAGE_SIZE}")
+    return value
+
+
+def _rows_to_bars(rows: list[tuple[Any, ...]]) -> list[BarRow]:
+    return [
+        BarRow(
+            trade_date=row[0],
+            open=row[1],
+            high=row[2],
+            low=row[3],
+            close=row[4],
+            volume=row[5],
+            turnover=row[6],
+            source=row[7],
+            adjust=row[8],
+        )
+        for row in rows
+    ]
+
+
+class MarketQueryService:
+    """行情组只读查询。数据库不可用即空态，不抛错、不重试、不建表。"""
+
+    def __init__(self, database_path: str | Any) -> None:
+        try:
+            self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
+                str(database_path), read_only=True
+            )
+        except duckdb.Error:
+            self._connection = None
+
+    def close(self) -> None:
+        if self._connection is None:
+            return
+        self._connection.close()
+        self._connection = None
+
+    def _execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
+        if self._connection is None:
+            return []
+        try:
+            return self._connection.execute(sql, params).fetchall()
+        except duckdb.Error:
+            return []
+
+    # -- bars ---------------------------------------------------------------
+
+    def daily_bars(
+        self,
+        *,
+        table: str,
+        thscode: str,
+        limit: int,
+        date_from: str | None,
+        date_to: str | None,
+    ) -> BarsResponse:
+        if table not in BAR_TABLES:
+            raise MarketFilterError("unknown bar table")
+        _require_symbol(thscode)
+        bounded = _require_limit(limit, default=DEFAULT_BARS_LIMIT)
+        start = _parse_date(date_from, field="date_from")
+        end = _parse_date(date_to, field="date_to")
+        if start is not None and end is not None and start > end:
+            raise MarketFilterError("date_from must be on or before date_to")
+        rows = self._execute(
+            f"""
+            SELECT {_SNAPSHOT_BAR_COLUMNS}
+            FROM {table}
+            WHERE thscode = ?
+              AND (? IS NULL OR trade_date >= ?)
+              AND (? IS NULL OR trade_date <= ?)
+            ORDER BY trade_date DESC
+            LIMIT ?
+            """,
+            [thscode, start, start, end, end, bounded + 1],
+        )
+        truncated = len(rows) > bounded
+        kept = list(reversed(rows[:bounded]))
+        return BarsResponse(
+            thscode=thscode,
+            table=table,
+            row_count=len(kept),
+            truncated=truncated,
+            bars=_rows_to_bars(kept),
+        )
+
+    # -- 按日快照 -----------------------------------------------------------
+
+    def _latest_date(self, table: str, column: str = "trade_date") -> date | None:
+        rows = self._execute(f"SELECT MAX({column}) FROM {table}", [])
+        if not rows or rows[0][0] is None:
+            return None
+        value = rows[0][0]
+        if isinstance(value, date):
+            return value
+        if isinstance(value, str) and _DATE_PATTERN.match(value):
+            return date.fromisoformat(value)
+        return None
+
+    def limit_pools(self, *, date_value: str | None) -> LimitPoolsResponse:
+        day = _parse_date(date_value, field="date") or self._latest_date(
+            "limit_up_pool"
+        )
+        if day is None:
+            raise MarketNoDataError("limit pools have no data")
+        up_rows = self._execute(
+            """
+            SELECT thscode, name, last_price, continue_day_cnt, seal_money,
+                   limit_up_time
+            FROM limit_up_pool
+            WHERE trade_date = ? AND thscode IS NOT NULL
+            ORDER BY continue_day_cnt DESC, thscode
+            """,
+            [day],
+        )
+        down_rows = self._execute(
+            """
+            SELECT thscode, name, last_price, continue_day_cnt, seal_money,
+                   limit_down_time
+            FROM limit_down_pool
+            WHERE trade_date = ? AND thscode IS NOT NULL
+            ORDER BY continue_day_cnt DESC, thscode
+            """,
+            [day],
+        )
+        if not up_rows and not down_rows:
+            raise MarketNoDataError("limit pools have no data")
+        skipped_rows = self._execute(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT thscode FROM limit_up_pool WHERE trade_date = ?
+                UNION ALL
+                SELECT thscode FROM limit_down_pool WHERE trade_date = ?
+            ) WHERE thscode IS NULL
+            """,
+            [day, day],
+        )
+        return LimitPoolsResponse(
+            trade_date=day,
+            limit_up=[
+                LimitPoolRow(
+                    thscode=row[0],
+                    name=row[1],
+                    last_price=row[2],
+                    continue_day_cnt=row[3],
+                    seal_money=row[4],
+                    limit_time=row[5],
+                )
+                for row in up_rows
+            ],
+            limit_down=[
+                LimitPoolRow(
+                    thscode=row[0],
+                    name=row[1],
+                    last_price=row[2],
+                    continue_day_cnt=row[3],
+                    seal_money=row[4],
+                    limit_time=row[5],
+                )
+                for row in down_rows
+            ],
+            counts={
+                "limit_up": len(up_rows),
+                "limit_down": len(down_rows),
+            },
+            null_code_rows_skipped=skipped_rows[0][0] if skipped_rows else 0,
+        )
+
+    def sentiment(self, *, date_value: str | None) -> SentimentResponse:
+        day = _parse_date(date_value, field="date") or self._latest_date(
+            "sentiment_snapshots"
+        )
+        if day is None:
+            raise MarketNoDataError("sentiment snapshot has no data")
+        rows = self._execute(
+            """
+            SELECT trade_date, status, limit_up_count, limit_down_count,
+                   limit_break_count, break_rate_pct, max_ladder_days,
+                   ladder_ge_2, ladder_ge_3, seal_money_total, errors_json,
+                   algorithm, algorithm_version, pools_json
+            FROM sentiment_snapshots
+            WHERE trade_date = ?
+            """,
+            [str(day)],
+        )
+        if not rows:
+            raise MarketNoDataError("sentiment snapshot has no data")
+        row = rows[0]
+        return SentimentResponse(
+            trade_date=row[0],
+            status=row[1],
+            limit_up_count=row[2],
+            limit_down_count=row[3],
+            limit_break_count=row[4],
+            break_rate_pct=row[5],
+            max_ladder_days=row[6],
+            ladder_ge_2=row[7],
+            ladder_ge_3=row[8],
+            seal_money_total=row[9],
+            errors=_decode_json_column(row[10]),
+            algorithm=row[11],
+            algorithm_version=row[12],
+            pools=_decode_json_column(row[13]),
+        )
+
+    def sectors(self, *, date_value: str | None) -> SectorsResponse:
+        day = _parse_date(date_value, field="date") or self._latest_date(
+            "sector_snapshots"
+        )
+        if day is None:
+            raise MarketNoDataError("sector snapshots have no data")
+        rows = self._execute(
+            """
+            SELECT thscode, name, last_price, price_change_ratio_pct, source
+            FROM sector_snapshots
+            WHERE trade_date = ?
+            ORDER BY thscode
+            """,
+            [day],
+        )
+        if not rows:
+            raise MarketNoDataError("sector snapshots have no data")
+        return SectorsResponse(
+            trade_date=day,
+            row_count=len(rows),
+            rows=[
+                SectorRow(
+                    thscode=row[0],
+                    name=row[1],
+                    last_price=row[2],
+                    price_change_ratio_pct=row[3],
+                    source=row[4],
+                )
+                for row in rows
+            ],
+        )
+
+    def indicator(self, *, thscode: str, date_value: str | None) -> IndicatorResponse:
+        _require_symbol(thscode)
+        day = _parse_date(date_value, field="date")
+        if day is None:
+            rows = self._execute(
+                "SELECT MAX(trade_date) FROM indicator_snapshots WHERE thscode = ?",
+                [thscode],
+            )
+            day = rows[0][0] if rows and rows[0][0] is not None else None
+            if day is None:
+                return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
+        connection = self._connection
+        if connection is None:
+            return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
+        cursor = connection.execute(
+            "SELECT * FROM indicator_snapshots WHERE thscode = ? AND trade_date = ?",
+            [thscode, day],
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
+        columns = [desc[0] for desc in cursor.description]
+        return IndicatorResponse(
+            thscode=thscode,
+            row_count=1,
+            snapshot={
+                key: _decode_value(value)
+                for key, value in zip(columns, rows[0], strict=True)
+            },
+        )
+
+
+def _decode_json_column(value: Any) -> Any:
+    """JSON 列（VARCHAR/JSON）→ 结构化对象；解析失败原样返回，不猜。"""
+
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return value
+
+
+def _decode_value(value: Any) -> Any:
+    if isinstance(value, timedelta):
+        return str(value)
+    if isinstance(value, date):
+        return value.isoformat()
+    return value

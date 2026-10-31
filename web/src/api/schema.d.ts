@@ -2,6 +2,26 @@
 
 export interface components {
   schemas: {
+    AccountSummaryResponse: {
+      accounts: Array<components["schemas"]["AccountSummaryRow"]>;
+      row_count: number;
+    };
+    AccountSummaryRow: {
+      account_id: string;
+      cash_available: number | null;
+      cash_reserved: number | null;
+      reconciliation_status: string | null;
+      risk_budget: number | null;
+      snapshot_at: string | null;
+      starting_cash: number | null;
+      total_equity: number | null;
+      used_risk_budget: number | null;
+      version: number | null;
+    };
+    AnomaliesResponse: {
+      artifact: { [key: string]: unknown };
+      date: string;
+    };
     AttributionResponse: {
       artifact_dir: string;
       kind: string;
@@ -11,6 +31,24 @@ export interface components {
       source: string;
       summary?: { [key: string]: unknown };
       [key: string]: unknown;
+    };
+    BarRow: {
+      adjust: string | null;
+      close: number | null;
+      high: number | null;
+      low: number | null;
+      open: number | null;
+      source: string | null;
+      trade_date: string;
+      turnover: number | null;
+      volume: number | null;
+    };
+    BarsResponse: {
+      bars: Array<components["schemas"]["BarRow"]>;
+      row_count: number;
+      table: string;
+      thscode: string;
+      truncated: boolean;
     };
     BaselineSummary: {
       avg_extra_loss_vs_fixed2_bps?: number | null;
@@ -240,6 +278,47 @@ export interface components {
       status: string;
       [key: string]: unknown;
     };
+    IndicatorResponse: {
+      row_count: number;
+      snapshot: { [key: string]: unknown } | null;
+      thscode: string;
+    };
+    LimitPoolRow: {
+      continue_day_cnt: number | null;
+      last_price: number | null;
+      limit_time: string | null;
+      name: string | null;
+      seal_money: number | null;
+      thscode: string;
+    };
+    LimitPoolsResponse: {
+      counts?: { [key: string]: number };
+      limit_down: Array<components["schemas"]["LimitPoolRow"]>;
+      limit_up: Array<components["schemas"]["LimitPoolRow"]>;
+      null_code_rows_skipped: number;
+      trade_date: string;
+    };
+    LotRow: {
+      account_id: string | null;
+      available_on: string | null;
+      cost_basis: number | null;
+      holding_horizon: string | null;
+      lot_id: string;
+      opened_at: string | null;
+      opened_quantity: number | null;
+      remaining_quantity: number | null;
+      role: string | null;
+      sellability: string | null;
+      status: string | null;
+      strategy_id: string | null;
+      symbol: string;
+      transaction_id: string | null;
+    };
+    LotsResponse: {
+      lots: Array<components["schemas"]["LotRow"]>;
+      row_count: number;
+      truncated: boolean;
+    };
     MetaResponse: {
       api_version: string;
       local_mode?: boolean;
@@ -247,6 +326,35 @@ export interface components {
       supported_report_schemas: Array<number>;
       supported_review_schemas: Array<number>;
       [key: string]: unknown;
+    };
+    MfeMaeGroup: {
+      classification: string;
+      gap_mean: number | null;
+      gap_median: number | null;
+      gap_samples: number;
+      incomplete_window_count: number;
+      mae_mean: number | null;
+      mae_median: number | null;
+      mae_samples: number;
+      mfe_mean: number | null;
+      mfe_median: number | null;
+      mfe_samples: number;
+      outcome_samples: number;
+      signal_count: number;
+      win_count: number;
+      win_rate_pct: number | null;
+    };
+    MfeMaeResponse: {
+      artifact_count: number;
+      groups: Array<components["schemas"]["MfeMaeGroup"]>;
+      review_result_dist: { [key: string]: number };
+      signal_count: number;
+      skipped_counts: { [key: string]: number };
+      window: components["schemas"]["MfeMaeWindow"];
+    };
+    MfeMaeWindow: {
+      from?: string | null;
+      to?: string | null;
     };
     MinuteBar: {
       close?: number | null;
@@ -313,12 +421,30 @@ export interface components {
       schema_version?: number | string | null;
       [key: string]: unknown;
     };
+    OperationMetricRow: {
+      detail?: unknown;
+      metric_key: string;
+      metric_value: number | null;
+      run_id: string | null;
+      session: string | null;
+      trade_date: string;
+    };
+    OperationMetricsResponse: {
+      metrics: Array<components["schemas"]["OperationMetricRow"]>;
+      row_count: number;
+      trade_date: string;
+    };
     OpportunityPool: {
       actionable_count?: number;
       blocked_count?: number;
       candidate_count?: number;
       candidates?: Array<{ [key: string]: unknown }>;
       [key: string]: unknown;
+    };
+    PaperRoundResponse: {
+      artifact: { [key: string]: unknown };
+      available_dates: Array<string>;
+      date: string;
     };
     ReportDetail: {
       data_integrity: components["schemas"]["DataIntegrity"];
@@ -346,6 +472,19 @@ export interface components {
       items: Array<components["schemas"]["ReportSummary"]>;
       next_cursor?: string | null;
       [key: string]: unknown;
+    };
+    ReportRunRow: {
+      decision_status: string;
+      generated_at: string;
+      report_id: string;
+      schema_version: number;
+      session: string;
+      trade_date: string;
+    };
+    ReportRunsResponse: {
+      row_count: number;
+      runs: Array<components["schemas"]["ReportRunRow"]>;
+      truncated: boolean;
     };
     ReportSummary: {
       decision_status: components["schemas"]["DecisionStatus"];
@@ -469,6 +608,34 @@ export interface components {
       turnover?: number | null;
       [key: string]: unknown;
     };
+    SectorRow: {
+      last_price: number | null;
+      name: string | null;
+      price_change_ratio_pct: number | null;
+      source: string | null;
+      thscode: string;
+    };
+    SectorsResponse: {
+      row_count: number;
+      rows: Array<components["schemas"]["SectorRow"]>;
+      trade_date: string;
+    };
+    SentimentResponse: {
+      algorithm?: string | null;
+      algorithm_version?: string | null;
+      break_rate_pct: number | null;
+      errors?: unknown;
+      ladder_ge_2: number | null;
+      ladder_ge_3: number | null;
+      limit_break_count: number | null;
+      limit_down_count: number | null;
+      limit_up_count: number | null;
+      max_ladder_days: number | null;
+      pools?: unknown;
+      seal_money_total: number | null;
+      status: string | null;
+      trade_date: string;
+    };
     SourceGateStatus:
       | "available"
       | "unavailable"
@@ -492,6 +659,26 @@ export interface components {
       source: string;
       status: string;
       [key: string]: unknown;
+    };
+    SourceStatusHistoryRow: {
+      by_status: Array<{ [key: string]: unknown }>;
+      date: string;
+    };
+    SourceStatusResponse: {
+      current: Array<components["schemas"]["SourceStatusRow"]>;
+      current_row_count: number;
+      history_daily: Array<components["schemas"]["SourceStatusHistoryRow"]>;
+      window_days: number;
+    };
+    SourceStatusRow: {
+      checked_at: string | null;
+      data_date: string | null;
+      data_kind: string | null;
+      error_message: string | null;
+      last_success_at: string | null;
+      source: string | null;
+      status: string | null;
+      thscode: string | null;
     };
     StopBaselinePosition: {
       baseline: string;
@@ -547,6 +734,26 @@ export interface components {
       volume?: number | null;
       vwap?: number | null;
       [key: string]: unknown;
+    };
+    TransactionRow: {
+      account_id: string | null;
+      executed_at: string | null;
+      fee: number | null;
+      holding_horizon: string | null;
+      price: number | null;
+      quantity: number | null;
+      reconciliation_source: string | null;
+      role: string | null;
+      side: string;
+      source_action_id: string | null;
+      strategy_id: string | null;
+      symbol: string;
+      transaction_id: string;
+    };
+    TransactionsResponse: {
+      row_count: number;
+      transactions: Array<components["schemas"]["TransactionRow"]>;
+      truncated: boolean;
     };
     ValidationError: {
       ctx?: Record<string, never>;
@@ -605,6 +812,10 @@ export interface paths {
   "/api/v1/reports/{report_id}/data-quality": { get: unknown };
   "/api/v1/reports/{report_id}/reviews": { get: unknown };
   "/api/v1/reviews/{review_id}": { get: unknown };
+  "/api/v2/account/lots": { get: unknown };
+  "/api/v2/account/paper-round": { get: unknown };
+  "/api/v2/account/summary": { get: unknown };
+  "/api/v2/account/transactions": { get: unknown };
   "/api/v2/decisions": { get: unknown };
   "/api/v2/decisions/latest": { get: unknown };
   "/api/v2/decisions/{report_id}": { get: unknown };
@@ -614,6 +825,15 @@ export interface paths {
   "/api/v2/decisions/{report_id}/evidence": { get: unknown };
   "/api/v2/decisions/{report_id}/review": { get: unknown };
   "/api/v2/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
+  "/api/v2/indicators/{thscode}": { get: unknown };
+  "/api/v2/market/daily-bars/{thscode}": { get: unknown };
+  "/api/v2/market/fund-bars/{thscode}": { get: unknown };
+  "/api/v2/market/index-bars/{thscode}": { get: unknown };
+  "/api/v2/market/limit-pools": { get: unknown };
+  "/api/v2/market/sentiment": { get: unknown };
+  "/api/v2/ops/metrics": { get: unknown };
+  "/api/v2/ops/runs": { get: unknown };
+  "/api/v2/ops/source-status": { get: unknown };
   "/api/v2/research/attribution/{kind}": { get: unknown };
   "/api/v2/research/event-gates": { get: unknown };
   "/api/v2/research/factor-ranking": { get: unknown };
@@ -621,4 +841,7 @@ export interface paths {
   "/api/v2/research/rotation-ranking": { get: unknown };
   "/api/v2/research/stop-baseline-replay": { get: unknown };
   "/api/v2/research/walk-forward": { get: unknown };
+  "/api/v2/reviews/anomalies": { get: unknown };
+  "/api/v2/reviews/mfe-mae": { get: unknown };
+  "/api/v2/sectors": { get: unknown };
 }

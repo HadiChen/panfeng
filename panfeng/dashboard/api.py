@@ -18,6 +18,44 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
 from panfeng.dashboard.config import DashboardConfig, load_dashboard_config
+from panfeng.dashboard.artifact_files import (
+    ArtifactInvalidError as DbArtifactInvalidError,
+    ArtifactMissingError as DbArtifactMissingError,
+)
+from panfeng.dashboard.account_api import (
+    AccountFilterError,
+    AccountNoDataError,
+    AccountQueryService,
+)
+from panfeng.dashboard.market_api import (
+    MarketFilterError,
+    MarketNoDataError,
+    MarketQueryService,
+)
+from panfeng.dashboard.market_schemas import (
+    BarsResponse,
+    IndicatorResponse,
+    LimitPoolsResponse,
+    SectorsResponse,
+    SentimentResponse,
+)
+from panfeng.dashboard.account_schemas import (
+    AccountSummaryResponse,
+    LotsResponse,
+    OperationMetricsResponse,
+    PaperRoundResponse,
+    ReportRunsResponse,
+    SourceStatusResponse,
+    TransactionsResponse,
+)
+from panfeng.dashboard.review_api import (
+    ReviewAggregateService,
+    ReviewFilterError,
+)
+from panfeng.dashboard.review_schemas import (
+    AnomaliesResponse,
+    MfeMaeResponse,
+)
 from panfeng.dashboard.decision_api import (
     DEFAULT_DECISION_LIMIT,
     MAX_DECISION_LIMIT,
@@ -85,6 +123,9 @@ def create_app(
     service: DashboardService | None = None,
     decision_service: DecisionProjectionService | None = None,
     research_service: ResearchProjectionService | None = None,
+    market_service: MarketQueryService | None = None,
+    account_service: AccountQueryService | None = None,
+    review_service: ReviewAggregateService | None = None,
 ) -> FastAPI:
     """Build an app without opening storage until a request needs it."""
 
@@ -98,6 +139,9 @@ def create_app(
     app.state.dashboard_service = service
     app.state.decision_service = decision_service
     app.state.research_service = research_service
+    app.state.market_service = market_service
+    app.state.account_service = account_service
+    app.state.review_service = review_service
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -170,6 +214,45 @@ def create_app(
                 evidence_root=evidence_root,
             )
         )
+
+    def get_market_service() -> Generator[MarketQueryService, None, None]:
+        injected = app.state.market_service
+        if injected is not None:
+            yield injected
+            return
+        market = MarketQueryService(active_config.database_path)
+        try:
+            yield market
+        finally:
+            market.close()
+
+    def get_account_service() -> Generator[AccountQueryService, None, None]:
+        injected = app.state.account_service
+        if injected is not None:
+            yield injected
+            return
+        account = AccountQueryService(
+            active_config.database_path,
+            v2_reports_root=active_config.project_root / "data" / "reports" / "v2",
+        )
+        try:
+            yield account
+        finally:
+            account.close()
+
+    def get_review_service() -> Generator[ReviewAggregateService, None, None]:
+        injected = app.state.review_service
+        if injected is not None:
+            yield injected
+            return
+        review = ReviewAggregateService(
+            active_config.database_path,
+            project_root=active_config.project_root,
+        )
+        try:
+            yield review
+        finally:
+            review.close()
 
     @app.get("/api/v1/health", response_model=HealthResponse)
     def health() -> HealthResponse:
@@ -553,6 +636,151 @@ def create_app(
     ) -> AttributionResponse:
         return research_service.attribution(kind, include_records=records)
 
+    # ------------------------------------------------------------------ #
+    # 批次 58：库表只读端点 + 复盘聚合（C-1b）。全部 GET-only，必须注册在
+    # v2 通配 405 守卫之前。
+    # ------------------------------------------------------------------ #
+
+    @app.get("/api/v2/market/daily-bars/{thscode:path}", response_model=BarsResponse)
+    def v2_market_daily_bars(
+        thscode: str,
+        limit: int = Query(default=120),
+        date_from: str | None = Query(default=None),
+        date_to: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> BarsResponse:
+        return market.daily_bars(
+            table="daily_bars",
+            thscode=thscode,
+            limit=limit,
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+    @app.get("/api/v2/market/index-bars/{thscode:path}", response_model=BarsResponse)
+    def v2_market_index_bars(
+        thscode: str,
+        limit: int = Query(default=120),
+        date_from: str | None = Query(default=None),
+        date_to: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> BarsResponse:
+        return market.daily_bars(
+            table="index_daily_bars",
+            thscode=thscode,
+            limit=limit,
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+    @app.get("/api/v2/market/fund-bars/{thscode:path}", response_model=BarsResponse)
+    def v2_market_fund_bars(
+        thscode: str,
+        limit: int = Query(default=120),
+        date_from: str | None = Query(default=None),
+        date_to: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> BarsResponse:
+        return market.daily_bars(
+            table="fund_daily_bars",
+            thscode=thscode,
+            limit=limit,
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+    @app.get("/api/v2/market/limit-pools", response_model=LimitPoolsResponse)
+    def v2_market_limit_pools(
+        date: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> LimitPoolsResponse:
+        return market.limit_pools(date_value=date)
+
+    @app.get("/api/v2/market/sentiment", response_model=SentimentResponse)
+    def v2_market_sentiment(
+        date: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> SentimentResponse:
+        return market.sentiment(date_value=date)
+
+    @app.get("/api/v2/sectors", response_model=SectorsResponse)
+    def v2_sectors(
+        date: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> SectorsResponse:
+        return market.sectors(date_value=date)
+
+    @app.get("/api/v2/indicators/{thscode:path}", response_model=IndicatorResponse)
+    def v2_indicators(
+        thscode: str,
+        date: str | None = Query(default=None),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> IndicatorResponse:
+        return market.indicator(thscode=thscode, date_value=date)
+
+    @app.get("/api/v2/account/summary", response_model=AccountSummaryResponse)
+    def v2_account_summary(
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> AccountSummaryResponse:
+        return account.summary()
+
+    @app.get("/api/v2/account/transactions", response_model=TransactionsResponse)
+    def v2_account_transactions(
+        limit: int = Query(default=100),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> TransactionsResponse:
+        return account.transactions(limit=limit)
+
+    @app.get("/api/v2/account/lots", response_model=LotsResponse)
+    def v2_account_lots(
+        limit: int = Query(default=100),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> LotsResponse:
+        return account.lots(limit=limit)
+
+    @app.get("/api/v2/account/paper-round", response_model=PaperRoundResponse)
+    def v2_account_paper_round(
+        date: str | None = Query(default=None),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> PaperRoundResponse:
+        return account.paper_round(date_value=date)
+
+    @app.get("/api/v2/ops/source-status", response_model=SourceStatusResponse)
+    def v2_ops_source_status(
+        window_days: int = Query(default=7),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> SourceStatusResponse:
+        return account.source_status(window_days=window_days)
+
+    @app.get("/api/v2/ops/metrics", response_model=OperationMetricsResponse)
+    def v2_ops_metrics(
+        date: str | None = Query(default=None),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> OperationMetricsResponse:
+        return account.metrics(date_value=date)
+
+    @app.get("/api/v2/ops/runs", response_model=ReportRunsResponse)
+    def v2_ops_runs(
+        limit: int = Query(default=50),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> ReportRunsResponse:
+        return account.runs(limit=limit)
+
+    @app.get("/api/v2/reviews/anomalies", response_model=AnomaliesResponse)
+    def v2_reviews_anomalies(
+        date: str | None = Query(default=None),
+        review: ReviewAggregateService = Depends(get_review_service),
+    ) -> AnomaliesResponse:
+        return review.anomalies(date_value=date)
+
+    @app.get("/api/v2/reviews/mfe-mae", response_model=MfeMaeResponse)
+    def v2_reviews_mfe_mae(
+        from_: str | None = Query(default=None, alias="from"),
+        to: str | None = Query(default=None),
+        review: ReviewAggregateService = Depends(get_review_service),
+    ) -> MfeMaeResponse:
+        return review.mfe_mae(from_value=from_, to_value=to)
+
     @app.api_route(
         "/api/v2/{v2_path:path}",
         methods=["POST", "PUT", "PATCH", "DELETE"],
@@ -702,6 +930,29 @@ def install_service_error_mapping(app: FastAPI) -> None:
             "research filter is invalid",
             422,
         ),
+        # 批次 58：库表/工件端点复用同一套 fail-closed 语义。
+        (MarketFilterError, "market_filter_invalid", "market filter is invalid", 422),
+        (MarketNoDataError, "no_data", "snapshot has no data for this date", 404),
+        (
+            AccountFilterError,
+            "account_filter_invalid",
+            "account filter is invalid",
+            422,
+        ),
+        (AccountNoDataError, "no_data", "snapshot has no data for this date", 404),
+        (ReviewFilterError, "review_filter_invalid", "review filter is invalid", 422),
+        (
+            DbArtifactMissingError,
+            "artifact_missing",
+            "artifact is unavailable",
+            404,
+        ),
+        (
+            DbArtifactInvalidError,
+            "artifact_invalid",
+            "artifact is invalid",
+            422,
+        ),
     )
     for exception_type, code, message, status in mappings:
 
@@ -724,6 +975,9 @@ def create_dashboard_app(
     service: DashboardService | None = None,
     decision_service: DecisionProjectionService | None = None,
     research_service: ResearchProjectionService | None = None,
+    market_service: MarketQueryService | None = None,
+    account_service: AccountQueryService | None = None,
+    review_service: ReviewAggregateService | None = None,
 ) -> FastAPI:
     active_config = config or load_dashboard_config()
     app = create_app(
@@ -731,6 +985,9 @@ def create_dashboard_app(
         service=service,
         decision_service=decision_service,
         research_service=research_service,
+        market_service=market_service,
+        account_service=account_service,
+        review_service=review_service,
     )
     _install_production_ui(app, active_config)
     return app

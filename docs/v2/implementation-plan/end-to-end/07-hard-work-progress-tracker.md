@@ -366,6 +366,28 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 
 ---
 
+### 批次 58：库表只读端点 + 复盘聚合 MFE/MAE（UI 优化批次 C-1b，后端）✅（2026-10-31）
+
+批次文档：`end-to-end/26-batch-58-research-db-endpoints.md`。
+
+- [x] 16 个 GET 端点：行情组 7（daily/index/fund-bars、limit-pools、sentiment、
+  sectors、indicators）+ 账户运维组 7（account summary/transactions/lots/paper-round、
+  ops source-status/metrics/runs）+ 复盘组 2（reviews/anomalies、**reviews/mfe-mae 聚合**）
+- [x] 新增 `market_schemas/api.py`、`account_schemas/api.py`、`review_schemas/api.py`、
+  `artifact_files.py`（单根 fail-closed 工件读取器）；错误映射 6 条新增
+- [x] **MFE/MAE 是全库唯一新增服务端计算**：baseline=信号日收盘、窗口=evaluation_window、
+  按分类聚合 mean/median/win_rate/gap；缺失走 skipped 计数；一次性批量拉 bars
+  （生产 577 万行，2630 信号聚合 2.76s）
+- [x] 三层语义钉进测试：库/表缺失=空态 200、按日快照无数据=404 no_data、参数非法=422；
+  thscode 用 path converter 防编码穿越绕过校验
+- [x] 真实库冒烟 17 请求全 200；MFE/MAE 首读数：watch_only n=2460、outcome 1135、
+  胜率 53.4%（详见批次文档 §七）
+- [x] 验证链全绿：pytest **3523 passed**（+40）→ build → rstest 72/72 → tsc → biome；
+  ruff/mypy 改动文件全绿；openapi 纯增量（16 path / +22 schema）
+- [ ] 后续批次：C 前端可视化四 tab（批次 59，消费 57+58 端点）→ D 总览收口
+
+---
+
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）
 
 | 事项 | 对应条目 | 等什么 |
