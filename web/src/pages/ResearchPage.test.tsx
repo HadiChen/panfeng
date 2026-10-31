@@ -1,0 +1,403 @@
+import { describe, expect, it, rstest } from "@rstest/core";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { server } from "../test/server";
+import { renderPage, setupPageServer } from "./pageTestUtils";
+import { ResearchPage } from "./ResearchPage";
+
+// jsdom 无布局环境，ECharts 无法初始化；图表契约由 Playwright 真浏览器验证。
+rstest.mock("../components/EChartsLine", () => ({
+  EChartsLine: ({ ariaLabel }: { ariaLabel: string }) => (
+    <div data-testid="research-line" role="img" aria-label={ariaLabel} />
+  ),
+}));
+
+setupPageServer();
+
+const factorPayload = {
+  as_of_date: "2026-10-22",
+  family: "cross_sectional_factor",
+  schema_version: 1,
+  status: "complete",
+  blocked_reason: null,
+  rejected_counts: { insufficient_history: 218 },
+  factor_names: ["momentum_20d", "volatility_20d"],
+  total_rows: 5362,
+  returned_rows: 2,
+  truncated: true,
+  sort_by: "momentum_20d",
+  sort_direction: "desc",
+  rows: [
+    {
+      thscode: "600460.SH",
+      factor_values: { momentum_20d: 8.0, volatility_20d: 2.0 },
+      factor_percentiles: { momentum_20d: 0.8, volatility_20d: 0.2 },
+      evidence_status: "complete",
+    },
+    {
+      thscode: "601899.SH",
+      factor_values: { momentum_20d: null, volatility_20d: 4.0 },
+      factor_percentiles: { momentum_20d: null, volatility_20d: 0.4 },
+      evidence_status: "partial",
+    },
+  ],
+};
+
+const rotationPayload = {
+  as_of_date: "2026-10-22",
+  run_id: "industry-rotation-2026-10-22",
+  family: "industry_rotation",
+  schema_version: 1,
+  status: "complete",
+  blocked_reason: null,
+  research_only: true,
+  offline: true,
+  composite_score: null,
+  composite_note: "no composite score by design (v2.1)",
+  scope_note: "industry indices are a research anchor, not tradable",
+  coverage: {},
+  tier_counts: { lead: 1, middle: 1 },
+  total_rows: 2,
+  returned_rows: 2,
+  rows: [
+    {
+      thscode: "884176.TI",
+      name: "半导体",
+      rank: 1,
+      tier: "lead",
+      dimension_values: {},
+      dimension_percentiles: {},
+      reason_codes: [],
+      evidence_status: "partial",
+    },
+    {
+      thscode: "881153.TI",
+      name: "银行",
+      rank: 2,
+      tier: "middle",
+      dimension_values: {},
+      dimension_percentiles: {},
+      reason_codes: [],
+      evidence_status: "partial",
+    },
+  ],
+  replay: {
+    config: { top_n: 3 },
+    equity_curve: [
+      ["2024-01-02", 1000000],
+      ["2024-06-03", 950000],
+    ],
+    equity_curve_sampled: true,
+    equity_curve_total_points: 1157,
+    max_drawdown: 0.626485,
+    rebalance_count: 56,
+    scope_note: "industry indices are a research anchor, not tradable",
+    skipped: [],
+    total_return: -0.473232,
+    trades: [],
+    turnover: 96.72,
+  },
+};
+
+const mfeMaePayload = {
+  window: { from: "2026-08-01", to: "2026-10-31" },
+  artifact_count: 500,
+  signal_count: 2630,
+  skipped_counts: { missing_baseline: 0, missing_window_bars: 75 },
+  review_result_dist: { review_blocked: 1416, not_missed: 1189, pending: 25 },
+  groups: [
+    {
+      classification: "watch_only",
+      signal_count: 2460,
+      mfe_samples: 2460,
+      mfe_mean: 0.74,
+      mfe_median: 0.2,
+      mae_samples: 2460,
+      mae_mean: -3.81,
+      mae_median: -2.5,
+      outcome_samples: 1135,
+      win_count: 606,
+      win_rate_pct: 53.39,
+      gap_samples: 2401,
+      gap_mean: -1.43,
+      gap_median: -1.0,
+      incomplete_window_count: 10,
+    },
+  ],
+};
+
+const anomaliesPayload = {
+  date: "2026-10-30",
+  artifact: {
+    report_type: "p2_7_scan",
+    reports_scanned: 24,
+    anomaly: { anomalies: [{ rule: "r1" }], summary: {} },
+  },
+};
+
+const walkForwardPayload = {
+  strategy: "ma5_pullback_right_side",
+  strategy_version: "1.0.0",
+  benchmark_symbol: "000001.SH",
+  tradable_symbols: [],
+  groups_by_symbol: {},
+  selection: {},
+  mode: "walk_forward",
+  research_only: true,
+  schema_version: 2,
+  aggregate: {},
+  segments: [
+    {
+      label: "walk_forward_1",
+      start: "2024-01-02",
+      end: "2024-05-31",
+      trade_count: 18,
+      win_rate_pct: 22.22,
+      total_return_pct: 13.46,
+      max_drawdown_pct: 5.02,
+      net_pnl: 13461.89,
+      profit_factor: 2.72,
+      strategy_params: {},
+      data_limitations: [],
+    },
+  ],
+};
+
+const stopBaselinePayload = {
+  manifest: {},
+  experiment_id: "stop-baseline-replay-2026-10-22",
+  entries_replayed: 95,
+  per_baseline_summary: {},
+  per_position_results: {},
+  baseline_keys: ["fixed_pct_2"],
+  baselines: [
+    {
+      key: "fixed_pct_2",
+      positions: 95,
+      exit_signals: 78,
+      horizon_exits: 17,
+      net_pnl: 92512.7,
+      wrong_exit_count: 40,
+      wrong_exit_fraction: 0.5128,
+      sold_too_early_count: 34,
+      sold_too_early_fraction: 0.4359,
+      avg_extra_loss_vs_fixed2_bps: null,
+      execution_failures: 0,
+    },
+  ],
+  positions: null,
+};
+
+const eventGatesPayload = {
+  source: "hithink-capabilities.json",
+  capability_count: 2,
+  capabilities: [
+    {
+      id: "daily.bars",
+      command: "daily bars",
+      window: "date",
+      paging: "offset",
+    },
+  ],
+  task_gate_status: {
+    task_0_hard_gate: {
+      status: "unknown",
+      missing_artifact_note: "没有日更工件落盘",
+    },
+  },
+  note: "事件日内族没有日更工件落盘，门状态不可知。",
+};
+
+const mlPayload = {
+  as_of_date: "2026-10-16",
+  run_id: "ml-readiness-20261016",
+  schema_version: 1,
+  research_only: true,
+  offline: true,
+  generated_at: "2026-10-18T00:00:00+00:00",
+  ready: false,
+  failed_gates: ["auc_mean"],
+  feature_mode: "rank",
+  features: ["rank_ret_5d"],
+  model_status: "research-only",
+  discrimination: {
+    auc_mean: 0.5155,
+    auc_min: 0.512,
+    aucs: [0.5155, 0.512],
+    verdict: "insufficient_signal",
+    passed: false,
+  },
+  folds: [
+    {
+      fold: 1,
+      train_start: "2022-01-04",
+      train_end: "2023-03-07",
+      test_start: "2023-03-16",
+      test_end: "2024-05-27",
+      n_train: 1278798,
+      n_test: 1433404,
+      n_train_positives: 339969,
+      n_test_positives: 345748,
+      purge_days: 5,
+      embargo_days: 1,
+    },
+  ],
+  label_definition: {},
+  future_leakage: {},
+  overfit: {},
+  constraint_boundaries: {},
+};
+
+function mockAllResearchEndpoints() {
+  server.use(
+    http.get("*/api/v2/research/factor-ranking", () =>
+      HttpResponse.json(factorPayload),
+    ),
+    http.get("*/api/v2/research/rotation-ranking", () =>
+      HttpResponse.json(rotationPayload),
+    ),
+    http.get("*/api/v2/reviews/mfe-mae", () =>
+      HttpResponse.json(mfeMaePayload),
+    ),
+    http.get("*/api/v2/research/stop-baseline-replay", () =>
+      HttpResponse.json(stopBaselinePayload),
+    ),
+    http.get("*/api/v2/research/walk-forward", () =>
+      HttpResponse.json(walkForwardPayload),
+    ),
+    http.get("*/api/v2/reviews/anomalies", () =>
+      HttpResponse.json(anomaliesPayload),
+    ),
+    http.get("*/api/v2/research/event-gates", () =>
+      HttpResponse.json(eventGatesPayload),
+    ),
+    http.get("*/api/v2/research/ml-readiness", () =>
+      HttpResponse.json(mlPayload),
+    ),
+  );
+}
+
+async function activateTab(label: string) {
+  const tab = await screen.findByRole("tab", { name: label });
+  fireEvent.click(tab);
+  await waitFor(() => expect(tab).toHaveAttribute("aria-selected", "true"));
+}
+
+describe("ResearchPage", () => {
+  it("renders factor ranking rows and declared truncation verbatim", async () => {
+    mockAllResearchEndpoints();
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+
+    expect(await screen.findByText("600460.SH")).toBeInTheDocument();
+    expect(screen.getByText("8.00")).toBeInTheDocument();
+    // 缺失就是 "—"，不填 0
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/剔除：insufficient_history 218/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/共 5362 行/)).toBeInTheDocument();
+  });
+
+  it("shows rotation scope note verbatim, tier tags and replay curve", async () => {
+    mockAllResearchEndpoints();
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("行业轮动");
+
+    expect(
+      await screen.findByText(
+        "industry indices are a research anchor, not tradable",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/composite_score = None/)).toBeInTheDocument();
+    expect(screen.getByText("lead × 1")).toBeInTheDocument();
+    expect(screen.getByText("半导体")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText("轮动回放资金曲线（冻结回放数值透传）"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/1157 点 → 2 点/)).toBeInTheDocument();
+  });
+
+  it("renders mfe-mae backend aggregates without recomputation", async () => {
+    mockAllResearchEndpoints();
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("回放与复盘");
+
+    expect(await screen.findByText("watch_only")).toBeInTheDocument();
+    expect(screen.getByText("0.74%")).toBeInTheDocument();
+    expect(screen.getByText("53.39%")).toBeInTheDocument();
+    expect(screen.getByText(/missing_window_bars 75/)).toBeInTheDocument();
+    expect(screen.getByText(/review_blocked 1416/)).toBeInTheDocument();
+    // 五基线 / walk-forward / anomalies 同 tab 渲染
+    expect(screen.getByText("fixed_pct_2")).toBeInTheDocument();
+    expect(screen.getByText("walk_forward_1")).toBeInTheDocument();
+    expect(screen.getByText(/扫描报告 24 份/)).toBeInTheDocument();
+  });
+
+  it("keeps event gates explicitly unknown with the frozen note", async () => {
+    mockAllResearchEndpoints();
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("事件日内");
+
+    expect(
+      await screen.findByText("事件日内族没有日更工件落盘"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("unknown").length).toBeGreaterThan(0);
+    expect(screen.getByText("daily.bars")).toBeInTheDocument();
+  });
+
+  it("declares ml research-only status and never eligible", async () => {
+    mockAllResearchEndpoints();
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 就绪");
+
+    expect(
+      await screen.findByText("模型未过 OOS 门，research-only 永不 eligible"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/0\.5[12]/)).toBeInTheDocument();
+    expect(screen.getByText("research-only")).toBeInTheDocument();
+  });
+
+  it("renders explicit empty state when artifacts are missing (404)", async () => {
+    server.use(
+      http.get("*/api/v2/research/factor-ranking", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "artifact_missing",
+              message: "not found",
+              request_id: "r",
+            },
+          },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+
+    expect(await screen.findByText("暂无工件")).toBeInTheDocument();
+  });
+});

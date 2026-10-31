@@ -1,0 +1,102 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+// 批次 59：策略族研究页 e2e。e2e server 的 project_root 是仓库根，
+// 研究端点读真实冻结工件（因子/轮动 2026-10-22、evidence 四类），
+// 因此断言只绑结构性元素与逐字声明，不绑会随新日期变动的具体行。
+// 复盘聚合走 fixture 库（无 daily_reviews 表）→ 显式空态 0 工件/0 信号。
+
+function watchMutations(page: Page) {
+  const mutations: string[] = [];
+  page.on("request", (request) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method())) {
+      mutations.push(`${request.method()} ${request.url()}`);
+    }
+  });
+  return async () => {
+    await page.waitForLoadState("networkidle");
+    expect(mutations, "the research page must stay GET-only").toEqual([]);
+  };
+}
+
+async function expectAccessible(page: Page) {
+  const result = await new AxeBuilder({ page }).analyze();
+  expect(
+    result.violations
+      .filter((violation) =>
+        ["serious", "critical"].includes(violation.impact ?? ""),
+      )
+      .map(({ id, impact, nodes }) => ({ id, impact, nodes: nodes.length })),
+  ).toEqual([]);
+}
+
+async function activateTab(page: Page, label: string) {
+  await page.getByRole("tab", { name: label }).click();
+  await expect(page.getByRole("tab", { name: label })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+}
+
+test("research page renders frozen evidence verbatim across five tabs", async ({
+  page,
+}) => {
+  const assertNoMutations = watchMutations(page);
+  await page.goto("/research");
+
+  // 因子截面：真实工件 5362 行，rejected_counts 结构性断言
+  await expect(page.getByRole("heading", { name: "策略族研究" })).toBeVisible();
+  await expect(page.getByLabel("排序因子")).toBeVisible();
+  await expect(page.getByText(/剔除：insufficient_history/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expectAccessible(page);
+
+  // 行业轮动：scope_note 逐字 + composite None + 回放曲线
+  await activateTab(page, "行业轮动");
+  await expect(
+    page.getByText("industry indices are a research anchor, not tradable"),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/composite_score = None/)).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "轮动回放资金曲线（冻结回放数值透传）" }),
+  ).toBeVisible();
+
+  // 回放与复盘：fixture 库的 daily_reviews.json_path 按 fixture 根编写，
+  // 而复盘工件按生产契约相对仓库根解析 → fail-closed 404 → MFE/MAE 区块
+  // 降级为「暂无工件 artifact is unavailable」（空态/真实聚合由单测覆盖）。
+  // 止损五基线与 walk-forward 读真实冻结工件（仓库根 data/reports/）。
+  await activateTab(page, "回放与复盘");
+  await expect(page.getByTestId("research-error-state")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByText(/stop-baseline-replay-\d{4}-\d{2}-\d{2}/),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Walk-forward 分段回测（ma5_pullback_right_side/),
+  ).toBeVisible();
+
+  // 事件日内：门状态恒 unknown + note 逐字
+  await activateTab(page, "事件日内");
+  await expect(page.getByText("事件日内族没有日更工件落盘")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("unknown").first()).toBeVisible();
+
+  // ML 就绪：红字声明 + research-only
+  await activateTab(page, "ML 就绪");
+  await expect(
+    page.getByText("模型未过 OOS 门，research-only 永不 eligible"),
+  ).toBeVisible({ timeout: 15_000 });
+
+  await assertNoMutations();
+});
+
+test("research page works on mobile viewport", async ({ page }) => {
+  await page.goto("/research");
+  await expect(page.getByRole("heading", { name: "策略族研究" })).toBeVisible();
+  await expect(page.getByLabel("排序因子")).toBeVisible({
+    timeout: 15_000,
+  });
+});

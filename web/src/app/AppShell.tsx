@@ -1,6 +1,7 @@
 import {
   BarChartOutlined,
   CalendarOutlined,
+  ExperimentOutlined,
   HomeOutlined,
   MenuFoldOutlined,
   MenuOutlined,
@@ -22,6 +23,7 @@ const navigation = [
   },
   { itemKey: "/reports", text: "历史日报", icon: <CalendarOutlined /> },
   { itemKey: "/reviews", text: "复盘", icon: <ReloadOutlined /> },
+  { itemKey: "/research", text: "策略族研究", icon: <ExperimentOutlined /> },
   { itemKey: "/data-quality", text: "数据质量", icon: <BarChartOutlined /> },
 ];
 

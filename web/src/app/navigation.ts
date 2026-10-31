@@ -21,5 +21,8 @@ export function getSelectedNavigationKey(pathname: string) {
   if (pathname === "/reports" || pathname.startsWith("/reports/")) {
     return "/reports";
   }
+  if (pathname === "/research" || pathname.startsWith("/research/")) {
+    return "/research";
+  }
   return "/";
 }

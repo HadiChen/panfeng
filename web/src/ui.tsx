@@ -10,7 +10,7 @@
  * 纪律：本层不做任何数据加工；aria-label / data-testid 原样透传。
  */
 import {
-  Alert,
+  Alert as AntAlert,
   Button as AntButton,
   DatePicker as AntDatePicker,
   Descriptions as AntDescriptions,
@@ -52,7 +52,7 @@ export function Banner({
   const alertType = type === "danger" ? "error" : type;
   if (title == null) {
     return (
-      <Alert
+      <AntAlert
         className={className}
         type={alertType}
         showIcon={false}
@@ -66,7 +66,7 @@ export function Banner({
     );
   }
   return (
-    <Alert
+    <AntAlert
       className={className}
       type={alertType}
       showIcon
@@ -121,27 +121,71 @@ export function Button({
   );
 }
 
+/* ---------------- Alert ---------------- */
+
+// antd 原生形状透传（批次 59：ResearchPage 直接用 message/description）。
+export function Alert({
+  type = "info",
+  message,
+  description,
+  showIcon,
+  children,
+  className,
+  style,
+  onClose,
+  "data-testid": dataTestId,
+}: {
+  type?: "success" | "info" | "warning" | "error";
+  message?: ReactNode;
+  description?: ReactNode;
+  showIcon?: boolean;
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+  onClose?: () => void;
+  "data-testid"?: string;
+}) {
+  return (
+    <AntAlert
+      type={type}
+      message={message ?? children}
+      description={description}
+      showIcon={showIcon}
+      className={className}
+      style={style}
+      onClose={onClose}
+      data-testid={dataTestId}
+    />
+  );
+}
+
 /* ---------------- Typography ---------------- */
 
 export const Typography = {
   Title: ({
     heading,
+    level,
     children,
     ...rest
   }: {
+    /** Semi 形状别名；antd 原生用 level。二选一。 */
     heading?: 1 | 2 | 3 | 4 | 5 | 6;
+    level?: 1 | 2 | 3 | 4 | 5;
     children?: ReactNode;
     id?: string;
     className?: string;
     style?: CSSProperties;
-  }) => (
-    <AntTypography.Title
-      level={(heading ? Math.min(heading, 5) : 5) as 1 | 2 | 3 | 4 | 5}
-      {...rest}
-    >
-      {children}
-    </AntTypography.Title>
-  ),
+  }) => {
+    const resolved = heading ?? level;
+    return (
+      <AntTypography.Title
+        level={(resolved ? Math.min(resolved, 5) : 5) as 1 | 2 | 3 | 4 | 5}
+        {...rest}
+      >
+        {children}
+      </AntTypography.Title>
+    );
+  },
   Text: ({
     type,
     children,
@@ -166,6 +210,23 @@ export const Typography = {
     >
       {children}
     </AntTypography.Text>
+  ),
+  Paragraph: ({
+    type,
+    children,
+    ...rest
+  }: {
+    type?: "secondary" | "success" | "warning" | "danger";
+    children?: ReactNode;
+    className?: string;
+    style?: CSSProperties;
+  }) => (
+    <AntTypography.Paragraph
+      {...rest}
+      type={type === "secondary" ? "secondary" : type}
+    >
+      {children}
+    </AntTypography.Paragraph>
   ),
 };
 
@@ -285,17 +346,42 @@ Descriptions.Item = DescriptionsItem;
 
 /* ---------------- Tabs ---------------- */
 
+type TabsItemsProp = React.ComponentProps<typeof AntTabs>["items"];
+
 function TabsShim({
   children,
   className,
+  type,
   defaultActiveKey,
+  activeKey,
+  onChange,
+  items,
+  destroyOnHidden,
 }: {
   children?: ReactNode;
   className?: string;
   type?: string;
   defaultActiveKey?: string;
+  /** antd 原生 items 模式：提供 items 时整体透传，不走 TabPane 解析。 */
+  items?: TabsItemsProp;
+  activeKey?: string;
+  onChange?: (key: string) => void;
+  destroyOnHidden?: boolean;
 }) {
-  const items = React.Children.toArray(children)
+  void type;
+  if (items) {
+    return (
+      <AntTabs
+        className={className}
+        defaultActiveKey={defaultActiveKey}
+        activeKey={activeKey}
+        onChange={onChange}
+        items={items}
+        destroyOnHidden={destroyOnHidden}
+      />
+    );
+  }
+  const parsedItems = React.Children.toArray(children)
     .filter(
       (
         child,
@@ -318,7 +404,7 @@ function TabsShim({
     <AntTabs
       className={className}
       defaultActiveKey={defaultActiveKey}
-      items={items}
+      items={parsedItems}
     />
   );
 }
@@ -390,6 +476,7 @@ export function Space({
   align,
   children,
   className,
+  style,
   "aria-label": ariaLabel,
   wrap,
 }: {
@@ -398,12 +485,14 @@ export function Space({
   align?: "start" | "end" | "center" | "baseline";
   children?: ReactNode;
   className?: string;
+  style?: CSSProperties;
   "aria-label"?: string;
   wrap?: boolean;
 }) {
   return (
     <AntSpace
       className={className}
+      style={style}
       orientation={vertical ? "vertical" : "horizontal"}
       align={align}
       size={
@@ -464,6 +553,7 @@ export function DatePicker({
 
 export function Select({
   optionList,
+  options,
   showClear,
   onChange,
   value,
@@ -476,8 +566,10 @@ export function Select({
   "data-testid": dataTestId,
 }: {
   optionList?: Array<{ label: ReactNode; value: string }>;
+  /** antd 原生别名，与 optionList 等价（批次 59）。 */
+  options?: Array<{ label: ReactNode; value: string }>;
   showClear?: boolean;
-  onChange?: (value: unknown) => void;
+  onChange?: (value: string) => void;
   value?: string;
   placeholder?: string;
   className?: string;
@@ -498,7 +590,7 @@ export function Select({
       value={value ?? null}
       placeholder={placeholder}
       allowClear={showClear}
-      options={optionList}
+      options={optionList ?? options}
       onChange={(next) => onChange?.(typeof next === "string" ? next : "")}
     />
   );

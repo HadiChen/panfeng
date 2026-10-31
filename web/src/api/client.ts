@@ -1,4 +1,5 @@
 import type {
+  AnomaliesResponse,
   CandidateDetail,
   DataQualityResponse,
   DecisionAccountSnapshot,
@@ -9,13 +10,20 @@ import type {
   DecisionListResponse,
   DecisionReviewHooks,
   DecisionTimeSeriesResponse,
+  EventGatesResponse,
+  FactorRankingResponse,
   HealthResponse,
   MetaResponse,
+  MfeMaeResponse,
+  MlReadinessResponse,
   ReportDetail,
   ReportFilters,
   ReportListResponse,
   ReviewDetail,
   ReviewListResponse,
+  RotationRankingResponse,
+  StopBaselineReplayResponse,
+  WalkForwardResponse,
 } from "./models";
 import { hasArrayField, isRecord } from "./models";
 
@@ -176,6 +184,85 @@ function isArrayOf(
   validator: (item: unknown) => boolean,
 ): boolean {
   return Array.isArray(value) && value.every(validator);
+}
+
+// --------------------------------------------------------------------------- //
+// 批次 59：研究族端点校验器（fail-closed：形状不符即 malformed）
+// --------------------------------------------------------------------------- //
+
+function isFactorRanking(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.as_of_date) &&
+    isArrayOf(value.rows ?? [], (row) => isRecord(row) && isString(row.thscode))
+  );
+}
+
+function isRotationRanking(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.as_of_date) &&
+    isArrayOf(
+      value.rows ?? [],
+      (row) => isRecord(row) && isString(row.thscode) && isString(row.tier),
+    )
+  );
+}
+
+function isStopBaselineReplay(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.experiment_id) &&
+    isArrayOf(
+      value.baselines ?? [],
+      (row) => isRecord(row) && isString(row.key),
+    )
+  );
+}
+
+function isWalkForward(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.strategy) &&
+    isArrayOf(
+      value.segments ?? [],
+      (row) => isRecord(row) && isString(row.label),
+    )
+  );
+}
+
+function isMlReadiness(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.as_of_date) &&
+    isString(value.model_status)
+  );
+}
+
+function isEventGates(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.source) &&
+    isArrayOf(
+      value.capabilities ?? [],
+      (row) => isRecord(row) && isString(row.id),
+    )
+  );
+}
+
+function isAnomalies(value: unknown): boolean {
+  return isRecord(value) && isString(value.date) && isRecord(value.artifact);
+}
+
+function isMfeMae(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isNumber(value.signal_count) &&
+    isArrayOf(
+      value.groups ?? [],
+      (row) => isRecord(row) && isString(row.classification),
+    )
+  );
 }
 
 async function getJson<T>(
@@ -375,4 +462,67 @@ export const dashboardApi = {
       signal,
       isDecisionTimeSeries,
     ),
+  // --------------------------------------------------------------------- //
+  // 批次 57/58：研究族 + 复盘只读端点（全部 GET）
+  // --------------------------------------------------------------------- //
+  factorRanking: (
+    params: { top?: number; sort?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const search = new URLSearchParams();
+    if (params.top !== undefined) search.set("top", String(params.top));
+    if (params.sort) search.set("sort", params.sort);
+    const query = search.toString();
+    return getJson<FactorRankingResponse>(
+      `/api/v2/research/factor-ranking${query ? `?${query}` : ""}`,
+      signal,
+      isFactorRanking,
+    );
+  },
+  rotationRanking: (
+    params: { top?: number; tier?: string } = {},
+    signal?: AbortSignal,
+  ) => {
+    const search = new URLSearchParams();
+    if (params.top !== undefined) search.set("top", String(params.top));
+    if (params.tier) search.set("tier", params.tier);
+    const query = search.toString();
+    return getJson<RotationRankingResponse>(
+      `/api/v2/research/rotation-ranking${query ? `?${query}` : ""}`,
+      signal,
+      isRotationRanking,
+    );
+  },
+  stopBaselineReplay: (signal?: AbortSignal) =>
+    getJson<StopBaselineReplayResponse>(
+      "/api/v2/research/stop-baseline-replay",
+      signal,
+      isStopBaselineReplay,
+    ),
+  walkForward: (signal?: AbortSignal) =>
+    getJson<WalkForwardResponse>(
+      "/api/v2/research/walk-forward",
+      signal,
+      isWalkForward,
+    ),
+  mlReadiness: (signal?: AbortSignal) =>
+    getJson<MlReadinessResponse>(
+      "/api/v2/research/ml-readiness",
+      signal,
+      isMlReadiness,
+    ),
+  eventGates: (signal?: AbortSignal) =>
+    getJson<EventGatesResponse>(
+      "/api/v2/research/event-gates",
+      signal,
+      isEventGates,
+    ),
+  reviewAnomalies: (signal?: AbortSignal) =>
+    getJson<AnomaliesResponse>(
+      "/api/v2/reviews/anomalies",
+      signal,
+      isAnomalies,
+    ),
+  mfeMae: (signal?: AbortSignal) =>
+    getJson<MfeMaeResponse>("/api/v2/reviews/mfe-mae", signal, isMfeMae),
 };

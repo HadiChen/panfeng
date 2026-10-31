@@ -112,4 +112,53 @@ export const dashboardQueries = {
       enabled: Boolean(reportId && thscode),
       ...manualRefreshOptions,
     }),
+  // 批次 59：策略族研究端点（只读，无自动刷新）。
+  researchFactorRanking: (params: { top?: number; sort?: string } = {}) =>
+    queryOptions({
+      queryKey: ["dashboard", "research-factor-ranking", params],
+      queryFn: ({ signal }) => dashboardApi.factorRanking(params, signal),
+      ...manualRefreshOptions,
+    }),
+  researchRotationRanking: (params: { top?: number; tier?: string } = {}) =>
+    queryOptions({
+      queryKey: ["dashboard", "research-rotation-ranking", params],
+      queryFn: ({ signal }) => dashboardApi.rotationRanking(params, signal),
+      ...manualRefreshOptions,
+    }),
+  researchStopBaselineReplay: () =>
+    queryOptions({
+      queryKey: ["dashboard", "research-stop-baseline-replay"],
+      queryFn: ({ signal }) => dashboardApi.stopBaselineReplay(signal),
+      ...manualRefreshOptions,
+    }),
+  researchWalkForward: () =>
+    queryOptions({
+      queryKey: ["dashboard", "research-walk-forward"],
+      queryFn: ({ signal }) => dashboardApi.walkForward(signal),
+      ...manualRefreshOptions,
+    }),
+  researchMlReadiness: () =>
+    queryOptions({
+      queryKey: ["dashboard", "research-ml-readiness"],
+      queryFn: ({ signal }) => dashboardApi.mlReadiness(signal),
+      ...manualRefreshOptions,
+    }),
+  researchEventGates: () =>
+    queryOptions({
+      queryKey: ["dashboard", "research-event-gates"],
+      queryFn: ({ signal }) => dashboardApi.eventGates(signal),
+      ...manualRefreshOptions,
+    }),
+  reviewAnomalies: () =>
+    queryOptions({
+      queryKey: ["dashboard", "review-anomalies"],
+      queryFn: ({ signal }) => dashboardApi.reviewAnomalies(signal),
+      ...manualRefreshOptions,
+    }),
+  reviewMfeMae: () =>
+    queryOptions({
+      queryKey: ["dashboard", "review-mfe-mae"],
+      queryFn: ({ signal }) => dashboardApi.mfeMae(signal),
+      ...manualRefreshOptions,
+    }),
 };

@@ -25,6 +25,18 @@ export type DecisionTimeSeriesResponse =
 export type TimeSeriesPoint = components["schemas"]["TimeSeriesPoint"];
 export type TimeSeriesGap = components["schemas"]["TimeSeriesGap"];
 export type TimeSeriesAction = components["schemas"]["TimeSeriesAction"];
+// 批次 58/59：研究族与复盘端点类型（openapi 生成）。
+export type FactorRankingResponse =
+  components["schemas"]["FactorRankingResponse"];
+export type RotationRankingResponse =
+  components["schemas"]["RotationRankingResponse"];
+export type StopBaselineReplayResponse =
+  components["schemas"]["StopBaselineReplayResponse"];
+export type WalkForwardResponse = components["schemas"]["WalkForwardResponse"];
+export type MlReadinessResponse = components["schemas"]["MlReadinessResponse"];
+export type EventGatesResponse = components["schemas"]["EventGatesResponse"];
+export type AnomaliesResponse = components["schemas"]["AnomaliesResponse"];
+export type MfeMaeResponse = components["schemas"]["MfeMaeResponse"];
 
 export type DecisionFilters = {
   trade_date?: string;
