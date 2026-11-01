@@ -77,11 +77,15 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
     page.getByText(/Walk-forward 分段回测（ma5_pullback_right_side/),
   ).toBeVisible();
 
-  // 事件日内：门状态恒 unknown + note 逐字
+  // 事件日内：门状态恒 unknown + note 逐字（单门对象透传，非 per-gate map）
   await activateTab(page, "事件日内");
-  await expect(page.getByText("事件日内族没有日更工件落盘")).toBeVisible({
-    timeout: 15_000,
-  });
+  // Alert 标题精确等于该串；门状态段落以其为前缀，须 exact 区分。
+  await expect(
+    page.getByText("事件日内族没有日更工件落盘", { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByText(/端点恒报 unknown，不推断已开\/未开/),
+  ).toBeVisible();
   await expect(page.getByText("unknown").first()).toBeVisible();
 
   // ML 就绪：红字声明 + research-only

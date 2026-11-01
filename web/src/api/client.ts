@@ -193,10 +193,16 @@ function isArrayOf(
 // 批次 59：研究族端点校验器（fail-closed：形状不符即 malformed）
 // --------------------------------------------------------------------------- //
 
+// 后端 as_of_date 是 str | None：存在且非 null 时才要求 string，
+// 缺日期属合法降级（页面显示 —），不判 malformed。
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || value === null || isString(value);
+}
+
 function isFactorRanking(value: unknown): boolean {
   return (
     isRecord(value) &&
-    isString(value.as_of_date) &&
+    isOptionalString(value.as_of_date) &&
     isArrayOf(value.rows ?? [], (row) => isRecord(row) && isString(row.thscode))
   );
 }
@@ -204,11 +210,9 @@ function isFactorRanking(value: unknown): boolean {
 function isRotationRanking(value: unknown): boolean {
   return (
     isRecord(value) &&
-    isString(value.as_of_date) &&
-    isArrayOf(
-      value.rows ?? [],
-      (row) => isRecord(row) && isString(row.thscode) && isString(row.tier),
-    )
+    isOptionalString(value.as_of_date) &&
+    // tier 后端可空（str | None），只有 thscode 是行身份键。
+    isArrayOf(value.rows ?? [], (row) => isRecord(row) && isString(row.thscode))
   );
 }
 
@@ -237,7 +241,7 @@ function isWalkForward(value: unknown): boolean {
 function isMlReadiness(value: unknown): boolean {
   return (
     isRecord(value) &&
-    isString(value.as_of_date) &&
+    isOptionalString(value.as_of_date) &&
     isString(value.model_status)
   );
 }

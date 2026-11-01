@@ -62,7 +62,7 @@ const STATUS_TAG_COLOR: Record<string, string> = {
 
 function StatusTag({ value }: { value: string | null | undefined }) {
   if (!value) return <span>—</span>;
-  return <Tag color={STATUS_TAG_COLOR[value] ?? "default"}>{value}</Tag>;
+  return <Tag color={STATUS_TAG_COLOR[value] ?? "grey"}>{value}</Tag>;
 }
 
 // --------------------------------------------------------------------------- //
@@ -163,10 +163,10 @@ function RotationPane() {
   if (query.isError) return <ErrorState error={query.error} />;
   const data: RotationRankingResponse = query.data;
   const replay = data.replay ?? null;
-  const tierCounts: Record<string, number> = {};
-  for (const row of data.rows ?? []) {
-    if (row.tier) tierCounts[row.tier] = (tierCounts[row.tier] ?? 0) + 1;
-  }
+  // 分层计数 = 后端 tier_counts 透传（前端零计算纪律，不自算）。
+  const tierCounts: Record<string, number> = data.tier_counts ?? {};
+  // 只画传入点（过滤非法形状，不算曲线）；react-query data 引用稳定，
+  // EChartsLine 的 effect 不会因无关 re-render 反复重建。
   const curve = (replay?.equity_curve ?? []).filter(
     (point): point is [string, number] =>
       Array.isArray(point) &&
@@ -219,9 +219,15 @@ function RotationPane() {
           <Typography.Title level={5}>轮动回放资金曲线</Typography.Title>
           <Typography.Paragraph type="secondary">
             累计收益{" "}
-            {fmt(replay.total_return ? replay.total_return * 100 : null, "%")}
+            {fmt(
+              replay.total_return == null ? null : replay.total_return * 100,
+              "%",
+            )}
             　最大回撤{" "}
-            {fmt(replay.max_drawdown ? replay.max_drawdown * 100 : null, "%")}
+            {fmt(
+              replay.max_drawdown == null ? null : replay.max_drawdown * 100,
+              "%",
+            )}
             　调仓 {replay.rebalance_count ?? "—"} 次　换手{" "}
             {fmt(replay.turnover)}
             　成交 {replay.trade_count ?? "—"} 笔
@@ -447,7 +453,12 @@ function EventGatesPane() {
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorState error={query.error} />;
   const data: EventGatesResponse = query.data;
-  const gateEntries = Object.entries(data.task_gate_status ?? {});
+  // task_gate_status 是单一门对象（status/missing_artifact_note/tasks），
+  // 不是 per-gate map——按后端 EventTaskGateStatus 形状渲染。
+  const gateStatus = data.task_gate_status ?? null;
+  const gateTaskCount = Array.isArray(gateStatus?.tasks)
+    ? gateStatus.tasks.length
+    : null;
   const rows = (data.capabilities ?? []).map((row, index) => ({
     ...row,
     key: `${row.id}-${index}`,
@@ -471,21 +482,14 @@ function EventGatesPane() {
         size="small"
         title="Task 门状态（fail-closed：全部 unknown，不推断已开/未开）"
       >
-        {gateEntries.map(([gate, status]) => {
-          const detail =
-            typeof status === "object" && status !== null
-              ? (status as { status?: string; missing_artifact_note?: string })
-              : {};
-          return (
-            <Typography.Paragraph key={gate} style={{ marginBottom: 4 }}>
-              <Tag color="grey">{detail.status ?? "unknown"}</Tag>
-              <strong>{gate}</strong>
-              {detail.missing_artifact_note
-                ? `　${detail.missing_artifact_note}`
-                : ""}
-            </Typography.Paragraph>
-          );
-        })}
+        <Typography.Paragraph style={{ marginBottom: 4 }}>
+          <Tag color="grey">{gateStatus?.status ?? "unknown"}</Tag>
+          <strong>Task 0 硬门 + Task 1-6 时间门</strong>
+          {gateStatus?.missing_artifact_note
+            ? `　${gateStatus.missing_artifact_note}`
+            : ""}
+          {gateTaskCount === null ? "" : `　已登记 task：${gateTaskCount} 条`}
+        </Typography.Paragraph>
       </Card>
       <Typography.Title level={5} style={{ marginTop: 12 }}>
         数据源能力清单（{data.capability_count ?? rows.length} 条）

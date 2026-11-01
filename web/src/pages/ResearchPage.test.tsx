@@ -199,11 +199,12 @@ const eventGatesPayload = {
       paging: "offset",
     },
   ],
+  // 照后端 EventTaskGateStatus 真实形状：单一门对象，不是 per-gate map。
   task_gate_status: {
-    task_0_hard_gate: {
-      status: "unknown",
-      missing_artifact_note: "没有日更工件落盘",
-    },
+    status: "unknown",
+    tasks: [],
+    missing_artifact_note:
+      "事件日内族没有日更工件落盘（Task 0 硬门与 Task 1-6 时间门的状态未持久化），门状态不可知，端点恒报 unknown，不推断已开/未开。",
   },
   note: "事件日内族没有日更工件落盘，门状态不可知。",
 };
@@ -357,7 +358,12 @@ describe("ResearchPage", () => {
     expect(
       await screen.findByText("事件日内族没有日更工件落盘"),
     ).toBeInTheDocument();
+    // 门状态 = 单一对象透传：status Tag + missing_artifact_note 原文
+    // （note 与 Tag/strong 同处一个元素，用正则子串匹配）。
     expect(screen.getAllByText("unknown").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/端点恒报 unknown，不推断已开\/未开/),
+    ).toBeInTheDocument();
     expect(screen.getByText("daily.bars")).toBeInTheDocument();
   });
 
