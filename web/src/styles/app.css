@@ -35,10 +35,10 @@ body {
 }
 
 .panfeng-shell .panfeng-sider {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  overflow: auto;
+  /* 侧栏随页面内容拉伸到底（flex stretch），不用 sticky 钉视口：
+     整页长图/打印时侧栏也能铺满全高。代价是长页面滚动时导航滚出视野。 */
+  height: auto;
+  overflow: visible;
 }
 
 .panfeng-mark {
