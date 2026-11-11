@@ -508,15 +508,19 @@ def scan_symbol(
         or (distance_ma20 is not None and distance_ma20 >= 8)
         or (rsi14 is not None and rsi14 >= 80)
     ):
+        # 2026-11-05 口径修正（老大拍板）：超延展不再一票否决。报告层升为
+        # watch_only 小仓试错候选；v2 链里评估全过的超延展行降级为 chase
+        # probe（starter 1/3 风险 + 紧止损）。no_chase 标志保留 —— 它仍然是
+        # 事实，只是不再是分类层面的死刑。
         return _candidate(
             row,
             daily_gate=daily_gate,
             intraday_gate=intraday_gate,
             signal_stage="acceleration_climax",
             setup=None,
-            base_classification="reject",
-            base_strength="no_chase",
-            reason_codes=("overextended", "no_chase"),
+            base_classification="watch_only",
+            base_strength="small_watch",
+            reason_codes=("overextended", "chase_probe_allowed"),
             priority=90,
         )
 
@@ -557,15 +561,17 @@ def scan_symbol(
         )
 
     if sector == "pre_launch":
+        # 2026-11-05 口径修正：pre_launch 从 watch_only 升为 tomorrow_confirm
+        # 小仓候选 —— 仍不是 today_actionable，今日执行仍要过盘中 source gate。
         return _candidate(
             row,
             daily_gate=daily_gate,
             intraday_gate=intraday_gate,
             signal_stage="pre_launch",
             setup="sector_prelaunch",
-            base_classification="watch_only",
+            base_classification="tomorrow_confirm",
             base_strength="small_watch",
-            reason_codes=("sector_prelaunch",),
+            reason_codes=("sector_prelaunch", "prelaunch_probe_candidate"),
             priority=60,
         )
 

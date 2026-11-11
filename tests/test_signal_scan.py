@@ -399,7 +399,8 @@ def test_malformed_programmatic_timestamp_fails_closed_without_crashing_report()
     assert result.source_status["daily"]["observations"][0]["checked_at"] is None
 
 
-def test_trend_breakout_overextension_is_no_chase_reject():
+def test_trend_breakout_overextension_becomes_chase_probe_watch():
+    """2026-11-05 口径：超延展不再是 reject，而是小仓试错候选（watch_only）。"""
     result = scan_symbol(
         base_row(
             market_regime="trend",
@@ -414,10 +415,12 @@ def test_trend_breakout_overextension_is_no_chase_reject():
         daily_gate=ready_daily(),
         intraday_gate=ready_intraday(),
     )
-    assert result.classification == "reject"
+    assert result.classification == "watch_only"
     assert result.signal_stage == "acceleration_climax"
-    assert result.action_strength == "no_chase"
+    assert result.action_strength == "small_watch"
     assert result.no_chase is True
+    assert "overextended" in result.reason_codes
+    assert "chase_probe_allowed" in result.reason_codes
     assert result.entry_band is None
 
 
@@ -428,12 +431,15 @@ def test_no_chase_flag_can_never_coexist_with_actionable_classification():
         intraday_gate=ready_intraday(),
     )
     assert result.no_chase is True
-    assert result.classification == "reject"
-    assert result.action_strength == "no_chase"
+    # 2026-11-05 口径：超延展从 reject 升为 watch_only，但仍不许是可执行分类。
+    assert result.classification == "watch_only"
+    assert result.action_strength == "small_watch"
     assert result.entry_band is None
 
 
-def test_prelaunch_sector_is_watch_only_without_promoting_to_actionable():
+def test_prelaunch_sector_is_tomorrow_confirm_small_candidate():
+    """2026-11-05 口径：pre_launch 升为小仓候选（tomorrow_confirm），
+    但仍不是 today_actionable —— 小仓候选 ≠ 今日可执行。"""
     result = scan_symbol(
         base_row(
             sector_stage="pre_launch",
@@ -445,9 +451,10 @@ def test_prelaunch_sector_is_watch_only_without_promoting_to_actionable():
         daily_gate=ready_daily(),
         intraday_gate=ready_intraday(),
     )
-    assert result.classification == "watch_only"
+    assert result.classification == "tomorrow_confirm"
     assert result.signal_stage == "pre_launch"
     assert result.action_strength == "small_watch"
+    assert "prelaunch_probe_candidate" in result.reason_codes
 
 
 def test_technology_repair_is_observation_only():
@@ -590,8 +597,10 @@ def test_actionable_cap_is_applied_after_global_priority_ranking():
 
 
 def test_rejects_do_not_crowd_actionable_or_watch_candidates_out_of_top_five():
+    # 2026-11-05 口径后超延展行是 watch_only 候选而不是 reject，会让位给
+    # 更高优先级候选 —— 本测试用真正的 reject（板块退潮）保住原意。
     rejects = [
-        base_row(code=f"00000{index}.SZ", distance_ma20_pct=15.0)
+        base_row(code=f"00000{index}.SZ", sector_stage="retreat")
         for index in range(1, 6)
     ]
     useful = [
@@ -675,8 +684,9 @@ def test_prelaunch_sector_cannot_be_promoted_by_breakout_rule():
         daily_gate=ready_daily(),
         intraday_gate=ready_intraday(),
     )
-    assert result.classification == "watch_only"
+    assert result.classification == "tomorrow_confirm"
     assert result.signal_stage == "pre_launch"
+    assert "prelaunch_probe_candidate" in result.reason_codes
 
 
 @pytest.mark.parametrize(

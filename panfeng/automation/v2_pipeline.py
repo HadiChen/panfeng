@@ -255,16 +255,32 @@ def build_v2_candidates_from_signal_input(
             else:
                 reason_codes.extend(confirmation.reason_codes)
 
+        levels = compute_risk_levels(row, setup=setup.value)
+        # 2026-11-05 口径修正（补 11-11 可达性修复）：超延展不再一票否决。
+        # 真实行情里超延展最常表现为 close > trigger*1.03，评估层会打
+        # ``price_extended_no_chase`` 并把 status 判成 reject/watch，这会让
+        # 原先要求 ``status == signal`` 的 chase probe 分支在真实数据上不可达。
+        # 只放行「评估层 reason 全为超延展自身」且 setup 成立的行；
+        # veto:* / condition_failed:* / t1_context_missing / 缺证据 / 缺 setup
+        # 一律不救，保持 fail-closed。
+        extension_only_reasons = frozenset({"no_chase", "price_extended_no_chase"})
+        extension_only = (
+            evaluation.status != "signal"
+            and bool(evaluation.reason_codes)
+            and all(code in extension_only_reasons for code in evaluation.reason_codes)
+            and setup is not SetupType.WATCH_OR_REJECT
+        )
+        effective_signal = evaluation.status == "signal" or extension_only
         classification = (
             "starter_only"
-            if evaluation.status == "signal" and starter_setup and not confirmed_starter
+            if effective_signal and starter_setup and not confirmed_starter
             else "confirmed_entry"
-            if evaluation.status == "signal" and not early_window
+            if effective_signal and not early_window
             else "starter_only"
-            if evaluation.status == "signal"
+            if effective_signal
             else "watch_only"
         )
-        if evaluation.status == "signal" and early_window:
+        if effective_signal and early_window:
             # TODO 225: an early session window has not accumulated enough
             # intraday evidence for a confirmed entry - only a starter above
             # an explicit trigger may act, anything else stays a watch.
@@ -277,6 +293,31 @@ def build_v2_candidates_from_signal_input(
             ):
                 classification = "watch_only"
                 reason_codes.append("early_window_no_trigger_above")
+        # 2026-11-05 口径修正（老大拍板）：超延展（no_chase）不再一票否决。
+        # 评估层全过（signal）且仅超延展的行降级为追高试错仓（chase probe）：
+        # starter 1/3 风险 + 名义上限（10% 跌停打满 = 一个 risk_budget），
+        # 失效位收紧到 MA5×0.99（复用 levels.py 既有 0.99 下乘数），进场带
+        # (MA5, close]。其余 gate（VWAP/板块同步/市场风向/早窗证据）原样生效；
+        # 早窗证据不足（watch_only）不试探错 —— 缺证据不许当成已通过。
+        chase_probe = False
+        probe_invalidation: float | None = None
+        if effective_signal and levels["no_chase"] is True:
+            _probe_close = _plain_number(row.get("close"))
+            _probe_ma5 = _plain_number(row.get("ma5"))
+            if (
+                _probe_close is not None
+                and _probe_ma5 is not None
+                and _probe_ma5 < _probe_close
+            ):
+                chase_probe = True
+                probe_invalidation = round(_probe_ma5 * 0.99, 4)
+        probe_applied = chase_probe and classification in {
+            "confirmed_entry",
+            "starter_only",
+        }
+        if probe_applied:
+            classification = "starter_only"
+            reason_codes.append("chase_probe_starter")
         # Hard invalidation (or a breached one) is an explicit reject regardless
         # of the account-action classification above.
         hard_invalidation = bool(row.get("hard_invalidation")) or bool(
@@ -299,7 +340,9 @@ def build_v2_candidates_from_signal_input(
             "structure_transition": decision.transition,
             "structure_rule": decision.winning_rule,
             "trigger_price": row.get("structure_trigger_price"),
-            "invalidation_price": row.get("invalidation_price"),
+            "invalidation_price": (
+                probe_invalidation if probe_applied else row.get("invalidation_price")
+            ),
             # Volatility, carried through so sizing can tell a stop inside the
             # noise band from one that has real room (P1-2).  Absent when the
             # data layer could not produce it; sizing then says so rather than
@@ -331,10 +374,15 @@ def build_v2_candidates_from_signal_input(
             "t1_overnight_plan": (
                 {
                     "rule": "exit_on_invalidation_breach",
-                    "invalidation_price": row.get("invalidation_price"),
+                    "invalidation_price": (
+                        probe_invalidation
+                        if probe_applied
+                        else row.get("invalidation_price")
+                    ),
                     "scope": "starter_only",
                 }
-                if evaluation.status == "signal" and (starter_setup or early_window)
+                if evaluation.status == "signal"
+                and (starter_setup or early_window or probe_applied)
                 else None
             ),
             # Present only when a confirmed stage actually ran the add-on gate;
@@ -370,11 +418,27 @@ def build_v2_candidates_from_signal_input(
         # the v2 chain computed one - so the buy side reached ActionPlan with
         # no levels at all and was refused with
         # ``required_action_levels_missing`` every single run.
-        levels = compute_risk_levels(row, setup=setup.value)
+        # levels 已在评估前计算（探针判定需要 no_chase）；此处只做挂载。
         candidate["entry_band"] = levels["entry_band"]
         candidate["no_chase"] = levels["no_chase"]
         candidate["chase_forbidden_above"] = levels["chase_forbidden_above"]
         candidate["missed_low_risk_entry"] = levels["missed_low_risk_entry"]
+        if probe_applied:
+            # 追高试错仓：band 纪律被显式替换为有界风险。进场带锚在
+            # (MA5, close]，执行层 worst case 就是现价；chase_forbidden_above
+            # 保留展示超延展事实，但不再进 no_chase 否决（理由码留痕）。
+            # probe_applied 蕴含 close/ma5 均为有限数且 ma5 < close（探针判定）。
+            _probe_ma5 = _plain_number(row.get("ma5"))
+            _probe_close = _plain_number(row.get("close"))
+            if _probe_ma5 is None or _probe_close is None:
+                raise ValueError("chase probe applied without measurable close/ma5")
+            candidate["entry_band"] = {
+                "low": round(_probe_ma5, 4),
+                "high": round(_probe_close, 4),
+            }
+            candidate["no_chase"] = False
+            candidate["chase_probe"] = True
+            candidate["position_scale"] = "chase_probe_third"
         # An explicit level in the row wins over a derived one: the row is what
         # the risk layer actually assessed, and second-guessing it here would
         # make the report disagree with the assessment that produced it.
@@ -382,9 +446,13 @@ def build_v2_candidates_from_signal_input(
             row["pressure"] if row.get("pressure") is not None else levels["pressure"]
         )
         candidate["invalidation"] = (
-            row["invalidation_price"]
-            if row.get("invalidation_price") is not None
-            else levels["invalidation"]
+            probe_invalidation
+            if probe_applied
+            else (
+                row["invalidation_price"]
+                if row.get("invalidation_price") is not None
+                else levels["invalidation"]
+            )
         )
         code = row.get("code")
         if sector_by_symbol and isinstance(code, str):
@@ -1455,6 +1523,13 @@ def _size_candidate(
         # gate; the starter exists to be wrong cheaply, not to front-run the
         # confirmed size.
         by_risk = by_risk / Decimal(3)
+        if candidate.get("chase_probe") is True:
+            # 2026-11-05 口径：追高试错仓名义上限 = risk_budget × 10，
+            # 即 10% 跌停打满也只亏一个单笔风险预算。紧止损把按风险算出
+            # 的股数放大，名义上限把"试错"的钱袋住 —— 风险和名义双有界。
+            by_notional = (risk_budget * Decimal(10)) / Decimal(str(price))
+            if by_notional < by_risk:
+                by_risk = by_notional
     elif candidate.get("setup_type") == "trend_reclaim_vwap":
         # TODO 218: a trend-reclaim follow sizes strictly below a pullback
         # confirm - the reclaim has one fewer piece of structure behind it.
