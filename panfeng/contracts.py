@@ -43,6 +43,7 @@ class StructureStage(StrEnum):
     COMPRESSION_TURN = "compression_turn"
     PRELAUNCH_TURN = "prelaunch_turn"
     TREND_RECLAIM = "trend_reclaim"
+    TREND_PULLBACK = "trend_pullback"
     TREND_EXTENSION = "trend_extension"
     BREAKDOWN = "breakdown"
     UNKNOWN = "unknown"

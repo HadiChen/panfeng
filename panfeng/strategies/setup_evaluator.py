@@ -175,6 +175,10 @@ SETUP_STRUCTURE_MAP: dict[str, "SetupType"] = {
     "prelaunch_turn": SetupType.REVERSAL_STARTER,
     "trend_extension": SetupType.BREAKOUT_FOLLOW,
     "trend_reclaim": SetupType.TREND_RECLAIM_VWAP,
+    # 2026-11-11 结构规则空洞修复：MA60 仍上行时的趋势内回踩，走的是
+    # 「回踩确认」而不是「突破跟随」或「VWAP 收复」。这里只改路由，
+    # MA_PULLBACK_CONFIRM 的 required/veto/条件门禁一格不放宽。
+    "trend_pullback": SetupType.MA_PULLBACK_CONFIRM,
     # Base building *is* the MA20-support context: price holding at/above a
     # flat MA20 while the long average still falls.  Whether the row actually
     # earns the setup is the evaluator's job (VWAP reclaim, no new low,

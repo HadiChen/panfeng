@@ -139,7 +139,30 @@ def test_structure_classifier_prioritizes_hard_invalidation_and_propagates_unkno
 
     unknown = classify_structure(_row(ma60_slope_pct_5d="unknown"))
     assert unknown.stage is StructureStage.UNKNOWN
-    assert unknown.winning_rule == "unknown"
+    assert unknown.winning_rule == "missing_required:ma60_slope_pct_5d"
+
+
+def test_structure_classifier_marks_missing_required_field_as_chain_defect():
+    row = _row()
+    del row["close"]
+    decision = classify_structure(row)
+    assert decision.stage is StructureStage.UNKNOWN
+    assert decision.transition == "unknown"
+    assert decision.winning_rule == "missing_required:close"
+
+
+def test_structure_classifier_marks_non_numeric_required_field_as_chain_defect():
+    decision = classify_structure(_row(ma5=True))
+    assert decision.stage is StructureStage.UNKNOWN
+    assert decision.transition == "unknown"
+    assert decision.winning_rule == "non_numeric:ma5"
+
+
+def test_structure_classifier_marks_invalid_trade_date_as_chain_defect():
+    decision = classify_structure(_row(trade_date="2026/09/03"))
+    assert decision.stage is StructureStage.UNKNOWN
+    assert decision.transition == "unknown"
+    assert decision.winning_rule == "invalid_trade_date"
 
 
 def test_intraday_path_does_not_rewrite_daily_structure_stage():
@@ -274,3 +297,90 @@ def test_row_matching_no_stage_classifies_unknown_not_downtrend():
     )
     assert decision.stage is StructureStage.UNKNOWN
     assert decision.winning_rule == "unknown"
+
+
+def test_trend_pullback_closes_the_right_side_rule_gap():
+    """三条均线斜率全 up 的趋势里回踩到 MA5 下方、仍守住 MA20。
+
+    旧规则互斥：``_is_trend_extension`` 要 ``close > ma5``，
+    ``_is_trend_reclaim`` 要 MA60 斜率 ∈ {flat, down}，于是这类教科书级
+    回踩两边都不收，静默落 ``unknown`` → 路由到 ``watch_or_reject``。
+    2026-11-11 诊断里 56 行 unknown 主要就是这一族。
+    """
+    decision = classify_structure(
+        _row(
+            close=103.0,
+            ma5=105.0,
+            ma20=100.0,
+            ma60=95.0,
+            ma5_slope_pct_5d=0.80,
+            ma20_slope_pct_5d=0.45,
+            ma60_slope_pct_5d=0.20,
+            invalidation_price=90.0,
+        )
+    )
+    assert decision.stage is StructureStage.TREND_PULLBACK
+    assert decision.winning_rule == "trend_pullback"
+
+
+def test_trend_pullback_does_not_swallow_other_stages():
+    # 站在 MA5 之上仍是 trend_extension —— 新规则不得抢它的优先级。
+    extension = classify_structure(
+        _row(
+            close=112.0,
+            ma5=108.0,
+            ma20=104.0,
+            ma60=100.0,
+            ma5_slope_pct_5d=0.80,
+            ma20_slope_pct_5d=0.45,
+            ma60_slope_pct_5d=0.20,
+            invalidation_price=90.0,
+        )
+    )
+    assert extension.stage is StructureStage.TREND_EXTENSION
+    assert extension.winning_rule == "trend_extension"
+
+    # MA60 走平/下行仍是 trend_reclaim（原有判据不受影响）。
+    reclaim = classify_structure(
+        _row(
+            close=106.0,
+            ma5=104.0,
+            ma20=101.0,
+            ma60=105.0,
+            ma5_slope_pct_5d=0.45,
+            ma20_slope_pct_5d=0.20,
+            ma60_slope_pct_5d=-0.05,
+            invalidation_price=90.0,
+        )
+    )
+    assert reclaim.stage is StructureStage.TREND_RECLAIM
+
+    # 跌破失效位仍是 hard_breakdown，哪怕均线还是多头排列。
+    breakdown = classify_structure(
+        _row(
+            close=89.0,
+            ma5=105.0,
+            ma20=100.0,
+            ma60=95.0,
+            ma5_slope_pct_5d=0.80,
+            ma20_slope_pct_5d=0.45,
+            ma60_slope_pct_5d=0.20,
+            invalidation_price=90.0,
+        )
+    )
+    assert breakdown.stage is StructureStage.BREAKDOWN
+
+    # 回踩过深、连 MA20 都失守，不归 pullback，仍 fail-closed unknown。
+    deep = classify_structure(
+        _row(
+            close=98.0,
+            ma5=105.0,
+            ma20=100.0,
+            ma60=95.0,
+            ma5_slope_pct_5d=0.80,
+            ma20_slope_pct_5d=0.45,
+            ma60_slope_pct_5d=0.20,
+            invalidation_price=90.0,
+        )
+    )
+    assert deep.stage is StructureStage.UNKNOWN

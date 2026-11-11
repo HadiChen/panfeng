@@ -164,6 +164,7 @@ _SETUP_METADATA: dict[SetupType, dict[str, object]] = {
         "family": "trend_structure",
         "candidate_rules": (
             "route: trend_reclaim with MA5 pullback proximity (|close/ma5-1| <= 2%)",
+            "route: trend_pullback (MA60 still rising, close <= ma5 and > ma20)",
         ),
         "invalidation_policy": ("invalidation_price", "failed_reclaim"),
         "validation_status": ValidationStatus.UNVALIDATED.value,

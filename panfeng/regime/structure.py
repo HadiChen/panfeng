@@ -41,11 +41,16 @@ def classify_structure(
         "ma60_slope_pct_5d",
         "ma_convergence_score",
     )
-    if any(_missing_required(row.get(field)) for field in required):
+    # 链路残缺留痕：必填字段缺失/非数值时 stage 仍为 UNKNOWN（fail-closed
+    # 行为不变），但 winning_rule 用 ``missing_required:``/``non_numeric:``
+    # 前缀把「输入链断了」与「真·无规则匹配」区分开——否则调用方看到
+    # unknown 无法判断是数据残缺还是规则未命中（批次 36 池工具踩过）。
+    missing = [field for field in required if _missing_required(row.get(field))]
+    if missing:
         return StructureDecision(
             stage=StructureStage.UNKNOWN,
             transition="unknown",
-            winning_rule="unknown",
+            winning_rule=f"missing_required:{missing[0]}",
             rejected_alternatives=(),
         )
     trade_date_text = str(row.get("trade_date"))
@@ -53,25 +58,20 @@ def classify_structure(
         return StructureDecision(
             stage=StructureStage.UNKNOWN,
             transition="unknown",
-            winning_rule="unknown",
+            winning_rule="invalid_trade_date",
             rejected_alternatives=(),
         )
 
-    resolved = (
-        _number(row.get("close")),
-        _number(row.get("ma5")),
-        _number(row.get("ma20")),
-        _number(row.get("ma60")),
-        _number(row.get("ma5_slope_pct_5d")),
-        _number(row.get("ma20_slope_pct_5d")),
-        _number(row.get("ma60_slope_pct_5d")),
-        _number(row.get("ma_convergence_score")),
-    )
-    if any(value is None for value in resolved):
+    numeric_fields = required[1:]
+    resolved = tuple(_number(row.get(field)) for field in numeric_fields)
+    non_numeric = [
+        field for field, value in zip(numeric_fields, resolved) if value is None
+    ]
+    if non_numeric:
         return StructureDecision(
             stage=StructureStage.UNKNOWN,
             transition="unknown",
-            winning_rule="unknown",
+            winning_rule=f"non_numeric:{non_numeric[0]}",
             rejected_alternatives=(),
         )
     (
@@ -98,6 +98,12 @@ def classify_structure(
         (
             "trend_extension",
             _is_trend_extension(
+                close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope
+            ),
+        ),
+        (
+            "trend_pullback",
+            _is_trend_pullback(
                 close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope
             ),
         ),
@@ -186,7 +192,7 @@ def adapt_structure_stage_to_legacy_sector_stage(
         return "retreat"
     if resolved in {StructureStage.COMPRESSION_TURN, StructureStage.PRELAUNCH_TURN}:
         return "pre_launch"
-    if resolved is StructureStage.TREND_RECLAIM:
+    if resolved in {StructureStage.TREND_RECLAIM, StructureStage.TREND_PULLBACK}:
         return "right_side_confirmed"
     if _is_legacy_climax(close=close, ma20=ma20, rsi14=rsi14):
         return "acceleration_climax"
@@ -262,6 +268,35 @@ def _is_trend_extension(
 ) -> bool:
     return (
         close > ma5 > ma20 > ma60
+        and slope_state(ma5_slope, window="ma5") == "up"
+        and slope_state(ma20_slope, window="ma20") == "up"
+        and slope_state(ma60_slope, window="ma60") == "up"
+    )
+
+
+def _is_trend_pullback(
+    close: float,
+    ma5: float,
+    ma20: float,
+    ma60: float,
+    ma5_slope: float,
+    ma20_slope: float,
+    ma60_slope: float,
+) -> bool:
+    """趋势内回踩：MA60 仍在上行的多头趋势里，价格回落到 MA5 下方。
+
+    2026-11-11 结构规则空洞修复：``_is_trend_extension`` 只收
+    ``close > ma5``，``_is_trend_reclaim`` 把 MA60 斜率钉在 {flat, down}，
+    两条右侧规则互斥，于是「三线斜率全 up + 均线多头排列 + 回踩到 MA5
+    下方」静默落 ``unknown``，32 日冻结样本里 56 行因此从未进入条件评估。
+
+    本规则只补分类空洞，不放宽任何门禁：仍要求守住 MA20、均线多头排列、
+    三线斜率全 up；跌破 MA20 的深回踩、破位、趋势走坏一律不收。判成
+    ``trend_pullback`` 后仍要过 MA_PULLBACK_CONFIRM 的 required/veto/条件。
+    """
+    return (
+        ma5 > ma20 > ma60
+        and ma20 < close <= ma5
         and slope_state(ma5_slope, window="ma5") == "up"
         and slope_state(ma20_slope, window="ma20") == "up"
         and slope_state(ma60_slope, window="ma60") == "up"
@@ -399,6 +434,7 @@ def _stage_from_rule(rule_name: str) -> StructureStage:
         "hard_breakdown": StructureStage.BREAKDOWN,
         "trend_extension": StructureStage.TREND_EXTENSION,
         "trend_reclaim": StructureStage.TREND_RECLAIM,
+        "trend_pullback": StructureStage.TREND_PULLBACK,
         "prelaunch_turn": StructureStage.PRELAUNCH_TURN,
         "compression_turn": StructureStage.COMPRESSION_TURN,
         "base_building": StructureStage.BASE_BUILDING,

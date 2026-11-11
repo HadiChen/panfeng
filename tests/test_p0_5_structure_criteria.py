@@ -8,6 +8,8 @@
   放宽到 4.5 且必须量能萎缩；
 - breakdown：决策失效位即时触发不变；密集区下沿失守且前日收盘同在其下
   （无法站回）构成第二层级；单日插针不算，MA20/MA60 失守留给 downtrend。
+- trend_pullback（2026-11-11 补）：MA60 仍上行的多头趋势内回踩，
+  要求 ma5 > ma20 > ma60、ma20 < close <= ma5、三条斜率全 up。
 """
 
 from panfeng.contracts import StructureStage
@@ -227,3 +229,33 @@ def test_extended_fields_flatten_previous_macd_histogram():
     )
     assert "macd_histogram_prev" in fields
     assert isinstance(fields["macd_histogram_prev"], float)
+
+
+# --------------------------------------------------------------------------- #
+# 2026-11-11: trend_pullback（右侧规则互斥补洞）
+# --------------------------------------------------------------------------- #
+
+
+def test_trend_pullback_requires_rising_ma60_and_ma20_support():
+    """MA60 仍上行 + 守住 MA20 才叫趋势内回踩，其余各归原主。"""
+    common = {
+        "close": 103.0,
+        "ma5": 105.0,
+        "ma20": 100.0,
+        "ma60": 95.0,
+        "ma5_slope_pct_5d": 0.80,
+        "ma20_slope_pct_5d": 0.45,
+        "invalidation_price": 90.0,
+    }
+
+    # MA60 斜率 up（阈值 >= +0.10）：回踩到 MA5 下方、守住 MA20。
+    rising = classify_structure(_row(ma60_slope_pct_5d=0.20, **common))
+    assert rising.stage is StructureStage.TREND_PULLBACK
+
+    # MA60 走平（|slope| < 0.10）：属于 trend_reclaim 定义域，不被抢走。
+    flat = classify_structure(_row(ma60_slope_pct_5d=0.00, **common))
+    assert flat.stage is StructureStage.TREND_RECLAIM
+
+    # 连 MA20 都失守的深回踩不收，仍 fail-closed unknown。
+    deep = classify_structure(_row(ma60_slope_pct_5d=0.20, **{**common, "close": 98.0}))
+    assert deep.stage is StructureStage.UNKNOWN

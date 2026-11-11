@@ -35,7 +35,33 @@ def test_ma5_pullback_context_routes_trend_reclaim_to_ma_pullback():
 def test_base_building_routes_to_ma20_support_reclaim():
     assert route_setup("base_building", {}) is SetupType.MA20_SUPPORT_RECLAIM
     assert structures_for_setup(SetupType.MA20_SUPPORT_RECLAIM) == ("base_building",)
-    assert structures_for_setup(SetupType.MA_PULLBACK_CONFIRM) == ("trend_reclaim",)
+    assert structures_for_setup(SetupType.MA_PULLBACK_CONFIRM) == (
+        "trend_pullback",
+        "trend_reclaim",
+    )
+
+
+def test_trend_pullback_routes_to_ma_pullback_but_stays_fail_closed():
+    """2026-11-11 结构规则空洞修复：新形态进严格评估，gate 一格不放宽。
+
+    缺日内分钟证据（intraday_vwap / last_above_intraday_vwap /
+    new_low_15m / new_low_30m）时仍必须 fail-closed，绝不产出 signal。
+    """
+    features = {
+        "structure_stage": "trend_pullback",
+        "close": 103.0,
+        "ma5": 105.0,
+        "ma20": 100.0,
+        "ma60": 95.0,
+        "ma5_slope_pct_5d": 0.80,
+        "ma20_slope_pct_5d": 0.45,
+        "invalidation_price": 90.0,
+    }
+    assert route_setup("trend_pullback", features) is SetupType.MA_PULLBACK_CONFIRM
+    assert "trend_pullback" in structures_for_setup(SetupType.MA_PULLBACK_CONFIRM)
+    evaluation = evaluate_setup(SetupType.MA_PULLBACK_CONFIRM, features, t1_context=T1)
+    assert not evaluation.has_signal
+    assert any(code.startswith("missing_required:") for code in evaluation.reason_codes)
 
 
 # ------------------------------------------------- ma_pullback_confirm (212)

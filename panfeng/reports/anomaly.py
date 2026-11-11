@@ -51,7 +51,7 @@ SELL_ACTION_TYPES: frozenset[str] = SELL_DIRECTION_ACTIONS | {
 
 #: 观测到的结构阶段里的"多头叙事"阶段：价格跌破失效位时这些阶段不应维持。
 CONSTRUCTIVE_STAGES: frozenset[str] = frozenset(
-    {"prelaunch_turn", "trend_extension", "trend_reclaim"}
+    {"prelaunch_turn", "trend_extension", "trend_reclaim", "trend_pullback"}
 )
 
 _REASON_PREFIX = "condition_failed:"

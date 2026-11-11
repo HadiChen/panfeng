@@ -14,6 +14,7 @@ from panfeng.contracts import (
     ConflictClassification,
     CandidateClassification,
     DecisionStatus,
+    EvidenceKind,
     EvidenceStatus,
     SignalEvidence,
     RiskOverlay,
@@ -52,6 +53,7 @@ def test_canonical_object_types_and_enums_are_stable():
         "compression_turn",
         "prelaunch_turn",
         "trend_reclaim",
+        "trend_pullback",
         "trend_extension",
         "breakdown",
         "unknown",
@@ -128,7 +130,7 @@ def test_canonical_object_types_and_enums_are_stable():
 def test_signal_evidence_requires_valid_provenance_and_preserves_unknown():
     evidence = SignalEvidence(
         evidence_id="sector-breadth-1",
-        kind="sector",
+        kind=EvidenceKind.SECTOR,
         status=EvidenceStatus.UNKNOWN,
         as_of=datetime(2026, 9, 2, 9, 30, tzinfo=UTC),
         generated_at=datetime(2026, 9, 2, 9, 35, tzinfo=UTC),
