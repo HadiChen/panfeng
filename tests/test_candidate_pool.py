@@ -384,3 +384,52 @@ def test_pool_artifact_is_observation_only_and_frozen(tmp_path):
         )
     with pytest.raises(CandidatePoolBlockedError, match="action-like"):
         validate_pool_is_observation_only(dict(payload, buy={"price": 1.0}))
+
+
+def test_history_features_row_carries_close_for_structure_admission(tmp_path):
+    """批次 36 池工具 L3 输入行必须带 close（snapshot 不产出它）。
+
+    缺 close 时 ``classify_structure`` 只能返回 unknown（链路残缺标记），
+    结构准入将永远拒绝所有人——即使换手/强信号层全部通过。
+    """
+    import importlib
+
+    from panfeng.regime.structure import classify_structure
+    from panfeng.storage.duckdb_store import DuckDBStore
+
+    module = importlib.import_module("tools.build_candidate_pool")
+    db_name = "pool.duckdb"
+    # 爬升序列：平价序列是退化输入，特征构建器会把 ma60 斜率标为 unknown
+    # 哨兵（与链路残缺无关），无法验证本契约。
+    closes = [round(10.0 + 0.05 * day, 4) for day in range(70)]
+    from datetime import timedelta
+
+    trade_dates = [date(2026, 8, 1) + timedelta(days=i) for i in range(70)]
+    with DuckDBStore(tmp_path / db_name) as store:
+        for i, close_value in enumerate(closes):
+            store.connection.execute(
+                """INSERT INTO daily_bars
+                (thscode, trade_date, open, high, low, close, volume, turnover,
+                 source, adjust, ingested_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
+                [
+                    "600000.SH",
+                    trade_dates[i].isoformat(),
+                    close_value - 0.1,
+                    close_value + 0.1,
+                    close_value - 0.2,
+                    close_value,
+                    100,
+                    1000.0,
+                    "hithink",
+                    "none",
+                ],
+            )
+    history = module._history_features(tmp_path, db_name, "600000.SH", AS_OF)
+    assert history, "70 根日线必须产出特征行"
+    row = history[-1]
+    assert row["close"] == pytest.approx(closes[-1])
+    decision = classify_structure(row)
+    assert not decision.winning_rule.startswith("missing_required:")
+    assert not decision.winning_rule.startswith("non_numeric:")
+    assert not decision.winning_rule.startswith("invalid_")

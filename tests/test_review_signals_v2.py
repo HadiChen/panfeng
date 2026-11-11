@@ -186,17 +186,17 @@ def test_adapt_v2_report_builds_fixed_watchlist_from_watchlist_config(
     report = _v2_report(
         "2026-10-13",
         "2026-10-13-close-20261013T093203000000Z",
-        [_v2_candidate("000426.SZ"), _v2_candidate("159652.SZ")],
+        [_v2_candidate("000538.SZ"), _v2_candidate("159652.SZ")],
     )
     adapted = module.adapt_v2_report(report, project_root=tmp_path)
     assert adapted["trade_date"] == "2026-10-13"
     # v1 引擎从 opportunity_pool.candidates 读候选：映射自 strategy_candidates。
     assert [c["code"] for c in adapted["opportunity_pool"]["candidates"]] == [
-        "000426.SZ",
+        "000538.SZ",
         "159652.SZ",
     ]
     types = {row["code"]: row["asset_type"] for row in adapted["fixed_watchlist"]}
-    assert types["000426.SZ"] == "stock"
+    assert types["000538.SZ"] == "stock"
     assert types["159652.SZ"] == "etf"
 
 
@@ -223,7 +223,7 @@ def test_scan_generates_review_for_due_report(
         monkeypatch,
         tmp_path,
         realized_bars={
-            "000426.SZ": [
+            "000538.SZ": [
                 _bar(
                     date(2026, 10, 14), open_price=12.1, high=12.9, low=12.0, close=12.7
                 )
@@ -233,7 +233,7 @@ def test_scan_generates_review_for_due_report(
     report = _v2_report(
         "2026-10-13",
         "2026-10-13-close-20261013T093203000000Z",
-        [_v2_candidate("000426.SZ")],
+        [_v2_candidate("000538.SZ")],
     )
     run_dir = _write_run_dir(
         tmp_path, "2026-10-13", "2026-10-13-close-20261013T093203000000Z", report
@@ -262,7 +262,7 @@ def test_scan_skips_report_window_not_due(
     report = _v2_report(
         "2026-10-13",
         "2026-10-13-close-20261013T093203000000Z",
-        [_v2_candidate("000426.SZ")],
+        [_v2_candidate("000538.SZ")],
     )
     run_dir = _write_run_dir(
         tmp_path, "2026-10-13", "2026-10-13-close-20261013T093203000000Z", report
@@ -284,7 +284,7 @@ def test_scan_is_idempotent_when_review_exists(
         monkeypatch,
         tmp_path,
         realized_bars={
-            "000426.SZ": [
+            "000538.SZ": [
                 _bar(
                     date(2026, 10, 14), open_price=12.1, high=12.9, low=12.0, close=12.7
                 )
@@ -294,7 +294,7 @@ def test_scan_is_idempotent_when_review_exists(
     report = _v2_report(
         "2026-10-13",
         "2026-10-13-close-20261013T093203000000Z",
-        [_v2_candidate("000426.SZ")],
+        [_v2_candidate("000538.SZ")],
     )
     run_dir = _write_run_dir(
         tmp_path, "2026-10-13", "2026-10-13-close-20261013T093203000000Z", report
@@ -316,7 +316,7 @@ def test_scan_rejects_non_research_only_report(
     report = _v2_report(
         "2026-10-13",
         "2026-10-13-close-20261013T093203000000Z",
-        [_v2_candidate("000426.SZ")],
+        [_v2_candidate("000538.SZ")],
         research_only=False,
     )
     _write_run_dir(
@@ -343,7 +343,7 @@ def test_scan_marks_undated_window_as_not_due(
     report = _v2_report(
         "2026-10-14",
         "2026-10-14-close-20261014T093210000000Z",
-        [_v2_candidate("000426.SZ", trade_date="2026-10-14")],
+        [_v2_candidate("000538.SZ", trade_date="2026-10-14")],
     )
     run_dir = _write_run_dir(
         tmp_path, "2026-10-14", "2026-10-14-close-20261014T093210000000Z", report

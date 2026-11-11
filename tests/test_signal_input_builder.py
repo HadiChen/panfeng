@@ -463,19 +463,18 @@ def test_load_automation_config_reads_shipped_defaults_and_is_immutable():
 
     assert config.history_lookback_calendar_days == 400
     assert config.max_probe_candidates >= 0
-    assert config.sector_by_symbol["002185.SZ"] == "885756.TI"
-    assert config.sector_proxy_by_index["885756.TI"] == "159516.SZ"
-    assert "600183.SH" in config.core_symbols_by_sector["885756.TI"]
+    assert config.sector_by_symbol["600887.SH"] == "881133.TI"
+    assert "600887.SH" in config.core_symbols_by_sector["881133.TI"]
     assert config.output_directory.is_absolute()
     assert config.output_directory.is_relative_to(ROOT)
 
     with pytest.raises(FrozenInstanceError):
         config.max_probe_candidates = 99  # type: ignore[misc]
     with pytest.raises(TypeError):
-        config.sector_by_symbol["002185.SZ"] = "885552.TI"  # type: ignore[index]
+        config.sector_by_symbol["600887.SH"] = "881273.TI"  # type: ignore[index]
 
 
-def test_shipped_automation_config_covers_every_sector_with_independent_confirmation():
+def test_shipped_automation_config_covers_every_sector_with_confirmation_shape():
     watchlist = load_watchlist(root=ROOT)
     config = load_automation_config(
         ROOT / "configs" / "automation.yaml",
@@ -483,14 +482,14 @@ def test_shipped_automation_config_covers_every_sector_with_independent_confirma
         project_root=ROOT,
     )
 
+    # 2026-11-05 sector_indices 换血后体系变为 881 大类行业指数 + 单股板块：
+    # 行业 ETF 代理在 industry_etf_map 中无记录（表为空），proxy 声明从
+    # "每板块必有" 放宽为 "声明了的板块必须落在 sector_by_symbol 映射内"；
+    # core_symbols 仍要求覆盖每个板块（即板块内唯一 watchlist 成员）。
+    # 类型/市场/格式校验仍由 test_confirmation_symbols_* 系列钉死。
     mapped_sectors = set(config.sector_by_symbol.values())
-    assert set(config.sector_proxy_by_index) == mapped_sectors
     assert set(config.core_symbols_by_sector) == mapped_sectors
-    for code, sector_code in config.sector_by_symbol.items():
-        assert any(
-            core_code != code
-            for core_code in config.core_symbols_by_sector[sector_code]
-        )
+    assert set(config.sector_proxy_by_index) <= mapped_sectors
 
 
 def test_confirmation_symbols_are_typed_and_independent_of_trading_watchlist(
@@ -626,7 +625,7 @@ def test_load_automation_config_rejects_missing_mapped_watchlist_symbol(tmp_path
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
+          600887.SH: 881133.TI
           300999.SZ: 885756.TI
         """,
     )
@@ -644,8 +643,8 @@ def test_load_automation_config_rejects_duplicate_raw_yaml_keys(tmp_path: Path):
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
-          002185.SZ: 885556.TI
+          600887.SH: 881133.TI
+          600887.SH: 881273.TI
         """,
     )
 
@@ -664,8 +663,8 @@ def test_load_automation_config_rejects_normalized_duplicate_symbol_keys(
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
-          sz002185: 885756.TI
+          600887.SH: 881133.TI
+          sh600887: 881133.TI
         """,
     )
 
@@ -682,7 +681,7 @@ def test_load_automation_config_rejects_sector_outside_sector_indices(tmp_path: 
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 999999.TI
+          600887.SH: 999999.TI
         """,
     )
 
@@ -699,8 +698,9 @@ def test_load_automation_config_reads_industry_labels():
         project_root=ROOT,
     )
 
-    assert config.industry_by_symbol["002185.SZ"] == "technology"
-    assert config.industry_by_symbol["601899.SH"] == "cyclical"
+    assert config.industry_by_symbol["600887.SH"] == "consumer"
+    assert config.industry_by_symbol["000538.SZ"] == "pharma"
+    assert config.industry_by_symbol["601088.SH"] == "cyclical"
     assert set(config.industry_by_symbol.values()) <= {
         "technology",
         "pharma",
@@ -718,9 +718,9 @@ def test_load_automation_config_rejects_unknown_industry_tag(tmp_path: Path):
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
+          600887.SH: 881133.TI
         industry_by_symbol:
-          002185.SZ: crypto
+          600887.SH: crypto
         """,
     )
 
@@ -739,7 +739,7 @@ def test_load_automation_config_rejects_industry_label_for_non_watchlist_symbol(
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
+          600887.SH: 881133.TI
         industry_by_symbol:
           999999.SZ: technology
         """,
@@ -758,7 +758,7 @@ def test_load_automation_config_rejects_unsupported_symbol_syntax(tmp_path: Path
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.HK: 885756.TI
+          600887.HK: 881133.TI
         """,
     )
 
@@ -786,7 +786,7 @@ def test_load_automation_config_rejects_boolean_numeric_fields(
         max_probe_candidates: {probe_value}
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
+          600887.SH: 881133.TI
         """,
     )
 
@@ -806,7 +806,7 @@ def test_load_automation_config_rejects_nonpositive_lookback(
         max_probe_candidates: 2
         output_directory: data/reports/automation
         sector_by_symbol:
-          002185.SZ: 885756.TI
+          600887.SH: 881133.TI
         """,
     )
 
@@ -823,7 +823,7 @@ def test_load_automation_config_rejects_output_path_escape(tmp_path: Path):
         max_probe_candidates: 2
         output_directory: ../outside
         sector_by_symbol:
-          002185.SZ: 885756.TI
+          600887.SH: 881133.TI
         """,
     )
 

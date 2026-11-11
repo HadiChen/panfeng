@@ -1,0 +1,32 @@
+{
+  "as_of_date": "2026-11-03",
+  "generated_at": "2026-11-04T06:43:05.014156+00:00",
+  "members": [],
+  "offline": true,
+  "rejected_counts": {
+    "insufficient_history": 54,
+    "limit_down_untradeable": 2,
+    "limit_up_untradeable": 17,
+    "no_strong_signal": 376,
+    "turnover_below_floor": 551
+  },
+  "research_only": true,
+  "run_id": "candidate-pool:2026-11-03",
+  "schema_version": 1,
+  "source_status": {
+    "sector_map": {
+      "reason": null,
+      "status": "available"
+    },
+    "structure": {
+      "reason": null,
+      "status": "available"
+    },
+    "universe": {
+      "reason": null,
+      "status": "available"
+    }
+  },
+  "status": "complete",
+  "universe_manifest_digest": "sha256:45314f8971965c51ef4c8e40c1b3c8b241703271cdda65c40389d3f186c1c6ba"
+}

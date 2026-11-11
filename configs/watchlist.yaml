@@ -8,28 +8,37 @@ etfs:
   - 159652.SZ
   - 159516.SZ
 
-metals:
-  - 000603.SZ
-  - 000426.SZ
-  - 601899.SH
+# 2026-11-04 换血：旧主线（有色/算力/液冷）连续 15+ 交易日全 breakdown，
+# 按 2026-11-03 因子截面 + 结构准入换入新主线（消费/红利/军工/航运）。
+# 依据与备份：data/reports/factors/2026-11-03/watchlist-rotation-proposal.md
+# 旧配置备份：data/backups/watchlist.yaml.bak-20261104-rotation
+consumer_staples:
+  - 600887.SH  # 乳品
+  - 600809.SH  # 白酒
+  - 000538.SZ  # 中药
 
-technology_holdings:
-  - 002185.SZ
-  - 600183.SH
-  - 600584.SH
-  - 002156.SZ
+dividend_stability:
+  - 601728.SH  # 电信运营商
+  - 601088.SH  # 煤炭
+  - 601166.SH  # 股份制银行
 
-communication_liquid_cooling:
-  - 002837.SZ
+cyclic_industrials:
+  - 601919.SH  # 航运
+  - 600760.SH  # 航空装备
 
+# 2026-11-05 sector_indices 换血（11-04 个股换血的配套）：个股映射的目标板块
+# 必须来自 sector_indices（signal_input fail-closed 校验），而旧 9 个概念板块
+# （黄金/小金属/芯片/5G/液冷/东数西算/铜缆/储能/固态电池）与新 8 股完全错位。
+# 新板块取自库内 sector_memberships（2026-11-04 截面）的 881 大类行业指数，
+# 8 只个股各归其位，历史 1170 行（2022 起）数据齐备。
+# 旧 sector_indices 备份：data/backups/watchlist.yaml.bak-20261105-sector-rotation
 sector_indices:
-  - 885530.TI  # 黄金概念
-  - 885552.TI  # 小金属概念
-  - 885756.TI  # 芯片概念
-  - 885556.TI  # 5G
-  - 886044.TI  # 液冷服务器
-  - 885957.TI  # 东数西算(算力)
-  - 886073.TI  # 铜缆高速连接
-  - 885921.TI  # 储能
-  - 886032.TI  # 固态电池
+  - 881133.TI  # 饮料制造（600887 乳品）
+  - 881273.TI  # 白酒（600809）
+  - 881141.TI  # 中药（000538）
+  - 881162.TI  # 通信服务（601728 电信运营商）
+  - 881105.TI  # 煤炭开采加工（601088）
+  - 881155.TI  # 银行（601166）
+  - 881148.TI  # 港口航运（601919 航运）
+  - 881166.TI  # 军工装备（600760 航空装备）
 

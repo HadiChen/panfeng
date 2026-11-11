@@ -106,6 +106,15 @@ def _page_total(payload: dict[str, Any]) -> int:
     return _shared_page_total(payload)
 
 
+def _snapshot_total(payload: dict[str, Any]) -> int:
+    """Total cross-section size from ``data.total`` (fall back to meta count)."""
+
+    data = payload.get("data")
+    if isinstance(data, dict) and isinstance(data.get("total"), int):
+        return data["total"]
+    return _shared_page_total(payload)
+
+
 def _sector_map(args: argparse.Namespace) -> int:
     root = Path(args.root).resolve() if args.root else Path.cwd().resolve()
     tags = [tag.strip() for tag in args.tags.split(",") if tag.strip()]
@@ -196,17 +205,18 @@ def _build(args: argparse.Namespace) -> int:
         return {"items": _page_items(payload), "total": _page_total(payload)}
 
     def snapshot_runner(*, asset_type: str, limit: int, offset: int) -> dict[str, Any]:
+        # hithink CLI >= 0.1.12 拒绝空 ``--thscodes``；省略该参数即全市场
+        # （实测 2026-11-04：total 5580，offset 正常）。总数在 ``data.total``，
+        # ``meta.count`` 只是本页条数，不能当分页完整性基准。
         payload = _hithink_json(
             "market",
             "snapshot",
-            "--thscodes",
-            "",
             "--limit",
             str(limit),
             "--offset",
             str(offset),
         )
-        return {"items": _page_items(payload), "total": _page_total(payload)}
+        return {"items": _page_items(payload), "total": _snapshot_total(payload)}
 
     universe = fetch_universe(universe_runner, as_of=args.as_of)
     rows = fetch_snapshot_rows(snapshot_runner)
@@ -283,8 +293,10 @@ def _history_features(
             ).fetchall()
         finally:
             store.close()
-    if len(rows) < 60:
-        # MA60 需要至少 60 个样本；不足即 insufficient_history，不得当通过。
+    if len(rows) < 65:
+        # 结构特征全套（含 ma60_slope_pct_5d = MA60 的 5 日斜率）至少需要
+        # 64 根；取 65 为下限。不足即 insufficient_history，不得当通过——
+        # 否则 L3 只能拿到 unknown 斜率，永远拒绝且原因不可见。
         return []
     import pandas as pd
 
@@ -294,6 +306,10 @@ def _history_features(
     for key, fact in snapshot.items():
         if hasattr(fact, "value"):
             row[key] = fact.value
+    # snapshot 不产出 close，但 classify_structure 的必填字段含 close——
+    # 缺了会被标记为 missing_required:close（链路残缺），L3 永远拒人。
+    # 与决策链同口径：收盘价取冻结窗口最后一根 bar。
+    row["close"] = float(rows[-1][1])
     return [row]
 
 

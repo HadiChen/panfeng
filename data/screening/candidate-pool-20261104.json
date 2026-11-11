@@ -1,0 +1,684 @@
+{
+  "as_of_date": "2026-11-04",
+  "generated_at": "2026-11-04T14:41:16.014707+00:00",
+  "members": [
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881129.TI",
+        "884263.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600105.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881117.TI",
+        "884075.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600114.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881121.TI",
+        "884288.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600171.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881115.TI",
+        "884059.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600176.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881270.TI",
+        "884092.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600183.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881153.TI",
+        "884202.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600246.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881129.TI",
+        "884265.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600345.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881123.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600353.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881168.TI",
+        "884054.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600362.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881109.TI",
+        "884036.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600378.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881170.TI",
+        "884186.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600459.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881121.TI",
+        "884288.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600460.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881129.TI",
+        "884263.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600487.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881169.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600489.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881168.TI",
+        "884054.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600490.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881168.TI",
+        "884055.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600497.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881129.TI",
+        "884262.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600498.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881118.TI",
+        "884082.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600520.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881129.TI",
+        "884263.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600522.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881168.TI",
+        "884055.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600531.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881118.TI",
+        "884076.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600545.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881170.TI",
+        "884282.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600549.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881122.TI",
+        "884094.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600552.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881116.TI",
+        "884217.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600667.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881165.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600673.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881122.TI",
+        "884094.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600707.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881169.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "600961.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881168.TI",
+        "884055.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "601020.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881278.TI",
+        "884086.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "601126.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881124.TI",
+        "884098.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "601138.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881168.TI",
+        "884054.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "601168.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881124.TI",
+        "884098.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "601231.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881170.TI",
+        "884283.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "601958.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881121.TI",
+        "884228.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603005.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881130.TI",
+        "884207.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603019.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881281.TI",
+        "884312.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603031.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881278.TI",
+        "884088.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603045.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881280.TI",
+        "884308.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603063.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881121.TI",
+        "884288.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603068.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881172.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603078.SH"
+    },
+    {
+      "asset_type": "stock",
+      "evidence_refs": [
+        "screen:strong_gain"
+      ],
+      "relative_strength": null,
+      "screen_reason_codes": [
+        "strong_gain"
+      ],
+      "sectors": [
+        "881129.TI",
+        "884264.TI"
+      ],
+      "structure_stage": "downtrend",
+      "thscode": "603118.SH"
+    }
+  ],
+  "offline": true,
+  "rejected_counts": {
+    "limit_down_untradeable": 3,
+    "limit_up_untradeable": 17,
+    "no_strong_signal": 401,
+    "structure_unknown": 21,
+    "turnover_below_floor": 517
+  },
+  "research_only": true,
+  "run_id": "candidate-pool:2026-11-04",
+  "schema_version": 1,
+  "source_status": {
+    "sector_map": {
+      "reason": null,
+      "status": "available"
+    },
+    "structure": {
+      "reason": null,
+      "status": "available"
+    },
+    "universe": {
+      "reason": null,
+      "status": "available"
+    }
+  },
+  "status": "complete",
+  "universe_manifest_digest": "sha256:538612c7f0e3de0768c42baea5a11efa1a807984b41508f9c260e155a61cba99"
+}

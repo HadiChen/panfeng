@@ -1,68 +1,61 @@
 history_lookback_calendar_days: 400
 max_probe_candidates: 5
 output_directory: data/reports/automation
+# 2026-11-05 配套换血（11-04 watchlist 个股换血的遗漏补齐）：以下三段映射
+# 必须与 watchlist 个股一致（signal_input fail-closed 校验：映射键必须在
+# watchlist 里，值板块必须在 watchlist sector_indices 里）。板块归属依据 =
+# 库内 sector_memberships 2026-11-04 截面的 881 大类行业指数。
+# 旧映射备份：data/backups/automation.yaml.bak-20261105-sector-rotation
 sector_by_symbol:
-  000603.SZ: 885552.TI
-  000426.SZ: 885552.TI
-  601899.SH: 885530.TI
-  002185.SZ: 885756.TI
-  600183.SH: 885756.TI
-  600584.SH: 885756.TI
-  002156.SZ: 885756.TI
-  002837.SZ: 886044.TI
+  600887.SH: 881133.TI  # 乳品 -> 饮料制造
+  600809.SH: 881273.TI  # 白酒
+  000538.SZ: 881141.TI  # 中药
+  601728.SH: 881162.TI  # 电信运营商 -> 通信服务
+  601088.SH: 881105.TI  # 煤炭 -> 煤炭开采加工
+  601166.SH: 881155.TI  # 股份制银行 -> 银行
+  601919.SH: 881148.TI  # 航运 -> 港口航运
+  600760.SH: 881166.TI  # 航空装备 -> 军工装备
 # 显式行业标注（TODO 620）：symbol -> 四个粗行业标签之一
 # （technology/pharma/consumer/cyclical）。只用于选择研究问题/证伪模板，
 # 绝不进入 setup 评分或硬动作；未标注的标的只是没有行业研究，不阻断。
-# 说明：这是粗行业分类，与上面 sector_by_symbol 的 .TI 概念板块是两套
-# 分类法——概念板块按主题细分，粗行业按产业链属性归类。
+# 说明：这是粗行业分类，与上面 sector_by_symbol 的 .TI 行业指数是两套
+# 分类法——行业指数按产业链归类，粗行业按主题四分。
 industry_by_symbol:
-  000603.SZ: cyclical
-  000426.SZ: cyclical
-  601899.SH: cyclical
-  002185.SZ: technology
-  600183.SH: technology
-  600584.SH: technology
-  002156.SZ: technology
-  002837.SZ: technology
-sector_proxy_by_index:
-  885530.TI:
-    symbol: 159562.SZ
-    asset_type: etf
-  885552.TI:
-    symbol: 159652.SZ
-    asset_type: etf
-  885756.TI:
-    symbol: 159516.SZ
-    asset_type: etf
-  886044.TI:
-    symbol: 159511.SZ
-    asset_type: etf
+  600887.SH: consumer
+  600809.SH: consumer
+  000538.SZ: pharma
+  601728.SH: cyclical
+  601088.SH: cyclical
+  601166.SH: cyclical
+  601919.SH: cyclical
+  600760.SH: technology
+# 2026-11-05：sector_proxy_by_index / core_symbols_by_sector 随旧板块一并清退。
+# 行业 ETF 代理在 industry_etf_map 中无记录（表为空），新 8 板块暂无 ETF 代理，
+# sector_sync 的板块佐证退化为仅 core probe；两个段均为 optional，缺失即空。
 core_symbols_by_sector:
-  885552.TI:
-    - symbol: 000603.SZ
+  881133.TI:
+    - symbol: 600887.SH
       asset_type: stock
-    - symbol: 000426.SZ
+  881273.TI:
+    - symbol: 600809.SH
       asset_type: stock
-  885530.TI:
-    - symbol: 601899.SH
+  881141.TI:
+    - symbol: 000538.SZ
       asset_type: stock
-    - symbol: 600489.SH
+  881162.TI:
+    - symbol: 601728.SH
       asset_type: stock
-  885756.TI:
-    - symbol: 002185.SZ
+  881105.TI:
+    - symbol: 601088.SH
       asset_type: stock
-    - symbol: 600183.SH
+  881155.TI:
+    - symbol: 601166.SH
       asset_type: stock
-    - symbol: 600584.SH
+  881148.TI:
+    - symbol: 601919.SH
       asset_type: stock
-    - symbol: 002156.SZ
-      asset_type: stock
-  886044.TI:
-    - symbol: 002837.SZ
-      asset_type: stock
-    - symbol: 301018.SZ
-      asset_type: stock
-    - symbol: 300499.SZ
+  881166.TI:
+    - symbol: 600760.SH
       asset_type: stock
 
 # Bind the heartbeat to a persisted account.  The section is intentionally
