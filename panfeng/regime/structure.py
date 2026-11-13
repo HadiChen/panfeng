@@ -14,6 +14,12 @@ from panfeng.indicators.structure_features import UNKNOWN, slope_state
 from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 
 
+#: The row had every required numeric input, but no structure rule matched.
+#: Kept distinct from ``missing_required:...`` and ``non_numeric:...`` so a
+#: routing gap is not mistaken for a broken data chain.
+UNKNOWN_NO_RULE_MATCHED = "unknown_no_rule_matched"
+
+
 @dataclass(frozen=True)
 class StructureDecision:
     stage: StructureStage
@@ -147,7 +153,7 @@ def classify_structure(
             _is_downtrend(close, ma5, ma20, ma60, ma5_slope, ma20_slope, ma60_slope),
         ),
     ]
-    winning_rule = "unknown"
+    winning_rule = UNKNOWN_NO_RULE_MATCHED
     rejected: list[str] = []
     for index, (rule_name, matched) in enumerate(checks):
         if not matched:
@@ -439,7 +445,7 @@ def _stage_from_rule(rule_name: str) -> StructureStage:
         "compression_turn": StructureStage.COMPRESSION_TURN,
         "base_building": StructureStage.BASE_BUILDING,
         "downtrend": StructureStage.DOWNTREND,
-        "unknown": StructureStage.UNKNOWN,
+        UNKNOWN_NO_RULE_MATCHED: StructureStage.UNKNOWN,
     }
     return mapping[rule_name]
 

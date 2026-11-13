@@ -168,6 +168,30 @@ def _codes(value: object) -> tuple[str, ...]:
     return ()
 
 
+#: The single blocking reason a decision-report plan carries when it is approved
+#: for a buy but not yet placed.  ``execution_plan_pending`` means exactly
+#: "waiting for execution", and the paper round is the execution.  It is the one
+#: non-executable state that a paper round is expected to consume.
+EXECUTION_PENDING_REASON = "execution_plan_pending"
+
+
+def plan_is_fillable(plan: Mapping[str, Any]) -> bool:
+    """Whether a decision-report plan is offered for paper execution.
+
+    The decision layer approves a buy ("proposed" budget) but marks the plan
+    ``executable=False`` with only ``execution_plan_pending`` until it is placed.
+    Placing it is the execution layer's job, so that state is fillable here.  A
+    plan carrying any other blocking reason (missing levels, non-positive size,
+    chase forbidden, not-today-actionable, ...) is not.  Keeping this predicate
+    in one place lets the order builder and the reconciler agree on which plans
+    were "offered for execution".
+    """
+    if plan.get("executable") is True:
+        return True
+    reasons = _codes(plan.get("reason_codes"))
+    return bool(reasons) and set(reasons) == {EXECUTION_PENDING_REASON}
+
+
 def _band(value: object) -> tuple[Decimal, Decimal] | None:
     """Return (low, high) or ``None``; ``False``-ish garbage is reported by caller."""
 
@@ -746,7 +770,7 @@ def build_paper_orders(
             )
             continue
 
-        if plan.get("executable") is not True:
+        if not plan_is_fillable(plan):
             reject(
                 REASON_NOT_EXECUTABLE,
                 propagated=_codes(plan.get("reason_codes")),

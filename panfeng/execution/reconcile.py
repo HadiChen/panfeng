@@ -28,7 +28,7 @@ import json
 from typing import Any, Mapping, Sequence
 
 from panfeng.execution.broker import FillBatch
-from panfeng.execution.orders import PaperOrderBatch
+from panfeng.execution.orders import PaperOrderBatch, plan_is_fillable
 
 _ACTION_PLAN_KEYS = frozenset(
     {
@@ -89,6 +89,9 @@ def _plans_of(report: Mapping[str, Any]) -> list[dict[str, Any]]:
                 ),
                 "action_type": action,
                 "executable": plan.get("executable"),
+                # Carried so ``plan_is_fillable`` can recognise the
+                # "approved but pending execution" state the order layer fills.
+                "reason_codes": plan.get("reason_codes", ()),
             }
         )
     return result
@@ -178,7 +181,7 @@ def reconcile_round(
     for report in reports:
         report_id = report["report_id"]
         for plan in _plans_of(report):
-            if plan["executable"] is not True:
+            if not plan_is_fillable(plan):
                 # A plan the decision layer did not offer for execution owes
                 # nothing to the order layer; it is not "说了没做".
                 continue
@@ -303,7 +306,7 @@ def reconcile_round(
             1
             for report in reports
             for plan in _plans_of(report)
-            if plan["executable"] is True
+            if plan_is_fillable(plan)
         ),
         "orders": len(orders_by_id),
         "fills": len(all_fills),

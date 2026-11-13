@@ -808,7 +808,9 @@ def _evaluate_semantics(
         )
         check(
             "price_near_ma20",
-            None if close is None or ma20 is None else close >= ma20 * 0.98,
+            None
+            if close is None or ma20 is None
+            else ma20 * 0.98 <= close <= ma20 * 1.03,
             required=True,
         )
         check(

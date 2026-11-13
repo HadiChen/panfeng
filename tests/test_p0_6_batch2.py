@@ -168,6 +168,29 @@ def test_ma20_support_positive_case_signals_and_chip_only_explains():
     assert with_chip.status == "signal"
 
 
+def test_ma20_support_requires_price_to_stay_near_both_sides_of_ma20():
+    """A reclaim setup is a support test, not a chase above the anchor.
+
+    ``close >= ma20 * 0.98`` alone accepts a price arbitrarily far above MA20.
+    The bounded side is explicit: within 3% above the medium average, matching
+    the existing breakout-pullback caliber.
+    """
+    near = evaluate_setup(
+        "ma20_support_reclaim",
+        _support_features(close=102.9, ma20=100.0),
+        t1_context=T1,
+    )
+    assert near.status == "signal"
+
+    extended = evaluate_setup(
+        "ma20_support_reclaim",
+        _support_features(close=103.1, ma20=100.0),
+        t1_context=T1,
+    )
+    assert extended.status == "reject"
+    assert "condition_failed:price_near_ma20" in extended.reason_codes
+
+
 def test_ma20_support_rejects_break_and_sector_retreat():
     broken = evaluate_setup(
         "ma20_support_reclaim", _support_features(ma20_break=True), t1_context=T1
@@ -333,6 +356,29 @@ def test_late_window_and_close_mode_keep_confirmed_entry():
         {"rows": [_breakout_row(probe_window_end="10:30")], "mode": "close"}
     )[0]
     assert close_mode["classification"] == "confirmed_entry"
+
+
+def test_explicit_close_mode_restores_real_confirmed_entry_time_validity():
+    """The final signal artifact has no mode; the decision service knows it.
+
+    On 2026-11-10 a real ``ma_pullback_confirm`` row passed every setup gate.
+    Reading only ``payload["mode"]`` made that close run look mode-less and
+    downgrade it to ``tomorrow_confirm``, which ActionPlan then refused as
+    ``candidate_not_today_actionable``.  Both explicit-mode and literal
+    payload-mode projections must keep the row actionable.
+    """
+    payload = {"rows": [_breakout_row(probe_window_end="10:30", close=109.5)]}
+    explicit = build_v2_candidates_from_signal_input(payload, mode="close")[0]
+    assert explicit["classification"] == "confirmed_entry"
+    assert explicit["candidate_classification"] == "today_actionable"
+
+    # Direct callers that still carry mode on the artifact keep that fallback.
+    embedded = build_v2_candidates_from_signal_input(payload | {"mode": "close"})[0]
+    assert embedded["candidate_classification"] == "today_actionable"
+
+    # No mode anywhere remains fail-closed.
+    missing = build_v2_candidates_from_signal_input(payload)[0]
+    assert missing["candidate_classification"] == "tomorrow_confirm"
 
 
 def test_unknown_window_end_fails_closed_to_early():

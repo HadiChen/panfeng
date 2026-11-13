@@ -1,5 +1,6 @@
 from panfeng.contracts import StructureStage
 from panfeng.regime.structure import (
+    UNKNOWN_NO_RULE_MATCHED,
     adapt_structure_stage_to_legacy_sector_stage,
     classify_structure,
 )
@@ -296,7 +297,7 @@ def test_row_matching_no_stage_classifies_unknown_not_downtrend():
         )
     )
     assert decision.stage is StructureStage.UNKNOWN
-    assert decision.winning_rule == "unknown"
+    assert decision.winning_rule == UNKNOWN_NO_RULE_MATCHED
 
 
 def test_trend_pullback_closes_the_right_side_rule_gap():

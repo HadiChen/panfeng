@@ -171,9 +171,75 @@ def _report(report_id: str, *plans: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def test_a_pending_execution_plan_is_fillable_but_other_blocks_are_not() -> None:
+    """Decision reports say ``execution_plan_pending``; this layer executes it.
+
+    The decision layer approves a buy ("proposed" budget) but marks the plan
+    non-executable with ``execution_plan_pending`` until it is actually placed.
+    Placing it is this layer's job, so a plan pending only on that reason must
+    fill; a plan carrying any other blocking reason stays refused.
+    """
+    from panfeng.execution.orders import PaperAccountState, build_paper_orders
+
+    def pending_plan(*, reasons: tuple[str, ...]) -> dict[str, Any]:
+        return {
+            "symbol": SYMBOL,
+            "plan": {
+                "action_type": "open",
+                "order_side": "buy",
+                "executable": False,
+                "size": 500,
+                "entry_band": [10.0, 10.5],
+                "invalidation": 9.5,
+                "trigger_price": 10.2,
+                "sellable_quantity": 0,
+                "reason_codes": list(reasons),
+            },
+        }
+
+    state = PaperAccountState(
+        account_id=PAPER,
+        cash_available=Decimal("100000"),
+        cash_reserved=Decimal("10000"),
+        risk_budget=Decimal("2000"),
+        used_risk_budget=Decimal("0"),
+        max_positions=8,
+    )
+    created_at = "2026-10-19T15:30:00+08:00"
+
+    fillable = _report(
+        f"{PREV_DAY}-close-pending", pending_plan(reasons=("execution_plan_pending",))
+    )
+    batch = build_paper_orders(
+        fillable,
+        account=state,
+        policy=_policy(),
+        trade_date=PREV_DAY,
+        session="close",
+        created_at=created_at,
+    )
+    assert len(batch.orders) == 1
+    assert batch.orders[0].symbol == SYMBOL
+    assert batch.orders[0].quantity == 500
+
+    blocked = _report(
+        f"{PREV_DAY}-close-blocked",
+        pending_plan(reasons=("execution_plan_pending", "non_positive_size")),
+    )
+    refused = build_paper_orders(
+        blocked,
+        account=state,
+        policy=_policy(),
+        trade_date=PREV_DAY,
+        session="close",
+        created_at=created_at,
+    )
+    assert not refused.orders
+    assert [item.reason_code for item in refused.rejections] == ["plan_not_executable"]
+
+
 def _reference_buy_cash(quantity: int, price: Decimal) -> Decimal:
     """The published formula, recomputed independently of the module."""
-
     return -(buy_cost(quantity, price, _policy())).quantize(
         CENT, rounding=ROUND_HALF_UP
     )

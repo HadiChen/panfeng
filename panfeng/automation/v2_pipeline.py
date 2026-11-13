@@ -129,6 +129,7 @@ class MinimalV2PipelineResult:
 def build_v2_candidates_from_signal_input(
     payload: Mapping[str, object],
     *,
+    mode: str | None = None,
     t1_context: Mapping[str, object] | None = None,
     sector_by_symbol: Mapping[str, str] | None = None,
     correlation_by_symbol: Mapping[str, str] | None = None,
@@ -147,6 +148,12 @@ def build_v2_candidates_from_signal_input(
     Defaulting to the built-in registry keeps production deterministic, while
     letting a test (or a replay) pin another set of lifecycle states without
     mutating global registration.
+
+    ``mode`` is the caller's run session when known (``v2_decision`` always
+    knows it).  The final signal-input artifact does not persist run context;
+    reading only ``payload["mode"]`` made a real close run look like a
+    missing-mode run and degrade confirmed entries to ``tomorrow_confirm``.
+    An explicit argument wins; payload mode remains the direct-call fallback.
 
     ``generated_at`` pins the candidate projection time (P2-1c: canonical
     ``StrategyCandidate`` requires it).  When omitted it falls back to the
@@ -228,10 +235,10 @@ def build_v2_candidates_from_signal_input(
             # evaluating a strategy that is not allowed to act.
             reason_codes.append(f"strategy_not_eligible:{suppressed_setup}")
 
-        mode = payload.get("mode")
+        effective_mode = mode if mode is not None else payload.get("mode")
         early_window = (
-            isinstance(mode, str)
-            and mode == "intraday"
+            isinstance(effective_mode, str)
+            and effective_mode == "intraday"
             and _probe_window_is_early(row.get("probe_window_end"))
         )
         starter_setup = setup is SetupType.REVERSAL_STARTER
@@ -330,7 +337,7 @@ def build_v2_candidates_from_signal_input(
         candidate_classification = _candidate_time_validity(
             account_classification=classification,
             hard_invalidation=hard_invalidation,
-            mode=mode,
+            mode=effective_mode,
         )
         candidate: dict[str, object] = {
             "candidate_id": f"{row.get('code', 'unknown')}:{row.get('trade_date', 'unknown')}:{setup.value}",
@@ -2412,6 +2419,26 @@ def _setup_type(candidate: Mapping[str, object]) -> SetupType:
 
 
 def _entry_band(value: object) -> tuple[float, float] | None:
+    """Normalise a candidate entry band to a ``(low, high)`` float pair.
+
+    The candidate producer (``build_v2_candidates_from_signal_input`` /
+    ``compute_risk_levels``) emits the band as ``{"low": x, "high": y}``; older
+    callers and the contract layer carry a bare ``[low, high]`` pair.  Both must
+    parse: reading only the sequence form silently dropped every real candidate's
+    band to ``None``, so every open action failed ``required_action_levels_missing``
+    and the paper account could never fill.  Accept either shape.
+    """
+    if isinstance(value, Mapping):
+        low = value.get("low")
+        high = value.get("high")
+        if (
+            isinstance(low, bool)
+            or isinstance(high, bool)
+            or not isinstance(low, (int, float))
+            or not isinstance(high, (int, float))
+        ):
+            return None
+        return float(low), float(high)
     if (
         not isinstance(value, (list, tuple))
         or len(value) != 2

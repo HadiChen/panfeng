@@ -416,6 +416,64 @@ def test_a_normal_candidate_is_not_blocked_by_the_new_reason(tmp_path: Path) -> 
     assert "missed_low_risk_entry" not in payload["position_actions"][0]["reason_codes"]
 
 
+def test_a_dict_shaped_band_reaches_the_execution_plan(tmp_path: Path) -> None:
+    """The real producer emits ``{"low": x, "high": y}``; the chain must read it.
+
+    ``compute_risk_levels`` / ``build_v2_candidates_from_signal_input`` carry the
+    band as a mapping, while older fixtures carried a bare pair.  A parser that
+    only accepted the sequence form silently dropped every real candidate's band,
+    so every open action failed ``required_action_levels_missing`` and the paper
+    account could never fill.  This pins both shapes through the whole chain.
+    """
+    payload = run_chain(
+        tmp_path,
+        cand=candidate(entry_band={"low": 9.9, "high": 10.2}),
+    )
+
+    plan = payload["execution_plans"][0]["plan"]
+    assert plan["entry_band"] == [9.9, 10.2]
+    assert "required_action_levels_missing" not in plan["reason_codes"]
+    assert (
+        "required_action_levels_missing"
+        not in payload["position_actions"][0]["reason_codes"]
+    )
+
+
+def test_a_real_shaped_pending_buy_crosses_the_paper_order_boundary(
+    tmp_path: Path,
+) -> None:
+    """The producer shape and execution state must work together, not separately."""
+    from panfeng.execution.orders import PaperAccountState, build_paper_orders
+
+    payload = run_chain(
+        tmp_path,
+        cand=candidate(entry_band={"low": 9.9, "high": 10.2}, desired_quantity=500),
+    )
+    plan = payload["execution_plans"][0]["plan"]
+    assert plan["executable"] is False
+    assert plan["reason_codes"] == ["execution_plan_pending"]
+    assert plan["entry_band"] == [9.9, 10.2]
+
+    state = PaperAccountState(
+        account_id="paper-account-001",
+        cash_available=Decimal("100000"),
+        cash_reserved=Decimal("1000"),
+        risk_budget=Decimal("2000"),
+        used_risk_budget=Decimal("0"),
+        max_positions=8,
+    )
+    batch = build_paper_orders(
+        {"report_id": f"{TRADE_DATE}-close-entry-levels", **payload},
+        account=state,
+        policy=_policy(),
+        trade_date=TRADE_DATE,
+        session="close",
+        created_at="2026-09-22T17:30:00+08:00",
+    )
+    assert [(order.symbol, order.quantity) for order in batch.orders] == [(SYMBOL, 500)]
+    assert batch.rejections == ()
+
+
 def test_the_chain_refuses_a_buy_whose_price_passed_the_forbidden_level(
     tmp_path: Path,
 ) -> None:
