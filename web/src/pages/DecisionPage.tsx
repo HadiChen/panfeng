@@ -18,7 +18,12 @@ import { SetupConditionList } from "../components/decision/SetupConditionList";
 import { StageTimeline } from "../components/decision/StageTimeline";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import { SymbolCode, useSymbolNames } from "../components/SymbolCode";
-import { formatAmount, resolveSymbolName } from "../display";
+import {
+  formatAmount,
+  formatPrice,
+  formatSignedPercent,
+  resolveSymbolName,
+} from "../display";
 import { fieldExplanation, stageExplanation } from "../display/labels";
 import {
   Banner,
@@ -313,7 +318,7 @@ export function DecisionPage() {
               <dt>当前 / 压力 / 失效</dt>
               <dd>
                 {hasCandidateLevels
-                  ? `${candidatePrice.toFixed(2)} / ${candidatePressure.toFixed(2)} / ${candidateInvalidation.toFixed(2)}`
+                  ? `${formatPrice(candidatePrice)} / ${formatPrice(candidatePressure)} / ${formatPrice(candidateInvalidation)}`
                   : "证据未提供"}
               </dd>
             </div>
@@ -333,7 +338,14 @@ export function DecisionPage() {
           <Card title="市场与板块" className="terminal-card">
             <Descriptions>
               <Descriptions.Item itemKey="市场状态">
-                {textValue(market.status, "unknown")}
+                <Tooltip title={textValue(market.note, "")}>
+                  <span className="market-status-value">
+                    {textValue(market.status, "unknown")}
+                    {market.recheckable === false ? (
+                      <span className="recheck-flag">· 不可复核</span>
+                    ) : null}
+                  </span>
+                </Tooltip>
               </Descriptions.Item>
               <Descriptions.Item itemKey="市场交易日">
                 {textValue(market.trade_date)}
@@ -351,11 +363,21 @@ export function DecisionPage() {
                   const stageStr = String(stage);
                   const secName = nameOf(id) ?? "";
                   const explanation = stageExplanation(stageStr);
+                  const detail = asRecordLoose(
+                    asRecordLoose(sector.details)[id],
+                  );
+                  const dayChange = detail.day_change_pct;
                   return (
                     <span className="decision-sector-row" key={id}>
                       <code>{id}</code>
                       {secName ? (
                         <span className="decision-sector-name">{secName}</span>
+                      ) : null}
+                      {typeof dayChange === "number" &&
+                      Number.isFinite(dayChange) ? (
+                        <span className="sector-day-change">
+                          {formatSignedPercent(dayChange)}
+                        </span>
                       ) : null}
                       <Tooltip title={explanation}>
                         <Tag

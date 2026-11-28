@@ -13,7 +13,10 @@ from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from panfeng.dashboard.decision_summary import derive_decision_summary
+from panfeng.dashboard.decision_summary import (
+    derive_decision_summary,
+    derive_state_details,
+)
 from panfeng.dashboard.decision_schemas import (
     CandidateDetail,
     DecisionAccountSnapshot,
@@ -598,13 +601,16 @@ def _detail(bundle: DecisionBundle, content_sha256: str) -> DecisionDetail:
     if not isinstance(payload, dict):
         raise AssertionError("payload is not a dict")
     summary_projection = derive_decision_summary(payload)
+    state_details = derive_state_details(payload)
+    enriched_market = state_details[0] if state_details else payload["market_state"]
+    enriched_sector = state_details[1] if state_details else payload["sector_state"]
     return DecisionDetail(
         **_summary(bundle, content_sha256).model_dump(),
         verdict=summary_projection.verdict if summary_projection else None,
         blockers=summary_projection.blockers if summary_projection else [],
         data_integrity=dict(_mapping(payload["data_integrity"])),
-        market_state=dict(_mapping(payload["market_state"])),
-        sector_state=dict(_mapping(payload["sector_state"])),
+        market_state=dict(_mapping(enriched_market)),
+        sector_state=dict(_mapping(enriched_sector)),
         strategy_candidates=[
             dict(item) for item in _mapping_sequence(payload["strategy_candidates"])
         ],

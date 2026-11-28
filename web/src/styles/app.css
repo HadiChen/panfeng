@@ -1631,3 +1631,18 @@ body {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ---- R-4：状态可复核标注 + 板块当日强度 ---- */
+
+.market-status-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recheck-flag,
+.sector-day-change {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

@@ -80,6 +80,113 @@ class DecisionSummaryProjection(DashboardModel):
     available: bool = True
 
 
+# ── R-4：状态带数字（加法投影，不改冻结工件）──────────────────────────────
+# 取数验证（2026-11-28，267 份 signal-input-final + 210 份 report.json）：
+#   · 决策包候选行只有个股 close/ma20/ma60，没有基准指数 features，也没有
+#     market_benchmark 字段 → market_state 的数字在投影层取不到，按方案 10.1
+#     降级为「只报状态词 + 明确标注不可复核」，绝不拿个股数字冒充基准。
+#   · signal_input 行已有 sector_day_change_pct 等 4 个观测字段（11-28 新增），
+#     但 11-27 及更早的冻结包还没有 → 逐项 None 是「未取证」，不是 0。
+_STRENGTH_FIELDS = (
+    "sector_day_change_pct",
+    "sector_volume_ratio_5",
+    "sector_above_ma5",
+    "sector_distance_ma5_pct",
+)
+
+
+class SectorStrength(DashboardModel):
+    stage: str | None = None
+    day_change_pct: float | None = None
+    volume_ratio_5: float | None = None
+    above_ma5: bool | None = None
+    distance_ma5_pct: float | None = None
+    # 四个观测字段全缺 = 未取证（冻结包早于 11-28 改动），不是「强度为零」。
+    strength_available: bool = False
+
+
+class MarketStateDetail(DashboardModel):
+    recheckable: bool = False
+    note: str = (
+        "冻结决策包只含市场状态词；基准指数的 close/MA20/MA60 不在包内，"
+        "本页无法复核该判定。原始判据见 regime/market_regime.py。"
+    )
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if result == result and abs(result) != float("inf") else None
+
+
+def derive_state_details(
+    payload: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Return enriched (market_state, sector_state) without touching frozen data.
+
+    Both inputs must be mappings, otherwise return ``None`` (fail-closed: the
+    caller keeps the raw state rather than inventing a recheckable flag).
+    """
+    market = _as_mapping(payload.get("market_state"))
+    sector = _as_mapping(payload.get("sector_state"))
+    if market is None or sector is None:
+        return None
+    sectors = _as_mapping(sector.get("sectors"))
+    candidates_raw = payload.get("strategy_candidates")
+    if sectors is None or not isinstance(candidates_raw, (list, tuple)):
+        return None
+
+    # 观测字段挂在候选行上，同一板块可能有多只候选；只取第一条非空值，
+    # 且不同板块互不借用（fail-closed 的「缺失即缺失」）。
+    strength_by_sector: dict[str, dict[str, object]] = {}
+    for raw in candidates_raw:
+        if not isinstance(raw, Mapping):
+            return None
+        sector_id = raw.get("sector_id")
+        if not isinstance(sector_id, str) or not sector_id:
+            continue
+        bucket = strength_by_sector.setdefault(sector_id, {})
+        for key in _STRENGTH_FIELDS:
+            if key not in bucket and raw.get(key) is not None:
+                bucket[key] = raw[key]
+
+    details: dict[str, SectorStrength] = {}
+    for code, stage in sectors.items():
+        bucket = strength_by_sector.get(code, {})
+        detail = SectorStrength(
+            stage=stage if isinstance(stage, str) else None,
+            day_change_pct=_number(bucket.get("sector_day_change_pct")),
+            volume_ratio_5=_number(bucket.get("sector_volume_ratio_5")),
+            above_ma5=bool(bucket["sector_above_ma5"])
+            if isinstance(bucket.get("sector_above_ma5"), bool)
+            else None,
+            distance_ma5_pct=_number(bucket.get("sector_distance_ma5_pct")),
+        )
+        detail.strength_available = any(
+            value is not None
+            for value in (
+                detail.day_change_pct,
+                detail.volume_ratio_5,
+                detail.above_ma5,
+                detail.distance_ma5_pct,
+            )
+        )
+        details[code] = detail
+
+    enriched_market = dict(market)
+    enriched_market["recheckable"] = False
+    enriched_market["note"] = MarketStateDetail().note
+    enriched_sector = dict(sector)
+    enriched_sector["details"] = {
+        code: detail.model_dump() for code, detail in details.items()
+    }
+    return enriched_market, enriched_sector
+
+
 def _as_mapping(value: object) -> Mapping[str, Any] | None:
     return value if isinstance(value, Mapping) else None
 

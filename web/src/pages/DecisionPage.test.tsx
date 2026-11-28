@@ -188,3 +188,43 @@ describe("DecisionPage", () => {
     expect(screen.getAllByText("未提供").length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("DecisionPage R-4 状态取证标注", () => {
+  it("marks market state unrecheckable and shows sector day change only when derived", async () => {
+    server.use(
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json({
+          ...decisionDetail,
+          market_state: {
+            status: "weak",
+            trade_date: "2026-09-04",
+            recheckable: false,
+            note: "冻结决策包只含市场状态词；基准指数的 close/MA20/MA60 不在包内，本页无法复核该判定。",
+          },
+          sector_state: {
+            stage: "rotation",
+            sectors: { "885430.TI": "retreat" },
+            details: {
+              "885430.TI": {
+                stage: "retreat",
+                day_change_pct: 2.83,
+                volume_ratio_5: null,
+                above_ma5: null,
+                distance_ma5_pct: null,
+                strength_available: true,
+              },
+            },
+          },
+        }),
+      ),
+    );
+    renderPage({
+      route: "/decisions",
+      path: "/decisions",
+      element: <DecisionPage />,
+    });
+
+    expect(await screen.findByText("不可复核", { exact: false })).toBeVisible();
+    expect(screen.getByText("+2.83%")).toBeVisible();
+  });
+});

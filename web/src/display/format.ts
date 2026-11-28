@@ -41,3 +41,9 @@ export function formatPercent(value: number | null | undefined): string {
 export function formatRatio(value: number | null | undefined): string {
   return finite(value) ? `${(value * 100).toFixed(2)}%` : MISSING;
 }
+
+/** 带符号的涨跌幅：2.83 → +2.83%，-2.83 → -2.83%（方案 6.3）。 */
+export function formatSignedPercent(value: number | null | undefined): string {
+  if (!finite(value)) return MISSING;
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+}

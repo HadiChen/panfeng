@@ -108,3 +108,59 @@ def test_fail_closed_on_unusable_sections() -> None:
     assert derive_decision_summary({"strategy_candidates": "nope"}) is None
     assert derive_decision_summary(_payload([{"reason_codes": "nope"}])) is None
     assert derive_decision_summary(_payload([{"reason_codes": [42]}])) is None
+
+
+def test_state_details_mark_market_unrecheckable_without_inventing_index_numbers() -> (
+    None
+):
+    from panfeng.dashboard.decision_summary import derive_state_details
+
+    payload = {
+        "market_state": {"status": "weak", "trade_date": "2026-11-26"},
+        "sector_state": {
+            "status": "available",
+            "sectors": {"881155.TI": "right_side_confirmed", "881133.TI": "retreat"},
+        },
+        "strategy_candidates": [
+            {
+                "sector_id": "881155.TI",
+                "sector_day_change_pct": 2.83,
+                "sector_volume_ratio_5": 1.4,
+                "sector_above_ma5": True,
+            },
+            {"sector_id": "881133.TI"},
+        ],
+    }
+    derived = derive_state_details(payload)
+    assert derived is not None
+    market, sector = derived
+    # 个股 close/ma20/ma60 绝不冒充基准指数数字。
+    assert market["recheckable"] is False
+    assert "close" not in market and "ma20" not in market
+    assert "基准指数" in market["note"]
+
+    details = sector["details"]
+    assert details["881155.TI"]["strength_available"] is True
+    assert details["881155.TI"]["day_change_pct"] == 2.83
+    assert details["881155.TI"]["above_ma5"] is True
+    # 未抓到观测值的板块：四个字段都是 None，不是 0 / False。
+    missing = details["881133.TI"]
+    assert missing["strength_available"] is False
+    assert missing["day_change_pct"] is None
+    assert missing["above_ma5"] is None
+
+
+def test_state_details_fail_closed_on_bad_sections() -> None:
+    from panfeng.dashboard.decision_summary import derive_state_details
+
+    assert derive_state_details({}) is None
+    assert (
+        derive_state_details(
+            {
+                "market_state": {},
+                "sector_state": {"sectors": ["not", "a", "map"]},
+                "strategy_candidates": [],
+            }
+        )
+        is None
+    )

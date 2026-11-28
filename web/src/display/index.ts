@@ -13,6 +13,7 @@ export {
   formatPrice,
   formatRatio,
   formatShares,
+  formatSignedPercent,
   MISSING,
 } from "./format";
 export { FIELD_LABELS, VALUE_LABELS } from "./labels";
