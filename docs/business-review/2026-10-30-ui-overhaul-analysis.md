@@ -129,6 +129,12 @@ watch/reject/executable 必须显式区分（TODO:790）。
 | 事件日内族 | Task 0 硬门判定 + Task 1-6 时间门 | 无日更工件；UI 只适合做"门状态板"（哪些门未开、缺什么数据） |
 | ML | ml-readiness json（evidence 内） | 3 折 OOS AUC 0.5155 < 0.52 门、model_status=research-only、registry 永不 eligible |
 
+> ⚠️ 2026-11-14 更正：本行是 22 只样本那次运行的读数。当前端点实际读取的冻结
+> 工件为全市场 rank 运行（`ready=true`、`auc_mean=0.563`、AUC 门已过，未过项
+> `top_quantile_lift`），`passed=false`、`rows=[]`、research-only 不进决策链的结论
+> 不变。详见 `docs/v2/implementation-plan/evidence/batch-50-ml-rank-2026-10-22/report.md`
+> 开头「口径更正」。
+
 ### 建议新增页面（独立"策略族研究"区块，四 tab）
 1. **因子截面**：按日期 top-N 表（因子值 + 百分位热力格）、单因子分布
    直方图、个股 12 因子雷达/横条（percentile 缺失就是缺失，不重算）、
@@ -170,7 +176,13 @@ watch/reject/executable 必须显式区分（TODO:790）。
 | **行业指数走势图**（333 个）+ 上证 MA20/MA60 状态带 | `index_daily_bars`（批次 45 已扩到 333）、`daily_bars` | 行情图，数据全在库 |
 | **退潮段/沉默期标注** | silence-window 工件口径（收盘<MA20 且 MA20 下行，70 段统计） | 指数走势图上叠退潮段色带 |
 | **否决归因/趋势段归因** | rejection-attribution、trend-regime-attribution evidence | 桑基/堆叠条图 |
-| **ML 概率 rank 历史输出** | ml-readiness | **如实声明：模型未过 OOS 门（0.5155<0.52），research-only 永不 eligible，没有真实历史输出可画**；过门启用后此图才生效 |
+| **ML 概率 rank 历史输出** | ml-readiness | **如实声明：模型未过 OOS 门（0.5155<0.52），research-only 永不 eligible，没有真实历史输出可画**；过门启用后此图才生效（⚠️ 文案已于 2026-11-14 更正，见下方注记） |
+
+> ⚠️ 2026-11-14 更正：上一行「未过 OOS 门（0.5155<0.52）」是旧运行的表述。
+> 当前冻结工件 `auc_mean=0.563`、AUC 门已过，未过的是判别力审查的
+> `top_quantile_lift`；**`rows=[]` 没有真实历史输出可画**这一点不变，图仍不生效。
+> 前端置顶红字已改为由响应字段驱动（`web/src/pages/ResearchPage.tsx`），不再硬编码
+> 会过期的结论；具体读数见 batch-50 report.md 开头「口径更正」。
 
 ### 全库资产补遗（除四族外，此前分析漏列的）
 - operations_metrics（迁移 017）：运维指标卡

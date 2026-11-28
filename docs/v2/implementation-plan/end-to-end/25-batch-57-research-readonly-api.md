@@ -95,6 +95,12 @@
   `label_definition`、`future_leakage`、`overfit`、`constraint_boundaries`
 - 纪律：模型**未过 OOS 门、research-only 永不 eligible** 是事实，端点只直显，
   不做任何"是否可用"推断；`model_status` 原样透传。
+  - ⚠️ 2026-11-14 更正：这句里「未过 OOS 门」是当时的工件表述。当前最新冻结
+    工件为 batch-50 rank 运行（`ready=true`、`auc_mean=0.563 ≥ 0.52`，AUC 门已过），
+    未过项是 `discrimination_gate` 的 `top_quantile_lift`；`passed=false`、
+    `model_status="enabled but insufficient signal: research-only"` 的结论不变。
+    **端点「只直显、不推断」的纪律不变**，但前端置顶声明已改为由响应字段驱动
+    （见 `web/src/pages/ResearchPage.tsx`），不再硬编码这句会过期的结论。
 
 ### 6. `GET /api/v2/research/event-gates`
 

@@ -403,6 +403,10 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
   （axe serious/critical 零违规）；执行发现与修复明细见批次文档 §七
   （含：schema.d.ts 漏生成重跑修复；e2e mfe-mae 断言改为 fail-closed 降级态——
   fixture json_path 按生产契约相对仓库根解析必 404，fail-closed 按设计工作）
+- [x] 2026-11-14 口径修正：ML 就绪红字「模型未过 OOS 门」原为硬编码，与 batch-50
+  冻结工件（`ready=true`、AUC 0.563 已过门、未过项 `top_quantile_lift`）不符 →
+  改为由响应字段驱动，缺字段 fail-closed、过门不自动称 eligible；单测 4 分支 +
+  e2e 断言同步，batch-50 report / 25 / 27 / business-review 加更正注记
 
 ### 批次 D：总览收口（Overview 真 KPI + 全站回归）✅（2026-10-31）
 

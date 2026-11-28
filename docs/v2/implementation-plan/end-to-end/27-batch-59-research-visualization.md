@@ -20,7 +20,12 @@
 | 行业轮动 | `research/rotation-ranking` | tier 计数 Tags、rows 表（rank/name/tier/维度百分位/reason_codes）、**replay 资金曲线**（ECharts 折线，消费服务端抽样后的 equity_curve ≤366 点）+ 回放摘要（total_return/max_dd/调仓/换手）；`composite_score=None` 与 `scope_note` **逐字展示**，不做美化 |
 | 回放与复盘 | `stop-baseline-replay` + `walk-forward` + `reviews/mfe-mae` + `reviews/anomalies` | 五基线对比表（净收益/错误退出率/过早卖出率）、walk-forward 段表（收益/回撤/胜率/盈亏比）、**MFE/MAE 分组表**（后端聚合好的统计直显：信号数/MFE/MAE/胜率/次日 gap，skipped 与 result_dist 如实显示）、p2-7 异常扫描计数 |
 | 事件日内 | `research/event-gates` | 门状态板（Task 0-6 恒 unknown + missing_artifact_note，**不猜已开/未开**）+ 95 条能力清单表 |
-| ML 就绪 | `research/ml-readiness` | 状态卡（ready/failed_gates/model_status/auc_mean）、folds 表、**红字声明：模型未过 OOS 门、research-only 永不 eligible** |
+| ML 就绪 | `research/ml-readiness` | 状态卡（ready/failed_gates/model_status/auc_mean）、folds 表、**红字声明：模型未过 OOS 门、research-only 永不 eligible**（⚠️ 2026-11-14 已改为响应字段驱动，见下方更正） |
+
+> ⚠️ 2026-11-14 更正：上表红字文案是批次 59 按当时工件写死的静态声明；工件换版后
+> 会变成假事实（batch-50 的 `ready=true`、AUC 0.563 已过门，未过项是 `top_quantile_lift`）。
+> 现改为由 `ready` / `failed_gates` / `discrimination.*` 生成，缺字段 fail-closed 走
+> unknown，过门也不自动宣称 eligible。单测与 `web/e2e/research.spec.ts` 同步覆盖。
 
 「回放与复盘」超出原四 tab 方案的理由：批次 58 的 mfe-mae/stop-baseline/
 walk-forward 端点需要前端消费方（§补充二的可视化总清单本就包含回放曲线组

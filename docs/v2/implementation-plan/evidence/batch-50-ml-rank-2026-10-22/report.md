@@ -17,6 +17,42 @@
   再逐值落概率。
 - 入口：`tools/run_ml_readiness.py --feature-mode rank`（真实 CLI，非测试夹具）
 
+## ⚠️ 口径更正（2026-11-14 复核；上文历史读数一律不改）
+
+本报告 §二/§三/§四 的实测数字（3 折 OOS AUC `0.5285 / 0.4927 / 0.5252`、
+均值 `0.5155 < 0.52`、`failed_checks=["auc"]`、置换 `real_auc=0.5343`、
+folds 2千~7千样本）描述的是 **22 只标的 × 13063 行的那一次运行**。
+
+**但同一 commit（`196b065`）提交的 `ml-readiness-20261016.json` 不是同一次运行
+的产出**：工件 folds 为百万级样本、`clipped_summary.count=4377317`，且
+`top_quantile_lift=[0.0002, 0.0006, -0.0012]` 与 `panfeng/ml/validation.py`
+`discrimination_gate` 注释所记「真实全市场跑」逐值一致。工件冻结读数：
+
+| 字段 | 工件实际值 |
+|---|---|
+| `readiness.ready` / `failed_gates` | `true` / `[]` |
+| `feature_mode` | `rank` |
+| `discrimination.aucs` / `auc_mean` / `auc_min` | `[0.5646, 0.5545, 0.57]` / `0.563` / `0.52` |
+| `permutation_verdict` | `ok` |
+| `top_quantile_lift` / `lift_mean` | `[0.0002, 0.0006, -0.0012]` / `-0.000129` |
+| `failed_checks` / `passed` / `verdict` | `["top_quantile_lift"]` / `false` / `insufficient_signal` |
+| `model_status` | `enabled but insufficient signal: research-only` |
+| folds `n_train` / `n_test` | 127万~419万 / 143万~150万 |
+
+端点 `GET /api/v2/research/ml-readiness` 按 `(as_of_date, generated_at)` 取最新
+工件（两份 `as_of` 都是 2026-10-16，取 `generated_at=2026-10-22` 的 batch-50 这份），
+UI 一律以**工件**为准。因此：
+
+- OOS AUC 门在这份工件里**是过的**（`0.563 ≥ 0.52`），置换对照也 `ok`；
+- 未过的是 `discrimination_gate` 的**顶部分位 lift**（`lift_mean=-0.000129 ≤ 0`），
+  `failed_checks=["top_quantile_lift"]`、`passed=false`、`verdict=insufficient_signal`；
+- 结论「信号不足 → `model_status=enabled but insufficient signal: research-only`、
+  `rows=[]`、不进决策链」**不变**；但「模型未过 OOS 门（0.5155<0.52）」是旧运行
+  的表述，不能用来描述当前工件。
+- 2026-11-14 起 `web/src/pages/ResearchPage.tsx` 的置顶声明改为由响应字段
+  （`ready` / `failed_gates` / `discrimination.*`）驱动，不再硬编码；缺字段
+  fail-closed 走 unknown，且过门也不自动宣称 eligible（由注册表生命周期决定）。
+
 ## 一、遗留项 1：波动率特征跨期漂移 —— **已解决（特征口径）**
 
 ### 问题
@@ -165,5 +201,7 @@
 3. ~~`NaN` AUC 被门禁放过~~ → **已解决**（有限性检查 + 全折均值）。
 4. 信号不足：OOS AUC 均值 0.5155 < 0.52，模型 research-only —— **真实结论，不修**；
    要提升需要更强特征（依赖第 5 项数据债）或非线性模型（本批明确不引入依赖）。
+   ⚠️ 数字口径见开头「口径更正」：当前端点读取的冻结工件未过项是
+   `top_quantile_lift`（AUC 门已过），结论「信号不足 → research-only」不变。
 5. 特征面只有 8 个价量特征，无基本面/行业/筹码 —— **数据债，未解决**。
 6. 真实 OOS/paper 跟踪 —— **时间门控，未解决**。
