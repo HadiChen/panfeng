@@ -220,8 +220,8 @@ def build_v2_candidates_from_signal_input(
         features["structure_stage"] = stage
         features["evidence_refs"] = candidate_evidence_refs
         features["trigger_price"] = row.get("structure_trigger_price")
-        features["market_context_direction"] = (
-            "tailwind" if row.get("market_regime") == "trend" else "headwind"
+        features["market_context_direction"] = _market_context_direction(
+            row.get("market_regime")
         )
         routed_setup = _setup_for_stage(stage, features)
         setup, suppressed_setup = _apply_strategy_gate(routed_setup, active_registry)
@@ -682,6 +682,28 @@ _AUXILIARY_EVIDENCE_FIELDS = (
     # 覆盖层承担（批次 4 边界：盘中走弱进风险覆盖/持仓动作层）。
     "intraday_support",
 )
+
+
+def _market_context_direction(regime: object) -> str:
+    """Map a market regime to its directional context for setup evaluation.
+
+    2026-11-27 修正：这里此前是二值 ``"tailwind" if regime == "trend" else
+    "headwind"``，把 ``range`` 与 ``weak`` 折叠成同一个值。后果是报告里无法
+    区分"因为大盘空头排列被拦"和"因为大盘只是震荡被拦"，而 ``rules`` 层对
+    这两档的处置本来就不同（``range`` 有 ``range_pullback`` 出口）。
+
+    三值化只修正记录口径，**不放宽判定**：``market_tailwind`` 仍是 required
+    条件且仍只接受 ``tailwind``，所以 ``neutral`` 与 ``headwind`` 在该 gate 上
+    同样不通过；区别在于现在能看出是被哪一档拦下的。
+    """
+
+    if regime == "trend":
+        return "tailwind"
+    if regime == "range":
+        return "neutral"
+    # weak / unknown / unavailable 一律按逆风处理：缺证据时维持既有的
+    # fail-closed 行为，不能因为口径细化而把未知当成中性放行。
+    return "headwind"
 
 
 def _setup_for_stage(stage: str, features: Mapping[str, object]) -> SetupType:

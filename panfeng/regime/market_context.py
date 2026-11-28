@@ -1,4 +1,15 @@
-"""Direction-only market and sector context."""
+"""Direction-only market and sector context.
+
+⚠️ 生产链路当前**未接入**本模块。``build_market_context`` 只被测试调用；v2
+决策链的方向判定由 ``panfeng.automation.v2_pipeline._market_context_direction``
+承担，口径为三值：``trend -> tailwind`` / ``range -> neutral`` /
+``weak -> headwind``（其余含 unknown 一律 headwind，维持 fail-closed）。
+
+保留本模块是因为它写明了完整的方向语义——除了大盘档位，还要叠加板块阶段、
+相对强度、市场宽度与核心股同步。接入缺的正是后两项的生产数据源
+（``breadth_state`` / ``core_symbol_sync``），它们目前没有实现。在补齐之前，
+任何方向口径的改动都必须同步对齐上面那套三值映射，否则两条路径会重新漂移。
+"""
 
 from __future__ import annotations
 

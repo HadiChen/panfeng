@@ -141,21 +141,28 @@ def _aggregate_market_state(
 ) -> dict[str, object]:
     """Project the indicator/state layer's market regime into the bundle.
 
-    The frozen signal input already computed ``market_regime`` once from the
-    benchmark index; every row carries the same value.  We surface it instead of
-    leaving ``market_state`` hard-coded to ``unknown`` (P0-1 gap 1).  When no row
-    carries a usable regime the state fails closed to ``unknown``.
+    The frozen signal input computes ``market_regime`` per row from that row's
+    own market benchmark, so every row carries the regime of the market it
+    actually trades in.  A run whose rows all share one benchmark still yields
+    exactly one regime, and the payload is byte-identical to the single-benchmark
+    era.  When benchmarks disagree (沪指 weak 而创业板 range 是正常状态，不是数据
+    故障) the payload reports ``mixed`` with the per-benchmark breakdown, so a
+    reader can see which market was weak instead of only seeing a conflict.
     """
 
     if not isinstance(rows, list):
         return {"status": "unknown", "trade_date": trade_date}
     regimes: set[str] = set()
+    per_benchmark: dict[str, str] = {}
     for row in rows:
         if not isinstance(row, Mapping):
             continue
         regime = row.get("market_regime")
         if isinstance(regime, str) and regime:
             regimes.add(regime)
+            benchmark = row.get("market_benchmark")
+            if isinstance(benchmark, str) and benchmark:
+                per_benchmark[benchmark] = regime
     if not regimes:
         return {"status": "unknown", "trade_date": trade_date}
     if len(regimes) == 1:
@@ -164,12 +171,23 @@ def _aggregate_market_state(
             "trade_date": trade_date,
         }
     # Multiple, conflicting market regimes in one run is itself a data-integrity
-    # signal; report it rather than silently picking one.
-    return {
-        "status": "conflict",
+    # signal when they come from the same benchmark; across different benchmarks
+    # it is simply the state of the world.
+    if len(set(per_benchmark.values())) <= 1 and per_benchmark:
+        return {
+            "status": "conflict",
+            "trade_date": trade_date,
+            "regimes": sorted(regimes),
+            "by_benchmark": dict(sorted(per_benchmark.items())),
+        }
+    payload: dict[str, object] = {
+        "status": "mixed",
         "trade_date": trade_date,
         "regimes": sorted(regimes),
     }
+    if per_benchmark:
+        payload["by_benchmark"] = dict(sorted(per_benchmark.items()))
+    return payload
 
 
 def _aggregate_sector_state(

@@ -17,6 +17,7 @@ from panfeng.automation.signal_input import (
     _fact_time_context,
     build_signal_input,
     load_automation_config,
+    market_benchmark_for,
 )
 from panfeng.data.fact_provenance import (
     _raw_artifact,
@@ -220,6 +221,11 @@ def _seed_signal_input_store(
         _insert_symbol(
             store, "000001.SH", asset_type="index", name="Shanghai Composite"
         )
+        # 深市标的（002185.SZ）按归属基准 399001.SZ 判定市场档位与相对强度，
+        # 夹具必须同样备齐它的 bars / status / fact，否则多基准会 fail-closed。
+        _insert_symbol(
+            store, "399001.SZ", asset_type="index", name="Shenzhen Component"
+        )
         _insert_symbol(
             store, "885756.TI", asset_type="sector_index", name="Chip Sector"
         )
@@ -236,6 +242,9 @@ def _seed_signal_input_store(
         benchmark = _make_bar_frame(
             "000001.SH", start_price=3000.0, slope=8.0, adjust=history_adjust
         )
+        deep_benchmark = _make_bar_frame(
+            "399001.SZ", start_price=10000.0, slope=26.0, adjust=history_adjust
+        )
         stock_sector = _make_bar_frame(
             "885756.TI", start_price=100.0, slope=1.2, adjust=history_adjust
         )
@@ -248,6 +257,9 @@ def _seed_signal_input_store(
             etf = etf.loc[etf["trade_date"] <= TARGET_DATE].reset_index(drop=True)
             benchmark = benchmark.loc[
                 benchmark["trade_date"] <= TARGET_DATE
+            ].reset_index(drop=True)
+            deep_benchmark = deep_benchmark.loc[
+                deep_benchmark["trade_date"] <= TARGET_DATE
             ].reset_index(drop=True)
             stock_sector = stock_sector.loc[
                 stock_sector["trade_date"] <= TARGET_DATE
@@ -275,6 +287,7 @@ def _seed_signal_input_store(
         _write_bars(store, "daily_bars", stock)
         _write_bars(store, "fund_daily_bars", etf)
         _write_bars(store, "index_daily_bars", benchmark)
+        _write_bars(store, "index_daily_bars", deep_benchmark)
         _write_bars(store, "index_daily_bars", stock_sector)
         _write_bars(store, "index_daily_bars", etf_sector)
         if conflicting_adjust:
@@ -286,6 +299,7 @@ def _seed_signal_input_store(
             "002185.SZ",
             "159652.SZ",
             "000001.SH",
+            "399001.SZ",
             "885756.TI",
             "885552.TI",
         ):
@@ -294,6 +308,7 @@ def _seed_signal_input_store(
             ("002185.SZ", "stock", "daily_bars", "market.history"),
             ("159652.SZ", "etf", "fund_daily_bars", "fund.history"),
             ("000001.SH", "index", "index_daily_bars", "index.history"),
+            ("399001.SZ", "index", "index_daily_bars", "index.history"),
             ("885756.TI", "sector_index", "index_daily_bars", "index.history"),
             ("885552.TI", "sector_index", "index_daily_bars", "index.history"),
         ):
@@ -859,20 +874,20 @@ def test_build_signal_input_exact_date_rows_use_requested_target_and_phase3_feat
 
     stock = _make_bar_frame("002185.SZ", start_price=20.0, slope=0.8)
     etf = _make_bar_frame("159652.SZ", start_price=15.0, slope=0.25)
-    benchmark = _make_bar_frame("000001.SH", start_price=3000.0, slope=8.0)
+    # 002185.SZ 与 159652.SZ 都是深市标的，相对强度与市场档位都按深证成指衡量。
+    deep_benchmark = _make_bar_frame("399001.SZ", start_price=10000.0, slope=26.0)
+    deep_cut = deep_benchmark.loc[
+        deep_benchmark["trade_date"] <= TARGET_DATE
+    ].reset_index(drop=True)
     stock_expected = _expected_symbol_features(
         stock.loc[stock["trade_date"] <= TARGET_DATE].reset_index(drop=True),
-        benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True),
+        deep_cut,
     )
     etf_expected = _expected_symbol_features(
         etf.loc[etf["trade_date"] <= TARGET_DATE].reset_index(drop=True),
-        benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True),
+        deep_cut,
     )
-    expected_market = market_regime(
-        build_features(
-            benchmark.loc[benchmark["trade_date"] <= TARGET_DATE].reset_index(drop=True)
-        )
-    ).iloc[-1]
+    expected_market = market_regime(build_features(deep_cut)).iloc[-1]
 
     assert payload["trade_date"] == TARGET_DATE_TEXT
     assert list(rows) == ["002185.SZ", "159652.SZ"]
@@ -1326,6 +1341,9 @@ def test_build_signal_input_freezes_universe_asset_types_and_fact_provenance(
     }
     assert members == {
         "000001.SH": "index",
+        # 深市标的按归属基准 399001.SZ 判定，本次运行确实读取了它，
+        # 因此它也是本次冻结 universe 的一员（与 000001.SH 同等地位）。
+        "399001.SZ": "index",
         "002185.SZ": "stock",
         "159652.SZ": "etf",
         "885552.TI": "sector_index",
@@ -2120,3 +2138,37 @@ def test_build_signal_input_intraday_anchors_rows_to_run_date_with_prior_day_fac
     facts = payload["fact_input"]["payload"]["facts"]
     assert facts
     assert {fact["data_date"] for fact in facts} == {PREV_DATE_TEXT}
+
+
+@pytest.mark.parametrize(
+    ("thscode", "expected"),
+    [
+        ("600887.SH", "000001.SH"),
+        ("601166.SH", "000001.SH"),
+        ("300308.SZ", "399006.SZ"),
+        ("301001.SZ", "399006.SZ"),
+        ("688981.SH", "000688.SH"),
+        ("689009.SH", "000688.SH"),
+        ("000538.SZ", "399001.SZ"),
+        ("002185.SZ", "399001.SZ"),
+        # 上证指数本身也以 000 开头，但后缀是 .SH，不能被误判成深市。
+        ("000001.SH", "000001.SH"),
+        # 天软行业指数跨市场，没有单一归属市场，兜底沪指。
+        ("881162.TI", "000001.SH"),
+    ],
+)
+def test_market_benchmark_for_uses_the_symbols_own_market(thscode: str, expected: str):
+    assert market_benchmark_for(thscode) == expected
+
+
+def test_build_signal_input_records_own_market_benchmark_per_row(tmp_path: Path):
+    db_path = _seed_signal_input_db(tmp_path)
+    payload = _build_signal_input_from_db(db_path)
+
+    rows = {row["code"]: row for row in payload["rows"]}
+    # 深市股票以深证成指为基准，而不是继续套用沪指口径。
+    assert rows["002185.SZ"]["market_benchmark"] == "399001.SZ"
+    facts = payload["fact_input"]["payload"]["facts"]
+    # 基准本身也必须进入 point-in-time fact 清单，否则 source gate 会把它
+    # 当成"未取证"而静默跳过，档位就退回单基准的旧口径。
+    assert {"000001.SH", "399001.SZ"} <= {row["thscode"] for row in facts}

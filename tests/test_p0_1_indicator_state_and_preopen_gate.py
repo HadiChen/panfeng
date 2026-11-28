@@ -12,11 +12,14 @@ Closes two of the remaining P0-1 gaps documented in
 
 from datetime import datetime, timezone
 
+import pytest
+
 from panfeng.automation.v2_decision import (
     _aggregate_market_state,
     _aggregate_sector_state,
 )
 from panfeng.automation.v2_pipeline import (
+    _market_context_direction,
     build_v2_candidates_from_signal_input,
     run_minimal_v2_pipeline,
 )
@@ -185,6 +188,42 @@ def test_aggregate_market_state_fails_closed_without_regime():
     assert _aggregate_market_state([{"code": "x"}], "2026-09-10") == {
         "status": "unknown",
         "trade_date": "2026-09-10",
+    }
+
+
+@pytest.mark.parametrize(
+    ("regime", "expected"),
+    [
+        ("trend", "tailwind"),
+        ("range", "neutral"),
+        ("weak", "headwind"),
+        # 缺证据维持 fail-closed：unknown 不能被当成中性放行。
+        ("unknown", "headwind"),
+        ("unavailable", "headwind"),
+        (None, "headwind"),
+    ],
+)
+def test_market_context_direction_keeps_range_distinguishable(
+    regime: object, expected: str
+):
+    assert _market_context_direction(regime) == expected
+
+
+def test_aggregate_market_state_reports_per_benchmark_across_markets():
+    rows = [
+        {"market_regime": "weak", "market_benchmark": "000001.SH"},
+        {"market_regime": "range", "market_benchmark": "399006.SZ"},
+    ]
+
+    state = _aggregate_market_state(rows, "2026-11-27")
+
+    # 沪指 weak 而创业板 range 是市场状态，不是数据故障：报 mixed 并给出
+    # 每个基准的实际档位，读者才看得出到底哪个市场弱。
+    assert state["status"] == "mixed"
+    assert state["regimes"] == ["range", "weak"]
+    assert state["by_benchmark"] == {
+        "000001.SH": "weak",
+        "399006.SZ": "range",
     }
 
 

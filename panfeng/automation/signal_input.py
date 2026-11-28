@@ -75,6 +75,48 @@ from panfeng.automation.v2_pipeline import (
 
 DAILY_HISTORY_STATUS_KIND = "daily_history"
 
+#: 市场基准分派（2026-11-27 修正）。
+#:
+#: 此前全链路只用 ``000001.SH`` 一个宽基：个股的市场档位、相对强度、板块同步
+#: 判定全部按沪指口径衡量。这对深市/创业板/科创板标的是系统性失真——上证综指
+#: 里科技权重极低，一只创业板的强势股"相对沪指"很强，但它的相对强度并不描述
+#: 它所在的市场；反过来沪指走弱也会把创业板标的的档位一起压低。
+#:
+#: 分派规则只依赖标的自身归属，不需要人工判断，也不引入主观先验：
+#: 创业板 → 399006、科创板 → 000688、深市主板 → 399001、其余（沪市）→ 000001。
+#: 跨市场指数（如 881xxx.TI 行业指数）与 ETF 走各自后缀兜底，不强行归类。
+_BOARD_MARKET_BENCHMARK: Mapping[str, str] = MappingProxyType(
+    {
+        "gem": "399006.SZ",  # 创业板指
+        "star": "000688.SH",  # 科创50
+    }
+)
+
+#: 深市主板/原中小板的代码段。``.SZ`` 后缀已足以判定，这里保留前缀是为了
+#: 让"为什么 000/002 归深市"这件事在代码里可读，而不是隐含在后缀里。
+_SHENZHEN_MAIN_PREFIXES: tuple[str, ...] = ("000", "001", "002", "003")
+
+DEFAULT_MARKET_BENCHMARK = "000001.SH"
+
+
+def market_benchmark_for(thscode: str) -> str:
+    """Return the broad-market benchmark a symbol is measured against.
+
+    Deterministic and prefix-based: no configuration, no heuristics about which
+    sector "belongs to" which exchange.  Anything that cannot be attributed to a
+    Shenzhen board falls back to the Shanghai composite, which keeps the
+    pre-existing behaviour for 6xxxxx.SH and cross-market indices.
+    """
+
+    board, _limit = board_of(thscode)
+    benchmark = _BOARD_MARKET_BENCHMARK.get(board)
+    if benchmark is not None:
+        return benchmark
+    if thscode.strip().upper().endswith(".SZ"):
+        return "399001.SZ"
+    return DEFAULT_MARKET_BENCHMARK
+
+
 #: Version of the derived-indicator snapshot computation.  Bump when a formula
 #: or threshold changes so stored snapshots stay interpretable alongside the
 #: code that produced them.
@@ -730,7 +772,7 @@ def build_signal_input(
             anchor_date = requested_date
         benchmark_adjust = _preferred_adjust(
             store,
-            "000001.SH",
+            DEFAULT_MARKET_BENCHMARK,
             DAILY_HISTORY_STATUS_KIND,
             table="index_daily_bars",
             trade_date=anchor_date,
@@ -739,14 +781,14 @@ def build_signal_input(
         benchmark_history = _history_frame(
             store,
             table="index_daily_bars",
-            thscode="000001.SH",
+            thscode=DEFAULT_MARKET_BENCHMARK,
             trade_date=anchor_date,
             adjust=benchmark_adjust,
             checked_at=generated_at,
         )
-        _exact_feature_row(benchmark_history, anchor_date, "000001.SH")
+        _exact_feature_row(benchmark_history, anchor_date, DEFAULT_MARKET_BENCHMARK)
         history_slices = {
-            "000001.SH": _history_slice_summary(benchmark_history),
+            DEFAULT_MARKET_BENCHMARK: _history_slice_summary(benchmark_history),
         }
         time_context = _fact_time_context(
             requested_date=requested_date,
@@ -768,23 +810,79 @@ def build_signal_input(
             )
         benchmark_features = build_features(benchmark_history.copy())
         _require_finite_fields(
-            _exact_feature_row(benchmark_features, anchor_date, "000001.SH"),
-            symbol="000001.SH",
+            _exact_feature_row(
+                benchmark_features, anchor_date, DEFAULT_MARKET_BENCHMARK
+            ),
+            symbol=DEFAULT_MARKET_BENCHMARK,
             fields=("close", "ma20", "ma60"),
             context="market regime",
         )
         market_state = market_regime(benchmark_features.tail(1)).iloc[0]
         if market_state == "unavailable":
-            raise ValueError("000001.SH history is insufficient for market regime")
-        benchmark_close = benchmark_history.loc[:, ["trade_date", "close"]].rename(
-            columns={"close": "benchmark_close"}
-        )
+            raise ValueError(
+                f"{DEFAULT_MARKET_BENCHMARK} history is insufficient for market regime"
+            )
+
+        # 多基准注册表。默认基准先入表，其余基准按需惰性加载：只含沪市标的的
+        # run 只会读到一项，行为与单基准时代逐字一致；出现深市/创业板/科创板
+        # 标的时才会多读一项，且只影响该标的自己的 market_regime 与
+        # relative_strength，不改动任何 gate 的判定强度。
+        benchmark_close_by_code: dict[str, pd.Series] = {
+            DEFAULT_MARKET_BENCHMARK: benchmark_history.loc[
+                :, ["trade_date", "close"]
+            ].rename(columns={"close": "benchmark_close"})
+        }
+        benchmark_regime_by_code: dict[str, str] = {
+            DEFAULT_MARKET_BENCHMARK: market_state
+        }
+        benchmark_adjust_by_code: dict[str, str] = {
+            DEFAULT_MARKET_BENCHMARK: benchmark_adjust
+        }
+
+        def _ensure_market_benchmark(code: str) -> None:
+            """Load a non-default benchmark once and memoise its regime."""
+
+            if code in benchmark_regime_by_code:
+                return
+            adjust = _preferred_adjust(
+                store,
+                code,
+                DAILY_HISTORY_STATUS_KIND,
+                table="index_daily_bars",
+                trade_date=anchor_date,
+                checked_at=generated_at,
+            )
+            history = _history_frame(
+                store,
+                table="index_daily_bars",
+                thscode=code,
+                trade_date=anchor_date,
+                adjust=adjust,
+                checked_at=generated_at,
+            )
+            _exact_feature_row(history, anchor_date, code)
+            history_slices[code] = _history_slice_summary(history)
+            features = build_features(history.copy())
+            _require_finite_fields(
+                _exact_feature_row(features, anchor_date, code),
+                symbol=code,
+                fields=("close", "ma20", "ma60"),
+                context="market regime",
+            )
+            state = market_regime(features.tail(1)).iloc[0]
+            if state == "unavailable":
+                raise ValueError(f"{code} history is insufficient for market regime")
+            benchmark_close_by_code[code] = history.loc[
+                :, ["trade_date", "close"]
+            ].rename(columns={"close": "benchmark_close"})
+            benchmark_regime_by_code[code] = state
+            benchmark_adjust_by_code[code] = adjust
 
         rows: list[dict[str, Any]] = []
         indicator_snapshot_rows: list[dict[str, Any]] = []
         required_facts: dict[str, tuple[Symbol, str, str]] = {
-            "000001.SH": (
-                normalize_thscode("000001.SH", "index"),
+            DEFAULT_MARKET_BENCHMARK: (
+                normalize_thscode(DEFAULT_MARKET_BENCHMARK, "index"),
                 "hithink",
                 benchmark_adjust,
             )
@@ -852,8 +950,12 @@ def build_signal_input(
                 checked_at=generated_at,
             )
             history_slices[code] = _history_slice_summary(history)
+            # 相对强度与市场档位都按标的自身归属的市场基准衡量：创业板的股票
+            # 与沪指的股票"相对强度"必须各自描述它们所在的市场。
+            row_benchmark = market_benchmark_for(code)
+            _ensure_market_benchmark(row_benchmark)
             aligned_history = history.merge(
-                benchmark_close, on="trade_date", how="left"
+                benchmark_close_by_code[row_benchmark], on="trade_date", how="left"
             )
             features = build_features(aligned_history.copy())
             features["prior_high_20"] = (
@@ -948,8 +1050,17 @@ def build_signal_input(
                 checked_at=generated_at,
             )
             history_slices[sector_code] = _history_slice_summary(sector_history)
+            # ⚠️ 板块指数的相对强度仍按默认基准（沪指）衡量，这是**有意保留的
+            # 既有口径**，不是疏漏：881xxx 行业指数成分股跨沪深两市，没有单一
+            # "归属交易所"，按标的归属分派不适用。改它需要成分股权重数据，
+            # 属于新增数据依赖，不在本次修正范围。
+            # 影响面：``classify_sector_stage`` 确实读 relative_strength
+            # （right_side_confirmed 要 >0、pre_launch 要 >=0），所以这个选择
+            # 会影响板块档位。当前等价于单基准时代的行为，未引入回归。
             sector_aligned = sector_history.merge(
-                benchmark_close, on="trade_date", how="left"
+                benchmark_close_by_code[DEFAULT_MARKET_BENCHMARK],
+                on="trade_date",
+                how="left",
             )
             sector_features = build_features(sector_aligned.copy())
             sector_row = _exact_feature_row(sector_features, anchor_date, sector_code)
@@ -1094,7 +1205,9 @@ def build_signal_input(
                     # 口径随行留痕：冻结工件自描述，v2 重投影从行读回同一套
                     # 阈值，持久化快照与报告的阶段永不漂移。
                     "structure_thresholds": row_thresholds,
-                    "market_regime": market_state,
+                    # 该行自己的市场档位：按标的归属基准判定，而不是全市场一刀切。
+                    "market_regime": benchmark_regime_by_code[row_benchmark],
+                    "market_benchmark": row_benchmark,
                     "sector_stage": sector_state,
                     "previous_structure_stage": (
                         previous_snapshot.get("structure_stage")
@@ -1359,6 +1472,19 @@ def build_signal_input(
         store.record_indicator_snapshots(
             indicator_snapshot_rows, computed_at=generated_at
         )
+
+        # 多基准同样需要 point-in-time fact：少写一个，source gate 就会把该
+        # 基准当作"未取证"而静默跳过，档位判定就退回单基准的旧口径。
+        for benchmark_code, benchmark_adjust_value in sorted(
+            benchmark_adjust_by_code.items()
+        ):
+            if benchmark_code in required_facts:
+                continue
+            required_facts[benchmark_code] = (
+                normalize_thscode(benchmark_code, "index"),
+                "hithink",
+                benchmark_adjust_value,
+            )
 
         facts = store.read_fact_provenance_as_of(
             thscodes=tuple(required_facts),
