@@ -13,6 +13,8 @@ export type DecisionSummary = components["schemas"]["DecisionSummary"];
 export type DecisionDetail = components["schemas"]["DecisionDetail"];
 export type DecisionListResponse =
   components["schemas"]["DecisionListResponse"];
+export type DecisionMarketContextResponse =
+  components["schemas"]["DecisionMarketContextResponse"];
 export type CandidateDetail = components["schemas"]["CandidateDetail"];
 export type DecisionEvidence = components["schemas"]["DecisionEvidence"];
 export type DecisionAccountSnapshot =

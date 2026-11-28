@@ -85,36 +85,12 @@ DAILY_HISTORY_STATUS_KIND = "daily_history"
 #: 分派规则只依赖标的自身归属，不需要人工判断，也不引入主观先验：
 #: 创业板 → 399006、科创板 → 000688、深市主板 → 399001、其余（沪市）→ 000001。
 #: 跨市场指数（如 881xxx.TI 行业指数）与 ETF 走各自后缀兜底，不强行归类。
-_BOARD_MARKET_BENCHMARK: Mapping[str, str] = MappingProxyType(
-    {
-        "gem": "399006.SZ",  # 创业板指
-        "star": "000688.SH",  # 科创50
-    }
+# 真源已抽到 regime/market_benchmark.py，供只读 dashboard 共用同一分派规则。
+# 这里 re-export，既有调用点与测试导入路径不变。
+from panfeng.regime.market_benchmark import (  # noqa: E402
+    DEFAULT_MARKET_BENCHMARK,
+    market_benchmark_for,
 )
-
-#: 深市主板/原中小板的代码段。``.SZ`` 后缀已足以判定，这里保留前缀是为了
-#: 让"为什么 000/002 归深市"这件事在代码里可读，而不是隐含在后缀里。
-_SHENZHEN_MAIN_PREFIXES: tuple[str, ...] = ("000", "001", "002", "003")
-
-DEFAULT_MARKET_BENCHMARK = "000001.SH"
-
-
-def market_benchmark_for(thscode: str) -> str:
-    """Return the broad-market benchmark a symbol is measured against.
-
-    Deterministic and prefix-based: no configuration, no heuristics about which
-    sector "belongs to" which exchange.  Anything that cannot be attributed to a
-    Shenzhen board falls back to the Shanghai composite, which keeps the
-    pre-existing behaviour for 6xxxxx.SH and cross-market indices.
-    """
-
-    board, _limit = board_of(thscode)
-    benchmark = _BOARD_MARKET_BENCHMARK.get(board)
-    if benchmark is not None:
-        return benchmark
-    if thscode.strip().upper().endswith(".SZ"):
-        return "399001.SZ"
-    return DEFAULT_MARKET_BENCHMARK
 
 
 #: Version of the derived-indicator snapshot computation.  Bump when a formula

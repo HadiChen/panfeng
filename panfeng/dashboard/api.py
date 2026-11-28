@@ -72,6 +72,7 @@ from panfeng.dashboard.decision_api import (
     DecisionFilterError,
     DecisionFilters,
     DecisionListResponse,
+    DecisionMarketContextResponse,
     DecisionNotFoundError,
     DecisionProjectionService,
     DecisionReviewHooks,
@@ -502,6 +503,19 @@ def create_app(
         decision_service: DecisionProjectionService = Depends(get_decision_service),
     ) -> DecisionSummaryResponse:
         return decision_service.summary(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/market-context",
+        response_model=DecisionMarketContextResponse,
+    )
+    def v2_decision_market_context(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> DecisionMarketContextResponse:
+        return decision_service.market_context(
+            _bounded_id(report_id, "report_id"), market
+        )
 
     @app.get(
         "/api/v2/decisions/{report_id}/candidates/{candidate_id}",

@@ -176,6 +176,12 @@ export interface components {
       next_cursor?: string | null;
       [key: string]: unknown;
     };
+    DecisionMarketContextResponse: {
+      benchmarks?: Array<components["schemas"]["MarketBenchmarkContext"]>;
+      report_id: string;
+      trade_date: string | null;
+      [key: string]: unknown;
+    };
     DecisionQualityObservation: {
       adjustment?: string | null;
       checked_at?: string | null;
@@ -340,6 +346,16 @@ export interface components {
       lots: Array<components["schemas"]["LotRow"]>;
       row_count: number;
       truncated: boolean;
+    };
+    MarketBenchmarkContext: {
+      bar_count: number;
+      close: number | null;
+      ma20: number | null;
+      ma60: number | null;
+      status: string;
+      thscode: string;
+      trade_date: string | null;
+      [key: string]: unknown;
     };
     MetaResponse: {
       api_version: string;
@@ -878,6 +894,7 @@ export interface paths {
   "/api/v2/decisions/{report_id}/candidates/{candidate_id}": { get: unknown };
   "/api/v2/decisions/{report_id}/data-quality": { get: unknown };
   "/api/v2/decisions/{report_id}/evidence": { get: unknown };
+  "/api/v2/decisions/{report_id}/market-context": { get: unknown };
   "/api/v2/decisions/{report_id}/review": { get: unknown };
   "/api/v2/decisions/{report_id}/summary": { get: unknown };
   "/api/v2/decisions/{report_id}/timeseries/{thscode}": { get: unknown };

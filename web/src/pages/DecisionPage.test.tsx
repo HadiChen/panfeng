@@ -228,3 +228,20 @@ describe("DecisionPage R-4 状态取证标注", () => {
     expect(screen.getByText("+2.83%")).toBeVisible();
   });
 });
+
+
+describe("DecisionPage R-4 基准数字展开", () => {
+  it("expands close / MA20 / MA60 from the read-only market endpoint", async () => {
+    renderPage({
+      route: "/decisions",
+      path: "/decisions",
+      element: <DecisionPage />,
+    });
+    await screen.findByLabelText("决策状态 部分可用");
+    const summary = await screen.findByText(/展开市场基准/);
+    expect(summary).toBeVisible();
+    fireEvent.click(summary);
+    expect(await screen.findByText("3300.11")).toBeVisible();
+    expect(screen.queryByText("不可复核", { exact: false })).toBeNull();
+  });
+});

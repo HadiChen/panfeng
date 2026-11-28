@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -168,6 +169,56 @@ class MarketQueryService:
             truncated=truncated,
             bars=_rows_to_bars(kept),
         )
+
+    def benchmark_context(self, *, thscode: str, trade_date: str) -> dict[str, object]:
+        """截至交易日的大盘基准数字与三值状态（只读，不猜值）。
+
+        close / MA20 / MA60 从 ``index_daily_bars`` 取截至 ``trade_date``
+        的最近 60 根日线现算（MA = 收盘算术平均）；状态判据与
+        ``regime/market_regime.py:18-24`` 完全一致。样本不足 60 根或价格
+        非法时 ``status=unavailable``、数字为 None——fail-closed，不拿
+        个股价格冒充指数，也不把缺数据读成 weak。
+        """
+        _require_symbol(thscode)
+        parsed = _require_date(trade_date, field="trade_date")
+        rows = self._execute(
+            """
+            SELECT close FROM index_daily_bars
+            WHERE thscode = ? AND trade_date <= ? AND close IS NOT NULL
+            ORDER BY trade_date DESC
+            LIMIT 60
+            """,
+            [thscode, parsed],
+        )
+        closes = [float(row[0]) for row in rows if row[0] is not None]
+        if len(closes) < 60 or not all(math.isfinite(value) for value in closes):
+            return {
+                "thscode": thscode,
+                "trade_date": parsed,
+                "close": None,
+                "ma20": None,
+                "ma60": None,
+                "status": "unavailable",
+                "bar_count": len(closes),
+            }
+        close = closes[0]
+        ma20 = sum(closes[:20]) / 20
+        ma60 = sum(closes[:60]) / 60
+        if close > ma20 and ma20 > ma60:
+            status = "trend"
+        elif close < ma20 and ma20 < ma60:
+            status = "weak"
+        else:
+            status = "range"
+        return {
+            "thscode": thscode,
+            "trade_date": parsed,
+            "close": close,
+            "ma20": ma20,
+            "ma60": ma60,
+            "status": status,
+            "bar_count": len(closes),
+        }
 
     # -- 按日快照 -----------------------------------------------------------
 

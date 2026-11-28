@@ -15,7 +15,10 @@
             "type": "integer"
           }
         },
-        "required": ["row_count", "accounts"],
+        "required": [
+          "row_count",
+          "accounts"
+        ],
         "title": "AccountSummaryResponse",
         "type": "object"
       },
@@ -153,7 +156,10 @@
             "type": "string"
           }
         },
-        "required": ["date", "artifact"],
+        "required": [
+          "date",
+          "artifact"
+        ],
         "title": "AnomaliesResponse",
         "type": "object"
       },
@@ -210,7 +216,11 @@
             "type": "object"
           }
         },
-        "required": ["kind", "source", "artifact_dir"],
+        "required": [
+          "kind",
+          "source",
+          "artifact_dir"
+        ],
         "title": "AttributionResponse",
         "type": "object"
       },
@@ -350,7 +360,13 @@
             "type": "boolean"
           }
         },
-        "required": ["thscode", "table", "row_count", "truncated", "bars"],
+        "required": [
+          "thscode",
+          "table",
+          "row_count",
+          "truncated",
+          "bars"
+        ],
         "title": "BarsResponse",
         "type": "object"
       },
@@ -472,7 +488,9 @@
             "title": "Wrong Exit Fraction"
           }
         },
-        "required": ["key"],
+        "required": [
+          "key"
+        ],
         "title": "BaselineSummary",
         "type": "object"
       },
@@ -510,7 +528,13 @@
             "type": "string"
           }
         },
-        "required": ["layer", "rule", "current", "required", "affected"],
+        "required": [
+          "layer",
+          "rule",
+          "current",
+          "required",
+          "affected"
+        ],
         "title": "Blocker",
         "type": "object"
       },
@@ -542,7 +566,12 @@
             "type": "string"
           }
         },
-        "required": ["report_id", "candidate_id", "index", "candidate"],
+        "required": [
+          "report_id",
+          "candidate_id",
+          "index",
+          "candidate"
+        ],
         "title": "CandidateDetail",
         "type": "object"
       },
@@ -583,7 +612,9 @@
             "type": "string"
           }
         },
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "DataIntegrity",
         "type": "object"
       },
@@ -602,7 +633,10 @@
             "type": "array"
           }
         },
-        "required": ["report_id", "rows"],
+        "required": [
+          "report_id",
+          "rows"
+        ],
         "title": "DataQualityResponse",
         "type": "object"
       },
@@ -639,7 +673,11 @@
             "$ref": "#/components/schemas/SourceGateStatus"
           }
         },
-        "required": ["gate_key", "status", "allowed"],
+        "required": [
+          "gate_key",
+          "status",
+          "allowed"
+        ],
         "title": "DataQualityRow",
         "type": "object"
       },
@@ -711,7 +749,10 @@
             "type": "string"
           }
         },
-        "required": ["report_id", "status"],
+        "required": [
+          "report_id",
+          "status"
+        ],
         "title": "DecisionDataQualityResponse",
         "type": "object"
       },
@@ -791,7 +832,11 @@
             "type": "string"
           }
         },
-        "required": ["gate_key", "status", "allowed"],
+        "required": [
+          "gate_key",
+          "status",
+          "allowed"
+        ],
         "title": "DecisionDataQualityRow",
         "type": "object"
       },
@@ -1089,6 +1134,41 @@
         "title": "DecisionListResponse",
         "type": "object"
       },
+      "DecisionMarketContextResponse": {
+        "additionalProperties": true,
+        "description": "\u51b3\u7b56\u5305\u6d89\u53ca\u7684\u6240\u6709\u57fa\u51c6\u7684\u5e02\u573a\u660e\u7ec6\uff0c\u6309\u57fa\u51c6\u4ee3\u7801\u6392\u5e8f\u3002\n\n``status`` \u4e0e\u51bb\u7ed3\u5de5\u4ef6\u7684 ``market_state.status`` \u540c\u6e90\u5224\u636e\uff1b\u6570\u5b57\u7531\n``index_daily_bars`` \u73b0\u7b97\u3002\u4efb\u4e00\u57fa\u51c6\u4e0d\u53ef\u5f97\u65f6\u8be5\u57fa\u51c6 ``status=unavailable``\n\u4e14\u6570\u5b57\u4e3a None\uff0c\u524d\u7aef\u4e0d\u62ff\u5b83\u5192\u5145 weak\u3002",
+        "properties": {
+          "benchmarks": {
+            "items": {
+              "$ref": "#/components/schemas/MarketBenchmarkContext"
+            },
+            "title": "Benchmarks",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          }
+        },
+        "required": [
+          "report_id",
+          "trade_date"
+        ],
+        "title": "DecisionMarketContextResponse",
+        "type": "object"
+      },
       "DecisionQualityObservation": {
         "additionalProperties": true,
         "description": "One point-in-time fact, projected through a strict field allowlist.\n\nFacts carry ``raw_path`` (an absolute local path) and ``raw_content_hash``;\nneither may reach a read-only API response.",
@@ -1173,7 +1253,9 @@
             "title": "Thscode"
           }
         },
-        "required": ["source"],
+        "required": [
+          "source"
+        ],
         "title": "DecisionQualityObservation",
         "type": "object"
       },
@@ -1206,12 +1288,20 @@
             "type": "array"
           }
         },
-        "required": ["report_id", "review_hooks", "transition_history"],
+        "required": [
+          "report_id",
+          "review_hooks",
+          "transition_history"
+        ],
         "title": "DecisionReviewHooks",
         "type": "object"
       },
       "DecisionStatus": {
-        "enum": ["ready", "partial", "blocked"],
+        "enum": [
+          "ready",
+          "partial",
+          "blocked"
+        ],
         "title": "DecisionStatus",
         "type": "string"
       },
@@ -1348,7 +1438,9 @@
             ]
           }
         },
-        "required": ["report_id"],
+        "required": [
+          "report_id"
+        ],
         "title": "DecisionSummaryResponse",
         "type": "object"
       },
@@ -1402,7 +1494,11 @@
             "title": "Trade Date"
           }
         },
-        "required": ["report_id", "thscode", "source_status"],
+        "required": [
+          "report_id",
+          "thscode",
+          "source_status"
+        ],
         "title": "DecisionTimeSeriesResponse",
         "type": "object"
       },
@@ -1447,7 +1543,9 @@
             "title": "Window"
           }
         },
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "title": "EventCapability",
         "type": "object"
       },
@@ -1486,7 +1584,10 @@
             "$ref": "#/components/schemas/EventTaskGateStatus"
           }
         },
-        "required": ["source", "task_gate_status"],
+        "required": [
+          "source",
+          "task_gate_status"
+        ],
         "title": "EventGatesResponse",
         "type": "object"
       },
@@ -1522,7 +1623,9 @@
             "type": "string"
           }
         },
-        "required": ["task"],
+        "required": [
+          "task"
+        ],
         "title": "EventTaskGate",
         "type": "object"
       },
@@ -1718,7 +1821,9 @@
             "type": "string"
           }
         },
-        "required": ["thscode"],
+        "required": [
+          "thscode"
+        ],
         "title": "FactorRankingRow",
         "type": "object"
       },
@@ -1785,7 +1890,11 @@
             "title": "Summary"
           }
         },
-        "required": ["rank", "action_type", "executable"],
+        "required": [
+          "rank",
+          "action_type",
+          "executable"
+        ],
         "title": "FinalAction",
         "type": "object"
       },
@@ -1828,7 +1937,11 @@
             "type": "string"
           }
         },
-        "required": ["status", "database_readable", "reports_readable"],
+        "required": [
+          "status",
+          "database_readable",
+          "reports_readable"
+        ],
         "title": "HealthResponse",
         "type": "object"
       },
@@ -1855,7 +1968,11 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "row_count", "snapshot"],
+        "required": [
+          "thscode",
+          "row_count",
+          "snapshot"
+        ],
         "title": "IndicatorResponse",
         "type": "object"
       },
@@ -2156,8 +2273,86 @@
             "type": "boolean"
           }
         },
-        "required": ["row_count", "truncated", "lots"],
+        "required": [
+          "row_count",
+          "truncated",
+          "lots"
+        ],
         "title": "LotsResponse",
+        "type": "object"
+      },
+      "MarketBenchmarkContext": {
+        "additionalProperties": true,
+        "description": "\u4e00\u4e2a\u57fa\u51c6\u6307\u6570\u622a\u81f3\u51b3\u7b56\u4ea4\u6613\u65e5\u7684\u53ef\u590d\u6838\u6570\u5b57\uff08R-4\uff09\u3002",
+        "properties": {
+          "bar_count": {
+            "title": "Bar Count",
+            "type": "integer"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "ma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma20"
+          },
+          "ma60": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma60"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "thscode": {
+            "title": "Thscode",
+            "type": "string"
+          },
+          "trade_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          }
+        },
+        "required": [
+          "thscode",
+          "trade_date",
+          "close",
+          "ma20",
+          "ma60",
+          "status",
+          "bar_count"
+        ],
+        "title": "MarketBenchmarkContext",
         "type": "object"
       },
       "MetaResponse": {
@@ -2524,7 +2719,11 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "trade_date", "count"],
+        "required": [
+          "thscode",
+          "trade_date",
+          "count"
+        ],
         "title": "MinuteBarListResponse",
         "type": "object"
       },
@@ -3006,7 +3205,11 @@
             "type": "string"
           }
         },
-        "required": ["trade_date", "row_count", "metrics"],
+        "required": [
+          "trade_date",
+          "row_count",
+          "metrics"
+        ],
         "title": "OperationMetricsResponse",
         "type": "object"
       },
@@ -3059,7 +3262,11 @@
             "type": "string"
           }
         },
-        "required": ["date", "available_dates", "artifact"],
+        "required": [
+          "date",
+          "available_dates",
+          "artifact"
+        ],
         "title": "PaperRoundResponse",
         "type": "object"
       },
@@ -3200,7 +3407,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "ReportListResponse",
         "type": "object"
       },
@@ -3262,7 +3471,11 @@
             "type": "boolean"
           }
         },
-        "required": ["row_count", "truncated", "runs"],
+        "required": [
+          "row_count",
+          "truncated",
+          "runs"
+        ],
         "title": "ReportRunsResponse",
         "type": "object"
       },
@@ -3422,7 +3635,9 @@
             "type": "array"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "ReviewListResponse",
         "type": "object"
       },
@@ -3493,7 +3708,10 @@
             "type": "array"
           }
         },
-        "required": ["code", "review_result"],
+        "required": [
+          "code",
+          "review_result"
+        ],
         "title": "ReviewSignal",
         "type": "object"
       },
@@ -3879,7 +4097,9 @@
             "title": "Tier"
           }
         },
-        "required": ["thscode"],
+        "required": [
+          "thscode"
+        ],
         "title": "RotationRankingRow",
         "type": "object"
       },
@@ -4066,7 +4286,11 @@
             "type": "string"
           }
         },
-        "required": ["trade_date", "row_count", "rows"],
+        "required": [
+          "trade_date",
+          "row_count",
+          "rows"
+        ],
         "title": "SectorsResponse",
         "type": "object"
       },
@@ -4259,7 +4483,10 @@
             "$ref": "#/components/schemas/SourceGateStatus"
           }
         },
-        "required": ["status", "allowed"],
+        "required": [
+          "status",
+          "allowed"
+        ],
         "title": "SourceGateView",
         "type": "object"
       },
@@ -4344,7 +4571,10 @@
             "type": "string"
           }
         },
-        "required": ["source", "status"],
+        "required": [
+          "source",
+          "status"
+        ],
         "title": "SourceObservation",
         "type": "object"
       },
@@ -4363,7 +4593,10 @@
             "type": "string"
           }
         },
-        "required": ["date", "by_status"],
+        "required": [
+          "date",
+          "by_status"
+        ],
         "title": "SourceStatusHistoryRow",
         "type": "object"
       },
@@ -4670,7 +4903,9 @@
             "title": "Wrong Exit"
           }
         },
-        "required": ["baseline"],
+        "required": [
+          "baseline"
+        ],
         "title": "StopBaselinePosition",
         "type": "object"
       },
@@ -4864,7 +5099,9 @@
             "title": "Trigger"
           }
         },
-        "required": ["code"],
+        "required": [
+          "code"
+        ],
         "title": "SummaryCandidate",
         "type": "object"
       },
@@ -4883,7 +5120,10 @@
             "type": "array"
           }
         },
-        "required": ["count", "items"],
+        "required": [
+          "count",
+          "items"
+        ],
         "title": "SymbolDirectoryResponse",
         "type": "object"
       },
@@ -4898,7 +5138,10 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "name"],
+        "required": [
+          "thscode",
+          "name"
+        ],
         "title": "SymbolNameRow",
         "type": "object"
       },
@@ -4926,7 +5169,10 @@
             "title": "Time"
           }
         },
-        "required": ["label", "action_type"],
+        "required": [
+          "label",
+          "action_type"
+        ],
         "title": "TimeSeriesAction",
         "type": "object"
       },
@@ -4954,7 +5200,10 @@
             "type": "string"
           }
         },
-        "required": ["time", "gap_type"],
+        "required": [
+          "time",
+          "gap_type"
+        ],
         "title": "TimeSeriesGap",
         "type": "object"
       },
@@ -5077,7 +5326,9 @@
             "title": "Vwap"
           }
         },
-        "required": ["time"],
+        "required": [
+          "time"
+        ],
         "title": "TimeSeriesPoint",
         "type": "object"
       },
@@ -5243,7 +5494,11 @@
             "type": "boolean"
           }
         },
-        "required": ["row_count", "truncated", "transactions"],
+        "required": [
+          "row_count",
+          "truncated",
+          "transactions"
+        ],
         "title": "TransactionsResponse",
         "type": "object"
       },
@@ -5279,7 +5534,11 @@
             "type": "string"
           }
         },
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError",
         "type": "object"
       },
@@ -5305,7 +5564,10 @@
             "title": "Primary Blocker"
           }
         },
-        "required": ["headline", "counts"],
+        "required": [
+          "headline",
+          "counts"
+        ],
         "title": "Verdict",
         "type": "object"
       },
@@ -6929,6 +7191,45 @@
           }
         },
         "summary": "V2 Decision Evidence"
+      }
+    },
+    "/api/v2/decisions/{report_id}/market-context": {
+      "get": {
+        "operationId": "v2_decision_market_context_api_v2_decisions__report_id__market_context_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionMarketContextResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Market Context"
       }
     },
     "/api/v2/decisions/{report_id}/review": {

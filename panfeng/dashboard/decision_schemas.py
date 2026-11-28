@@ -66,6 +66,31 @@ class DecisionDetail(DecisionSummary):
     lifecycle_scope: dict[str, Any] = Field(default_factory=dict)
 
 
+class MarketBenchmarkContext(DashboardModel):
+    """一个基准指数截至决策交易日的可复核数字（R-4）。"""
+
+    thscode: str
+    trade_date: date | None
+    close: float | None
+    ma20: float | None
+    ma60: float | None
+    status: str
+    bar_count: int
+
+
+class DecisionMarketContextResponse(DashboardModel):
+    """决策包涉及的所有基准的市场明细，按基准代码排序。
+
+    ``status`` 与冻结工件的 ``market_state.status`` 同源判据；数字由
+    ``index_daily_bars`` 现算。任一基准不可得时该基准 ``status=unavailable``
+    且数字为 None，前端不拿它冒充 weak。
+    """
+
+    report_id: str
+    trade_date: date | None
+    benchmarks: list[MarketBenchmarkContext] = Field(default_factory=list)
+
+
 class DecisionListResponse(DashboardModel):
     items: list[DecisionSummary] = Field(default_factory=list)
     # ``report_id`` of the previous page's last item, or None on the last page.

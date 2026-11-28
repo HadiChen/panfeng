@@ -27,6 +27,23 @@ export const handlers = [
   http.get("*/api/v1/decisions/latest", () =>
     HttpResponse.json(decisionDetail),
   ),
+  http.get("*/api/v2/decisions/:reportId/market-context", () =>
+    HttpResponse.json({
+      report_id: "2026-11-13-close-20261113T093134000000Z",
+      trade_date: "2026-11-13",
+      benchmarks: [
+        {
+          thscode: "000001.SH",
+          trade_date: "2026-11-13",
+          close: 3300.11,
+          ma20: 3310.22,
+          ma60: 3320.33,
+          status: "weak",
+          bar_count: 60,
+        },
+      ],
+    }),
+  ),
   http.get("*/api/v1/decisions/:reportId/candidates/:candidateId", () =>
     HttpResponse.json(decisionCandidate),
   ),

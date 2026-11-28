@@ -139,6 +139,9 @@ export function DecisionPage() {
     () => (query.data?.strategy_candidates ?? []).map(matrixCandidate),
     [query.data?.strategy_candidates],
   );
+  // R-4：市场状态词的原始数字。冻结工件只有 status+trade_date，明细由只读
+  // 行情端点按 report_id 的交易日现算；取不到就是 unavailable，不冒充 weak。
+  const marketContext = useQuery(dashboardQueries.decisionMarketContext(reportId));
 
   if (query.isLoading) return <LoadingState label="正在读取决策包" />;
   if (query.isError && isNotFound(query.error, "decision_not_found"))
@@ -341,7 +344,8 @@ export function DecisionPage() {
                 <Tooltip title={textValue(market.note, "")}>
                   <span className="market-status-value">
                     {textValue(market.status, "unknown")}
-                    {market.recheckable === false ? (
+                    {market.recheckable === false &&
+                    !marketContext.data?.benchmarks?.length ? (
                       <span className="recheck-flag">· 不可复核</span>
                     ) : null}
                   </span>
@@ -354,6 +358,33 @@ export function DecisionPage() {
                 {textValue(sector.stage, "unknown")}
               </Descriptions.Item>
             </Descriptions>
+            {marketContext.data?.benchmarks?.length ? (
+              <details className="market-evidence-details">
+                <summary>展开市场基准 close / MA20 / MA60</summary>
+                <table className="market-evidence-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">基准</th>
+                      <th scope="col">收盘</th>
+                      <th scope="col">MA20</th>
+                      <th scope="col">MA60</th>
+                      <th scope="col">判定</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {marketContext.data.benchmarks.map((row) => (
+                      <tr key={row.thscode}>
+                        <td>{row.thscode}</td>
+                        <td>{formatPrice(row.close)}</td>
+                        <td>{formatPrice(row.ma20)}</td>
+                        <td>{formatPrice(row.ma60)}</td>
+                        <td>{row.status ? labelOf(row.status) : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            ) : null}
             {Object.keys(sectors).length ? (
               <section
                 className="decision-sector-list"

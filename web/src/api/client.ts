@@ -9,6 +9,7 @@ import type {
   DecisionEvidence,
   DecisionFilters,
   DecisionListResponse,
+  DecisionMarketContextResponse,
   DecisionReviewHooks,
   DecisionTimeSeriesResponse,
   EventGatesResponse,
@@ -406,6 +407,18 @@ export const dashboardApi = {
       `/api/v1/decisions/${encodeURIComponent(reportId)}`,
       signal,
       isDecisionDetail,
+    ),
+  decisionMarketContext: (reportId: string, signal?: AbortSignal) =>
+    getJson<DecisionMarketContextResponse>(
+      `/api/v2/decisions/${encodeURIComponent(reportId)}/market-context`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.report_id) &&
+        Array.isArray(body.benchmarks) &&
+        body.benchmarks.every(
+          (row) => isRecord(row) && isString(row.thscode) && isString(row.status),
+        ),
     ),
   decisionCandidate: (
     reportId: string,

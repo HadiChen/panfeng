@@ -270,3 +270,43 @@ describe("read-only client guard", () => {
     expect(source.includes('method: "GET"')).toBe(true);
   });
 });
+
+describe("decision market context (R-4)", () => {
+  it("GETs the read-only benchmark endpoint and decodes all numbers", async () => {
+    const calls: string[] = [];
+    server.use(
+      http.get("*/api/v2/decisions/:reportId/market-context", ({ request }) => {
+        calls.push(request.url);
+        return HttpResponse.json({
+          report_id: "2026-09-04-close-x",
+          trade_date: "2026-09-04",
+          benchmarks: [
+            {
+              thscode: "000001.SH",
+              trade_date: "2026-09-04",
+              close: 3476.88,
+              ma20: 3500.12,
+              ma60: 3550.44,
+              status: "weak",
+              bar_count: 60,
+            },
+          ],
+        });
+      }),
+    );
+    const result = await dashboardApi.decisionMarketContext("report/a");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("/api/v2/decisions/report%2Fa/market-context");
+    expect(result.benchmarks?.[0]?.close).toBe(3476.88);
+    expect(result.benchmarks?.[0]?.status).toBe("weak");
+  });
+
+  it("rejects a malformed benchmark row instead of rendering half a state", async () => {
+    server.use(
+      http.get("*/api/v2/decisions/:reportId/market-context", () =>
+        HttpResponse.json({ report_id: "r", benchmarks: [{ thscode: 1 }] }),
+      ),
+    );
+    await expect(dashboardApi.decisionMarketContext("r")).rejects.toThrow();
+  });
+});

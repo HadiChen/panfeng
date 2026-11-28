@@ -1675,3 +1675,38 @@ body {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* R-4：市场状态词旁可展开的原始数字，默认收起。 */
+.market-evidence-details {
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.market-evidence-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.market-evidence-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-evidence-table th,
+.market-evidence-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.market-evidence-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--paper);
+}

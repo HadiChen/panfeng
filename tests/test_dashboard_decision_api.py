@@ -358,3 +358,48 @@ def test_decision_summary_endpoint_projects_ten_field_candidates(
     # 摘要端点不编造结论（前端据此显示未取证）。
     assert body["verdict"] is None
     assert body["gates"][0]["key"] == "intraday"
+
+
+def test_v2_decision_market_context_expands_benchmarks_fail_closed(tmp_path):
+    """R-4：市场状态词旁可展开的基准数字走真源分派与只读行情服务。"""
+
+    app, _ = _app(tmp_path)
+
+    class _FakeMarket:
+        seen: list[tuple[str, str]] = []
+
+        def benchmark_context(self, *, thscode: str, trade_date: str) -> dict[str, Any]:
+            self.seen.append((thscode, trade_date))
+            if thscode == "000001.SH":
+                return {
+                    "thscode": thscode,
+                    "trade_date": date.fromisoformat(trade_date),
+                    "close": 3000.0,
+                    "ma20": 3100.0,
+                    "ma60": 3200.0,
+                    "status": "weak",
+                    "bar_count": 60,
+                }
+            return {
+                "thscode": thscode,
+                "trade_date": date.fromisoformat(trade_date),
+                "close": None,
+                "ma20": None,
+                "ma60": None,
+                "status": "unavailable",
+                "bar_count": 0,
+            }
+
+    market = _FakeMarket()
+    app.state.market_service = market
+    response = TestClient(app).get(f"/api/v2/decisions/{REPORT_ID}/market-context")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["report_id"] == REPORT_ID
+    assert body["trade_date"] == "2026-09-04"
+    assert [row["thscode"] for row in body["benchmarks"]] == ["000001.SH"]
+    assert market.seen == [("000001.SH", "2026-09-04")]
+    row = body["benchmarks"][0]
+    assert (row["close"], row["ma20"], row["ma60"]) == (3000.0, 3100.0, 3200.0)
+    assert row["status"] == "weak"

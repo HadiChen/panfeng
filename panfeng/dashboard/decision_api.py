@@ -27,6 +27,8 @@ from panfeng.dashboard.decision_schemas import (
     DecisionDetail,
     DecisionEvidence,
     DecisionListResponse,
+    DecisionMarketContextResponse,
+    MarketBenchmarkContext,
     DecisionQualityObservation,
     DecisionReviewHooks,
     DecisionSummary,
@@ -42,6 +44,7 @@ from panfeng.reports.artifacts import (
     ReportIdentity,
     parse_report_id,
 )
+from panfeng.regime.market_benchmark import market_benchmark_for
 from panfeng.reports.decision_bundle import DecisionBundle, build_decision_bundle
 
 
@@ -294,6 +297,48 @@ class DecisionProjectionService:
     def detail(self, report_id: str) -> DecisionDetail:
         bundle, digest = self.store.load_with_digest(report_id)
         return _detail(bundle, digest)
+
+    def market_context(
+        self, report_id: str, market: Any
+    ) -> DecisionMarketContextResponse:
+        """R-4：按决策交易日与候选所属市场，展开各基准的可复核数字。
+
+        交易日与候选代码都来自冻结工件；基准分派用 ``market_benchmark_for``
+        真源。数字与状态由 ``market.benchmark_context()`` 从 index_daily_bars
+        现算；取不到就是 unavailable + None，绝不用个股价格冒充基准。
+        """
+        # report_id 已由 API 层 _bounded_id 校验；service 层只做只读投影。
+        bundle = self.store.load(report_id)
+        identity = parse_report_id(report_id)
+        trade_date = identity.trade_date if identity is not None else None
+        codes = {
+            str(raw.get("code") or raw.get("symbol"))
+            for raw in _mapping_sequence(bundle.payload.get("strategy_candidates"))
+            if isinstance(raw.get("code") or raw.get("symbol"), str)
+        }
+        benchmarks = sorted({market_benchmark_for(code) for code in codes})
+        items: list[MarketBenchmarkContext] = []
+        for code in benchmarks:
+            if trade_date is None:
+                items.append(
+                    MarketBenchmarkContext(
+                        thscode=code,
+                        trade_date=None,
+                        close=None,
+                        ma20=None,
+                        ma60=None,
+                        status="unavailable",
+                        bar_count=0,
+                    )
+                )
+                continue
+            raw = market.benchmark_context(
+                thscode=code, trade_date=trade_date.isoformat()
+            )
+            items.append(MarketBenchmarkContext.model_validate(raw))
+        return DecisionMarketContextResponse(
+            report_id=report_id, trade_date=trade_date, benchmarks=items
+        )
 
     def summary(self, report_id: str) -> DecisionSummaryResponse:
         """R-5 / 7.4：十字段封顶的类型化候选摘要（纯加法，不动详情端点）。

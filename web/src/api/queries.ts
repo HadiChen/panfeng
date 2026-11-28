@@ -67,6 +67,14 @@ export const dashboardQueries = {
       enabled: Boolean(reportId),
       ...manualRefreshOptions,
     }),
+  decisionMarketContext: (reportId: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "decision-market-context", reportId],
+      queryFn: ({ signal }) =>
+        dashboardApi.decisionMarketContext(reportId, signal),
+      enabled: Boolean(reportId),
+      ...manualRefreshOptions,
+    }),
   decisionCandidate: (reportId: string, candidateId: string) =>
     queryOptions({
       queryKey: ["dashboard", "decision-candidate", reportId, candidateId],
