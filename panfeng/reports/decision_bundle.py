@@ -846,10 +846,30 @@ def _timestamp(value: object, field_name: str) -> datetime:
     return parsed
 
 
+def expand_report_sections(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """R-5 兼容双读：把只含 ``payload`` 键的新工件还原成历史展开视图。
+
+    7.6 之后磁盘上只写一份（体积减半）；存量 210 个双份工件顶层仍平铺各
+    section。简报 / OOS / 诊断脚本 / 集成测试等只读消费者历史上直接读顶层
+    section，这里在内存里补齐，避免它们各自改口径。
+
+    顶层已有的键优先保留（``setdefault``），防止存量工件里顶层与 payload
+    万一不一致时静默改口径；对没有 ``payload`` 键的普通 JSON 是 no-op。
+    """
+
+    result = dict(raw)
+    payload = raw.get("payload")
+    if isinstance(payload, Mapping):
+        for key, value in payload.items():
+            result.setdefault(key, value)
+    return result
+
+
 __all__ = [
     "DecisionBundle",
     "build_decision_bundle",
     "deserialize_decision_bundle_payload",
+    "expand_report_sections",
     "extract_signal_evidence",
     "render_decision_markdown",
     "write_decision_bundle",

@@ -164,3 +164,51 @@ def test_state_details_fail_closed_on_bad_sections() -> None:
         )
         is None
     )
+
+
+def test_state_details_reads_landed_sector_strength_first() -> None:
+    """R-4：投影层优先读 v2_decision 聚合落盘的 sector_state.strength。
+
+    存量包没有这段，回退读候选行；两者共存时落盘段优先，且落盘段缺的
+    单项允许由候选行补齐（不借用其它板块的值）。
+    """
+    from panfeng.dashboard.decision_summary import derive_state_details
+
+    payload = {
+        "market_state": {"status": "weak"},
+        "sector_state": {
+            "status": "available",
+            "sectors": {"881133.TI": "retreat", "881155.TI": "pre_launch"},
+            "strength": {
+                "881133.TI": {
+                    "day_change_pct": 8.37,
+                    "volume_ratio_5": 1.62,
+                    "above_ma5": True,
+                    "distance_ma5_pct": 4.21,
+                }
+            },
+        },
+        "strategy_candidates": [
+            {
+                "sector_id": "881133.TI",
+                "sector_day_change_pct": -99.0,  # 不应覆盖落盘值
+            },
+            {
+                "sector_id": "881155.TI",
+                "sector_volume_ratio_5": 1.1,  # 落盘段缺该板块，回退生效
+            },
+        ],
+    }
+    derived = derive_state_details(payload)
+    assert derived is not None
+    details = derived[1]["details"]
+    primary = details["881133.TI"]
+    assert primary["strength_available"] is True
+    assert primary["day_change_pct"] == 8.37
+    assert primary["volume_ratio_5"] == 1.62
+    assert primary["above_ma5"] is True
+    assert primary["distance_ma5_pct"] == 4.21
+    fallback = details["881155.TI"]
+    assert fallback["strength_available"] is True
+    assert fallback["day_change_pct"] is None
+    assert fallback["volume_ratio_5"] == 1.1

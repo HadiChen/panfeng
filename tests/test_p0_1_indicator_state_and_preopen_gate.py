@@ -396,3 +396,39 @@ def test_action_plan_no_time_classification_leaves_executable_untouched():
     # Legacy callers that never pass the dimension keep prior behavior.
     plan = build_action_plan(**_action_plan_kwargs())
     assert plan.executable is True
+
+
+def test_aggregate_sector_state_lands_strength_observation():
+    """R-4：板块强度观测必须聚合落盘；全缺失时不写占位值。
+
+    这是 ``sector_state.strength`` 的真实落盘链路：signal_input 行带 4 个
+    ``sector_*`` 观测字段 → ``_aggregate_sector_state`` 聚合成按板块索引的
+    ``strength``。dashboard 投影层优先读这一段（而非从候选行反推）。
+    """
+
+    rows = [
+        _row(
+            sector_code="881133.TI",
+            sector_stage="retreat",
+            sector_day_change_pct=8.37,
+            sector_volume_ratio_5=1.62,
+            sector_above_ma5=True,
+            sector_distance_ma5_pct=4.21,
+        )
+    ]
+    state = _aggregate_sector_state(rows, "2026-09-10")
+    strength = state["strength"]
+    assert isinstance(strength, dict)
+    landed = strength["881133.TI"]
+    assert isinstance(landed, dict)
+    assert landed == {
+        "day_change_pct": 8.37,
+        "volume_ratio_5": 1.62,
+        "above_ma5": True,
+        "distance_ma5_pct": 4.21,
+    }
+    # 观测全缺 = 未取证，严禁写 0 / False 占位。
+    blank = _aggregate_sector_state(
+        [_row(sector_code="881155.TI", sector_stage="retreat")], "2026-09-10"
+    )
+    assert "strength" not in blank

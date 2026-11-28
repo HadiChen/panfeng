@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+
+from panfeng.reports.decision_bundle import expand_report_sections
 from pathlib import Path
 import sys
 from typing import Any
@@ -65,11 +67,14 @@ def _sha256(path: Path) -> str | None:
 def main() -> None:
     report_dir = REPO_ROOT / "data" / "reports" / "v2" / REPORT_ID
     report_path = report_dir / "report.json"
-    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    payload = expand_report_sections(
+        json.loads(report_path.read_text(encoding="utf-8"))
+    )
     candidates = payload["strategy_candidates"]
     candidate = next(c for c in candidates if c.get("code") == SYMBOL)
     identity = parse_report_id(REPORT_ID)
-    assert identity is not None
+    if identity is None:
+        raise ValueError(f"invalid report id: {REPORT_ID}")
     trade_date = identity.trade_date.isoformat()
 
     # --- stage 1: raw response -------------------------------------------

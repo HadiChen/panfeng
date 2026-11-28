@@ -21,6 +21,8 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+
+from panfeng.reports.decision_bundle import expand_report_sections
 import os
 import re
 import sys
@@ -432,7 +434,7 @@ def _classify_gaps(report: dict[str, Any]) -> list[tuple[str, int, str]]:
 def render(args: argparse.Namespace) -> tuple[str, str]:
     trade_date = args.date
     run_id, report_path = pick_decision_run(trade_date, args.run_id)
-    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(json.loads(report_path.read_text(encoding="utf-8")))
     paper = load_paper_round(trade_date)
     hist = paper_history()
 

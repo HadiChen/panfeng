@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+
+from panfeng.reports.decision_bundle import expand_report_sections
 import importlib
 from datetime import datetime
 from pathlib import Path
@@ -63,7 +65,9 @@ def test_blocked_chain_persists_schema_v2_no_action_and_skips_candidates(
         candidate_provider=candidate_provider,
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     assert calls == 0
     assert result.stage == "data_checked"
     assert report["schema_version"] == 2
@@ -115,7 +119,9 @@ def test_ready_chain_distinguishes_healthy_no_action_from_blocked(
         candidate_provider=lambda: (),
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     assert result.stage == "review_pending"
     assert report["status"] == "ready"
     assert report["data_integrity"]["status"] == "ready"
@@ -140,7 +146,9 @@ def test_candidate_stage_failure_persists_partial_without_later_transitions(
         candidate_provider=fail_candidates,
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     transitions = [item["to"] for item in report["transition_history"]]
     assert result.stage == "features_ready"
     assert report["status"] == "partial"
@@ -391,7 +399,9 @@ def test_non_finite_candidate_becomes_partial_audit_artifact(tmp_path: Path) -> 
         candidate_provider=lambda: ({"candidate_id": "bad", "score": float("nan")},),
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     assert result.stage == "features_ready"
     assert report["status"] == "partial"
     assert report["data_integrity"]["reason_codes"] == ["candidate_stage_failed"]

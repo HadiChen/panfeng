@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from datetime import date
 import hashlib
 import json
+
+from panfeng.reports.decision_bundle import expand_report_sections
 import os
 from pathlib import Path
 import shutil
@@ -368,7 +370,9 @@ def load_latest_close_report(
         if expected != actual:
             return None, report_path, "close report digest does not match sidecar"
     try:
-        payload = json.loads(report_path.read_text(encoding="utf-8"))
+        payload = expand_report_sections(
+            json.loads(report_path.read_text(encoding="utf-8"))
+        )
     except (OSError, json.JSONDecodeError) as exc:
         return None, report_path, f"close report unreadable: {exc}"
     return payload, report_path, close_report_incompleteness(payload)

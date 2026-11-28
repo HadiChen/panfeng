@@ -6,6 +6,8 @@ from dataclasses import replace
 from datetime import date, datetime
 import hashlib
 import json
+
+from panfeng.reports.decision_bundle import expand_report_sections
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -299,7 +301,9 @@ def test_frozen_pipeline_reports_fact_and_raw_references(tmp_path: Path) -> None
         output_dir=tmp_path / "reports" / "v2",
         candidate_provider=lambda: (),
     )
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     facts = report["data_integrity"]["facts"]
 
     assert facts["manifest_digest"] == frozen.input_manifest.digest

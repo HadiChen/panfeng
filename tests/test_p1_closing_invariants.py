@@ -33,6 +33,8 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
+
+from panfeng.reports.decision_bundle import expand_report_sections
 from pathlib import Path
 from typing import Any
 
@@ -506,7 +508,9 @@ def test_p1_5_three_next_day_scenarios_always_present_in_v2_report(
         candidate_provider=_actionable_candidate_provider,
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     t1 = report["t1_plan"]
     # The three keys must exist; their value shape depends on whether
     # ``build_next_day_scenarios`` succeeded (full scenario mapping) or the
@@ -552,7 +556,9 @@ def test_p1_5_no_actionable_run_keeps_three_placeholder_openings(
         candidate_provider=lambda: [],
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     t1 = report["t1_plan"]
     assert set(t1) == {"high_open", "flat_open", "low_open"}
     # A quiet day never claims executability.
@@ -579,7 +585,9 @@ def test_p1_5_blocked_run_still_carries_three_placeholder_openings(
         candidate_provider=lambda: [],
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     assert report["status"] == "blocked"
     t1 = report["t1_plan"]
     assert set(t1) == {"high_open", "flat_open", "low_open"}
@@ -679,7 +687,9 @@ def test_p1_combined_end_to_end_holds_all_four_invariants(
         candidate_provider=_actionable_candidate_provider,
     )
 
-    report = json.loads(result.json_path.read_text(encoding="utf-8"))
+    report = expand_report_sections(
+        json.loads(result.json_path.read_text(encoding="utf-8"))
+    )
     assert set(report["t1_plan"]) == {"high_open", "flat_open", "low_open"}
     # The three openings must always be present; ``executable=True`` only ever
     # follows once ``build_next_day_scenarios`` succeeded end-to-end.

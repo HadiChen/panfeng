@@ -85,14 +85,24 @@ class DecisionSummaryProjection(DashboardModel):
 #   · 决策包候选行只有个股 close/ma20/ma60，没有基准指数 features，也没有
 #     market_benchmark 字段 → market_state 的数字在投影层取不到，按方案 10.1
 #     降级为「只报状态词 + 明确标注不可复核」，绝不拿个股数字冒充基准。
-#   · signal_input 行已有 sector_day_change_pct 等 4 个观测字段（11-28 新增），
-#     但 11-27 及更早的冻结包还没有 → 逐项 None 是「未取证」，不是 0。
+#   · 板块强度观测在 signal_input 行（sector_* 4 字段），由 v2_decision 的
+#     ``_aggregate_sector_state`` 聚合落盘为 ``sector_state.strength``。
+#     投影层优先读这个落盘段；存量 210 包（早于 11-28 改动）没有它，回退读
+#     候选行。两者都缺 → 逐项 None，是「未取证」，不是 0。
 _STRENGTH_FIELDS = (
     "sector_day_change_pct",
     "sector_volume_ratio_5",
     "sector_above_ma5",
     "sector_distance_ma5_pct",
 )
+
+#: ``sector_state.strength`` 的落盘键 → 候选行键。
+_LANDED_STRENGTH_KEYS = {
+    "day_change_pct": "sector_day_change_pct",
+    "volume_ratio_5": "sector_volume_ratio_5",
+    "above_ma5": "sector_above_ma5",
+    "distance_ma5_pct": "sector_distance_ma5_pct",
+}
 
 
 class SectorStrength(DashboardModel):
@@ -140,9 +150,18 @@ def derive_state_details(
     if sectors is None or not isinstance(candidates_raw, (list, tuple)):
         return None
 
-    # 观测字段挂在候选行上，同一板块可能有多只候选；只取第一条非空值，
-    # 且不同板块互不借用（fail-closed 的「缺失即缺失」）。
+    # 优先读聚合落盘段：每个板块一个权威值，不必从多只候选里猜第一条。
+    # 落盘段缺的字段再由候选行补（兼容 11-27 及更早的存量包）。
     strength_by_sector: dict[str, dict[str, object]] = {}
+    landed = _as_mapping(sector.get("strength")) or {}
+    for code, values in landed.items():
+        if not isinstance(code, str) or not isinstance(values, Mapping):
+            continue
+        bucket = strength_by_sector.setdefault(code, {})
+        for landed_key, row_key in _LANDED_STRENGTH_KEYS.items():
+            if values.get(landed_key) is not None:
+                bucket[row_key] = values[landed_key]
+    # 同一板块可能有多只候选；只取第一条非空值，不同板块互不借用。
     for raw in candidates_raw:
         if not isinstance(raw, Mapping):
             return None
@@ -151,7 +170,7 @@ def derive_state_details(
             continue
         bucket = strength_by_sector.setdefault(sector_id, {})
         for key in _STRENGTH_FIELDS:
-            if key not in bucket and raw.get(key) is not None:
+            if bucket.get(key) is None and raw.get(key) is not None:
                 bucket[key] = raw[key]
 
     details: dict[str, SectorStrength] = {}
