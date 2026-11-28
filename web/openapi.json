@@ -4647,6 +4647,40 @@
         "title": "StopBaselineReplayResponse",
         "type": "object"
       },
+      "SymbolDirectoryResponse": {
+        "description": "``code → 名称`` 目录；界面用它给代码配上中文名。",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SymbolNameRow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["count", "items"],
+        "title": "SymbolDirectoryResponse",
+        "type": "object"
+      },
+      "SymbolNameRow": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "thscode": {
+            "title": "Thscode",
+            "type": "string"
+          }
+        },
+        "required": ["thscode", "name"],
+        "title": "SymbolNameRow",
+        "type": "object"
+      },
       "TimeSeriesAction": {
         "additionalProperties": true,
         "description": "A decision-level action annotation over the whole series.",
@@ -5751,12 +5785,12 @@
             }
           },
           {
-            "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+            "description": "交易日 YYYY-MM-DD",
             "in": "query",
             "name": "trade_date",
             "required": true,
             "schema": {
-              "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+              "description": "交易日 YYYY-MM-DD",
               "format": "date",
               "title": "Trade Date",
               "type": "string"
@@ -7103,6 +7137,24 @@
           }
         },
         "summary": "V2 Market Sentiment"
+      }
+    },
+    "/api/v2/market/symbols": {
+      "get": {
+        "operationId": "v2_market_symbols_api_v2_market_symbols_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolDirectoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V2 Market Symbols"
       }
     },
     "/api/v2/ops/metrics": {

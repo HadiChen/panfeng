@@ -23,6 +23,8 @@ from panfeng.dashboard.market_schemas import (
     SectorRow,
     SectorsResponse,
     SentimentResponse,
+    SymbolDirectoryResponse,
+    SymbolNameRow,
 )
 
 MAX_PAGE_SIZE = 500
@@ -348,6 +350,49 @@ class MarketQueryService:
                 for key, value in zip(columns, rows[0], strict=True)
             },
         )
+
+    # -- 名称目录 -----------------------------------------------------------
+
+    # 名称解析优先级：全市场快照（新股随抓取自动出现）→ symbols 已填名称
+    # → 行业指数成分表里的板块名。先到先得，不做任何拼接或猜测。
+    _SYMBOL_NAME_SOURCES = (
+        """
+        SELECT thscode, arg_max(name, as_of_date) AS name
+        FROM stock_universe
+        WHERE name IS NOT NULL AND name <> ''
+        GROUP BY thscode
+        """,
+        """
+        SELECT thscode, name
+        FROM symbols
+        WHERE name IS NOT NULL AND name <> ''
+        """,
+        """
+        SELECT sector_code AS thscode, arg_max(sector_name, as_of_date) AS name
+        FROM sector_memberships
+        WHERE sector_name IS NOT NULL AND sector_name <> ''
+        GROUP BY sector_code
+        """,
+    )
+
+    def symbol_directory(self) -> SymbolDirectoryResponse:
+        """``code → 名称`` 只读目录。
+
+        界面只显示代码对使用者不友好：名称集中解析一处，前端一次取回、
+        本地缓存。没有来源的代码就不在目录里（fail-closed），界面退回只显示
+        代码，不编造名称。库/表缺失是空态，不是错误。
+        """
+
+        names: dict[str, str] = {}
+        for sql in self._SYMBOL_NAME_SOURCES:
+            for thscode, name in self._execute(sql, []):
+                if isinstance(thscode, str) and isinstance(name, str):
+                    names.setdefault(thscode, name)
+        items = [
+            SymbolNameRow(thscode=code, name=name)
+            for code, name in sorted(names.items())
+        ]
+        return SymbolDirectoryResponse(count=len(items), items=items)
 
 
 def _decode_json_column(value: Any) -> Any:

@@ -54,7 +54,27 @@ CREATE TABLE daily_reviews (
   json_path VARCHAR NOT NULL,
   markdown_path VARCHAR NOT NULL
 );
+CREATE TABLE stock_universe (
+  thscode VARCHAR NOT NULL,
+  as_of_date DATE NOT NULL,
+  name VARCHAR,
+  asset_type VARCHAR,
+  exchange VARCHAR,
+  list_date DATE,
+  is_st BOOLEAN,
+  is_recent_listing BOOLEAN,
+  source VARCHAR,
+  ingested_at TIMESTAMP
+);
 """
+
+
+# 代码 → 名称目录的夹具样本（真实库里这张表由全市场快照灌入）。只覆盖部分
+# 代码，让「查不到名称就只显示代码」也有 e2e 覆盖。
+SYMBOL_NAME_ROWS = [
+    ("600460.SH", "士兰微"),
+    ("002185.SZ", "华天科技"),
+]
 
 
 def _report_rows(*, include_artifact_cases: bool = False) -> list[dict[str, Any]]:
@@ -570,6 +590,17 @@ def build_dashboard_index(
     connection = duckdb.connect(str(path))
     try:
         connection.execute(INDEX_SCHEMA_SQL)
+        connection.executemany(
+            """
+            INSERT INTO stock_universe (
+              thscode, as_of_date, name, asset_type, exchange, list_date,
+              is_st, is_recent_listing, source, ingested_at
+            ) VALUES (?, DATE '2026-09-04', ?, 'a-share',
+                      CASE WHEN ends_with(?, '.SH') THEN 'SSE' ELSE 'SZSE' END,
+                      NULL, FALSE, FALSE, 'hithink', NULL)
+            """,
+            [(thscode, name, thscode) for thscode, name in SYMBOL_NAME_ROWS],
+        )
         report_rows = _report_rows(include_artifact_cases=include_artifact_cases)
         signal_rows = _signal_rows()
         review_rows = _review_rows(include_artifact_cases=include_artifact_cases)

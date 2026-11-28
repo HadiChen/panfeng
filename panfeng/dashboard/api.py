@@ -38,6 +38,7 @@ from panfeng.dashboard.market_schemas import (
     LimitPoolsResponse,
     SectorsResponse,
     SentimentResponse,
+    SymbolDirectoryResponse,
 )
 from panfeng.dashboard.account_schemas import (
     AccountSummaryResponse,
@@ -717,6 +718,12 @@ def create_app(
         market: MarketQueryService = Depends(get_market_service),
     ) -> IndicatorResponse:
         return market.indicator(thscode=thscode, date_value=date)
+
+    @app.get("/api/v2/market/symbols", response_model=SymbolDirectoryResponse)
+    def v2_market_symbols(
+        market: MarketQueryService = Depends(get_market_service),
+    ) -> SymbolDirectoryResponse:
+        return market.symbol_directory()
 
     @app.get("/api/v2/account/summary", response_model=AccountSummaryResponse)
     def v2_account_summary(

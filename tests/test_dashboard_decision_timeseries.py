@@ -32,11 +32,11 @@ from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.risk.action_plan import build_action_plan
 
 
-# Close-session decision generated after the trading day, so intraday bars are
-# all "past" and only a deliberately future-stamped bar exercises the guard.
-REPORT_ID = make_report_id(
-    date(2026, 9, 4), "close", datetime(2026, 9, 4, 23, 0, tzinfo=timezone.utc)
-)
+# Close-session decision generated after the 15:00 close: 07:10Z == 15:10 Beijing.
+# Bars are stored as naive Beijing wall clock, so this decision time is the
+# yardstick the future-data guard must compare against.
+DECIDED_AT = datetime(2026, 9, 4, 7, 10, tzinfo=timezone.utc)
+REPORT_ID = make_report_id(date(2026, 9, 4), "close", DECIDED_AT)
 
 
 def _payload() -> dict:
@@ -104,9 +104,9 @@ def _payload() -> dict:
 
 
 def _minute_bar(ts: datetime, open_, high, low, close, volume, turnover) -> tuple:
-    # Naive timestamps: duckdb TIMESTAMP is timezone-naive, and the repository
-    # filters bars by trade_date, so the future-data guard is exercised only on
-    # same-date bars stamped after the decision was generated.
+    # Naive timestamps: duckdb TIMESTAMP is timezone-naive and the writer stores
+    # Beijing wall clock (a session opens at 09:30), so the projection has to
+    # read them as Asia/Shanghai rather than as UTC.
     return (
         "600460.SH",
         ts,
@@ -133,16 +133,16 @@ def _build_db(tmp_path: Path):
     )
     rows = [
         # Prior trading day close -> overnight gap reference.
-        _minute_bar(datetime(2026, 9, 3, 6, 0), 9.9, 10.1, 9.8, 10.0, 500, 5000),
-        # Intraday bars on 2026-09-04 (all before the 23:00Z decision).
-        _minute_bar(datetime(2026, 9, 4, 2, 0), 10.5, 10.6, 10.4, 10.5, 1000, 10500),
-        _minute_bar(datetime(2026, 9, 4, 2, 1), 10.5, 10.7, 10.5, 10.6, 1000, 10600),
-        _minute_bar(datetime(2026, 9, 4, 2, 2), 10.6, 10.8, 10.6, 10.7, 1000, 10700),
-        _minute_bar(datetime(2026, 9, 4, 2, 3), 10.7, 10.9, 10.7, 10.8, 1000, 10800),
-        _minute_bar(datetime(2026, 9, 4, 2, 4), 10.8, 11.0, 10.8, 10.9, 1000, 10900),
-        _minute_bar(datetime(2026, 9, 4, 2, 5), 10.9, 11.1, 10.9, 11.0, 1000, 11000),
-        # Future-stamped bar relative to the 23:00Z decision -> must be dropped.
-        _minute_bar(datetime(2026, 9, 4, 23, 30), 11.0, 11.2, 11.0, 11.1, 1000, 11100),
+        _minute_bar(datetime(2026, 9, 3, 14, 59), 9.9, 10.1, 9.8, 10.0, 500, 5000),
+        # Intraday bars on 2026-09-04 (09:30..09:35 Beijing, all before 15:10).
+        _minute_bar(datetime(2026, 9, 4, 9, 30), 10.5, 10.6, 10.4, 10.5, 1000, 10500),
+        _minute_bar(datetime(2026, 9, 4, 9, 31), 10.5, 10.7, 10.5, 10.6, 1000, 10600),
+        _minute_bar(datetime(2026, 9, 4, 9, 32), 10.6, 10.8, 10.6, 10.7, 1000, 10700),
+        _minute_bar(datetime(2026, 9, 4, 9, 33), 10.7, 10.9, 10.7, 10.8, 1000, 10800),
+        _minute_bar(datetime(2026, 9, 4, 9, 34), 10.8, 11.0, 10.8, 10.9, 1000, 10900),
+        _minute_bar(datetime(2026, 9, 4, 9, 35), 10.9, 11.1, 10.9, 11.0, 1000, 11000),
+        # Stamped 15:31 Beijing — after the 15:10 decision -> must be dropped.
+        _minute_bar(datetime(2026, 9, 4, 15, 31), 11.0, 11.2, 11.0, 11.1, 1000, 11100),
     ]
     con.executemany("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?,?)", rows)
     con.close()
@@ -218,7 +218,7 @@ def test_build_timeseries_computes_vwap_ma_and_gap(tmp_path):
         report_id=REPORT_ID,
         thscode="600460.SH",
         trade_date=date(2026, 9, 4),
-        generated_at=datetime(2026, 9, 4, 23, 0, tzinfo=timezone.utc),
+        generated_at=DECIDED_AT,
         source_status="available",
         bars=bars,
         prior_close=10.0,
@@ -260,15 +260,41 @@ def test_build_timeseries_drops_future_bars(tmp_path):
         report_id=REPORT_ID,
         thscode="600460.SH",
         trade_date=date(2026, 9, 4),
-        generated_at=datetime(2026, 9, 4, 23, 0, tzinfo=timezone.utc),
+        generated_at=DECIDED_AT,
         source_status="available",
         bars=bars,
         prior_close=10.0,
         action=None,
     )
-    # The 23:30 bar must not appear.
-    assert all(p.time <= "2026-09-04T23:00:00+00:00" for p in response.points)
+    # The 15:31 Beijing bar must not appear; the 09:30..09:35 session does.
+    assert [p.time for p in response.points] == [
+        f"2026-09-04T09:3{minute}:00" for minute in range(6)
+    ]
+
+
+def test_build_timeseries_reads_naive_bars_as_shanghai(tmp_path):
+    """Naive bar timestamps are Beijing wall clock, not UTC.
+
+    Regression: stamping them with the decision's UTC tzinfo made every bar
+    after 09:31Z look like future data, so a full session reached the chart as
+    three points (one minute) instead of 242.
+    """
+
+    db_path = _build_db(tmp_path)
+    bars = _read_bars(db_path, "600460.SH", date(2026, 9, 4))
+    response = _build_timeseries_response(
+        report_id=REPORT_ID,
+        thscode="600460.SH",
+        trade_date=date(2026, 9, 4),
+        generated_at=DECIDED_AT,
+        source_status="available",
+        bars=bars,
+        prior_close=10.0,
+        action=None,
+    )
+    # A 09:30–09:35 Beijing session is entirely behind a 15:10 Beijing decision.
     assert len(response.points) == 6
+    assert response.points[0].time == "2026-09-04T09:30:00"
 
 
 def test_build_timeseries_handles_missing_prior_close_and_bars():
@@ -276,7 +302,7 @@ def test_build_timeseries_handles_missing_prior_close_and_bars():
         report_id=REPORT_ID,
         thscode="600460.SH",
         trade_date=date(2026, 9, 4),
-        generated_at=datetime(2026, 9, 4, 23, 0, tzinfo=timezone.utc),
+        generated_at=DECIDED_AT,
         source_status="unknown",
         bars=[],
         prior_close=None,
@@ -325,3 +351,70 @@ def test_timeseries_endpoint_rejects_invalid_identifier(tmp_path):
     long_thscode = "600460.SH" * 40
     response = client.get(f"/api/v1/decisions/{REPORT_ID}/timeseries/{long_thscode}")
     assert response.status_code == 422
+
+
+def _build_dual_source_db(tmp_path: Path) -> Path:
+    """One minute written by two providers: akshare carries OHLC, tencent does not.
+
+    This is the shape the real ``minute_bars`` table has (tencent rows are
+    close-only), so a reader that simply returns every row both double-counts
+    each minute and feeds the candlestick null opens.
+    """
+
+    db_path = tmp_path / "dual.duckdb"
+    con = duckdb.connect(str(db_path))
+    con.execute(
+        """
+        CREATE TABLE minute_bars (
+            thscode VARCHAR, timestamp TIMESTAMP, open DOUBLE, high DOUBLE,
+            low DOUBLE, close DOUBLE, volume DOUBLE, turnover DOUBLE, source VARCHAR
+        )
+        """
+    )
+    # 列值混合 str/float/None/date：显式 object 注解，避免 mypy 把推导出的
+    # 首个 append 类型当成整个列表的元素类型。
+    rows: list[tuple[object, ...]] = []
+    for offset in range(3):
+        ts = datetime(2026, 9, 4, 9, 30 + offset)
+        rows.append(("600460.SH", ts, 10.5, 10.6, 10.4, 10.5, 1000, 10500, "akshare"))
+        rows.append(("600460.SH", ts, None, None, None, 10.5, 900, 9400, "tencent"))
+    con.executemany("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    con.close()
+    return db_path
+
+
+def test_read_minute_bars_uses_one_provider_with_ohlc(tmp_path):
+    db_path = _build_dual_source_db(tmp_path)
+    repository = ReadOnlyReportRepository(db_path)
+
+    bars = repository.read_minute_bars(thscode="600460.SH", trade_date=date(2026, 9, 4))
+
+    # Never mix providers: one row per minute, and it must be the OHLC provider.
+    assert len(bars) == 3
+    assert {bar["source"] for bar in bars} == {"akshare"}
+    assert all(bar["open"] is not None and bar["low"] is not None for bar in bars)
+    assert [bar["timestamp"] for bar in bars] == [
+        f"2026-09-04T09:3{offset}:00" for offset in range(3)
+    ]
+
+
+def test_timeseries_projection_never_double_counts_dual_sources(tmp_path):
+    db_path = _build_dual_source_db(tmp_path)
+    repository = ReadOnlyReportRepository(db_path)
+    bars = repository.read_minute_bars(thscode="600460.SH", trade_date=date(2026, 9, 4))
+
+    response = _build_timeseries_response(
+        report_id=REPORT_ID,
+        thscode="600460.SH",
+        trade_date=date(2026, 9, 4),
+        generated_at=DECIDED_AT,
+        source_status="available",
+        bars=bars,
+        prior_close=None,
+        action=None,
+    )
+
+    assert len(response.points) == 3
+    assert all(point.open is not None for point in response.points)
+    # VWAP from a single provider's cumulative turnover/volume.
+    assert response.points[-1].vwap == pytest.approx(10.5)

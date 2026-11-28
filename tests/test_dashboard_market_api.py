@@ -379,9 +379,144 @@ def test_market_endpoints_are_get_only(tmp_path):
         "/api/v2/market/daily-bars/000426.SZ",
         "/api/v2/market/limit-pools",
         "/api/v2/market/sentiment",
+        "/api/v2/market/symbols",
         "/api/v2/sectors",
         "/api/v2/indicators/000426.SZ",
     ):
         for method in ("post", "put", "patch", "delete"):
             response = getattr(client, method)(path)
             assert response.status_code == 405, (path, method)
+
+
+# --------------------------------------------------------------------------- #
+# 名称目录：code → 名称
+# --------------------------------------------------------------------------- #
+
+
+def _build_symbol_db(tmp_path: Path) -> Path:
+    """按真实库表形状构造名称来源（列取自 information_schema 实测）。"""
+
+    db_path = tmp_path / "symbols.duckdb"
+    con = duckdb.connect(str(db_path))
+    con.execute(
+        """
+        CREATE TABLE stock_universe (
+            thscode VARCHAR, as_of_date DATE, name VARCHAR, asset_type VARCHAR,
+            exchange VARCHAR, list_date DATE, is_st BOOLEAN,
+            is_recent_listing BOOLEAN, source VARCHAR, ingested_at TIMESTAMP
+        )
+        """
+    )
+    con.execute(
+        """
+        CREATE TABLE symbols (
+            thscode VARCHAR, ticker VARCHAR, market VARCHAR, asset_type VARCHAR,
+            name VARCHAR, source VARCHAR, updated_at TIMESTAMP
+        )
+        """
+    )
+    con.execute(
+        """
+        CREATE TABLE sector_memberships (
+            as_of_date DATE, thscode VARCHAR, sector_type VARCHAR,
+            sector_code VARCHAR, sector_name VARCHAR, source VARCHAR,
+            created_at TIMESTAMP
+        )
+        """
+    )
+    con.executemany(
+        "INSERT INTO stock_universe VALUES (?,?,?,?,?,?,?,?,?,?)",
+        [
+            # 同一代码两期快照（分红改名场景）：最新 as_of 的胜出。
+            (
+                "000538.SZ",
+                "2026-09-01",
+                "云南白药",
+                "a-share",
+                "SZSE",
+                None,
+                False,
+                False,
+                "hithink",
+                None,
+            ),
+            (
+                "000538.SZ",
+                "2026-10-22",
+                "云南白药A",
+                "a-share",
+                "SZSE",
+                None,
+                False,
+                False,
+                "hithink",
+                None,
+            ),
+            # 无名称的行不能凭空造名。
+            (
+                "600460.SH",
+                "2026-10-22",
+                None,
+                "a-share",
+                "SSE",
+                None,
+                False,
+                False,
+                "hithink",
+                None,
+            ),
+        ],
+    )
+    con.execute(
+        "INSERT INTO symbols VALUES ('600460.SH','600460','SH','a-share','士兰微','watchlist',NULL)"
+    )
+    con.executemany(
+        "INSERT INTO sector_memberships VALUES (?,?,?,?,?,?,?)",
+        [
+            (
+                "2026-10-19",
+                "600809.SH",
+                "industry",
+                "881273.TI",
+                "白酒",
+                "hithink",
+                None,
+            ),
+            (
+                "2026-10-20",
+                "600809.SH",
+                "industry",
+                "881273.TI",
+                "白酒Ⅱ",
+                "hithink",
+                None,
+            ),
+        ],
+    )
+    con.close()
+    return db_path
+
+
+def test_symbol_directory_resolves_names_from_latest_universe(tmp_path):
+    client = _client(tmp_path, db_path=_build_symbol_db(tmp_path))
+
+    body = client.get("/api/v2/market/symbols").json()
+    names = {row["thscode"]: row["name"] for row in body["items"]}
+
+    # Latest snapshot wins (a dividend rename must not resurrect the old name).
+    assert names["000538.SZ"] == "云南白药A"
+    # symbols.name is the fallback when the universe row carries no name.
+    assert names["600460.SH"] == "士兰微"
+    # Industry indices resolve through the membership table.
+    assert names["881273.TI"] == "白酒Ⅱ"
+    assert body["count"] == len(body["items"])
+
+
+def test_symbol_directory_is_empty_when_tables_are_missing(tmp_path):
+    # missing.duckdb does not exist -> empty directory, not an error.
+    client = _client(tmp_path)
+
+    response = client.get("/api/v2/market/symbols")
+
+    assert response.status_code == 200
+    assert response.json() == {"count": 0, "items": []}

@@ -80,3 +80,15 @@ class IndicatorResponse(BaseModel):
     thscode: str
     row_count: int
     snapshot: dict[str, Any] | None
+
+
+class SymbolNameRow(BaseModel):
+    thscode: str
+    name: str
+
+
+class SymbolDirectoryResponse(BaseModel):
+    """``code → 名称`` 目录；界面用它给代码配上中文名。"""
+
+    count: int
+    items: list[SymbolNameRow]

@@ -34,13 +34,16 @@ def _seed_db(tmp_path: Path) -> Path:
     store = DuckDBStore(db)
     store.initialize()
     try:
+        # One provider covering consecutive minutes: mixing providers for the
+        # same minute would double-count it, so the reader only ever returns a
+        # single source's rows.
         store.connection.execute(
             "INSERT INTO minute_bars (thscode, timestamp, open, high, low, close, "
             "volume, turnover, source, ingested_at) VALUES "
             "('000426.SZ', TIMESTAMP '2026-10-12 09:30:00', 10.0, 10.1, 9.9, 10.0, "
             "5000, 50000.0, 'tencent', TIMESTAMP '2026-10-12 15:05:00'), "
             "('000426.SZ', TIMESTAMP '2026-10-12 09:31:00', 10.0, 10.2, 10.0, 10.1, "
-            "6000, 60600.0, 'akshare', TIMESTAMP '2026-10-12 15:05:00')"
+            "6000, 60600.0, 'tencent', TIMESTAMP '2026-10-12 15:05:00')"
         )
     finally:
         store.connection.close()
@@ -62,7 +65,7 @@ def test_minute_bars_endpoint_returns_stored_evidence(tmp_path):
     assert body["count"] == 2
     assert body["bars"][0]["volume"] == 5000
     assert body["bars"][0]["source"] == "tencent"
-    assert body["bars"][1]["source"] == "akshare"
+    assert body["bars"][1]["volume"] == 6000
 
 
 def test_minute_bars_endpoint_other_date_is_empty_not_error(tmp_path):

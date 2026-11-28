@@ -709,6 +709,14 @@ export interface components {
       symbols?: Array<string>;
       [key: string]: unknown;
     };
+    SymbolDirectoryResponse: {
+      count: number;
+      items: Array<components["schemas"]["SymbolNameRow"]>;
+    };
+    SymbolNameRow: {
+      name: string;
+      thscode: string;
+    };
     TimeSeriesAction: {
       action_type: string;
       label: string;
@@ -831,6 +839,7 @@ export interface paths {
   "/api/v2/market/index-bars/{thscode}": { get: unknown };
   "/api/v2/market/limit-pools": { get: unknown };
   "/api/v2/market/sentiment": { get: unknown };
+  "/api/v2/market/symbols": { get: unknown };
   "/api/v2/ops/metrics": { get: unknown };
   "/api/v2/ops/runs": { get: unknown };
   "/api/v2/ops/source-status": { get: unknown };

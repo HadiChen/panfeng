@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from panfeng.dashboard.decision_schemas import (
     CandidateDetail,
@@ -712,13 +713,18 @@ def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values)
 
 
-def _to_aware(ts: str, ref: datetime | None) -> datetime | None:
+# 分钟线时间戳是北京墙钟裸时间（sidecar 里开盘即 09:30），数据库列又是
+# timezone-naive，所以比较前必须按市场时区补时区，不能贴报告的 UTC 时区。
+MARKET_TIMEZONE = ZoneInfo("Asia/Shanghai")
+
+
+def _to_aware(ts: str) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(ts)
     except ValueError:
         return None
-    if parsed.tzinfo is None and ref is not None and ref.tzinfo is not None:
-        parsed = parsed.replace(tzinfo=ref.tzinfo)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=MARKET_TIMEZONE)
     return parsed
 
 
@@ -753,7 +759,7 @@ def _build_timeseries_response(
         turnover = _as_float(bar.get("turnover"))
         if ts is None or close is None:
             continue
-        aware = _to_aware(ts, generated_at)
+        aware = _to_aware(ts)
         if aware is not None and generated_at is not None and aware > generated_at:
             continue
         if first_open is None:

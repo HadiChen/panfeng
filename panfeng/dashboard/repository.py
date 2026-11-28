@@ -310,19 +310,43 @@ class ReadOnlyReportRepository:
     ) -> list[dict[str, Any]]:
         """``minute_bars`` 证据行（TODO 189 数据基建的只读出口）。
 
+        多个 provider 会给同一分钟各写一行，覆盖度并不相同——``tencent`` 行
+        不带 ``high``/``low``。这里只取**一个** provider，与
+        ``DuckDBStore.read_minute_bars`` 同口径：混源会把每一分钟双计，还会
+        把没有 OHLC 的行喂给 K 线。优先取带 ``low`` 行数最多的源；一个都没有
+        时退化为行数最多的源（只有收盘价，K 线由前端降级为收盘线）。
+
         表缺失或无行返回空表——证据缺失是空，不是错误。
         """
 
         connection = self._ensure_open()
+        select_columns = (
+            "SELECT timestamp, open, high, low, close, volume, turnover, source"
+        )
         try:
-            rows = connection.execute(
+            # 优先带 low 的源；没有则按总行数取最大，保证仍然只有一个源。
+            counts = connection.execute(
                 """
-                SELECT timestamp, open, high, low, close, volume, turnover, source
+                SELECT source, COUNT(*) FILTER (WHERE low IS NOT NULL) AS ohlc_bars,
+                       COUNT(*) AS bars
                 FROM minute_bars
                 WHERE thscode = ? AND CAST(timestamp AS DATE) = ?
-                ORDER BY timestamp, source
+                GROUP BY source
+                ORDER BY ohlc_bars DESC, bars DESC, source ASC
                 """,
                 [thscode, trade_date],
+            ).fetchall()
+            if not counts:
+                return []
+            source = counts[0][0]
+            rows = connection.execute(
+                f"""
+                {select_columns}
+                FROM minute_bars
+                WHERE thscode = ? AND CAST(timestamp AS DATE) = ? AND source = ?
+                ORDER BY timestamp
+                """,
+                [thscode, trade_date, source],
             ).fetchall()
         except duckdb.Error:
             return []
