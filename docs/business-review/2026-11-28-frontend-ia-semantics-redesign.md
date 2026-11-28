@@ -557,6 +557,30 @@ tsc 通过、biome 85 文件 0 问题。e2e 未跑（沙箱 FS shim 阻断 playw
 2. R-4 market 数值不可得 → 显式「不可复核」，不编数字。
 3. R-5 7.6 不执行（依据方案 10.2 的调用点搜索结果）。
 
+### 8.2 老大验收反馈：理由码仍是英文 + 文字溢出（2026-11-28 同日补修）
+
+老大验收时贴出界面原文：
+`缺少必需条件：intraday_vwap,last_above_intraday_vwap,new_low_15m,new_low_30m
+condition_unknown:intraday_not_making_new_low condition_unknown:reclaimed_vwap`，
+并指出文字溢出没解决。复盘确认 R-1 有两处漏项，不是策略问题：
+
+| 漏项 | 根因 | 补修 |
+|---|---|---|
+| `condition_unknown:*` 未翻译 | `PREFIX_RULES` 只列了 passed / failed，没有 unknown | 加 `condition_unknown:` → 「条件未取证：」，与「条件未满足」严格区分 |
+| 逗号串后缀整串原样 | `missing_required:` 的多个字段在 `setup_evaluator.py:286-288` 用逗号拼成一个后缀，`labelOf` 整串查表失败 | 后缀按逗号拆开逐项翻译，用顿号连接 |
+| 17 个高频条件名/字段名不在词典 | R-1 只补了 50 条，恰好漏掉 `intraday_vwap` / `new_low_15m` / `reclaimed_vwap` / `sector_sync` 等实战高频项 | VALUE_LABELS 补短标签，FIELD_EXPLANATIONS 补带源码行号的判据说明 |
+| 长串撑破容器 | 条件清单 `<code>`、阻断表 `<code>`、候选矩阵卡点列、Tag 均无断行，`antd Tag` 默认 nowrap | 相关容器加 `min-width:0` + `overflow-wrap:anywhere`；Tag 覆盖为 `white-space:normal` |
+
+**这些理由码的业务含义（回答老大的追问）**：三条码是同一个根因——双源盘中探针没通过校验，
+`signal_input.py:2509-2517` 把四个分时字段填成字符串 `"unknown"`：
+① `missing_required:*` = 四个必选字段没取到值；② `condition_unknown:intraday_not_making_new_low`
+= 15m / 30m 新低都没取到，这条必选条件无法判定；③ `condition_unknown:reclaimed_vwap`
+= "现价是否在分时均价上方"没取到，同样无法判定。**都不是"条件失败"，更不是策略否决**；
+fail-closed 下候选只能停在观察态。 remedy 是补探针工件，不是放宽 gate。
+
+**验收**：前端 rstest 22 文件 122 passed（新增 2 条理由码断言）、tsc 通过、biome 85 文件 0 问题。
+e2e 仍受沙箱 FS shim 限制，需在普通终端复验 20 条。
+
 ---
 
 ## 9. 明确不做

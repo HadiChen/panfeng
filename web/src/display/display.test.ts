@@ -82,6 +82,27 @@ describe("labelOf / fieldLabel", () => {
     );
   });
 
+  it("translates setup condition names and splits comma-joined required fields", () => {
+    // setup_evaluator.py:286-288 把缺失的必需字段用逗号拼成一个后缀。
+    expect(
+      labelOf(
+        "missing_required:intraday_vwap,last_above_intraday_vwap,new_low_15m,new_low_30m",
+      ),
+    ).toBe(
+      "缺少必需条件：分时均价、现价在分时均价上方、15 分钟新低、30 分钟新低",
+    );
+    // condition_unknown 是"没证据"，绝不能翻成"未满足"。
+    expect(labelOf("condition_unknown:intraday_not_making_new_low")).toBe(
+      "条件未取证：盘中未创新低",
+    );
+    expect(labelOf("condition_unknown:reclaimed_vwap")).toBe(
+      "条件未取证：收复分时均价",
+    );
+    expect(labelOf("condition_failed:reclaimed_vwap")).toBe(
+      "条件未满足：收复分时均价",
+    );
+  });
+
   it("translates the 2026-11-13 decision-package vocabulary", () => {
     expect(labelOf("confirm_required_setup_evidence")).toBe("需形态证据确认");
     expect(labelOf("acceleration_risk_suspected")).toBe("疑似加速风险");
@@ -225,6 +246,24 @@ describe("指标词典（R-1）", () => {
     expect(fieldExplanation("risk_budget")).toContain("亏损上限");
     expect(fieldExplanation("veto")).toContain("声明");
     expect(fieldExplanation("not_a_field")).toBeUndefined();
+  });
+
+  it("explains why the intraday probe reason codes appear together", () => {
+    // 这四条 + 两条未知条件是同一个根因：双源盘中探针没通过校验。
+    for (const key of [
+      "intraday_vwap",
+      "last_above_intraday_vwap",
+      "new_low_15m",
+      "new_low_30m",
+      "intraday_not_making_new_low",
+      "reclaimed_vwap",
+    ]) {
+      expect(fieldExplanation(key), `缺少分时字段说明 ${key}`).toBeDefined();
+    }
+    expect(fieldExplanation("intraday_vwap")).toContain("探针");
+    expect(fieldExplanation("intraday_vwap")).toContain("unknown");
+    expect(fieldExplanation("reclaimed_vwap")).toContain("不能读成");
+    expect(fieldExplanation("reason_codes")).toContain("condition_unknown");
   });
 });
 

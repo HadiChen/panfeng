@@ -235,6 +235,25 @@ export const VALUE_LABELS: Record<string, string> = {
   sector_intraday_probe_missing: "缺板块盘中探测",
   sector_retreat: "板块退潮",
   not_synchronized: "未同步",
+
+  // 2026-11-28 补全：setup_evaluator 的必需字段名 / 条件名。
+  // 这些是 reason_codes 的后缀，缺了就会在界面上原样冒英文。
+  intraday_vwap: "分时均价",
+  last_above_intraday_vwap: "现价在分时均价上方",
+  new_low_15m: "15 分钟新低",
+  new_low_30m: "30 分钟新低",
+  intraday_not_making_new_low: "盘中未创新低",
+  reclaimed_vwap: "收复分时均价",
+  sector_sync: "板块同步",
+  market_tailwind: "市场顺风",
+  volume_confirms: "放量确认",
+  breakout_holds: "突破守住",
+  volume_price_support: "量价支撑",
+  failed_reclaim_vwap: "收复均价失败",
+  failed_breakout: "突破失败",
+  pullback_near_ma5: "靠近 MA5 回踩",
+  pullback_holds_ma10: "回踩守住 MA10",
+  ma60_slope_not_accelerating_down: "MA60 下行未加速",
   flat_or_budget_confirmed: "空仓或预算已确认",
   // T+1 开盘场景值（t1_plan / next_day_plan）
   high_open: "高开",
@@ -422,6 +441,9 @@ export const FIELD_LABELS: Record<string, string> = {
 const PREFIX_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^condition_passed:(.+)$/, "条件满足："],
   [/^condition_failed:(.+)$/, "条件未满足："],
+  // required 条件拿不到证据时写 condition_unknown（setup_evaluator.py:283-284）：
+  // 是"未取证"，不是"没通过"——必须和 failed 分开，否则会把数据缺口误读成否决。
+  [/^condition_unknown:(.+)$/, "条件未取证："],
   [/^missing_required:(.+)$/, "缺少必需条件："],
   [/^priority:(.+)$/, "优先级："],
   [/^veto:(.+)$/, "已触发否决："],
@@ -504,7 +526,18 @@ export function labelOf(value: string): string {
   if (exact) return exact;
   for (const [pattern, prefix] of PREFIX_RULES) {
     const matched = pattern.exec(value);
-    if (matched) return `${prefix}${labelOf(matched[1])}`;
+    if (matched) {
+      // missing_required 会把多个字段名拼在同一个后缀里（逗号分隔，
+      // setup_evaluator.py:286-288）；逐项翻译，否则整串原样冒英文。
+      const tail = matched[1];
+      const rendered = tail.includes(",")
+        ? tail
+            .split(",")
+            .map((part) => labelOf(part.trim()))
+            .join("、")
+        : labelOf(tail);
+      return `${prefix}${rendered}`;
+    }
   }
   for (const [pattern, format] of ID_RULES) {
     const matched = pattern.exec(value);
@@ -667,11 +700,30 @@ export const FIELD_EXPLANATIONS: Record<string, string> = {
     "辅助条件清单：加分项、不单独否决。同一条件在不同形态里 required 不同（如 volume_confirms 在 MA_PULLBACK_CONFIRM 是辅助、在 BREAKOUT_FOLLOW 是必选）。",
   veto: "否决规则清单（触发即拦）：这是声明的规则清单，不代表已触发。只有 features[field] is True 才写入 reason_codes 的 veto:*（setup_evaluator.py:289-291）。",
   conditions:
-    "条件明细：每条条件的实际状态，state ∈ passed / failed / missing，required 标必选 / 可选，reason_code 形如 condition_failed:<name>。",
+    "条件明细：每条条件的实际状态，state ∈ passed / failed / unknown / missing，required 标必选 / 可选，reason_code 形如 condition_failed:<name> 或 condition_unknown:<name>。",
   classification:
     "最终分类：watch_only / confirmed_entry 等。resolved_classification 与 classification 实测恒等，界面不并列显示（P4 字段只出现一次）。",
   reason_codes:
-    "判定理由码：condition_failed:* = 条件确实没过（正常结果）；missing_required:* = 数据链路残缺（异常，要查）；veto:* = 否决规则已触发。",
+    "判定理由码：condition_failed:* = 条件确实没过（正常结果）；condition_unknown:* = 条件的输入证据缺失、无法判定（setup_evaluator.py:283-284，不是否决）；missing_required:* = 必选字段没取到值（setup_evaluator.py:286-288）；veto:* = 否决规则已触发。",
+
+  // 分时探针字段：fail-closed 时整组为字符串 "unknown"
+  // （signal_input.py:2509-2517），下面四字段与两条未知条件因此同时出现。
+  intraday_vwap:
+    "分时均价（当日 VWAP）：双源盘中探针都抓到且差异 ≤0.15% 才落值；抓不到就填 unknown（signal_input.py:2509-2517、2547-2555），此时形态评估按缺必需字段处理。",
+  last_above_intraday_vwap:
+    "现价是否在分时均价上方：双源盘中探针必须都给出同一个布尔值；unknown = 没抓到探针，不是「在均价下方」（signal_input.py:2556-2564）。",
+  new_low_15m:
+    "15 分钟新低：近 15 分钟是否创出低点。unknown = 分时探针没抓到（signal_input.py:2557、2563），不能当成「没有新低」。",
+  new_low_30m:
+    "30 分钟新低：近 30 分钟是否创出低点。unknown = 分时探针没抓到（signal_input.py:2558、2563），不能当成「没有新低」。",
+  intraday_not_making_new_low:
+    "条件「盘中未创新低」：仅当 15m 与 30m 新低两个值都取到时才能判定（setup_evaluator.py:731-737）。两者皆 unknown → 条件状态 unknown，不是失败、也不是通过。",
+  reclaimed_vwap:
+    "条件「收复分时均价」：需要现价在分时均价上方的布尔值（setup_evaluator.py:738-742、914-917）。探针缺失时该布尔为 unknown → 条件未取证，不能读成「没站上」。",
+  sector_sync:
+    "板块同步：个股与板块指数、以及至少一只核心股方向一致才为 true（evaluate_sector_sync）。unknown = 探针没抓到，不是「不同步」。",
+  market_tailwind:
+    "市场顺风：基准指数的市场方向为 tailwind（market_benchmark_for 按板块分派基准）。weak / range 下这条必选条件会 failed；MA_PULLBACK_CONFIRM 不检查它。",
 
   // ── E 价位层 ──
   current_price: "现价：决策生成时的价格快照，盘中轮是盘中价，不是收盘价。",
