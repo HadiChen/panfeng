@@ -604,6 +604,8 @@ def _bundle_from_json(value: dict[str, Any], *, report_id: str) -> DecisionBundl
     if not isinstance(payload, Mapping):
         raise DecisionArtifactInvalidError("decision payload is invalid")
     _validate_payload_sections(payload)
+    # 存量工件（双份）顶层平铺段必须与 payload 一致；新工件只有 payload
+    # 键，顶层没有平铺段——那是合法的新形状，不是缺失。
     for key in payload:
         if key in value and value[key] != payload[key]:
             raise DecisionArtifactConflictError("decision payload identity conflict")

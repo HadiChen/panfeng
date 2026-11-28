@@ -907,7 +907,9 @@ def _validated_bundle(report: Mapping[str, object]) -> DecisionBundle:
         research_only=_bool(raw.get("research_only"), "research_only"),
         offline=_bool(raw.get("offline"), "offline"),
     )
-    if raw != bundle.to_dict():
+    # 存量工件是 envelope + payload + 顶层平铺段；新工件只有 payload。
+    # 两种落盘形状都必须校验为原样，避免把合法新工件误判成篡改。
+    if raw not in (bundle.to_dict(), bundle.to_storage_dict()):
         raise ValueError("decision artifact content mismatch")
     return bundle
 

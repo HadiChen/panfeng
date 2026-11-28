@@ -1995,9 +1995,20 @@ def _validate_persisted_v2_decision(
             research_only=value.get("research_only"),  # type: ignore[arg-type]
             offline=value.get("offline"),  # type: ignore[arg-type]
         )
+        # 存量工件顶层平铺 payload 段，新工件只有 payload 键。两种形状都
+        # 合法，但顶层段若存在就必须与 payload 一致（fail-closed）。
         normalized = bundle.to_dict()
-        if normalized != dict(value):
+        top_level_mirror = {
+            key: item
+            for key, item in dict(value).items()
+            if key in bundle.payload and key != "payload"
+        }
+        if top_level_mirror and top_level_mirror != {
+            key: bundle.payload[key] for key in top_level_mirror
+        }:
             raise ValueError("v2 decision mirrored payload is inconsistent")
+        if "payload" not in value and dict(value) != bundle.to_storage_dict():
+            raise ValueError("v2 decision artifact shape is invalid")
         mirrored_actions = normalized.get("position_actions")
         if not isinstance(mirrored_actions, list):
             raise ValueError("v2 decision position actions are missing")

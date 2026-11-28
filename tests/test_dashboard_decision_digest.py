@@ -197,3 +197,45 @@ def test_producer_writes_matching_sidecar(tmp_path):
     loaded, digest = DecisionBundleStore(root).load_with_digest(REPORT_ID)
     assert digest == written["report_sha256"]
     assert loaded.report_id == REPORT_ID
+
+
+def test_producer_writes_single_payload_shape_and_preserves_digest(tmp_path):
+    """R-5 契约收敛：新工件不再平铺 payload 顶层副本，digest 形状不变。
+
+    存量双份工件与摘要端点都从 ``payload`` 键取数；顶层平铺段在新工件里
+    不存在，但 ``to_dict()`` / ``digest()`` 保持不变，210 个存量工件不必迁移。
+    """
+
+    root = tmp_path / "v2-reports"
+    report_dir = root / REPORT_ID
+    report_dir.mkdir(parents=True)
+    bundle = build_decision_bundle(
+        report_id=REPORT_ID,
+        input_manifest_hash="sha256:manifest",
+        status="partial",
+        payload=_payload(),
+    )
+    digest_before = bundle.digest()
+
+    written = write_decision_bundle(report_dir, bundle)
+    raw = Path(str(written["report_path"])).read_text(encoding="utf-8")
+    stored = json.loads(raw)
+
+    assert "payload" in stored
+    for section in bundle.payload:
+        assert section not in stored, f"顶层重复段未移除: {section}"
+    # digest() 依赖 to_dict()，必须仍是历史双份形状。
+    assert bundle.digest() == digest_before
+    assert set(bundle.to_dict()) > set(bundle.to_storage_dict())
+
+    loaded = DecisionBundleStore(root).load(REPORT_ID)
+    assert loaded.payload == bundle.payload
+    # 存量双份工件仍可读（放在另一个根目录，report_id 保持一致）。
+    legacy_root = tmp_path / "legacy-reports"
+    legacy_dir = legacy_root / REPORT_ID
+    legacy_dir.mkdir(parents=True)
+    (legacy_dir / "report.json").write_text(
+        json.dumps(bundle.to_dict(), ensure_ascii=False, sort_keys=True),
+        encoding="utf-8",
+    )
+    assert DecisionBundleStore(legacy_root).load(REPORT_ID).payload == bundle.payload

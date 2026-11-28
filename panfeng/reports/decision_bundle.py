@@ -49,10 +49,11 @@ _SPREAD_PAYLOAD_SECTIONS = (
 def decision_bundle_json_schema() -> dict[str, Any]:
     """JSON Schema（draft 2020-12）for the serialized v2 DecisionBundle.
 
-    描述的是 ``DecisionBundle.to_dict()`` 的真实形状：envelope 键 + payload
-    分区平铺顶层 + ``payload`` 嵌套副本。分区内部形状由各自契约的 schema /
-    强类型 from_dict 负责，这里只钉 envelope 与分区存在性（TODO.md:94
-    十类契约统一 JSON Schema 的最后一类）。键级 parity 由
+    描述的是 ``DecisionBundle`` 落盘形状的超集：envelope 键 + ``payload``
+    嵌套分区（新工件），顶层平铺段是存量工件的兼容形状、保留在 properties
+    但不再是 required。分区内部形状由各自契约的 schema / 强类型 from_dict
+    负责，这里只钉 envelope 与 payload 分区存在性（TODO.md:94 十类契约统一
+    JSON Schema 的最后一类）。键级 parity 由
     ``tests/test_p0_2_contract_schemas_complete.py`` 钉住。
     """
 
@@ -84,7 +85,6 @@ def decision_bundle_json_schema() -> dict[str, Any]:
             "research_only",
             "offline",
             "payload",
-            *_REQUIRED_PAYLOAD_KEYS,
         ],
         "properties": {
             "report_id": {"type": "string", "minLength": 1},
@@ -199,6 +199,12 @@ class DecisionBundle:
             _validate_forward_boundary(frozen_payload, registered[2])
 
     def to_dict(self) -> dict[str, Any]:
+        """历史双份形状：payload 分区同时平铺在顶层并嵌在 ``payload`` 键里。
+
+        ⚠️ 这是 ``digest()`` 的唯一输入，也是全部 210 个存量工件与 paper
+        证据引用的形状，**不得改**。新工件落盘改用 ``to_storage_dict()``，
+        两者都可读（见 ``decision_api._bundle_from_json``）。
+        """
         payload = to_jsonable(self.payload)
         result = {
             "report_id": self.report_id,
@@ -210,13 +216,36 @@ class DecisionBundle:
             "payload": payload,
             **payload,
         }
-        if self.strategy_identity is not None:
-            result["strategy_identity"] = to_jsonable(self.strategy_identity)
-            result["lifecycle_scope"] = to_jsonable(self.lifecycle_scope)
-            result["preregistration_artifact"] = to_jsonable(
-                self.preregistration_artifact
-            )
+        result.update(self._metadata_dict())
         return result
+
+    def to_storage_dict(self) -> dict[str, Any]:
+        """落盘形状：envelope + 单个 payload 分区，不再平铺顶层副本。
+
+        体积约为双份形状的一半。``payload`` 键始终保留，因此所有读取端
+        （dashboard / heartbeat / paper evidence）都能无分支地取到分区；
+        旧的顶层平铺段在新工件里**不存在**，读取端不得依赖它。
+        """
+        result = {
+            "report_id": self.report_id,
+            "schema_version": self.schema_version,
+            "input_manifest_hash": self.input_manifest_hash,
+            "status": self.status,
+            "research_only": True,
+            "offline": True,
+            "payload": to_jsonable(self.payload),
+        }
+        result.update(self._metadata_dict())
+        return result
+
+    def _metadata_dict(self) -> dict[str, Any]:
+        if self.strategy_identity is None:
+            return {}
+        return {
+            "strategy_identity": to_jsonable(self.strategy_identity),
+            "lifecycle_scope": to_jsonable(self.lifecycle_scope),
+            "preregistration_artifact": to_jsonable(self.preregistration_artifact),
+        }
 
     def digest(self) -> str:
         body = json.dumps(
@@ -357,7 +386,7 @@ def write_decision_bundle(
     markdown_path = directory / "report.md"
     report_bytes = (
         json.dumps(
-            bundle.to_dict(),
+            bundle.to_storage_dict(),
             ensure_ascii=False,
             indent=2,
             sort_keys=True,
