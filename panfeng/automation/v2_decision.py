@@ -199,28 +199,138 @@ def _aggregate_sector_state(
     ``sector_stage`` is computed per sector; the bundle's ``sector_state`` carries
     the full per-sector map so a reader sees every sector the run actually
     evaluated (P0-1 gap 1).
+
+    2026-11-28 增补两项观测（**均不参与判定**），解决"报告说不清为什么没动作"：
+
+    ``strength`` —— 板块当日强度（涨幅/量比/是否站上 MA5）。``sector_stage``
+    是均线排列口径，天生滞后：板块放量反攻当天仍会判 ``retreat``。没有这组
+    数值，读者只能看到"retreat"并误以为板块在跌。
+
+    ``sync_evidence`` —— 板块同步的**取证可得性**。``evaluate_sector_sync``
+    的 ``unknown`` 与 ``not_synchronized`` 是两种完全不同的东西：前者是
+    "证据没拿到"（probe 缺失/不合规），后者是"证据拿到了，结论是不同步"。
+    过去两者在 reason 里都表现为条件不满足，无法区分"判据严"与"链路断"。
     """
 
     sectors: dict[str, str] = {}
+    strength: dict[str, dict[str, object]] = {}
+    sync_statuses: dict[str, set[str]] = {}
+    sync_reasons: dict[str, set[str]] = {}
     if isinstance(rows, list):
         for row in rows:
             if not isinstance(row, Mapping):
                 continue
             code = row.get("sector_code")
             stage = row.get("sector_stage")
-            if isinstance(code, str) and isinstance(stage, str) and code:
-                sectors[code] = stage
+            if not (isinstance(code, str) and code and isinstance(stage, str)):
+                continue
+            sectors[code] = stage
+            observation = {
+                "day_change_pct": row.get("sector_day_change_pct"),
+                "volume_ratio_5": row.get("sector_volume_ratio_5"),
+                "above_ma5": row.get("sector_above_ma5"),
+                "distance_ma5_pct": row.get("sector_distance_ma5_pct"),
+            }
+            if any(value is not None for value in observation.values()):
+                strength[code] = observation
+            sync_status = row.get("sector_sync_status")
+            if isinstance(sync_status, str) and sync_status:
+                sync_statuses.setdefault(code, set()).add(sync_status)
+                raw_reasons = row.get("sector_sync_reason_codes")
+                if isinstance(raw_reasons, (list, tuple)):
+                    sync_reasons.setdefault(code, set()).update(
+                        str(reason) for reason in raw_reasons if reason
+                    )
     if not sectors:
         return {
             "status": "unknown",
             "trade_date": trade_date,
             "sectors": {},
         }
-    return {
+    payload: dict[str, object] = {
         "status": "available",
         "trade_date": trade_date,
         "sectors": sectors,
     }
+    if strength:
+        payload["strength"] = strength
+    sync, evidence = _summarize_sync_evidence(sync_statuses, sync_reasons)
+    if sync:
+        payload["sync"] = sync
+        payload["sync_evidence"] = evidence
+    return payload
+
+
+#: 取证链断裂的原因码：probe 根本不存在，或存在但不可消费。
+#: 这些是"证据没拿到"，不是"判据不满足"——两者在报告里必须能分开看。
+_SYNC_EVIDENCE_MISSING = frozenset(
+    {
+        "sector_intraday_probe_missing",
+        "core_intraday_probe_missing",
+    }
+)
+_SYNC_EVIDENCE_INVALID = frozenset(
+    {
+        "probe_date_mismatch",
+        "probe_not_dual_source",
+        "probe_window_mismatch",
+        "probe_path_fields_missing",
+    }
+)
+
+
+def _summarize_sync_evidence(
+    sync_statuses: Mapping[str, set[str]],
+    sync_reasons: Mapping[str, set[str]],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Split sector-sync outcomes into real verdicts and evidence gaps.
+
+    ``unknown`` is by construction an evidence failure (``sector_sync`` only
+    returns it when it cannot consume a probe), so it is never counted as a
+    judgement about the sector.  A sector whose rows disagree is reported as
+    ``mixed`` rather than picking one — rows in the same sector exclude
+    themselves from their own core probes, so they can legitimately differ.
+    """
+
+    sync: dict[str, object] = {}
+    missing: list[str] = []
+    invalid: list[str] = []
+    resolved = 0
+    for code in sorted(sync_statuses):
+        statuses = sync_statuses[code]
+        reasons = sync_reasons.get(code, set())
+        status = next(iter(statuses)) if len(statuses) == 1 else "mixed"
+        sync[code] = {
+            "status": status,
+            "reason_codes": sorted(reasons),
+        }
+        if "unknown" not in statuses:
+            resolved += 1
+            continue
+        if reasons & _SYNC_EVIDENCE_INVALID:
+            invalid.append(code)
+        else:
+            # probe 完全没抓到（或只缺一侧）：默认归入 missing，宁可说"没拿到"
+            # 也不把未取证说成判据结果。
+            missing.append(code)
+    if not sync:
+        return {}, {}
+    if resolved == 0:
+        overall = "unavailable"
+    elif missing or invalid:
+        overall = "partial"
+    else:
+        overall = "available"
+    evidence: dict[str, object] = {
+        "status": overall,
+        "resolved_sectors": resolved,
+        "total_sectors": len(sync_statuses),
+    }
+    if missing:
+        evidence["missing_probe"] = missing
+    if invalid:
+        evidence["invalid_probe"] = invalid
+    return sync, evidence
 
 
 def run_v2_decision(

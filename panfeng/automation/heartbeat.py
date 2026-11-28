@@ -718,10 +718,21 @@ def _expand_sector_probe_codes(
     rows = signal_input.get("rows")
     if not isinstance(rows, list):
         return result
+    # 2026-11-28 修正：扩展**所有被评估过的板块**，而不是只扩展"有候选的板块"。
+    #
+    # 此前条件为 ``row.get("code") in result``，即只有进了 pre-scan 候选的标的
+    # 才带动自己板块的 core probe 入列。但 ``sector_sync`` 是**每一行**都要评估
+    # 的条件，不是只给候选用的；而 pre-scan 候选被 ``scan_records`` 硬性截到 5
+    # 个，于是 8 个板块里永远有 3 个抓不到 probe，它们的 ``sector_sync`` 只能
+    # 永远返回 ``unknown``（reason=sector_intraday_probe_missing）。
+    #
+    # 后果不是"少了个佐证"：``sector_sync`` 在 ``BREAKOUT_FOLLOW`` 里是 required，
+    # unknown 直接让该形态不可能通过，而且报告上看不出这是取证链缺口还是判据
+    # 不满足。取证成本是每板块 2-3 只、每日一次双源抓取，量级可接受。
     sectors = {
         row.get("sector_code")
         for row in rows
-        if isinstance(row, Mapping) and row.get("code") in result
+        if isinstance(row, Mapping) and isinstance(row.get("sector_code"), str)
     }
     for sector in sorted(value for value in sectors if isinstance(value, str)):
         proxy = config.sector_proxy_by_index.get(sector)

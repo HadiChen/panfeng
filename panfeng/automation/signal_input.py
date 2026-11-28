@@ -1075,6 +1075,11 @@ def build_signal_input(
                 raise ValueError(
                     f"{sector_code} history is insufficient for sector stage"
                 )
+            # 板块当日强度：与 ``sector_state`` 并列落库，供报告解释"档位为何
+            # 还没转"。纯观测字段，不进入任何判定。
+            sector_observation = _sector_strength_observation(
+                sector_row, sector_features, anchor_date
+            )
             sector_sync = evaluate_sector_sync(
                 sector_code=sector_code,
                 sector_stage=sector_state,
@@ -1209,6 +1214,8 @@ def build_signal_input(
                     "market_regime": benchmark_regime_by_code[row_benchmark],
                     "market_benchmark": row_benchmark,
                     "sector_stage": sector_state,
+                    # 板块当日强度观测（不参与判定），让"档位滞后"可被解释。
+                    **sector_observation,
                     "previous_structure_stage": (
                         previous_snapshot.get("structure_stage")
                         if previous_snapshot
@@ -2695,6 +2702,64 @@ def _same_probe_window_identity(sources: Sequence[Mapping[str, object]]) -> bool
 
 def _window_end(value: object) -> object:
     return value.get("end_time") if isinstance(value, Mapping) else None
+
+
+def _sector_strength_observation(
+    sector_row: pd.Series,
+    sector_features: pd.DataFrame,
+    anchor_date: date,
+) -> dict[str, object]:
+    """板块当日强度观测：**只记录，不参与任何判定**。
+
+    存在理由：``sector_stage`` 是均线排列口径（``close``/``ma5``/``ma20`` 的
+    相对位置），天生滞后。``retreat`` 的含义是"均线还没转"，不是"板块今天弱"。
+    2026-11-27 通信服务当日 +8.37% 仍判 ``retreat`` 就是典型：MA5 2193 要到
+    2302 才追上 MA20，得再涨三四天。读者看到 ``retreat`` 会以为板块在跌，
+    实际是它在放量反攻而系统不认 —— 这个落差必须能被报告解释，而不是留给
+    人瞎猜。加这四个字段只为了让 bundle 能回答"是没转，还是没救"，不改变
+    任何 gate 的通过与否。
+
+    fail-closed：任一数值无法确定就置 ``None``，绝不用 0、上一交易日或板块
+    均值顶替。``None`` 在报告里读作"未取证"，不是"弱"。
+    """
+
+    observation: dict[str, object] = {
+        "sector_day_change_pct": None,
+        "sector_volume_ratio_5": None,
+        "sector_above_ma5": None,
+        "sector_distance_ma5_pct": None,
+    }
+    close_value = _json_number(sector_row.get("close"))
+    ma5_value = _json_number(sector_row.get("ma5"))
+
+    # ``_history_frame`` 按 ``end_date=anchor_date`` 截断，所以 anchor 必须是
+    # 最后一根。对不上说明 frame 混入了未来数据或漏了当日 bar，此时宁可不给
+    # 观测值，也不能拿错位的收盘价当"前收"。
+    frame_dates = sector_features.get("trade_date")
+    anchor_is_last = False
+    if frame_dates is not None and len(frame_dates) > 0:
+        last_date = frame_dates.iloc[-1]
+        # ``build_features`` 的 trade_date 列可能是 ``date``、``datetime`` 或
+        # ``Timestamp``，只有后两者有 ``.date()``；``date`` 自身没有。
+        normalized = last_date.date() if isinstance(last_date, datetime) else last_date
+        anchor_is_last = normalized == anchor_date
+    if anchor_is_last and len(sector_features) >= 2 and close_value is not None:
+        previous_close = _json_number(sector_features["close"].iloc[-2])
+        if previous_close is not None and previous_close > 0:
+            observation["sector_day_change_pct"] = (
+                close_value / previous_close - 1.0
+            ) * 100.0
+
+    observation["sector_volume_ratio_5"] = _json_number(
+        sector_row.get("volume_ratio_5")
+    )
+    observation["sector_distance_ma5_pct"] = _json_number(
+        sector_row.get("distance_ma5_pct")
+    )
+    if close_value is not None and ma5_value is not None and ma5_value > 0:
+        observation["sector_above_ma5"] = close_value > ma5_value
+
+    return observation
 
 
 def _sector_probe_snapshot(

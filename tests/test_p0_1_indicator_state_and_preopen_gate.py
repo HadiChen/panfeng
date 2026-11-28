@@ -239,6 +239,119 @@ def test_aggregate_sector_state_fails_closed_without_sectors():
     assert state["sectors"] == {}
 
 
+def test_aggregate_sector_state_separates_evidence_gap_from_real_verdict():
+    """``not_synchronized`` 是判据结论，``unknown`` 是证据没拿到，两者不能混。
+
+    2026-11-26 实盘样本：7 只 sector=retreat 得到 ``not_synchronized``
+    （reason=sector_retreat，真实判据），兴业银行 sector=right_side_confirmed
+    却因为所在板块没抓到 probe 得到 ``unknown``。如果把后者也读成"板块不同步"，
+    就会把取证链缺口误判成市场结论。
+    """
+
+    rows = [
+        {
+            "code": "600887.SH",
+            "sector_code": "881133.TI",
+            "sector_stage": "retreat",
+            "sector_day_change_pct": 3.2,
+            "sector_volume_ratio_5": 1.4,
+            "sector_above_ma5": False,
+            "sector_distance_ma5_pct": -1.1,
+            "sector_sync_status": "not_synchronized",
+            "sector_sync_reason_codes": ["sector_retreat"],
+        },
+        {
+            "code": "601166.SH",
+            "sector_code": "881155.TI",
+            "sector_stage": "right_side_confirmed",
+            "sector_day_change_pct": -0.9,
+            "sector_volume_ratio_5": 0.8,
+            "sector_above_ma5": True,
+            "sector_distance_ma5_pct": 0.3,
+            "sector_sync_status": "unknown",
+            "sector_sync_reason_codes": ["sector_intraday_probe_missing"],
+        },
+    ]
+
+    state = _aggregate_sector_state(rows, "2026-11-26")
+
+    assert state["sectors"] == {
+        "881133.TI": "retreat",
+        "881155.TI": "right_side_confirmed",
+    }
+    strength = state["strength"]
+    assert isinstance(strength, dict)
+    sync = state["sync"]
+    assert isinstance(sync, dict)
+    evidence = state["sync_evidence"]
+    assert isinstance(evidence, dict)
+    # 板块档位是均线口径、天生滞后，当日强度必须单独留痕才能解释"为什么不认"。
+    assert strength["881133.TI"] == {
+        "day_change_pct": 3.2,
+        "volume_ratio_5": 1.4,
+        "above_ma5": False,
+        "distance_ma5_pct": -1.1,
+    }
+    assert sync["881133.TI"]["status"] == "not_synchronized"
+    assert sync["881133.TI"]["reason_codes"] == ["sector_retreat"]
+    assert sync["881155.TI"]["status"] == "unknown"
+    # 一个板块有真实结论、一个缺证据 → partial，而不是 available 或 unavailable
+    assert evidence["status"] == "partial"
+    assert evidence["resolved_sectors"] == 1
+    assert evidence["total_sectors"] == 2
+    assert evidence["missing_probe"] == ["881155.TI"]
+    assert "invalid_probe" not in evidence
+
+
+def test_aggregate_sector_state_marks_all_missing_probes_as_unavailable():
+    rows = [
+        {
+            "sector_code": "881162.TI",
+            "sector_stage": "right_side_confirmed",
+            "sector_sync_status": "unknown",
+            "sector_sync_reason_codes": ["core_intraday_probe_missing"],
+        },
+        {
+            "sector_code": "881273.TI",
+            "sector_stage": "right_side_confirmed",
+            "sector_sync_status": "unknown",
+            "sector_sync_reason_codes": ["probe_window_mismatch"],
+        },
+    ]
+
+    state = _aggregate_sector_state(rows, "2026-11-26")
+
+    evidence = state["sync_evidence"]
+    assert isinstance(evidence, dict)
+    assert evidence["status"] == "unavailable"
+    assert evidence["resolved_sectors"] == 0
+    # probe 抓到了但不可消费，与"根本没抓到"要分开：前者是数据质量问题。
+    assert evidence["missing_probe"] == ["881162.TI"]
+    assert evidence["invalid_probe"] == ["881273.TI"]
+    # 没有强度字段时不写空壳，避免报告把"未取证"渲染成 0。
+    assert "strength" not in state
+
+
+def test_aggregate_sector_state_marks_resolved_sync_as_available():
+    rows = [
+        {
+            "sector_code": "881133.TI",
+            "sector_stage": "retreat",
+            "sector_sync_status": "not_synchronized",
+            "sector_sync_reason_codes": ["sector_or_core_intraday_weakness"],
+        }
+    ]
+
+    state = _aggregate_sector_state(rows, "2026-11-26")
+
+    evidence = state["sync_evidence"]
+    assert isinstance(evidence, dict)
+    assert evidence["status"] == "available"
+    assert evidence["resolved_sectors"] == 1
+    assert "missing_probe" not in evidence
+    assert "invalid_probe" not in evidence
+
+
 def _action_plan_kwargs(**overrides):
     kwargs = {
         "action": "open",

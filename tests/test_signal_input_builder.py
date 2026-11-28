@@ -15,6 +15,7 @@ from panfeng.config import load_watchlist
 from panfeng.automation.signal_input import (
     AutomationConfig,
     _fact_time_context,
+    _sector_strength_observation,
     build_signal_input,
     load_automation_config,
     market_benchmark_for,
@@ -924,6 +925,30 @@ def test_build_signal_input_exact_date_rows_use_requested_target_and_phase3_feat
     )
     assert rows["002185.SZ"]["market_regime"] == expected_market
     assert rows["159652.SZ"]["market_regime"] == expected_market
+
+    # 板块当日强度：与 sector_stage 并列落库，供报告解释"档位为何没转"。
+    # 002185.SZ 归属 885756.TI（夹具里线性上涨），用同一份 bar 独立复算。
+    sector_cut = _make_bar_frame("885756.TI", start_price=100.0, slope=1.2)
+    sector_cut = sector_cut[sector_cut["trade_date"] <= TARGET_DATE].reset_index(
+        drop=True
+    )
+    sector_expected = build_features(sector_cut.copy())
+    expected_sector_close = float(sector_expected["close"].iloc[-1])
+    expected_sector_ma5 = float(sector_expected["ma5"].iloc[-1])
+    expected_sector_change = (
+        expected_sector_close / float(sector_expected["close"].iloc[-2]) - 1.0
+    ) * 100.0
+    sector_row = rows["002185.SZ"]
+    assert sector_row["sector_day_change_pct"] == pytest.approx(expected_sector_change)
+    assert sector_row["sector_volume_ratio_5"] == pytest.approx(
+        float(sector_expected["volume_ratio_5"].iloc[-1])
+    )
+    assert sector_row["sector_distance_ma5_pct"] == pytest.approx(
+        float(sector_expected["distance_ma5_pct"].iloc[-1])
+    )
+    assert sector_row["sector_above_ma5"] is (
+        expected_sector_close > expected_sector_ma5
+    )
 
 
 def test_build_signal_input_stock_and_etf_rows_preserve_table_and_adjust_provenance(
@@ -2172,3 +2197,71 @@ def test_build_signal_input_records_own_market_benchmark_per_row(tmp_path: Path)
     # 基准本身也必须进入 point-in-time fact 清单，否则 source gate 会把它
     # 当成"未取证"而静默跳过，档位就退回单基准的旧口径。
     assert {"000001.SH", "399001.SZ"} <= {row["thscode"] for row in facts}
+
+
+def _sector_frame(closes: "list[float]", dates: "list[str]") -> pd.DataFrame:
+    return pd.DataFrame(
+        {"trade_date": pd.to_datetime(dates), "close": closes},
+    )
+
+
+def _sector_row(**overrides: object) -> pd.Series:
+    base: dict[str, object] = {
+        "close": 108.0,
+        "ma5": 104.0,
+        "volume_ratio_5": 1.5,
+        "distance_ma5_pct": 3.85,
+    }
+    base.update(overrides)
+    return pd.Series(base)
+
+
+def test_sector_strength_observation_reads_day_change_and_ma5_state():
+    """板块档位是均线口径，当日强度必须单独落库，否则读不出"是不是没转"。"""
+
+    frame = _sector_frame([100.0, 108.0], ["2026-11-25", "2026-11-26"])
+
+    observation = _sector_strength_observation(_sector_row(), frame, date(2026, 11, 26))
+
+    assert observation == {
+        "sector_day_change_pct": pytest.approx(8.0),
+        "sector_volume_ratio_5": 1.5,
+        "sector_above_ma5": True,
+        "sector_distance_ma5_pct": 3.85,
+    }
+
+
+def test_sector_strength_observation_fails_closed_when_anchor_is_not_last():
+    """anchor 不是最后一根时，绝不拿错位的收盘价当"前收"算涨幅。"""
+
+    frame = _sector_frame(
+        [100.0, 108.0, 120.0], ["2026-11-25", "2026-11-26", "2026-11-27"]
+    )
+
+    observation = _sector_strength_observation(_sector_row(), frame, date(2026, 11, 26))
+
+    assert observation["sector_day_change_pct"] is None
+    # 其余字段与"前收"无关，仍然给出。
+    assert observation["sector_volume_ratio_5"] == 1.5
+    assert observation["sector_above_ma5"] is True
+
+
+def test_sector_strength_observation_leaves_unavailable_values_as_none():
+    frame = _sector_frame([100.0, 108.0], ["2026-11-25", "2026-11-26"])
+    row = _sector_row(ma5=float("nan"), volume_ratio_5=float("nan"))
+
+    observation = _sector_strength_observation(row, frame, date(2026, 11, 26))
+
+    assert observation["sector_day_change_pct"] == pytest.approx(8.0)
+    # NaN 不得变成 0 或 False —— 报告里 None 读作"未取证"。
+    assert observation["sector_volume_ratio_5"] is None
+    assert observation["sector_above_ma5"] is None
+
+
+def test_sector_strength_observation_requires_two_bars():
+    frame = _sector_frame([108.0], ["2026-11-26"])
+
+    observation = _sector_strength_observation(_sector_row(), frame, date(2026, 11, 26))
+
+    assert observation["sector_day_change_pct"] is None
+    assert observation["sector_above_ma5"] is True
