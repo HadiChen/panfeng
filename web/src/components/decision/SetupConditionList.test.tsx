@@ -50,9 +50,35 @@ describe("SetupConditionList", () => {
     expect(view.getAllByText("核心形态确认").length).toBeGreaterThan(0);
     expect(view.getByText("辅助条件")).toBeVisible();
     expect(view.getAllByText("量能确认").length).toBeGreaterThan(0);
-    expect(view.getByText("否决项")).toBeVisible();
+    expect(view.getByText("否决规则（触发即拦）")).toBeVisible();
     expect(view.getByText("数据源冲突")).toBeVisible();
     expect(view.getByText("T+1 必需", { exact: false })).toBeVisible();
+  });
+
+  it("separates declared veto rules from actually triggered veto reason codes", () => {
+    // reason_codes 为空 → 规则清单照常显示，但「已触发否决」必须是「无」。
+    const clean = render(<SetupConditionList evaluation={evaluation} />);
+    expect(clean.getByText("已触发否决").nextElementSibling).toHaveTextContent(
+      "无",
+    );
+    clean.unmount();
+
+    // 只有 reason_codes 里的 veto:* 才算触发；条件失败不算否决触发。
+    const triggered = render(
+      <SetupConditionList
+        evaluation={{
+          ...evaluation,
+          reason_codes: [
+            "veto:source_conflict",
+            "condition_failed:ma10_turn_up",
+          ],
+        }}
+      />,
+    );
+    const triggeredValue =
+      triggered.getByText("已触发否决").nextElementSibling?.textContent;
+    expect(triggeredValue).toContain("数据源冲突");
+    expect(triggeredValue).not.toContain("MA10 拐头向上");
   });
 
   it("does not upgrade a missing evaluation: shows 未提供 without inventing states", () => {

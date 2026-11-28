@@ -44,7 +44,13 @@ export function SetupConditionList({ evaluation }: { evaluation: unknown }) {
 
   const required = stringList(record.required);
   const supporting = stringList(record.supporting);
-  const veto = stringList(record.veto);
+  // veto 是「声明了哪些否决规则」，不是「哪些已触发」。真正触发的写进
+  // reason_codes 的 veto:*（setup_evaluator.py:289-291）。两者必须分开显示，
+  // 否则空 reason_codes 的候选会被误读成「数据源冲突 / 缺核心证据」已发生。
+  const vetoRules = stringList(record.veto);
+  const triggeredVetoes = stringList(record.reason_codes)
+    .filter((code) => code.startsWith("veto:"))
+    .map((code) => code.slice("veto:".length));
 
   return (
     <section className="decision-setup" aria-label="形态条件清单">
@@ -95,7 +101,11 @@ export function SetupConditionList({ evaluation }: { evaluation: unknown }) {
       <dl className="decision-condition-groups">
         <ConditionGroup label="必选条件" items={required} />
         <ConditionGroup label="辅助条件" items={supporting} />
-        <ConditionGroup label="否决项" items={veto} />
+        <ConditionGroup label="否决规则（触发即拦）" items={vetoRules} />
+        <dt>已触发否决</dt>
+        <dd className="decision-triggered-veto">
+          {triggeredVetoes.length ? displayList(triggeredVetoes) : "无"}
+        </dd>
         {record.t1_required === true ? (
           <>
             <dt>T+1 必需</dt>

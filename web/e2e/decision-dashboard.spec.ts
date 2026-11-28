@@ -78,7 +78,10 @@ test("shows the persisted partial decision and candidate evidence", async ({
   await expect(
     page.getByText("缺少必需条件：量能确认", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("否决项", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("否决规则（触发即拦）", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("已触发否决", { exact: true })).toBeVisible();
   await expect(
     page.getByText("数据源冲突", { exact: true }).first(),
   ).toBeVisible();

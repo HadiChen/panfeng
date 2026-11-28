@@ -113,7 +113,7 @@ describe("DecisionPage", () => {
     const core = screen.getByLabelText("形态条件 core_setup_confirmed");
     expect(core).toHaveTextContent("通过");
     expect(core).toHaveTextContent("必选");
-    expect(screen.getByText("否决项")).toBeVisible();
+    expect(screen.getByText("否决规则（触发即拦）")).toBeVisible();
     expect(screen.getByText("数据源冲突")).toBeInTheDocument();
 
     // 价格位（首要候选）

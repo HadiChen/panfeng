@@ -10,6 +10,7 @@ import { SetupConditionList } from "../components/decision/SetupConditionList";
 import { StageTimeline } from "../components/decision/StageTimeline";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import { SymbolCode, useSymbolNames } from "../components/SymbolCode";
+import { resolveSymbolName } from "../display";
 import { fieldExplanation, stageExplanation } from "../display/labels";
 import {
   Banner,
@@ -176,8 +177,11 @@ export function DecisionPage() {
       primaryCandidate.candidate_id,
     "",
   );
-  const primaryName =
-    textValue(primaryCandidate.name, "") || (nameOf(primarySymbol) ?? "");
+  const primaryName = resolveSymbolName(
+    primaryCandidate.name,
+    primarySymbol,
+    nameOf,
+  );
   const candidateStage = textValue(
     primaryCandidate.signal_stage ??
       primaryCandidate.setup_status ??
@@ -409,7 +413,7 @@ export function DecisionPage() {
                     row.code ?? row.symbol ?? row.candidate_id,
                     "",
                   );
-                  const name = textValue(row.name, "") || (nameOf(code) ?? "");
+                  const name = resolveSymbolName(row.name, code, nameOf);
                   const overlay = asRecordLoose(row.risk_overlay);
                   const snapshot = asRecordLoose(row.risk_snapshot);
                   const structure = asRecordLoose(row.structure_snapshot);

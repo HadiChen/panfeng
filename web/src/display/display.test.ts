@@ -9,7 +9,9 @@ import {
   formatDateTime,
   keyOf,
   labelOf,
+  resolveSymbolName,
 } from "./index";
+import { fieldExplanation, stageExplanation } from "./labels";
 
 describe("formatDateTime — UTC+8, second precision", () => {
   it("converts a UTC Z timestamp with microseconds to Beijing time", () => {
@@ -178,5 +180,73 @@ describe("displayText / displayCell / displayList", () => {
     expect(displayList(["condition_failed:ma10_turn_up"])).toBe(
       "条件未满足：MA10 拐头向上",
     );
+  });
+});
+
+describe("veto 语义：规则清单 vs 已触发", () => {
+  it("veto 字段是规则清单，不是已触发事件", () => {
+    expect(fieldLabel("veto")).toBe("否决规则");
+    expect(labelOf("veto:source_conflict")).toBe("已触发否决：数据源冲突");
+  });
+});
+
+describe("指标词典（R-1）", () => {
+  it("状态词带判据说明，且明确标注滞后口径", () => {
+    const retreat = stageExplanation("retreat");
+    expect(retreat).toBeDefined();
+    expect(retreat).toContain("MA20");
+    expect(retreat).toContain("滞后");
+    const weak = stageExplanation("weak");
+    expect(weak).toBeDefined();
+    expect(weak).toContain("均线排列");
+    expect(weak).toContain("不是当日涨跌");
+    // 个股结构层与市场层同名词不串味
+    expect(stageExplanation("downtrend")).toContain("空头排列");
+    expect(stageExplanation("breakdown")).toContain("失效位");
+    expect(stageExplanation("right_side_confirmed")).toContain("反弹修复");
+    expect(stageExplanation("not_a_stage")).toBeUndefined();
+  });
+
+  it("字段解释覆盖八组口径，risk_budget 明确是亏损上限而非仓位", () => {
+    for (const key of [
+      "market_benchmark",
+      "sector_day_change_pct",
+      "sync_evidence",
+      "structure_stage",
+      "setup_type",
+      "veto",
+      "invalidation",
+      "risk_overlay",
+      "risk_budget",
+      "source_gates",
+    ]) {
+      expect(fieldExplanation(key), `缺少字段说明 ${key}`).toBeDefined();
+    }
+    expect(fieldExplanation("risk_budget")).toContain("亏损上限");
+    expect(fieldExplanation("veto")).toContain("声明");
+    expect(fieldExplanation("not_a_field")).toBeUndefined();
+  });
+});
+
+describe("resolveSymbolName — name === code 视为缺失", () => {
+  const lookup = (code: string) =>
+    ({ "600809.SH": "山西汾酒", "000538.SZ": "云南白药" })[code] ?? null;
+
+  it("原始名称可用时优先用它", () => {
+    expect(resolveSymbolName("贵州茅台", "600519.SH", lookup)).toBe("贵州茅台");
+  });
+
+  it("name 等于代码时走目录，不把代码显示两遍", () => {
+    expect(resolveSymbolName("600809.SH", "600809.SH", lookup)).toBe(
+      "山西汾酒",
+    );
+    expect(resolveSymbolName("000538.SZ", "000538.SZ", lookup)).toBe(
+      "云南白药",
+    );
+  });
+
+  it("name 缺失或目录查不到时返回空串，由调用方兜底", () => {
+    expect(resolveSymbolName("", "600809.SH", () => null)).toBe("");
+    expect(resolveSymbolName("999999.SZ", "999999.SZ", lookup)).toBe("");
   });
 });

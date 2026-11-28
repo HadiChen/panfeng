@@ -50,3 +50,21 @@ export function displayList(value: unknown, separator = "、"): string {
     .filter(Boolean)
     .join(separator);
 }
+
+/**
+ * 标的名称解析：后端 `signal_input._row_name` 查不到 symbols.name 时会把
+ * 名称回填成代码本身（`name === code`），此时名称字段等价于「缺失」，必须
+ * 让位给静态名称目录，否则界面同一只票的代码出现两遍。
+ *
+ * lookup 由调用方注入（`useSymbolNames()`），本函数保持纯函数：
+ * 优先用非代码式的原始名称，否则查目录，查不到返回空串由调用方决定兜底。
+ */
+export function resolveSymbolName(
+  rawName: unknown,
+  code: string,
+  lookup: (code: string) => string | null,
+): string {
+  const text = typeof rawName === "string" ? rawName.trim() : "";
+  if (text && text !== code) return text;
+  return lookup(code) ?? "";
+}
