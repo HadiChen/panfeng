@@ -47,7 +47,7 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
   // 因子截面：真实工件 5362 行，rejected_counts 结构性断言
   await expect(page.getByRole("heading", { name: "策略族研究" })).toBeVisible();
   await expect(page.getByLabel("排序因子")).toBeVisible();
-  await expect(page.getByText(/剔除：insufficient_history/)).toBeVisible({
+  await expect(page.getByText(/剔除：历史数据不足/)).toBeVisible({
     timeout: 15_000,
   });
   await expectAccessible(page);
@@ -74,7 +74,7 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
     page.getByText(/stop-baseline-replay-\d{4}-\d{2}-\d{2}/),
   ).toBeVisible();
   await expect(
-    page.getByText(/Walk-forward 分段回测（ma5_pullback_right_side/),
+    page.getByText(/Walk-forward 分段回测（MA5 回踩右侧/),
   ).toBeVisible();
 
   // 事件日内：门状态恒 unknown + note 逐字（单门对象透传，非 per-gate map）
@@ -86,13 +86,18 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
   await expect(
     page.getByText(/端点恒报 unknown，不推断已开\/未开/),
   ).toBeVisible();
-  await expect(page.getByText("unknown").first()).toBeVisible();
+  await expect(page.getByText("未判定").first()).toBeVisible();
 
-  // ML 就绪：红字声明 + research-only
+  // ML 就绪：红字由真实冻结工件字段驱动（2026-11-14 起不再硬编码「未过 OOS 门」）。
+  // 当前最新工件 = batch-50 rank：ready=true、AUC 0.563 已过 0.52 门，
+  // failed_checks=top_quantile_lift → 判别力审查未过、research-only。
   await activateTab(page, "ML 就绪");
-  await expect(
-    page.getByText("模型未过 OOS 门，research-only 永不 eligible"),
-  ).toBeVisible({ timeout: 15_000 });
+  const mlAlert = page.getByTestId("research-ml-alert");
+  await expect(mlAlert).toContainText("判别力审查未过，仅研究模式不进决策链", {
+    timeout: 15_000,
+  });
+  await expect(mlAlert).toContainText("未过项：头部分位提升");
+  await expect(mlAlert).toContainText("AUC 均值 0.563（门限 0.52）");
 
   await assertNoMutations();
 });
@@ -103,4 +108,20 @@ test("research page works on mobile viewport", async ({ page }) => {
   await expect(page.getByLabel("排序因子")).toBeVisible({
     timeout: 15_000,
   });
+});
+
+// 2026-11-14：ML 提示改为由冻结工件字段驱动，单独起一条用例，避免其它 tab
+// 的展示文案变动连坐挡住 ML 断言。端点读真实 evidence 工件，读数不随日期变。
+test("ML readiness alert states the frozen discrimination failure", async ({
+  page,
+}) => {
+  await page.goto("/research");
+  await activateTab(page, "ML 就绪");
+  const alert = page.getByTestId("research-ml-alert");
+  await expect(alert).toContainText("判别力审查未过，仅研究模式不进决策链", {
+    timeout: 15_000,
+  });
+  await expect(alert).toContainText("未过项：头部分位提升");
+  await expect(alert).toContainText("AUC 均值 0.563（门限 0.52）");
+  await expect(alert).not.toContainText("模型未过 OOS 门");
 });

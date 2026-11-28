@@ -67,6 +67,8 @@ export function DashboardRouter() {
             path="/decisions/:reportId/timeseries"
             element={<DecisionTimeseriesPage />}
           />
+          {/* 历史归档路由保留给旧链接/书签直达，但不占菜单入口：
+              界面只展示当前在跑的决策与研究链路。 */}
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/reports/:reportId" element={<ReportDetailPage />} />
           <Route path="/reports/:reportId/reviews" element={<ReviewsPage />} />

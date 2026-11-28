@@ -75,10 +75,19 @@ const config: Configuration = {
     maxAssetSize: 300 * 1024,
     maxEntrypointSize: 500 * 1024,
   },
-  plugins: [new rspack.HtmlRspackPlugin({ template: "./index.html" })],
+  plugins: [
+    new rspack.HtmlRspackPlugin({ template: "./index.html" }),
+    // favicon 等静态资源原样落到 dist 根，路径与 index.html 里的 /xxx 对齐。
+    new rspack.CopyRspackPlugin({
+      patterns: [{ from: path.resolve(__dirname, "public"), to: "." }],
+    }),
+  ],
   devServer: {
     host: "127.0.0.1",
     port: 5173,
+    // BrowserRouter 直达路由（/decisions、/data-quality 等）回退到 index.html，
+    // 否则刷新 / 直达路径会 404。
+    historyApiFallback: true,
     proxy: [{ context: ["/api"], target: "http://127.0.0.1:8765" }],
   },
 };

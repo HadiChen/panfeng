@@ -2,6 +2,7 @@ import { ReloadOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { DashboardApiError } from "../api/client";
+import { displayText, formatDate as formatLocalDate } from "../display";
 import { Banner, Button, Empty, Spin, Typography } from "../ui";
 
 export function PageFrame({
@@ -25,14 +26,13 @@ export function PageFrame({
 }
 
 export function V1ArchiveNotice() {
-  // 这些页面读的是 v1 数据库索引，而 v1 日报已于 2026-09-18 停产：内容只会
-  // 停在停产那天，永不再增长。不加这句提示，用户会把一成不变的旧数据当成
-  // 最新数据 —— 而最新决策其实在「决策」页（v2 工件）。
+  // 历史归档页读的是停产的日报索引，内容不再增长。保留一句中性提示，
+  // 避免通过旧链接进来的人把归档当成当日最新结论。
   return (
     <Banner
       type="info"
       closeIcon={null}
-      description="v1 日报已于 2026-09-18 停产，本页只展示停产前的历史归档，不会有新增。最新决策请查看「决策」页。"
+      description="本页为历史归档，内容已停止更新，不会有新增。最新决策请查看「决策工作台」。"
     />
   );
 }
@@ -114,16 +114,27 @@ export function asRecords(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.map(asRecord) : [];
 }
 
-export function textValue(value: unknown, fallback = "-") {
+/** 原始值转字符串：不翻译、不格式化，仅供内部与调试视图使用。 */
+export function rawTextValue(value: unknown, fallback = "-") {
   if (typeof value === "string" || typeof value === "number")
     return String(value);
   if (typeof value === "boolean") return value ? "是" : "否";
   return fallback;
 }
 
+/**
+ * 展示层统一出口：任意值 → 中文可读文本。
+ * 枚举/理由码/因子名走中文映射，ISO 时间统一 UTC+8 且精确到秒，
+ * 未命中的技术标识（股票代码、gate key、MA5 等）原样返回。
+ * 所有面向用户的文本都应走这里，不要在组件里直接 String(value) 上屏。
+ */
+export function textValue(value: unknown, fallback = "-"): string {
+  return displayText(value, fallback);
+}
+
+/** 只取日期；带时区时按北京时间的日期取，避免 UTC 跨日取错天。 */
 export function formatDate(value: unknown): string {
-  const raw = textValue(value, "");
-  return raw.includes("T") ? raw.slice(0, 10) : raw || "未提供";
+  return formatLocalDate(value);
 }
 
 export function stringList(value: unknown): string[] {
@@ -131,6 +142,16 @@ export function stringList(value: unknown): string[] {
     ? value.filter((item): item is string => typeof item === "string")
     : [];
 }
+
+export {
+  displayCell,
+  displayList,
+  fieldLabel,
+  formatClock,
+  formatDateTime,
+  keyOf,
+  labelOf,
+} from "../display";
 
 export function ReportLink({ reportId }: { reportId: string }) {
   return (

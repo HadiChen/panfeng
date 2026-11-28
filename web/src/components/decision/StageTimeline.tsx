@@ -1,3 +1,5 @@
+import { formatDateTime, labelOf } from "../../display";
+
 /**
  * 阶段流水（只读展示件）。
  *
@@ -42,15 +44,21 @@ export function StageTimeline({ history }: { history: unknown }) {
         return (
           // 冻结工件行：内容即身份且永不重排，用内容摘要作 key。
           <li className="decision-timeline-row" key={JSON.stringify(item)}>
-            <span className="decision-timeline-stage">{from ?? "?"}</span>
+            <span className="decision-timeline-stage">
+              {from ? labelOf(from) : "?"}
+            </span>
             <span className="decision-timeline-arrow" aria-hidden="true">
               →
             </span>
-            <span className="decision-timeline-stage">{to ?? "?"}</span>
+            <span className="decision-timeline-stage">
+              {to ? labelOf(to) : "?"}
+            </span>
             {rule ? (
-              <code className="decision-timeline-rule">{rule}</code>
+              <code className="decision-timeline-rule">{labelOf(rule)}</code>
             ) : null}
-            {at ? <span className="decision-timeline-at">{at}</span> : null}
+            {at ? (
+              <span className="decision-timeline-at">{formatDateTime(at)}</span>
+            ) : null}
           </li>
         );
       })}

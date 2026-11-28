@@ -7,12 +7,17 @@ import {
   type TimeSeriesView,
 } from "../components/EChartsTimeSeries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
+import { SymbolCode } from "../components/SymbolCode";
 import { Empty, Table, Tag, Typography } from "../ui";
 import {
+  displayCell,
   EmptyState,
   ErrorState,
+  formatDate,
+  formatDateTime,
   isNotFound,
   LoadingState,
+  labelOf,
   PageFrame,
 } from "./shared";
 
@@ -75,15 +80,17 @@ export function DecisionTimeseriesPage() {
       title="行情工作台"
       action={
         <div className="symbol-identity">
-          <strong>{series.thscode}</strong>
-          <span>{series.trade_date ?? "交易日未标注"}</span>
+          <SymbolCode code={series.thscode} />
+          <span>
+            {series.trade_date ? formatDate(series.trade_date) : "交易日未标注"}
+          </span>
         </div>
       }
     >
       <div className="market-workspace">
         <section className="market-tape" aria-label="行情摘要">
           <div className="tape-lead">
-            <span className="eyebrow">FROZEN MINUTE EVIDENCE</span>
+            <span className="eyebrow">冻结分钟证据</span>
             <div className="tape-price-row">
               <strong>{latest?.price?.toFixed(2) ?? "—"}</strong>
               <span
@@ -135,7 +142,7 @@ export function DecisionTimeseriesPage() {
         <section className="chart-terminal" aria-label="价格与成交量图">
           <header className="chart-toolbar">
             <div>
-              <span className="section-kicker">PRICE ACTION</span>
+              <span className="section-kicker">价格行为</span>
               <h2>价格 · 量能 · 均线</h2>
             </div>
             <fieldset className="segmented-control" aria-label="图表模式">
@@ -177,10 +184,10 @@ export function DecisionTimeseriesPage() {
           <section className="terminal-card">
             <header className="card-heading">
               <div>
-                <span className="section-kicker">DECISION MARKERS</span>
+                <span className="section-kicker">决策标记</span>
                 <h2>冻结动作</h2>
               </div>
-              <Tag color="blue">READ ONLY</Tag>
+              <Tag color="blue">只读</Tag>
             </header>
             {actions.length ? (
               <div className="signal-list">
@@ -189,9 +196,15 @@ export function DecisionTimeseriesPage() {
                     className="signal-row"
                     key={`${action.action_type}:${action.label}:${action.time ?? "series"}`}
                   >
-                    <span className="signal-code">{action.action_type}</span>
-                    <strong>{action.label}</strong>
-                    <span>{action.time ?? "覆盖整段序列"}</span>
+                    <span className="signal-code">
+                      {labelOf(action.action_type)}
+                    </span>
+                    <strong>{labelOf(action.label)}</strong>
+                    <span>
+                      {action.time
+                        ? formatDateTime(action.time)
+                        : "覆盖整段序列"}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -203,7 +216,7 @@ export function DecisionTimeseriesPage() {
               <code>{series.report_id}</code>
               {latestAction ? (
                 <span className="research-note-action">
-                  {latestAction.action_type}
+                  {labelOf(latestAction.action_type)}
                 </span>
               ) : null}
             </div>
@@ -212,7 +225,7 @@ export function DecisionTimeseriesPage() {
           <section className="terminal-card">
             <header className="card-heading">
               <div>
-                <span className="section-kicker">GAP LEDGER</span>
+                <span className="section-kicker">缺口台账</span>
                 <h2>缺口台账</h2>
               </div>
               <span className="card-count">{gaps.length}</span>
@@ -229,9 +242,21 @@ export function DecisionTimeseriesPage() {
                   pct: formatPct(gap.pct),
                 }))}
                 columns={[
-                  { title: "时间", dataIndex: "time" },
-                  { title: "类型", dataIndex: "type" },
-                  { title: "幅度", dataIndex: "pct" },
+                  {
+                    title: "时间",
+                    dataIndex: "time",
+                    render: (value: unknown) => formatDateTime(value),
+                  },
+                  {
+                    title: "类型",
+                    dataIndex: "type",
+                    render: (value: unknown) => displayCell(value),
+                  },
+                  {
+                    title: "幅度",
+                    dataIndex: "pct",
+                    render: (value: unknown) => displayCell(value),
+                  },
                 ]}
               />
             )}

@@ -28,10 +28,8 @@ describe("ReportDetailPage", () => {
       "查看候选 600460.SH",
       "查看候选 002185.SZ",
     ]);
-    expect(screen.getByText("trend_breakout")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("intraday_confirmation_missing").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getByText("趋势突破")).toBeInTheDocument();
+    expect(screen.getAllByText("缺盘中确认").length).toBeGreaterThan(0);
   });
 
   it("opens candidate indicators, frozen gates, risk levels and T+1 plan in a SideSheet", async () => {
@@ -53,13 +51,13 @@ describe("ReportDetailPage", () => {
       name: "候选详情：600460.SH",
     });
     expect(within(sheet).getByText("指标")).toBeInTheDocument();
-    expect(within(sheet).getByText("冻结 Source Gates")).toBeInTheDocument();
+    expect(within(sheet).getByText("冻结数据源闸门")).toBeInTheDocument();
     expect(within(sheet).getByText("T+1 计划")).toBeInTheDocument();
     expect(within(sheet).getByText("24.1 - 24.5")).toBeInTheDocument();
     expect(within(sheet).getByText("26.8")).toBeInTheDocument();
     expect(within(sheet).getByText("22.7")).toBeInTheDocument();
-    expect(within(sheet).getByText("starter_only")).toBeInTheDocument();
-    expect(within(sheet).getByText("next_trading_day")).toBeInTheDocument();
+    expect(within(sheet).getByText("仅试仓")).toBeInTheDocument();
+    expect(within(sheet).getByText("下一交易日")).toBeInTheDocument();
     expect(within(sheet).getByLabelText("数据门状态 单源")).toBeInTheDocument();
   });
 

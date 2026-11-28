@@ -37,6 +37,8 @@ export type MlReadinessResponse = components["schemas"]["MlReadinessResponse"];
 export type EventGatesResponse = components["schemas"]["EventGatesResponse"];
 export type AnomaliesResponse = components["schemas"]["AnomaliesResponse"];
 export type MfeMaeResponse = components["schemas"]["MfeMaeResponse"];
+export type SymbolDirectoryResponse =
+  components["schemas"]["SymbolDirectoryResponse"];
 export type AccountSummaryResponse =
   components["schemas"]["AccountSummaryResponse"];
 export type PaperRoundResponse = components["schemas"]["PaperRoundResponse"];

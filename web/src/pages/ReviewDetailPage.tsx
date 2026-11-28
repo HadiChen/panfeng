@@ -14,10 +14,13 @@ import {
 } from "../ui";
 import {
   asRecord,
+  displayCell,
   EmptyState,
   ErrorState,
+  formatDate,
   isNotFound,
   LoadingState,
+  labelOf,
   PageFrame,
   stringList,
   V1ArchiveNotice,
@@ -48,13 +51,15 @@ export function ReviewDetailPage() {
     >
       <Space vertical align="start" spacing="medium" className="page-stack">
         <V1ArchiveNotice />
-        <Card title={`${review.window_start} 至 ${review.window_end}`}>
+        <Card
+          title={`${formatDate(review.window_start)} 至 ${formatDate(review.window_end)}`}
+        >
           <Space wrap>
             <Typography.Text>
               <span>评价窗口：</span>
               <span>{review.evaluation_horizon_trading_days} 个交易日</span>
             </Typography.Text>
-            <Tag>复盘日期：{review.review_date}</Tag>
+            <Tag>复盘日期：{formatDate(review.review_date)}</Tag>
             <Link to={`/reports/${encodeURIComponent(review.report_id)}`}>
               返回日报
             </Link>
@@ -71,7 +76,7 @@ export function ReviewDetailPage() {
             <Banner
               type="danger"
               title="复盘阻断"
-              description="部分样本缺少可审计的冻结证据，保留 API 原始枚举。"
+              description="部分样本缺少可审计的冻结证据，以下为归档证据，仅作只读展示。"
               closeIcon={null}
             />
           ) : null}
@@ -119,7 +124,11 @@ export function ReviewDetailPage() {
                   </Link>
                 ),
               },
-              { title: "名称", dataIndex: "name" },
+              {
+                title: "名称",
+                dataIndex: "name",
+                render: (value: unknown) => displayCell(value),
+              },
               {
                 title: "结果",
                 dataIndex: "review_result",
@@ -127,7 +136,7 @@ export function ReviewDetailPage() {
                   <Space wrap>
                     <ReviewResultTag value={value} />
                     {value === "review_blocked" ? (
-                      <Tag>API 值：review_blocked</Tag>
+                      <Tag>复盘结果：复盘阻断</Tag>
                     ) : null}
                   </Space>
                 ),
@@ -138,7 +147,7 @@ export function ReviewDetailPage() {
                 render: (value: unknown) => (
                   <Space wrap>
                     {stringList(value).map((reason) => (
-                      <Tag key={reason}>{reason}</Tag>
+                      <Tag key={reason}>{labelOf(reason)}</Tag>
                     ))}
                   </Space>
                 ),

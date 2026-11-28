@@ -24,11 +24,11 @@ describe("ConflictResolutionCard", () => {
 
     const card = view.getByLabelText("冲突处置 000426.SZ");
     expect(card).toBeVisible();
-    expect(card).toHaveTextContent("priority:watch_only");
-    expect(card).toHaveTextContent("no_action");
-    expect(card).toHaveTextContent("watch_only");
-    expect(card).toHaveTextContent("high_volume_stalling");
-    expect(card).toHaveTextContent("confirm_required_setup_evidence");
+    expect(card).toHaveTextContent("优先级：仅观察");
+    expect(card).toHaveTextContent("不操作");
+    expect(card).toHaveTextContent("仅观察");
+    expect(card).toHaveTextContent("高量滞涨");
+    expect(card).toHaveTextContent("需形态证据确认");
   });
 
   it("renders the legacy shape (conflict / resolution / reason) verbatim", () => {

@@ -39,7 +39,7 @@ test("renders the persisted time-series contract verbatim", async ({
   await expect(page.getByText("5.00%").first()).toBeVisible();
 
   // The decision action annotation rides the series.
-  await expect(page.getByText(/watch_only/).first()).toBeVisible();
+  await expect(page.getByText(/仅观察/).first()).toBeVisible();
 
   await assertNoMutations();
   expect(

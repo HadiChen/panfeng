@@ -1,3 +1,4 @@
+import { displayList, displayText } from "../display";
 import { Banner, Typography } from "../ui";
 import { SourceGateBadge } from "./SourceGateBadge";
 
@@ -41,6 +42,8 @@ export function EvidencePanel({
             key={key}
           >
             <div className="evidence-item-topline">
+              {/* gate key 是证据标识符（如 intraday / daily_history），
+                  上游可原样核对；不参与中文映射。 */}
               <code>{key}</code>
               <SourceGateBadge value={String(gate.status ?? "unknown")} />
             </div>
@@ -48,7 +51,9 @@ export function EvidencePanel({
               {gate.allowed ? "允许继续使用" : "不允许作为动作依据"}
             </div>
             {gate.reason ? (
-              <div className="evidence-item-reason">{String(gate.reason)}</div>
+              <div className="evidence-item-reason">
+                {displayText(gate.reason)}
+              </div>
             ) : null}
           </div>
         ))}
@@ -57,7 +62,7 @@ export function EvidencePanel({
         <Banner
           className="evidence-warning"
           type="warning"
-          description={warnings.map(String).join("; ")}
+          description={displayList(warnings, "; ")}
         />
       ) : null}
     </section>

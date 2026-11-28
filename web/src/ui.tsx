@@ -25,10 +25,10 @@ import {
 } from "antd";
 import dayjs from "dayjs";
 import type { CSSProperties, ReactNode } from "react";
-import React from "react";
+import React, { forwardRef } from "react";
 
 // 直接兼容的组件：Semi 与 antd 的用法在该项目里一致，原样再导出。
-export { Card, Spin, Table } from "antd";
+export { Card, Spin, Table, Tooltip } from "antd";
 
 /* ---------------- Banner → Alert ---------------- */
 
@@ -244,12 +244,7 @@ const TAG_STYLES: Record<string, CSSProperties | undefined> = {
   cyan: { color: "#ffffff", background: "#1f6b6b", borderColor: "#1f6b6b" },
 };
 
-export function Tag({
-  color,
-  prefixIcon,
-  children,
-  ...rest
-}: {
+type TagProps = {
   color?: string;
   prefixIcon?: ReactNode;
   children?: ReactNode;
@@ -257,19 +252,26 @@ export function Tag({
   style?: CSSProperties;
   "aria-label"?: string;
   "data-testid"?: string;
-}) {
-  const mapped = color ? TAG_STYLES[color] : undefined;
-  return (
-    <AntTag
-      {...rest}
-      style={mapped ? { ...mapped, ...rest.style } : rest.style}
-      color={mapped ? undefined : color}
-      icon={prefixIcon}
-    >
-      {children}
-    </AntTag>
-  );
-}
+};
+
+// forwardRef：让 antd Tooltip 等需要持有引用的包裹组件能定位到真实 DOM，
+// 否则自定义组件不接收 ref，Tooltip 会丢参照并报警告。
+export const Tag = forwardRef<HTMLSpanElement, TagProps>(
+  ({ color, prefixIcon, children, ...rest }, ref) => {
+    const mapped = color ? TAG_STYLES[color] : undefined;
+    return (
+      <AntTag
+        ref={ref}
+        {...rest}
+        style={mapped ? { ...mapped, ...rest.style } : rest.style}
+        color={mapped ? undefined : color}
+        icon={prefixIcon}
+      >
+        {children}
+      </AntTag>
+    );
+  },
+);
 
 /* ---------------- Empty ---------------- */
 

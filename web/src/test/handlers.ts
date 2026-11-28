@@ -18,6 +18,7 @@ import {
   reviewDetail,
   reviewListResponse,
   sanitizedServerError,
+  symbolDirectoryResponse,
   unsupportedArtifactError,
 } from "./fixtures";
 
@@ -136,5 +137,8 @@ export const handlers = [
       review_result_dist: {},
       groups: [],
     }),
+  ),
+  http.get("*/api/v2/market/symbols", () =>
+    HttpResponse.json(symbolDirectoryResponse),
   ),
 ];

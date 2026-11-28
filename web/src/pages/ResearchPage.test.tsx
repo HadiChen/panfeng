@@ -209,22 +209,29 @@ const eventGatesPayload = {
   note: "事件日内族没有日更工件落盘，门状态不可知。",
 };
 
+// 照真实冻结工件形状编（batch-50-ml-rank-2026-10-22 / ml-readiness-20261016.json）：
+// ready=true、AUC 0.563 已过 0.52 门，未过项是 top_quantile_lift。
 const mlPayload = {
   as_of_date: "2026-10-16",
   run_id: "ml-readiness-20261016",
   schema_version: 1,
   research_only: true,
   offline: true,
-  generated_at: "2026-10-18T00:00:00+00:00",
-  ready: false,
-  failed_gates: ["auc_mean"],
+  generated_at: "2026-10-22T00:00:00+00:00",
+  ready: true,
+  failed_gates: [],
   feature_mode: "rank",
   features: ["rank_ret_5d"],
-  model_status: "research-only",
+  model_status: "enabled but insufficient signal: research-only",
   discrimination: {
-    auc_mean: 0.5155,
-    auc_min: 0.512,
-    aucs: [0.5155, 0.512],
+    auc_mean: 0.563,
+    auc_min: 0.52,
+    aucs: [0.5646, 0.5545, 0.57],
+    lift_mean: -0.000129,
+    lift_min: 0,
+    top_quantile_lift: [0.0002, 0.0006, -0.0012],
+    permutation_verdict: "ok",
+    failed_checks: ["top_quantile_lift"],
     verdict: "insufficient_signal",
     passed: false,
   },
@@ -297,9 +304,7 @@ describe("ResearchPage", () => {
     expect(screen.getByText("8.00")).toBeInTheDocument();
     // 缺失就是 "—"，不填 0
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(/剔除：insufficient_history 218/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/剔除：历史数据不足 218/)).toBeInTheDocument();
     expect(screen.getByText(/共 5362 行/)).toBeInTheDocument();
   });
 
@@ -318,7 +323,7 @@ describe("ResearchPage", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/composite_score = None/)).toBeInTheDocument();
-    expect(screen.getByText("lead × 1")).toBeInTheDocument();
+    expect(screen.getByText("领涨 × 1")).toBeInTheDocument();
     expect(screen.getByText("半导体")).toBeInTheDocument();
     expect(
       screen.getByLabelText("轮动回放资金曲线（冻结回放数值透传）"),
@@ -335,11 +340,11 @@ describe("ResearchPage", () => {
     });
     await activateTab("回放与复盘");
 
-    expect(await screen.findByText("watch_only")).toBeInTheDocument();
+    expect(await screen.findByText("仅观察")).toBeInTheDocument();
     expect(screen.getByText("0.74%")).toBeInTheDocument();
     expect(screen.getByText("53.39%")).toBeInTheDocument();
-    expect(screen.getByText(/missing_window_bars 75/)).toBeInTheDocument();
-    expect(screen.getByText(/review_blocked 1416/)).toBeInTheDocument();
+    expect(screen.getByText(/缺窗口 K 线 75/)).toBeInTheDocument();
+    expect(screen.getByText(/复盘阻断 1416/)).toBeInTheDocument();
     // 五基线 / walk-forward / anomalies 同 tab 渲染
     expect(screen.getByText("fixed_pct_2")).toBeInTheDocument();
     expect(screen.getByText("walk_forward_1")).toBeInTheDocument();
@@ -360,14 +365,14 @@ describe("ResearchPage", () => {
     ).toBeInTheDocument();
     // 门状态 = 单一对象透传：status Tag + missing_artifact_note 原文
     // （note 与 Tag/strong 同处一个元素，用正则子串匹配）。
-    expect(screen.getAllByText("unknown").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("未判定").length).toBeGreaterThan(0);
     expect(
       screen.getByText(/端点恒报 unknown，不推断已开\/未开/),
     ).toBeInTheDocument();
     expect(screen.getByText("daily.bars")).toBeInTheDocument();
   });
 
-  it("declares ml research-only status and never eligible", async () => {
+  it("declares the frozen discrimination failure instead of a hard-coded OOS claim", async () => {
     mockAllResearchEndpoints();
     renderPage({
       route: "/research",
@@ -376,11 +381,92 @@ describe("ResearchPage", () => {
     });
     await activateTab("ML 就绪");
 
+    const alert = await screen.findByTestId("research-ml-alert");
+    expect(alert.textContent).toContain("判别力审查未过，仅研究模式不进决策链");
+    expect(alert.textContent).toContain("未过项：头部分位提升");
+    expect(alert.textContent).toContain("AUC 均值 0.563（门限 0.52）");
+    expect(alert.textContent).toContain("判定 信号不足");
     expect(
-      await screen.findByText("模型未过 OOS 门，research-only 永不 eligible"),
+      screen.queryByText("模型未过 OOS 门，research-only 永不 eligible"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("enabled but insufficient signal: research-only"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/0\.5[12]/)).toBeInTheDocument();
-    expect(screen.getByText("research-only")).toBeInTheDocument();
+  });
+
+  it("never calls a passed gate eligible (registry lifecycle is authoritative)", async () => {
+    mockAllResearchEndpoints();
+    server.use(
+      http.get("*/api/v2/research/ml-readiness", () =>
+        HttpResponse.json({
+          ...mlPayload,
+          model_status: "enabled: sufficient signal",
+          discrimination: {
+            ...mlPayload.discrimination,
+            failed_checks: [],
+            passed: true,
+            verdict: "sufficient_signal",
+          },
+        }),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 就绪");
+
+    const alert = await screen.findByTestId("research-ml-alert");
+    expect(alert.textContent).toContain("判别力审查已过，仍为仅研究模式");
+    expect(alert.textContent).toContain("是否放行由策略注册表生命周期决定");
+    expect(alert.textContent).not.toContain("永不 eligible");
+  });
+
+  it("fails closed when discrimination fields are missing", async () => {
+    mockAllResearchEndpoints();
+    server.use(
+      http.get("*/api/v2/research/ml-readiness", () =>
+        HttpResponse.json({ ...mlPayload, discrimination: null }),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 就绪");
+
+    const alert = await screen.findByTestId("research-ml-alert");
+    expect(alert.textContent).toContain(
+      "判别力审查状态未知（工件缺字段），仅研究模式不进决策链",
+    );
+    expect(alert.textContent).toContain("缺失即缺失，不推断模型是否可用");
+  });
+
+  it("shows failed readiness gates when the enablement gate did not pass", async () => {
+    mockAllResearchEndpoints();
+    server.use(
+      http.get("*/api/v2/research/ml-readiness", () =>
+        HttpResponse.json({
+          ...mlPayload,
+          ready: false,
+          failed_gates: ["feature_stability"],
+        }),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 就绪");
+
+    const alert = await screen.findByTestId("research-ml-alert");
+    expect(alert.textContent).toContain(
+      "就绪度启用门未过，仅研究模式不进决策链",
+    );
+    expect(alert.textContent).toContain("未过门项：特征稳定性");
   });
 
   it("renders explicit empty state when artifacts are missing (404)", async () => {

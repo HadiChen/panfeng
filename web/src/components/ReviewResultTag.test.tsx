@@ -38,7 +38,7 @@ describe("ReviewResultTag", () => {
   it("fails closed for an unknown result", () => {
     const view = render(<ReviewResultTag value="future_result" />);
 
-    expect(view.getByText("未知状态: future_result")).toBeVisible();
+    expect(view.getByText("未知状态：future_result")).toBeVisible();
     expect(view.getByRole("img", { name: "未知状态图标" })).toBeVisible();
     expect(view.queryByText("已确认")).not.toBeInTheDocument();
     expect(view.container).not.toHaveTextContent("可执行");

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
+import { SymbolCode } from "../components/SymbolCode";
 import {
   Button,
   Card,
@@ -15,17 +16,22 @@ import {
   Typography,
 } from "../ui";
 import {
+  displayCell,
+  displayList,
   EmptyState,
   ErrorState,
+  formatDate,
+  formatDateTime,
   isNotFound,
   LoadingState,
   PageFrame,
   QueryPanel,
+  rawTextValue,
   stringList,
   textValue,
 } from "./shared";
 
-/** v2 gate statuses are the EvidenceStatus members the pipeline can emit. */
+/** Gate statuses are the EvidenceStatus members the pipeline can emit. */
 const STATUS_OPTIONS = [
   { label: "可用", value: "available" },
   { label: "冲突", value: "conflict" },
@@ -54,12 +60,12 @@ function filtersFrom(params: URLSearchParams): QualityFilters {
 
 function containsText(value: unknown, needle: string): boolean {
   if (!needle) return true;
-  return textValue(value, "").toLowerCase().includes(needle.toLowerCase());
+  return rawTextValue(value, "").toLowerCase().includes(needle.toLowerCase());
 }
 
 function equalsText(value: unknown, expected: string): boolean {
   if (!expected) return true;
-  return textValue(value, "") === expected;
+  return rawTextValue(value, "") === expected;
 }
 
 export function DataQualityPage() {
@@ -86,7 +92,7 @@ export function DataQualityPage() {
   }, [explicitReportId, latestQuery.data?.report_id, params, setParams]);
 
   // Gate rows carry identity fields; observations (facts) carry symbol/kind/source.
-  // The two are filtered independently because v2 does not nest facts under a gate.
+  // The two are filtered independently because facts are not nested under a gate.
   const rows = useMemo(() => query.data?.rows ?? [], [query.data?.rows]);
   const observations = useMemo(
     () => query.data?.observations ?? [],
@@ -191,7 +197,7 @@ export function DataQualityPage() {
       >
         {(
           [
-            ["gate", "Gate Key"],
+            ["gate", "闸门键"],
             ["symbol", "标的代码"],
             ["kind", "数据类型"],
             ["source", "来源"],
@@ -244,50 +250,82 @@ export function DataQualityPage() {
             rowKey="gate_key"
             dataSource={visibleRows}
             pagination={false}
+            scroll={{ x: "max-content" }}
             columns={[
-              { title: "Gate", dataIndex: "gate_key" },
+              {
+                title: "闸门",
+                dataIndex: "gate_key",
+                // gate_key 是证据标识符（intraday / daily_history），上游可原样
+                // 核对，不参与中文映射。
+                render: (value: unknown) => <code>{rawTextValue(value)}</code>,
+              },
               {
                 title: "状态",
                 dataIndex: "status",
+                width: 96,
                 render: (value: string) => <SourceGateBadge value={value} />,
               },
               {
                 title: "允许",
                 dataIndex: "allowed",
+                width: 96,
                 render: (value: boolean) => (
                   <Tag color={value ? "green" : "grey"}>
                     {value ? "允许" : "不允许"}
                   </Tag>
                 ),
               },
-              { title: "说明", dataIndex: "reason" },
+              {
+                title: "说明",
+                dataIndex: "reason",
+                width: 180,
+                render: (value: unknown) => displayCell(value),
+              },
               {
                 title: "来源标识",
                 dataIndex: "source_identity",
+                width: 220,
                 render: (value: unknown) =>
                   stringList(value).length ? (
                     <Space vertical align="start">
                       {stringList(value).map((item) => (
-                        <Typography.Text key={item}>{item}</Typography.Text>
+                        <Typography.Text key={item}>
+                          {displayCell(item)}
+                        </Typography.Text>
                       ))}
                     </Space>
                   ) : (
                     "-"
                   ),
               },
-              { title: "数据日期", dataIndex: "data_date" },
-              { title: "最后成功", dataIndex: "last_success_at" },
+              {
+                title: "数据日期",
+                dataIndex: "data_date",
+                width: 110,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{formatDate(value)}</span>
+                ),
+              },
+              {
+                title: "最后成功",
+                dataIndex: "last_success_at",
+                width: 170,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{formatDateTime(value)}</span>
+                ),
+              },
               {
                 title: "证据 / 错误",
                 dataIndex: "evidence_count",
+                width: 100,
                 render: (_value: unknown, row: Record<string, unknown>) =>
                   `${textValue(row.evidence_count, "0")} / ${textValue(row.error_count, "0")}`,
               },
               {
                 title: "原因",
                 dataIndex: "reason_codes",
-                render: (value: unknown) =>
-                  stringList(value).join(" · ") || "-",
+                width: 180,
+                render: (value: unknown) => displayList(value, " · ") || "-",
               },
             ]}
           />
@@ -307,23 +345,70 @@ export function DataQualityPage() {
             }
             dataSource={visibleObservations}
             pagination={false}
+            scroll={{ x: "max-content" }}
             columns={[
-              { title: "来源", dataIndex: "source" },
-              { title: "标的", dataIndex: "thscode" },
-              { title: "数据类型", dataIndex: "data_kind" },
-              { title: "数据日期", dataIndex: "data_date" },
-              { title: "检查时间", dataIndex: "checked_at" },
-              { title: "复权", dataIndex: "adjustment" },
               {
-                title: "Fact Key",
+                title: "来源",
+                dataIndex: "source",
+                width: 90,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{displayCell(value)}</span>
+                ),
+              },
+              {
+                title: "标的",
+                dataIndex: "thscode",
+                width: 170,
+                render: (value: unknown) => (
+                  <SymbolCode code={textValue(value, "")} />
+                ),
+              },
+              {
+                title: "数据类型",
+                dataIndex: "data_kind",
+                width: 100,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{displayCell(value)}</span>
+                ),
+              },
+              {
+                title: "数据日期",
+                dataIndex: "data_date",
+                width: 110,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{formatDate(value)}</span>
+                ),
+              },
+              {
+                title: "检查时间",
+                dataIndex: "checked_at",
+                width: 170,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{formatDateTime(value)}</span>
+                ),
+              },
+              {
+                title: "复权",
+                dataIndex: "adjustment",
+                width: 90,
+                render: (value: unknown) => (
+                  <span className="table-nowrap">{displayCell(value)}</span>
+                ),
+              },
+              {
+                title: "事实键",
                 dataIndex: "fact_key",
-                render: (value: unknown) => <code>{textValue(value)}</code>,
+                // fact_key 同样属于证据标识符，原样展示；等宽小字、允许断词，
+                // 作为该行剩余列（来源/标的/类型/日期/复权）的核对底稿。
+                render: (value: unknown) => (
+                  <code className="fact-key-cell">{rawTextValue(value)}</code>
+                ),
               },
               {
                 title: "原因",
                 dataIndex: "reason_codes",
-                render: (value: unknown) =>
-                  stringList(value).join(" · ") || "-",
+                width: 150,
+                render: (value: unknown) => displayList(value, " · ") || "-",
               },
             ]}
           />

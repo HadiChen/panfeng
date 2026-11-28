@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+  <title>盘峰</title>
+  <!--
+    Panfeng favicon 唯一图形源。改图形请改本文件，再跑 web/scripts/generate-favicon.py。
+    色值与 src/theme/antdTheme.ts、src/styles/app.css 的 :root 保持一致：
+      夜绿底 #17332f（侧栏 siderBg / CSS 变量 night）
+      米白线 #f8f3e9（侧栏选中态文字）
+      朱红点 #d95842（CSS 变量 up，A 股红涨）
+    图形语义：回撤后攀峰的走势折线 + 峰顶标记，同时是「盘峰」的山脊轮廓。
+    刻意在 16px 下保持粗线、大留白，不加任何细网格或文字。
+  -->
+  <rect width="64" height="64" rx="15" fill="#17332f" />
+  <rect x="1.75" y="1.75" width="60.5" height="60.5" rx="13.25"
+        fill="none" stroke="#f8f3e9" stroke-opacity="0.14" stroke-width="1.5" />
+  <path d="M 11 53 H 53" fill="none" stroke="#f8f3e9" stroke-opacity="0.26"
+        stroke-width="2.5" stroke-linecap="round" />
+  <path d="M 11 44 L 23 34 L 31 38 L 42 20 L 53 30" fill="none"
+        stroke="#f8f3e9" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="42" cy="20" r="6" fill="#d95842" />
+</svg>

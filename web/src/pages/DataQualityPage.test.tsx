@@ -32,7 +32,7 @@ describe("DataQualityPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(decisionId)).toBeInTheDocument();
     expect(urls).toEqual([`/api/v1/decisions/${decisionId}/data-quality`]);
-    expect(screen.getByText("2026-09-04T01:47:34.681920Z")).toBeInTheDocument();
+    expect(screen.getByText("2026-09-04 09:47:34")).toBeInTheDocument();
     expect(
       screen.getByText("600460.SH:hithink:daily_history:2026-09-04:forward"),
     ).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe("DataQualityPage", () => {
       screen.getByText("v2-point-in-time-source:2026-09-03:close"),
     ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Gate Key"), {
+    fireEvent.change(screen.getByLabelText("闸门键"), {
       target: { value: "2026-09-03" },
     });
     fireEvent.click(screen.getByRole("button", { name: "应用筛选" }));

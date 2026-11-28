@@ -26,22 +26,20 @@ describe("DecisionPage", () => {
     // P3-3 / 786: market/sector and account constraints are surfaced as
     // first-class fields, not only in the raw DTO tab. "rotation" appears in
     // both the sector state and the lifecycle scope, so match all.
-    expect(screen.getAllByText("rotation").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("轮动").length).toBeGreaterThan(0);
     expect(screen.getByText("100000")).toBeInTheDocument();
     // Conflict resolutions and lifecycle scope are surfaced too. The raw DTO
     // tab also embeds them, so match all occurrences.
     expect(screen.getByText("core")).toBeInTheDocument();
     expect(screen.getAllByText(/prefer_daily/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("downgrade").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("no_action")).not.toHaveLength(0);
+    expect(screen.getAllByText("降级").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("不操作")).not.toHaveLength(0);
     expect(screen.getByText("action-600460")).toBeInTheDocument();
     expect(screen.getByText("追踪压力位，不追高")).toBeInTheDocument();
     expect(screen.getByText("等待确认")).toBeInTheDocument();
     expect(screen.getByText("跌破失效位则减仓")).toBeInTheDocument();
     expect(screen.getAllByText("600460.SH")).not.toHaveLength(0);
-    expect(
-      screen.getAllByText("intraday_confirmation_missing"),
-    ).not.toHaveLength(0);
+    expect(screen.getAllByText("缺盘中确认")).not.toHaveLength(0);
   });
 
   it("loads candidate evidence with GET only and keeps the persisted payload", async () => {
@@ -98,7 +96,7 @@ describe("DecisionPage", () => {
     });
 
     expect(await screen.findByLabelText("决策状态 阻断")).toBeInTheDocument();
-    expect(screen.getAllByText("source_conflict").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("数据源冲突").length).toBeGreaterThan(0);
     expect(screen.getAllByText("不可执行")).not.toHaveLength(0);
   });
 
@@ -111,12 +109,12 @@ describe("DecisionPage", () => {
 
     await screen.findByLabelText("决策状态 部分可用");
 
-    // setup 条件清单（结构化，不再是 JSON dump）
-    const core = screen.getByLabelText("setup条件 core_setup_confirmed");
+    // 形态条件清单（结构化，不再是 JSON dump）
+    const core = screen.getByLabelText("形态条件 core_setup_confirmed");
     expect(core).toHaveTextContent("通过");
     expect(core).toHaveTextContent("必选");
     expect(screen.getByText("否决项")).toBeVisible();
-    expect(screen.getByText("source_conflict")).toBeInTheDocument();
+    expect(screen.getByText("数据源冲突")).toBeInTheDocument();
 
     // 价格位（首要候选）
     const levels = screen.getAllByLabelText("价格位")[0];
@@ -128,43 +126,39 @@ describe("DecisionPage", () => {
 
     // 候选阶段流水
     expect(screen.getAllByLabelText("阶段流水").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("pre_launch").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("stage_confirmed").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("启动前").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("阶段确认").length).toBeGreaterThan(0);
 
     // 风险/纪律标记
-    expect(screen.getAllByText("downgrade").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("divergence_warning").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("降级").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("背离预警").length).toBeGreaterThan(0);
 
     // 板块逐板块 stage 徽章
     expect(screen.getAllByText("885430.TI").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("right_side_confirmed").length).toBeGreaterThan(
-      0,
-    );
+    expect(screen.getAllByText("右侧确认").length).toBeGreaterThan(0);
 
     // pipeline 审阅阶段
-    expect(screen.getAllByText("review_pending").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("待复盘").length).toBeGreaterThan(0);
 
     // 持仓卡（inactive tab 的 pane 由 forceRender 渲染、CSS 隐藏，
     // 这里断言 DOM 存在，切 tab 即可见）
     expect(screen.getByLabelText("持仓明细")).toBeInTheDocument();
-    expect(screen.getAllByText("trading_position").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("交易持仓").length).toBeGreaterThan(0);
     expect(screen.getAllByText("2 批").length).toBeGreaterThan(0);
 
     // 预算决策卡
     expect(screen.getByLabelText("预算决策")).toBeInTheDocument();
-    expect(screen.getAllByText("no_budget_leg").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("无预算腿").length).toBeGreaterThan(0);
 
     // 每标的执行计划
     expect(screen.getByLabelText("每标的执行计划")).toBeInTheDocument();
-    expect(screen.getAllByText("order_side").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("position_ratio").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("方向").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("仓位比例").length).toBeGreaterThan(0);
 
     // 行为纪律提醒
     expect(screen.getByLabelText("行为纪律提醒")).toBeInTheDocument();
-    expect(screen.getAllByText("confirmation_bias").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText("conflicting_evidence_present").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("确认偏误").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("证据冲突").length).toBeGreaterThan(0);
   });
 
   it("stays fail-closed when the candidate lacks setup evaluation and levels", async () => {

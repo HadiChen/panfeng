@@ -26,6 +26,7 @@ import type {
   RotationRankingResponse,
   SourceStatusResponse,
   StopBaselineReplayResponse,
+  SymbolDirectoryResponse,
   WalkForwardResponse,
 } from "./models";
 import { hasArrayField, isRecord } from "./models";
@@ -532,6 +533,18 @@ export const dashboardApi = {
     ),
   mfeMae: (signal?: AbortSignal) =>
     getJson<MfeMaeResponse>("/api/v2/reviews/mfe-mae", signal, isMfeMae),
+  symbolDirectory: (signal?: AbortSignal) =>
+    getJson<SymbolDirectoryResponse>(
+      "/api/v2/market/symbols",
+      signal,
+      (body) =>
+        hasArrayField(body, "items") &&
+        isRecord(body) &&
+        isArrayOf(
+          body.items,
+          (row) => isRecord(row) && isString(row.thscode) && isString(row.name),
+        ),
+    ),
   // 批次 D：Overview 研究族 KPI 消费的三个端点。
   accountSummary: (signal?: AbortSignal) =>
     getJson<AccountSummaryResponse>(

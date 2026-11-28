@@ -23,7 +23,7 @@ describe("SourceGateBadge", () => {
   it("never upgrades an unknown gate to available or executable", () => {
     const view = render(<SourceGateBadge value="future_gate" />);
 
-    expect(view.getByText("未知状态: future_gate")).toBeVisible();
+    expect(view.getByText("未知状态：future_gate")).toBeVisible();
     expect(view.getByRole("img", { name: "未知状态图标" })).toBeVisible();
     expect(view.queryByText("可用", { exact: true })).not.toBeInTheDocument();
     expect(view.container).not.toHaveTextContent("可执行");

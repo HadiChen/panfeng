@@ -11,7 +11,7 @@ import { renderPage, setupPageServer } from "./pageTestUtils";
 // 真浏览器验证（web/e2e/decision-timeseries.spec.ts）。
 rstest.mock("../components/EChartsTimeSeries", () => ({
   EChartsTimeSeries: () => (
-    <div data-testid="timeseries-chart" role="img" aria-label="v2 只读时序图" />
+    <div data-testid="timeseries-chart" role="img" aria-label="只读时序图" />
   ),
 }));
 
@@ -37,7 +37,7 @@ describe("DecisionTimeseriesPage", () => {
       "true",
     );
     // Action annotation surfaced from the bundle candidate.
-    expect(screen.getAllByText(/tomorrow_confirm/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/次日确认/).length).toBeGreaterThan(0);
   });
 
   it("reads the series with GET only", async () => {

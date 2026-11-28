@@ -3,6 +3,7 @@ import { GridComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
+import { formatDate } from "../display";
 
 // 批次 59：通用轻量折线。只画调用方传入的 (label, value) 点——
 // 不插值、不填补缺失、不重算任何指标（TODO:785/798 纪律）。
@@ -35,7 +36,7 @@ export function EChartsLine({
       },
       xAxis: {
         type: "category",
-        data: points.map(([label]) => label),
+        data: points.map(([label]) => formatDate(label)),
         axisLabel: { fontSize: 10 },
       },
       yAxis: { type: "value", scale: true },

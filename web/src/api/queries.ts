@@ -180,4 +180,13 @@ export const dashboardQueries = {
       queryFn: ({ signal }) => dashboardApi.accountPaperRound(signal),
       ...manualRefreshOptions,
     }),
+  // 代码 → 名称目录：一次取回、页面内复用。名称来自库里的静态快照，
+  // 不是行情，5 分钟内不重复拉取即可。
+  symbolDirectory: () =>
+    queryOptions({
+      queryKey: ["dashboard", "symbol-directory"],
+      queryFn: ({ signal }) => dashboardApi.symbolDirectory(signal),
+      staleTime: 5 * 60 * 1000,
+      ...manualRefreshOptions,
+    }),
 };

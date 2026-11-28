@@ -20,11 +20,9 @@ describe("OverviewPage", () => {
     expect(await screen.findByText("风险偏好")).toBeInTheDocument();
     expect(screen.getByLabelText("决策状态 部分可用")).toBeInTheDocument();
     expect(screen.getByText("2026-09-04")).toBeInTheDocument();
-    expect(screen.getByText("no_action")).toBeInTheDocument();
+    expect(screen.getByText("不操作")).toBeInTheDocument();
     expect(screen.getByText("不可执行")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("intraday_confirmation_missing").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("缺盘中确认").length).toBeGreaterThan(0);
   });
 
   it("renders frozen gates with an available-only allowed flag", async () => {
@@ -39,8 +37,7 @@ describe("OverviewPage", () => {
     expect(
       screen.getByText("v2-point-in-time-source:2026-09-04:close"),
     ).toBeInTheDocument();
-    // The v2 gate carries no ``allowed`` field; a non-available gate must not
-    // be advertised as usable evidence.
+    // 该数据门不带 ``allowed`` 字段；非 available 的门不能被当作可用证据。
     expect(screen.getByText("不允许作为动作依据")).toBeInTheDocument();
   });
 

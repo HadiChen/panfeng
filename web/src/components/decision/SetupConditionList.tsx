@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import { displayList, labelOf } from "../../display";
 import { Tag } from "../../ui";
 
 /**
- * setup 条件清单（只读展示件）。
+ * 形态条件清单（只读展示件）。
  *
  * 数据来自冻结候选的 ``setup_evaluation``。展示层绝不补值：evaluation
  * 缺失或类型不符时渲染「未提供」，条件 state 词表之外的取值原样显示、
@@ -46,7 +47,7 @@ export function SetupConditionList({ evaluation }: { evaluation: unknown }) {
   const veto = stringList(record.veto);
 
   return (
-    <section className="decision-setup" aria-label="setup 条件清单">
+    <section className="decision-setup" aria-label="形态条件清单">
       <ul className="decision-condition-list">
         {rawConditions.map((raw, index) => {
           const condition = asRecord(raw);
@@ -68,17 +69,19 @@ export function SetupConditionList({ evaluation }: { evaluation: unknown }) {
               className="decision-condition-row"
               // 冻结工件行：内容即身份且永不重排，用内容摘要作 key。
               key={JSON.stringify(raw)}
-              aria-label={`setup条件 ${name}`}
+              aria-label={`形态条件 ${name}`}
             >
-              <span className="decision-condition-name">{name}</span>
+              <span className="decision-condition-name">{labelOf(name)}</span>
               {badge ? (
                 <Tag color={badge.color}>{badge.text}</Tag>
               ) : (
-                <Tag color="grey">{state}</Tag>
+                <Tag color="grey">{labelOf(state)}</Tag>
               )}
               <span className="decision-condition-req">{requiredFlag}</span>
               {reasonCode ? (
-                <code className="decision-condition-reason">{reasonCode}</code>
+                <code className="decision-condition-reason">
+                  {labelOf(reasonCode)}
+                </code>
               ) : null}
               {refs.length ? (
                 <span className="decision-condition-refs">
@@ -114,7 +117,7 @@ function ConditionGroup({
   return (
     <>
       <dt>{label}</dt>
-      <dd>{items.length ? items.join("、") : "-"}</dd>
+      <dd>{items.length ? displayList(items) : "-"}</dd>
     </>
   );
 }

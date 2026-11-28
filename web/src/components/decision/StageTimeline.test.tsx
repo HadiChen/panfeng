@@ -22,9 +22,9 @@ describe("StageTimeline", () => {
     );
 
     const timeline = view.getByLabelText("阶段流水");
-    expect(timeline).toHaveTextContent("pre_launch");
-    expect(timeline).toHaveTextContent("stage_confirmed");
-    expect(timeline).toHaveTextContent("trend_reclaim");
+    expect(timeline).toHaveTextContent("启动前");
+    expect(timeline).toHaveTextContent("阶段确认");
+    expect(timeline).toHaveTextContent("趋势收复");
   });
 
   it("renders bundle-style entries (from/to/at)", () => {
@@ -37,8 +37,8 @@ describe("StageTimeline", () => {
     );
 
     const timeline = view.getByLabelText("阶段流水");
-    expect(timeline).toHaveTextContent("candidate");
-    expect(timeline).toHaveTextContent("setup_confirmed");
+    expect(timeline).toHaveTextContent("候选");
+    expect(timeline).toHaveTextContent("形态确认");
     expect(timeline).toHaveTextContent("2026-09-04");
   });
 

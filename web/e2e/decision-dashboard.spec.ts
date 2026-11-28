@@ -36,18 +36,16 @@ test("shows the persisted partial decision and candidate evidence", async ({
 
   await expect(page.getByRole("heading", { name: "决策工作台" })).toBeVisible();
   await expect(
-    page.getByText("risk_on", { exact: true }).first(),
+    page.getByText("风险偏好", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByLabel("决策状态 部分可用")).toBeVisible();
-  await expect(
-    page.getByText("intraday_confirmation_missing").first(),
-  ).toBeVisible();
-  await expect(
-    page.getByText("downgrade", { exact: true }).first(),
-  ).toBeVisible();
+  await expect(page.getByText("缺盘中确认").first()).toBeVisible();
+  await expect(page.getByText("降级", { exact: true }).first()).toBeVisible();
   await expect(
     page.getByText("600460.SH", { exact: true }).first(),
   ).toBeVisible();
+  // 代码旁边要带中文名（名称来自 /api/v2/market/symbols 目录）。
+  await expect(page.getByText("士兰微", { exact: true }).first()).toBeVisible();
 
   // 批次 56 信息架构：全局执行计划与 T+1 场景在"执行与 T+1"tab。
   await page.getByRole("tab", { name: "执行与 T+1" }).click();
@@ -73,16 +71,16 @@ test("shows the persisted partial decision and candidate evidence", async ({
   ).toBeVisible();
 
   // 批次 56：结构化露出（不再只沉在 JSON dump）。
-  const coreCondition = page.getByLabel("setup条件 core_setup_confirmed");
+  const coreCondition = page.getByLabel("形态条件 core_setup_confirmed");
   await expect(coreCondition).toBeVisible();
   await expect(coreCondition).toContainText("通过");
   await expect(coreCondition).toContainText("必选");
   await expect(
-    page.getByText("missing_required:volume_confirm", { exact: true }),
+    page.getByText("缺少必需条件：量能确认", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("否决项", { exact: true })).toBeVisible();
   await expect(
-    page.getByText("source_conflict", { exact: true }).first(),
+    page.getByText("数据源冲突", { exact: true }).first(),
   ).toBeVisible();
 
   const levels = page.getByLabel("价格位").first();
@@ -91,10 +89,8 @@ test("shows the persisted partial decision and candidate evidence", async ({
   await expect(levels).toContainText("22.70");
   await expect(levels).toContainText("24.10 – 24.50");
 
-  await expect(page.getByLabel("阶段流水").first()).toContainText("pre_launch");
-  await expect(
-    page.getByText("review_pending", { exact: true }).first(),
-  ).toBeVisible();
+  await expect(page.getByLabel("阶段流水").first()).toContainText("启动前");
+  await expect(page.getByText("待复盘", { exact: true }).first()).toBeVisible();
 
   // 抽屉遮罩会拦截后续 tab 点击，先按 Esc 关闭再继续（antd Drawer 默认 keyboard）。
   await page.keyboard.press("Escape");
@@ -103,22 +99,22 @@ test("shows the persisted partial decision and candidate evidence", async ({
   // inactive tab 的 pane 默认 CSS 隐藏，按用户路径切 tab 后断言。
   await page.getByRole("tab", { name: "执行与 T+1" }).click();
   await expect(page.getByLabel("每标的执行计划")).toBeVisible();
-  await expect(page.getByText("order_side", { exact: true })).toBeVisible();
+  await expect(page.getByText("方向", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: "持仓与预算" }).click();
   await expect(page.getByLabel("持仓明细")).toBeVisible();
   await expect(
-    page.getByText("trading_position", { exact: true }).first(),
+    page.getByText("交易持仓", { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByLabel("预算决策")).toBeVisible();
   await expect(
-    page.getByText("no_budget_leg", { exact: true }).first(),
+    page.getByText("无预算腿", { exact: true }).first(),
   ).toBeVisible();
 
   await page.getByRole("tab", { name: "审计" }).click();
   await expect(page.getByLabel("行为纪律提醒")).toBeVisible();
   await expect(
-    page.getByText("confirmation_bias", { exact: true }).first(),
+    page.getByText("确认偏误", { exact: true }).first(),
   ).toBeVisible();
 
   await expectAccessible(page);
@@ -137,7 +133,7 @@ test("keeps blocked decision status and action state fail-closed", async ({
   await expect(page.getByLabel("决策状态 阻断")).toBeVisible();
   await expect(
     // The reason appears both in the blocked banner and in the action reason column.
-    page.getByText("source_conflict", { exact: true }).first(),
+    page.getByText("数据源冲突", { exact: true }).first(),
   ).toBeVisible();
   await expect(
     page.getByText("当前决策不可执行", { exact: true }),

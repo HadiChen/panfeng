@@ -5,7 +5,7 @@ import { AppShell } from "./AppShell";
 import { getSelectedNavigationKey } from "./navigation";
 
 describe("AppShell", () => {
-  it("shows the four read-only dashboard modules and mobile navigation control", () => {
+  it("shows only the current modules and keeps archived pages out of the menu", () => {
     const view = render(
       <MemoryRouter initialEntries={["/"]}>
         <Routes>
@@ -16,11 +16,30 @@ describe("AppShell", () => {
       </MemoryRouter>,
     );
     expect(view.getByText("研究总览")).toBeInTheDocument();
-    expect(view.getByText("历史日报")).toBeInTheDocument();
-    expect(view.getByText("复盘")).toBeInTheDocument();
+    expect(view.getByText("决策工作台")).toBeInTheDocument();
+    expect(view.getByText("策略族研究")).toBeInTheDocument();
     expect(view.getByText("数据质量")).toBeInTheDocument();
-    expect(view.getByText("FROZEN EVIDENCE / LOCAL ONLY")).toBeInTheDocument();
+    // v1 归档页仍可由旧链接直达，但不再作为界面模块展示。
+    expect(view.queryByText("历史日报")).toBeNull();
+    expect(view.queryByText("复盘")).toBeNull();
+    expect(view.getByText("冻结证据 · 仅本地")).toBeInTheDocument();
+    expect(view.getByText("本地 · UTC+8")).toBeInTheDocument();
     expect(view.getByRole("button", { name: "打开导航" })).toBeInTheDocument();
+  });
+
+  it("keeps the main content in its own scroll container", () => {
+    const view = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<div>home</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(view.container.querySelector(".panfeng-main")).not.toBeNull();
+    expect(view.container.querySelector(".panfeng-content")).not.toBeNull();
+    expect(view.container.querySelector(".panfeng-sider")).not.toBeNull();
   });
 
   it("maps nested routes to the expected navigation item", () => {
@@ -32,14 +51,14 @@ describe("AppShell", () => {
     );
   });
 
-  it("highlights the reviews item on nested review routes", () => {
+  it("highlights the decision workbench on nested decision routes", () => {
     const view = render(
-      <MemoryRouter initialEntries={["/reports/2026-08-31/reviews"]}>
+      <MemoryRouter initialEntries={["/decisions/2026-09-04/timeseries"]}>
         <Routes>
           <Route element={<AppShell />}>
             <Route
-              path="/reports/:reportId/reviews"
-              element={<div>reviews</div>}
+              path="/decisions/:reportId/timeseries"
+              element={<div>timeseries</div>}
             />
           </Route>
         </Routes>
@@ -47,7 +66,7 @@ describe("AppShell", () => {
     );
 
     expect(
-      view.getByText("复盘").closest(".ant-menu-item-selected"),
+      view.getByText("决策工作台").closest(".ant-menu-item-selected"),
     ).not.toBeNull();
   });
 

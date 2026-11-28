@@ -7,6 +7,7 @@ import { Button, Card, Empty, Space, Table, Tag } from "../ui";
 import {
   EmptyState,
   ErrorState,
+  formatDate,
   isNotFound,
   LoadingState,
   PageFrame,
@@ -80,7 +81,11 @@ export function ReviewsPage() {
           dataSource={reviews}
           pagination={false}
           columns={[
-            { title: "复盘日期", dataIndex: "review_date" },
+            {
+              title: "复盘日期",
+              dataIndex: "review_date",
+              render: (value: unknown) => formatDate(value),
+            },
             {
               title: "评价窗口",
               dataIndex: "evaluation_horizon_trading_days",

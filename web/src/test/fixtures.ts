@@ -683,3 +683,12 @@ export const sanitizedServerError: ErrorResponseFixture = {
     request_id: "request-server-error",
   },
 };
+
+// 代码 → 名称目录：只覆盖部分代码，让「查不到名称就只显示代码」也有样本。
+export const symbolDirectoryResponse = {
+  count: 2,
+  items: [
+    { thscode: "600460.SH", name: "士兰微" },
+    { thscode: "002185.SZ", name: "华天科技" },
+  ],
+};

@@ -23,7 +23,7 @@ describe("DecisionStatusTag", () => {
     const bounded = `${value.slice(0, 61)}...`;
     const view = render(<DecisionStatusTag value={value} />);
 
-    expect(view.getByText(`未知状态: ${bounded}`)).toBeVisible();
+    expect(view.getByText(`未知状态：${bounded}`)).toBeVisible();
     expect(view.getByRole("img", { name: "未知状态图标" })).toBeVisible();
     expect(view.queryByText("就绪")).not.toBeInTheDocument();
     expect(view.container).not.toHaveTextContent("可执行");

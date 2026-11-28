@@ -21,9 +21,15 @@
   --mono: "IBM Plex Mono", "SFMono-Regular", "Cascadia Mono", monospace;
 }
 
+html,
+body {
+  height: 100%;
+}
+
 body {
   margin: 0;
   min-width: 320px;
+  overflow: hidden;
   color: var(--ink);
   background: var(--paper);
 }
@@ -31,14 +37,32 @@ body {
 /* ---------- 应用骨架 ---------- */
 
 .panfeng-shell {
-  min-height: 100vh;
+  /* 壳层锁死视口高度：侧栏与右侧内容各自滚动，整页不再产生滚动条。 */
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .panfeng-shell .panfeng-sider {
-  /* 侧栏随页面内容拉伸到底（flex stretch），不用 sticky 钉视口：
-     整页长图/打印时侧栏也能铺满全高。代价是长页面滚动时导航滚出视野。 */
-  height: auto;
-  overflow: visible;
+  /* 侧栏占满视口 100% 且自身独立滚动，不随右侧长内容滚出视野。 */
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.sider-collapse-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  color: #9cb3ad;
+  background: #17332f;
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
+.sider-collapse-footer button {
+  color: #9cb3ad;
 }
 
 .panfeng-mark {
@@ -82,15 +106,25 @@ body {
 }
 
 .panfeng-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 20;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 16px;
   min-height: 64px;
   padding: 0 clamp(18px, 3vw, 44px);
   border-bottom: 1px solid var(--line);
+}
+
+/* Header 在滚动容器之外，天然固定；Content 独占滚动条。
+   min-height: 0 是 flex 子项能收缩到可滚动的关键，漏掉会退化成整页撑高。 */
+.panfeng-main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .panfeng-header .header-title-block {
@@ -127,6 +161,10 @@ body {
 }
 
 .panfeng-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: clamp(16px, 2.5vw, 36px);
 }
 
@@ -546,6 +584,32 @@ body {
   font-size: 11px;
 }
 
+/* 证据引用逐行列表（审计 tab / 候选证据侧板） */
+.decision-evidence-ref-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+/* 表格内日期 / 时间 / 短枚举：不折行，宁可横向滚动也不竖排 */
+.table-nowrap {
+  white-space: nowrap;
+}
+
+/* 证据标识符列（fact_key 等）：等宽小字，允许断词，吃剩余宽度 */
+.fact-key-cell {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
 /* ---- 批次 56：候选卡 / 价格位 / 阶段流水 / 冲突处置 / 持仓预算 ---- */
 
 .decision-candidate-cards {
@@ -791,6 +855,16 @@ body {
 .decision-sector-row code {
   font-family: var(--mono);
   font-size: 11px;
+}
+
+.decision-sector-name {
+  font-size: 12px;
+  color: var(--text-soft, #566059);
+}
+
+.field-tip-trigger {
+  border-bottom: 1px dotted currentColor;
+  cursor: help;
 }
 
 .decision-t1-scenario {
@@ -1284,6 +1358,24 @@ body {
   align-items: flex-end;
 }
 
+/* 代码 + 名称：名称在前、代码在后；查不到名称时只剩代码，样式仍成立。 */
+.symbol-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.symbol-cell-name {
+  font-weight: 600;
+}
+
+.symbol-cell-code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  color: var(--muted);
+}
+
 /* ---------- 报表侧栏内容 ---------- */
 
 .candidate-side-sheet-content pre {
@@ -1335,7 +1427,7 @@ body {
   .panfeng-shell .panfeng-sider {
     position: fixed;
     z-index: 100;
-    height: 100vh;
+    height: 100dvh;
     transform: translateX(-100%);
     transition: transform 0.2s ease;
   }

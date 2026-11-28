@@ -1,3 +1,4 @@
+import { displayList, labelOf } from "../../display";
 import { Tag } from "../../ui";
 
 /**
@@ -58,25 +59,25 @@ export function ConflictResolutionCard({
             <div className="decision-conflict-head">
               <code>{symbol}</code>
               {typeof item.resolution_rule === "string" ? (
-                <Tag color="blue">{item.resolution_rule}</Tag>
+                <Tag color="blue">{labelOf(item.resolution_rule)}</Tag>
               ) : null}
               {typeof item.resolution === "string" ? (
-                <Tag color="blue">{item.resolution}</Tag>
+                <Tag color="blue">{labelOf(item.resolution)}</Tag>
               ) : null}
             </div>
             {(() => {
               const winner = asRecord(item.winner);
               const parts: string[] = [];
               if (typeof winner.action_type === "string")
-                parts.push(winner.action_type);
+                parts.push(labelOf(winner.action_type));
               if (typeof winner.classification === "string")
-                parts.push(winner.classification);
+                parts.push(labelOf(winner.classification));
               const reasons = stringList(winner.reason_codes);
               if (parts.length || reasons.length) {
                 return (
                   <p className="decision-conflict-winner">
                     采纳：{parts.join(" / ")}
-                    {reasons.length ? `（${reasons.join("、")}）` : ""}
+                    {reasons.length ? `（${displayList(reasons, "、")}）` : ""}
                   </p>
                 );
               }
@@ -90,7 +91,7 @@ export function ConflictResolutionCard({
               if (!reconfirm.length) return null;
               return (
                 <p className="decision-conflict-reconfirm">
-                  重新确认条件：{reconfirm.join("、")}
+                  重新确认条件：{displayList(reconfirm, "、")}
                 </p>
               );
             })()}

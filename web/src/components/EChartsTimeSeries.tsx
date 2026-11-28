@@ -15,6 +15,7 @@ import type {
   TimeSeriesGap,
   TimeSeriesPoint,
 } from "../api/models";
+import { formatClock, labelOf } from "../display";
 
 // P3-3 / TODO:785, 798: ECharts consumes the server-frozen time-series
 // contract verbatim. It never fills gaps, recomputes indicators, or infers
@@ -57,8 +58,7 @@ function numberOrNull(value: unknown): number | null {
 }
 
 function compactTime(value: string): string {
-  const match = value.match(/(?:\d{4}-)?\d\d-\d\d[T ](\d\d:\d\d)/);
-  return match?.[1] ?? value;
+  return formatClock(value);
 }
 
 function canRenderCandles(points: TimeSeriesPoint[]): boolean {
@@ -79,7 +79,7 @@ function markPointData(points: TimeSeriesPoint[], actions: TimeSeriesAction[]) {
         action.time,
         numberOrNull(points.find((point) => point.time === action.time)?.price),
       ],
-      value: action.action_type,
+      value: labelOf(action.action_type),
       name: action.label,
     }));
 }
@@ -134,7 +134,7 @@ function buildOption(
             },
             data: gaps.map((gap) => ({
               xAxis: gap.time,
-              name: `${gap.gap_type} ${((gap.pct ?? 0) * 100).toFixed(2)}%`,
+              name: `${labelOf(gap.gap_type)} ${((gap.pct ?? 0) * 100).toFixed(2)}%`,
             })),
           }
         : undefined,

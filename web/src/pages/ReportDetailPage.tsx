@@ -6,6 +6,8 @@ import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
 import { SourceGateBadge } from "../components/SourceGateBadge";
+import { SymbolCode } from "../components/SymbolCode";
+import { isTimeLike } from "../display";
 import {
   Banner,
   Button,
@@ -22,10 +24,14 @@ import {
 import {
   asRecord,
   asRecords,
+  displayCell,
   EmptyState,
   ErrorState,
+  fieldLabel,
+  formatDateTime,
   isNotFound,
   LoadingState,
+  labelOf,
   PageFrame,
   stringList,
   textValue,
@@ -33,6 +39,12 @@ import {
 } from "./shared";
 
 const candidateSideSheetTitleId = "candidate-side-sheet-title";
+
+// 指标名优先按字段名翻译，未命中再按因子名/枚举翻译。
+function indicatorLabel(key: string): string {
+  const byField = fieldLabel(key);
+  return byField === key ? labelOf(key) : byField;
+}
 
 function CandidateSideSheet({
   candidate,
@@ -107,7 +119,7 @@ function CandidateSideSheet({
               {Object.keys(indicators).length ? (
                 <Descriptions
                   data={Object.entries(indicators).map(([key, value]) => ({
-                    key,
+                    key: indicatorLabel(key),
                     value: textValue(value),
                   }))}
                 />
@@ -118,7 +130,7 @@ function CandidateSideSheet({
 
             <section aria-labelledby="candidate-gates-title">
               <Typography.Title id="candidate-gates-title" heading={5}>
-                冻结 Source Gates
+                冻结数据源闸门
               </Typography.Title>
               {Object.entries(sourceStatus).map(([gateKey, rawGate]) => {
                 const gate = asRecord(rawGate);
@@ -127,7 +139,7 @@ function CandidateSideSheet({
                     <Space wrap>
                       <strong>{gateKey}</strong>
                       <SourceGateBadge
-                        value={textValue(gate.status, "unknown")}
+                        value={String(gate.status ?? "unknown")}
                       />
                       <span>{gate.allowed === true ? "允许" : "不允许"}</span>
                     </Space>
@@ -137,8 +149,10 @@ function CandidateSideSheet({
                         key={`${gateKey}-${textValue(observation.source)}-${textValue(observation.status)}-${textValue(observation.data_date)}`}
                         data={Object.entries(observation).map(
                           ([key, value]) => ({
-                            key,
-                            value: textValue(value),
+                            key: fieldLabel(key),
+                            value: isTimeLike(value)
+                              ? formatDateTime(value)
+                              : textValue(value),
                           }),
                         )}
                       />
@@ -155,12 +169,15 @@ function CandidateSideSheet({
               <Descriptions
                 row
                 data={[
-                  { key: "buy_day", value: textValue(t1Plan.buy_day) },
                   {
-                    key: "sell_earliest",
+                    key: fieldLabel("buy_day"),
+                    value: textValue(t1Plan.buy_day),
+                  },
+                  {
+                    key: fieldLabel("sell_earliest"),
                     value: textValue(t1Plan.sell_earliest),
                   },
-                  { key: "note", value: textValue(t1Plan.note) },
+                  { key: fieldLabel("note"), value: textValue(t1Plan.note) },
                 ]}
               />
             </section>
@@ -172,7 +189,7 @@ function CandidateSideSheet({
               <Space wrap>
                 {stringList(candidate.reason_codes).length ? (
                   stringList(candidate.reason_codes).map((reason) => (
-                    <Tag key={reason}>{reason}</Tag>
+                    <Tag key={reason}>{labelOf(reason)}</Tag>
                   ))
                 ) : (
                   <Typography.Text type="tertiary">暂无理由码</Typography.Text>
@@ -256,10 +273,10 @@ export function ReportDetailPage() {
           <Space wrap>
             <Typography.Text strong>{report.report_id}</Typography.Text>
             <Tag>{report.trade_date}</Tag>
-            <Tag>{report.session}</Tag>
+            <Tag>{labelOf(report.session)}</Tag>
             <DecisionStatusTag value={report.decision_status} />
             <Typography.Text type="tertiary">
-              生成于 {report.generated_at}
+              生成于 {formatDateTime(report.generated_at)}
             </Typography.Text>
           </Space>
         </Card>
@@ -280,9 +297,23 @@ export function ReportDetailPage() {
                 pagination={false}
                 dataSource={report.final_actions ?? []}
                 columns={[
-                  { title: "顺序", dataIndex: "rank" },
-                  { title: "动作", dataIndex: "action_type" },
-                  { title: "标的", dataIndex: "code" },
+                  {
+                    title: "顺序",
+                    dataIndex: "rank",
+                    render: (value: unknown) => displayCell(value),
+                  },
+                  {
+                    title: "动作",
+                    dataIndex: "action_type",
+                    render: (value: unknown) => displayCell(value),
+                  },
+                  {
+                    title: "标的",
+                    dataIndex: "code",
+                    render: (value: unknown) => (
+                      <SymbolCode code={textValue(value, "")} />
+                    ),
+                  },
                   {
                     title: "可执行性",
                     dataIndex: "executable",
@@ -298,7 +329,7 @@ export function ReportDetailPage() {
                     render: (value: string[]) => (
                       <Space wrap>
                         {(value ?? []).map((reason) => (
-                          <Tag key={reason}>{reason}</Tag>
+                          <Tag key={reason}>{labelOf(reason)}</Tag>
                         ))}
                       </Space>
                     ),
@@ -327,19 +358,27 @@ export function ReportDetailPage() {
                       dataIndex: "code",
                       render: (value: unknown) => (
                         <span id={`candidate-${textValue(value)}`}>
-                          {textValue(value)}
+                          <SymbolCode code={textValue(value, "")} />
                         </span>
                       ),
                     },
-                    { title: "名称", dataIndex: "name" },
-                    { title: "分类", dataIndex: "classification" },
+                    {
+                      title: "名称",
+                      dataIndex: "name",
+                      render: (value: unknown) => displayCell(value),
+                    },
+                    {
+                      title: "分类",
+                      dataIndex: "classification",
+                      render: (value: unknown) => displayCell(value),
+                    },
                     {
                       title: "理由码",
                       dataIndex: "reason_codes",
                       render: (value: unknown) => (
                         <Space wrap>
                           {stringList(value).map((reason) => (
-                            <Tag key={reason}>{reason}</Tag>
+                            <Tag key={reason}>{labelOf(reason)}</Tag>
                           ))}
                         </Space>
                       ),

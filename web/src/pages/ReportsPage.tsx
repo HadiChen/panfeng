@@ -6,8 +6,11 @@ import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { Button, DatePicker, Empty, Select, Space, Table, Tag } from "../ui";
 import {
+  displayCell,
   ErrorState,
+  formatDateTime,
   LoadingState,
+  labelOf,
   PageFrame,
   QueryPanel,
   ReportLink,
@@ -268,18 +271,26 @@ export function ReportsPage() {
           rowKey="report_id"
           dataSource={query.data?.items ?? []}
           columns={[
-            { title: "交易日", dataIndex: "trade_date" },
+            {
+              title: "交易日",
+              dataIndex: "trade_date",
+              render: (value: string) => displayCell(value),
+            },
             {
               title: "时段",
               dataIndex: "session",
-              render: (value: string) => <Tag>{value}</Tag>,
+              render: (value: string) => <Tag>{labelOf(value)}</Tag>,
             },
             {
               title: "状态",
               dataIndex: "decision_status",
               render: (value: string) => <DecisionStatusTag value={value} />,
             },
-            { title: "生成时间", dataIndex: "generated_at" },
+            {
+              title: "生成时间",
+              dataIndex: "generated_at",
+              render: (value: string) => formatDateTime(value),
+            },
             {
               title: "日报",
               dataIndex: "report_id",

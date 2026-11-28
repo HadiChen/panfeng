@@ -30,7 +30,7 @@ describe("ReviewDetailPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText("复盘结果 待评价")).toBeInTheDocument();
     expect(screen.getByLabelText("复盘结果 复盘阻断")).toBeInTheDocument();
-    expect(screen.getByText("API 值：review_blocked")).toBeInTheDocument();
+    expect(screen.getByText("复盘结果：复盘阻断")).toBeInTheDocument();
   });
 
   it("links each signal back to the exact report candidate", async () => {

@@ -4,13 +4,16 @@ import { Link } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
+import { useSymbolNames } from "../components/SymbolCode";
 import { Banner, Button, Card, Empty, Tag, Typography } from "../ui";
 import {
   asRecord,
+  displayList,
   ErrorState,
   formatDate,
   isNotFound,
   LoadingState,
+  labelOf,
   PageFrame,
   stringList,
   textValue,
@@ -18,12 +21,6 @@ import {
 
 // 批次 D：研究族 KPI 区块。数字全部来自端点透传（前端零计算），
 // 端点失败时区块级降级，不阻塞 Overview 主内容。
-
-const SESSION_LABELS: Record<string, string> = {
-  intraday: "盘中",
-  close: "收盘",
-  preopen: "盘前",
-};
 
 function kpiText(value: number | null | undefined, fallback = "—"): string {
   return typeof value === "number" && Number.isFinite(value)
@@ -74,8 +71,7 @@ function ResearchKpiSection() {
         <span className="kpi-label">复盘可证伪统计</span>
         <strong>{pctText(watchOnly?.win_rate_pct ?? null)}</strong>
         <span className="kpi-note">
-          watch_only 胜率 · outcome{" "}
-          {kpiText(watchOnly?.outcome_samples ?? null)} 样本
+          仅观察胜率 · 结果 {kpiText(watchOnly?.outcome_samples ?? null)} 样本
         </span>
       </div>
       <div className="kpi-tile kpi-tile--execute">
@@ -86,7 +82,7 @@ function ResearchKpiSection() {
             : `${sourceOk}/${sourceCurrent.length}`}
         </strong>
         <span className="kpi-note">
-          {sourceDegraded ? `${sourceDegraded} 个非 ok` : "全部 ok"}
+          {sourceDegraded ? `${sourceDegraded} 个异常` : "全部正常"}
         </span>
       </div>
       <div className="kpi-tile">
@@ -106,21 +102,14 @@ function ResearchKpiSection() {
 
 type GateView = { status?: string; reason?: unknown; allowed?: boolean };
 
-const STATE_LABELS: Record<string, string> = {
-  unknown: "未判定",
-  risk_on: "风险偏好",
-  risk_off: "风险规避",
-  neutral: "中性",
-};
-
 function stateLabel(value: unknown, fallback: string): string {
-  const raw = textValue(value, "");
-  if (!raw) return fallback;
-  return STATE_LABELS[raw] ?? raw;
+  return textValue(value, fallback);
 }
 
 export function OverviewPage() {
   const query = useQuery(dashboardQueries.latestDecision());
+  // 代码 → 名称目录；决策包缺 name 时用它补，查不到就退回「未命名标的」。
+  const nameOf = useSymbolNames();
   if (query.isLoading) return <LoadingState label="正在读取最新决策包" />;
   if (
     query.isError &&
@@ -147,8 +136,8 @@ export function OverviewPage() {
   const constraints = asRecord(decision.account_constraints);
   const candidates = decision.strategy_candidates ?? [];
   const actions = decision.position_actions ?? [];
-  // v2 gates carry no ``allowed`` flag; the pipeline blocks the whole decision
-  // whenever a gate is not ``available``, so the same rule decides it here.
+  // 冻结数据门不带 ``allowed`` 标志；只要某个门不是 ``available``，
+  // 流水线就会阻断整个决策，所以这里沿用同一规则判定。
   const gates: Record<string, GateView> = Object.fromEntries(
     Object.entries(asRecord(integrity.source_gates)).map(([key, raw]) => {
       const gate = asRecord(raw);
@@ -168,9 +157,7 @@ export function OverviewPage() {
   const hasConflict = conflictCount > 0;
   const marketLabel = stateLabel(market.status, "市场状态未提供");
   const sectorLabel = stateLabel(sector.status, "板块状态未提供");
-  const sessionLabel =
-    SESSION_LABELS[textValue(decision.session, "")] ??
-    textValue(decision.session, "未标注");
+  const sessionLabel = textValue(decision.session, "未标注");
   const reasonCodes = stringList(integrity.reason_codes);
 
   return (
@@ -178,7 +165,7 @@ export function OverviewPage() {
       title="研究总览"
       action={
         <div className="page-actions">
-          <span className="readonly-chip">READ ONLY · LOCAL</span>
+          <span className="readonly-chip">只读 · 本地</span>
           <Button type="tertiary" onClick={() => void query.refetch()}>
             重新读取
           </Button>
@@ -188,7 +175,7 @@ export function OverviewPage() {
       <div className="page-stack overview-stack terminal-page">
         <section className="overview-intro" aria-label="决策包摘要">
           <div className="overview-intro-copy">
-            <span className="eyebrow">PANFENG / DAILY RESEARCH TERMINAL</span>
+            <span className="eyebrow">每日研究终端</span>
             <div className="overview-title-row">
               <Typography.Title heading={1}>{marketLabel}</Typography.Title>
               <span className="market-badge">{sessionLabel}</span>
@@ -223,7 +210,7 @@ export function OverviewPage() {
               <DecisionStatusTag value={decision.status} />
             </div>
             <strong>{formatDate(decision.trade_date)}</strong>
-            <span className="meta-session">{sessionLabel} CONTEXT</span>
+            <span className="meta-session">{sessionLabel}环境</span>
             <span className="meta-generated">
               {textValue(decision.generated_at, "未提供")}
             </span>
@@ -260,7 +247,7 @@ export function OverviewPage() {
             title={
               <div className="card-title-row">
                 <span>执行计划</span>
-                <span className="card-title-note">FINAL PLAN</span>
+                <span className="card-title-note">最终计划</span>
               </div>
             }
           >
@@ -281,7 +268,7 @@ export function OverviewPage() {
               </div>
               <div className="action-reasons">
                 {stringList(execution.reason_codes).map((code) => (
-                  <Tag key={code}>{code}</Tag>
+                  <Tag key={code}>{labelOf(code)}</Tag>
                 ))}
               </div>
             </div>
@@ -331,7 +318,9 @@ export function OverviewPage() {
                         {code}
                       </Link>
                       <Typography.Text type="tertiary">
-                        {textValue(row.name, "未命名标的")}
+                        {textValue(row.name, "") ||
+                          nameOf(code) ||
+                          "未命名标的"}
                       </Typography.Text>
                     </div>
                     <Tag className="candidate-classification">
@@ -346,7 +335,7 @@ export function OverviewPage() {
                     </div>
                     <div className="candidate-reasons">
                       {stringList(row.reason_codes).map((reason) => (
-                        <Tag key={reason}>{reason}</Tag>
+                        <Tag key={reason}>{labelOf(reason)}</Tag>
                       ))}
                     </div>
                   </div>
@@ -363,7 +352,7 @@ export function OverviewPage() {
             className="conflict-banner"
             type="info"
             title="完整性原因"
-            description={reasonCodes.join("；")}
+            description={displayList(reasonCodes, "；")}
             closeIcon={null}
           />
         ) : null}

@@ -31,14 +31,14 @@ describe("SetupConditionList", () => {
   it("renders each condition with state, requirement and reason code", () => {
     const view = render(<SetupConditionList evaluation={evaluation} />);
 
-    const core = view.getByLabelText("setup条件 core_setup_confirmed");
+    const core = view.getByLabelText("形态条件 core_setup_confirmed");
     expect(core).toBeVisible();
     expect(core).toHaveTextContent("通过");
     expect(core).toHaveTextContent("必选");
-    expect(core).toHaveTextContent("condition_passed:core_setup_confirmed");
+    expect(core).toHaveTextContent("条件满足：核心形态确认");
     expect(core).toHaveTextContent("证据 2 条");
 
-    const volume = view.getByLabelText("setup条件 volume_confirm");
+    const volume = view.getByLabelText("形态条件 volume_confirm");
     expect(volume).toHaveTextContent("缺失");
     expect(volume).toHaveTextContent("可选");
   });
@@ -47,11 +47,11 @@ describe("SetupConditionList", () => {
     const view = render(<SetupConditionList evaluation={evaluation} />);
 
     expect(view.getByText("必选条件")).toBeVisible();
-    expect(view.getAllByText("core_setup_confirmed").length).toBeGreaterThan(0);
+    expect(view.getAllByText("核心形态确认").length).toBeGreaterThan(0);
     expect(view.getByText("辅助条件")).toBeVisible();
-    expect(view.getAllByText("volume_confirm").length).toBeGreaterThan(0);
+    expect(view.getAllByText("量能确认").length).toBeGreaterThan(0);
     expect(view.getByText("否决项")).toBeVisible();
-    expect(view.getByText("source_conflict")).toBeVisible();
+    expect(view.getByText("数据源冲突")).toBeVisible();
     expect(view.getByText("T+1 必需", { exact: false })).toBeVisible();
   });
 
@@ -71,7 +71,7 @@ describe("SetupConditionList", () => {
         }}
       />,
     );
-    const row = view.getByLabelText("setup条件 weird_state");
+    const row = view.getByLabelText("形态条件 weird_state");
     expect(row).toHaveTextContent("teleported");
     expect(row).not.toHaveTextContent("通过");
   });

@@ -1,6 +1,6 @@
 import { ArrowRightOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
@@ -9,6 +9,8 @@ import { PriceLevels } from "../components/decision/PriceLevels";
 import { SetupConditionList } from "../components/decision/SetupConditionList";
 import { StageTimeline } from "../components/decision/StageTimeline";
 import { SourceGateBadge } from "../components/SourceGateBadge";
+import { SymbolCode, useSymbolNames } from "../components/SymbolCode";
+import { fieldExplanation, stageExplanation } from "../display/labels";
 import {
   Banner,
   Button,
@@ -20,14 +22,19 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
 } from "../ui";
 import {
   asRecord,
+  displayCell,
+  displayList,
   EmptyState,
   ErrorState,
+  fieldLabel,
   isNotFound,
   LoadingState,
+  labelOf,
   PageFrame,
   stringList,
   textValue,
@@ -37,35 +44,11 @@ function jsonText(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function statusLabel(value: string): string {
-  return (
-    { ready: "就绪", partial: "部分可用", blocked: "阻断" }[value] ??
-    `未知状态: ${value}`
-  );
-}
-
-function sessionLabel(value: string | null | undefined): string {
-  if (!value) return "";
-  return { preopen: "盘前", intraday: "盘中", close: "收盘" }[value] ?? value;
-}
-
-// P3-3 / 786: account-constraint field labels for the read-only account view.
+// 账户字段统一由 fieldLabel 翻译；本地字典只保留 FIELD_LABELS 尚未覆盖的键，
+// 避免与统一术语表重复维护（缺失键已列入交付报告）。
 const ACCOUNT_LABELS: Record<string, string> = {
   cash_available: "可用现金",
   cash_reserved: "冻结现金",
-  budget_used: "已用预算",
-  budget_total: "预算总额",
-  sellable_quantity: "可卖数量",
-  locked_quantity: "锁定数量",
-};
-
-// 批次 56：T+1 场景卡的富对象键位标签；字符串值（真实工件形状）直显。
-const T1_FIELDS: Record<string, string> = {
-  trigger: "触发",
-  wait: "等待",
-  cancel: "取消",
-  invalidation: "失效",
-  becomes_sellable: "次日可卖",
 };
 
 const T1_SCENARIOS: Array<[string, string, string]> = [
@@ -81,7 +64,7 @@ function decisionHeading(decision: {
   // v2 的 market_state 只有 status 和 trade_date，没有 regime：标题原先读
   // `market_state.regime`，而那个字段在 v2 工件里从来不存在，所以永远显示
   // 兜底文本。改用报告身份 —— 它由 report_id 解析而来，一定有值。
-  const parts = [decision.trade_date ?? "", sessionLabel(decision.session)];
+  const parts = [decision.trade_date ?? "", textValue(decision.session, "")];
   const heading = parts.filter(Boolean).join(" · ");
   return heading || "决策包";
 }
@@ -109,6 +92,8 @@ function riskOverlayText(row: Record<string, unknown>): string {
 
 export function DecisionPage() {
   const routeReportId = useParams().reportId ?? "";
+  // 代码 → 名称目录：决策包本身不一定带 name，缺了就查这张表。
+  const nameOf = useSymbolNames();
   const query = useQuery(
     routeReportId
       ? dashboardQueries.decision(routeReportId)
@@ -137,11 +122,11 @@ export function DecisionPage() {
     [candidateQuery.data],
   );
 
-  if (query.isLoading) return <LoadingState label="正在读取 v2 决策包" />;
+  if (query.isLoading) return <LoadingState label="正在读取决策包" />;
   if (query.isError && isNotFound(query.error, "decision_not_found"))
     return (
       <EmptyState
-        title="暂无 v2 决策包"
+        title="暂无决策包"
         description="本地还没有可展示的冻结决策包。"
       />
     );
@@ -156,7 +141,7 @@ export function DecisionPage() {
     return (
       <ErrorState error={query.error} onRetry={() => void query.refetch()} />
     );
-  if (!query.data) return <Empty title="暂无 v2 决策包" />;
+  if (!query.data) return <Empty title="暂无决策包" />;
 
   const decision = query.data;
   const candidates = decision.strategy_candidates ?? [];
@@ -191,7 +176,8 @@ export function DecisionPage() {
       primaryCandidate.candidate_id,
     "",
   );
-  const primaryName = textValue(primaryCandidate.name, "");
+  const primaryName =
+    textValue(primaryCandidate.name, "") || (nameOf(primarySymbol) ?? "");
   const candidateStage = textValue(
     primaryCandidate.signal_stage ??
       primaryCandidate.setup_status ??
@@ -218,7 +204,7 @@ export function DecisionPage() {
       title="决策工作台"
       action={
         <div className="page-actions">
-          <span className="readonly-chip">IMMUTABLE · READ ONLY</span>
+          <span className="readonly-chip">不可变 · 只读</span>
           <Button type="tertiary" onClick={() => void query.refetch()}>
             重新读取
           </Button>
@@ -228,7 +214,7 @@ export function DecisionPage() {
       <div className="page-stack decision-stack terminal-page">
         <section className="decision-hero" aria-label="决策包摘要">
           <div className="decision-hero-main">
-            <span className="eyebrow">PANFENG / DECISION WORKBENCH</span>
+            <span className="eyebrow">决策工作台</span>
             <div className="decision-title-row">
               <Typography.Title heading={1}>
                 {decisionHeading(decision)}
@@ -246,8 +232,8 @@ export function DecisionPage() {
               ) : null}
               <span className="decision-mode">
                 {decision.research_only && decision.offline
-                  ? "LOCAL OFFLINE RESEARCH"
-                  : "RESEARCH MODE OFF"}
+                  ? "本地离线研究"
+                  : "仅研究模式"}
               </span>
             </div>
           </div>
@@ -265,7 +251,7 @@ export function DecisionPage() {
             {typeof decision.pipeline_stage === "string" ? (
               <>
                 <span className="meta-label">审阅阶段</span>
-                <span>{decision.pipeline_stage}</span>
+                <span>{textValue(decision.pipeline_stage, "unknown")}</span>
               </>
             ) : null}
           </div>
@@ -276,7 +262,7 @@ export function DecisionPage() {
             type="warning"
             title="当前决策不可执行"
             description={
-              stringList(execution.reason_codes).join("；") ||
+              displayList(execution.reason_codes, "；") ||
               "冻结证据或执行门槛未满足，页面不会升级动作状态。"
             }
             closeIcon={null}
@@ -285,7 +271,7 @@ export function DecisionPage() {
 
         <section className="decision-candidate-brief" aria-label="首要候选摘要">
           <div className="candidate-brief-identity">
-            <span className="section-kicker">LEAD CANDIDATE</span>
+            <span className="section-kicker">首选候选</span>
             <strong>{primarySymbol || "暂无候选"}</strong>
             <span>
               {primaryName ||
@@ -339,37 +325,55 @@ export function DecisionPage() {
                 className="decision-sector-list"
                 aria-label="板块状态明细"
               >
-                {Object.entries(sectors).map(([id, stage]) => (
-                  <span className="decision-sector-row" key={id}>
-                    <code>{id}</code>
-                    <Tag
-                      color={
-                        stage === "retreat" || stage === "breakdown"
-                          ? "red"
-                          : stage === "pre_launch" || stage === "rotation"
-                            ? "orange"
-                            : "green"
-                      }
-                    >
-                      {textValue(stage, "unknown")}
-                    </Tag>
-                  </span>
-                ))}
+                {Object.entries(sectors).map(([id, stage]) => {
+                  const stageStr = String(stage);
+                  const secName = nameOf(id) ?? "";
+                  const explanation = stageExplanation(stageStr);
+                  return (
+                    <span className="decision-sector-row" key={id}>
+                      <code>{id}</code>
+                      {secName ? (
+                        <span className="decision-sector-name">{secName}</span>
+                      ) : null}
+                      <Tooltip title={explanation}>
+                        <Tag
+                          color={
+                            stageStr === "retreat" || stageStr === "breakdown"
+                              ? "red"
+                              : stageStr === "pre_launch" ||
+                                  stageStr === "rotation"
+                                ? "orange"
+                                : "green"
+                          }
+                        >
+                          {textValue(stage, "unknown")}
+                        </Tag>
+                      </Tooltip>
+                    </span>
+                  );
+                })}
               </section>
             ) : null}
           </Card>
           <Card title="账户约束与预算" className="terminal-card">
             <Descriptions>
-              {Object.entries(account).map(([key, value]) =>
-                Array.isArray(value) ? null : (
-                  <Descriptions.Item
-                    itemKey={ACCOUNT_LABELS[key] ?? key}
-                    key={key}
-                  >
+              {Object.entries(account).map(([key, value]) => {
+                if (Array.isArray(value)) return null;
+                const label = ACCOUNT_LABELS[key] ?? fieldLabel(key);
+                const tip = fieldExplanation(key);
+                const itemKey: ReactNode = tip ? (
+                  <Tooltip title={tip}>
+                    <span className="field-tip-trigger">{label}</span>
+                  </Tooltip>
+                ) : (
+                  label
+                );
+                return (
+                  <Descriptions.Item itemKey={itemKey} key={key}>
                     {textValue(value, "0")}
                   </Descriptions.Item>
-                ),
-              )}
+                );
+              })}
             </Descriptions>
           </Card>
         </div>
@@ -378,7 +382,7 @@ export function DecisionPage() {
           <Descriptions>
             {Object.entries(asRecord(decision.lifecycle_scope)).map(
               ([key, value]) => (
-                <Descriptions.Item itemKey={key} key={key}>
+                <Descriptions.Item itemKey={fieldLabel(key)} key={key}>
                   {textValue(value, "-")}
                 </Descriptions.Item>
               ),
@@ -405,7 +409,7 @@ export function DecisionPage() {
                     row.code ?? row.symbol ?? row.candidate_id,
                     "",
                   );
-                  const name = textValue(row.name, "");
+                  const name = textValue(row.name, "") || (nameOf(code) ?? "");
                   const overlay = asRecordLoose(row.risk_overlay);
                   const snapshot = asRecordLoose(row.risk_snapshot);
                   const structure = asRecordLoose(row.structure_snapshot);
@@ -471,13 +475,13 @@ export function DecisionPage() {
                             "未提供",
                           )}
                           {typeof structure.structure_transition === "string"
-                            ? ` · ${structure.structure_transition}`
+                            ? ` · ${labelOf(structure.structure_transition)}`
                             : ""}
                         </Descriptions.Item>
                         <Descriptions.Item itemKey="板块">
                           {textValue(row.sector_id, "未提供")}
                           {typeof row.sector_stage === "string"
-                            ? ` · ${row.sector_stage}`
+                            ? ` · ${labelOf(row.sector_stage)}`
                             : ""}
                         </Descriptions.Item>
                         <Descriptions.Item itemKey="市场状态">
@@ -493,7 +497,7 @@ export function DecisionPage() {
                         tabIndex={0}
                       >
                         <Typography.Text className="decision-section-label">
-                          setup 条件清单
+                          形态条件清单
                         </Typography.Text>
                         <SetupConditionList evaluation={row.setup_evaluation} />
                       </section>
@@ -533,14 +537,12 @@ export function DecisionPage() {
                           {typeof overlay.action_before === "string" &&
                           typeof overlay.action_after === "string" ? (
                             <span>
-                              动作：{overlay.action_before} →{" "}
-                              {overlay.action_after}
+                              动作：{labelOf(overlay.action_before)} →{" "}
+                              {labelOf(overlay.action_after)}
                             </span>
                           ) : null}
                           {stringList(overlay.reason_codes).length ? (
-                            <span>
-                              {stringList(overlay.reason_codes).join("、")}
-                            </span>
+                            <span>{displayList(overlay.reason_codes)}</span>
                           ) : null}
                           {row.no_chase === true ? (
                             <Tag color="orange">禁追</Tag>
@@ -581,16 +583,27 @@ export function DecisionPage() {
                               {
                                 title: "证据 ID",
                                 dataIndex: "evidence_id",
+                                render: (value: unknown) => displayCell(value),
                               },
-                              { title: "类型", dataIndex: "kind" },
-                              { title: "状态", dataIndex: "status" },
+                              {
+                                title: "类型",
+                                dataIndex: "kind",
+                                render: (value: unknown) => displayCell(value),
+                              },
+                              {
+                                title: "状态",
+                                dataIndex: "status",
+                                render: (value: unknown) => displayCell(value),
+                              },
                               {
                                 title: "置信度",
                                 dataIndex: "confidence",
+                                render: (value: unknown) => displayCell(value),
                               },
                               {
                                 title: "硬约束",
                                 dataIndex: "is_hard_constraint",
+                                render: (value: unknown) => displayCell(value),
                               },
                             ]}
                           />
@@ -685,7 +698,7 @@ export function DecisionPage() {
                         <dl className="decision-t1-fields">
                           {Object.entries(record).map(([field, text]) => (
                             <div key={field}>
-                              <dt>{T1_FIELDS[field] ?? field}</dt>
+                              <dt>{fieldLabel(field)}</dt>
                               <dd>{textValue(text, "-")}</dd>
                             </div>
                           ))}
@@ -738,20 +751,20 @@ export function DecisionPage() {
                               {textValue(plan.action_type, "no_action")}
                             </Tag>
                             {typeof plan.order_side === "string" ? (
-                              <Tag color="blue">{plan.order_side}</Tag>
+                              <Tag color="blue">{labelOf(plan.order_side)}</Tag>
                             ) : null}
                           </div>
                           <dl className="decision-plan-fields">
                             <div>
-                              <dt>order_side</dt>
+                              <dt>{fieldLabel("order_side")}</dt>
                               <dd>{textValue(plan.order_side, "-")}</dd>
                             </div>
                             <div>
-                              <dt>size</dt>
+                              <dt>{fieldLabel("size")}</dt>
                               <dd>{textValue(plan.size, "0")}</dd>
                             </div>
                             <div>
-                              <dt>position_ratio</dt>
+                              <dt>{fieldLabel("position_ratio")}</dt>
                               <dd>
                                 {plan.position_ratio === null ||
                                 plan.position_ratio === undefined
@@ -760,18 +773,21 @@ export function DecisionPage() {
                               </dd>
                             </div>
                             <div>
-                              <dt>pressure / invalidation</dt>
+                              <dt>
+                                {fieldLabel("pressure")} /{" "}
+                                {fieldLabel("invalidation")}
+                              </dt>
                               <dd>
                                 {textValue(plan.pressure, "-")} /{" "}
                                 {textValue(plan.invalidation, "-")}
                               </dd>
                             </div>
                             <div>
-                              <dt>trigger_price</dt>
+                              <dt>{fieldLabel("trigger_price")}</dt>
                               <dd>{textValue(plan.trigger_price, "-")}</dd>
                             </div>
                             <div>
-                              <dt>entry_band</dt>
+                              <dt>{fieldLabel("entry_band")}</dt>
                               <dd>
                                 {band.low !== undefined
                                   ? `${textValue(band.low)} – ${textValue(band.high)}`
@@ -779,34 +795,31 @@ export function DecisionPage() {
                               </dd>
                             </div>
                             <div>
-                              <dt>next_day_plan</dt>
+                              <dt>{fieldLabel("next_day_plan")}</dt>
                               <dd>{textValue(plan.next_day_plan, "-")}</dd>
                             </div>
                             <div>
-                              <dt>no_chase</dt>
+                              <dt>{fieldLabel("no_chase")}</dt>
                               <dd>{plan.no_chase === true ? "是" : "否"}</dd>
                             </div>
                           </dl>
                           <p className="decision-plan-conditions">
                             必选：
                             {(Array.isArray(conditions.required)
-                              ? conditions.required
-                              : []
-                            ).join("、") || "-"}{" "}
+                              ? displayList(conditions.required)
+                              : "") || "-"}{" "}
                             · 辅助：
                             {(Array.isArray(conditions.supporting)
-                              ? conditions.supporting
-                              : []
-                            ).join("、") || "-"}{" "}
+                              ? displayList(conditions.supporting)
+                              : "") || "-"}{" "}
                             · 否决：
                             {(Array.isArray(conditions.veto)
-                              ? conditions.veto
-                              : []
-                            ).join("、") || "-"}
+                              ? displayList(conditions.veto)
+                              : "") || "-"}
                           </p>
                           {stringList(plan.reason_codes).length ? (
                             <p className="decision-plan-reasons">
-                              {stringList(plan.reason_codes).join(" · ")}
+                              {displayList(plan.reason_codes, " · ")}
                             </p>
                           ) : null}
                         </div>
@@ -831,12 +844,36 @@ export function DecisionPage() {
                     dataSource={positions as Record<string, unknown>[]}
                     pagination={false}
                     columns={[
-                      { title: "标的", dataIndex: "symbol" },
-                      { title: "角色", dataIndex: "role" },
-                      { title: "总数量", dataIndex: "total_quantity" },
-                      { title: "可卖", dataIndex: "sellable_quantity" },
-                      { title: "锁定", dataIndex: "locked_quantity" },
-                      { title: "策略", dataIndex: "strategy_id" },
+                      {
+                        title: "标的",
+                        dataIndex: "symbol",
+                        render: (value: unknown) => displayCell(value),
+                      },
+                      {
+                        title: "角色",
+                        dataIndex: "role",
+                        render: (value: unknown) => displayCell(value),
+                      },
+                      {
+                        title: "总数量",
+                        dataIndex: "total_quantity",
+                        render: (value: unknown) => displayCell(value),
+                      },
+                      {
+                        title: "可卖",
+                        dataIndex: "sellable_quantity",
+                        render: (value: unknown) => displayCell(value),
+                      },
+                      {
+                        title: "锁定",
+                        dataIndex: "locked_quantity",
+                        render: (value: unknown) => displayCell(value),
+                      },
+                      {
+                        title: "策略",
+                        dataIndex: "strategy_id",
+                        render: (value: unknown) => displayCell(value),
+                      },
                       {
                         title: "批次",
                         render: (_v: unknown, row: Record<string, unknown>) =>
@@ -864,7 +901,11 @@ export function DecisionPage() {
                     dataSource={budgetDecisions as Record<string, unknown>[]}
                     pagination={false}
                     columns={[
-                      { title: "标的", dataIndex: "symbol" },
+                      {
+                        title: "标的",
+                        dataIndex: "symbol",
+                        render: (value: unknown) => displayCell(value),
+                      },
                       {
                         title: "状态",
                         render: (_v: unknown, row: Record<string, unknown>) => (
@@ -878,17 +919,29 @@ export function DecisionPage() {
                       {
                         title: "申报数量",
                         dataIndex: "proposed_quantity",
+                        render: (value: unknown) => displayCell(value),
                       },
-                      { title: "现金变动", dataIndex: "cash_delta" },
-                      { title: "敞口变动", dataIndex: "exposure_delta" },
+                      {
+                        title: "现金变动",
+                        dataIndex: "cash_delta",
+                        render: (value: unknown) => displayCell(value),
+                      },
+                      {
+                        title: "敞口变动",
+                        dataIndex: "exposure_delta",
+                        render: (value: unknown) => displayCell(value),
+                      },
                       {
                         title: "约束上限",
                         dataIndex: "binding_cap",
+                        render: (value: unknown) => displayCell(value),
                       },
                       {
                         title: "理由",
                         render: (_v: unknown, row: Record<string, unknown>) =>
-                          stringList(row.reason_codes).join(" · ") || "-",
+                          stringList(row.reason_codes).length
+                            ? displayList(row.reason_codes, " · ")
+                            : "-",
                       },
                     ]}
                   />
@@ -907,9 +960,23 @@ export function DecisionPage() {
                   dataSource={actions}
                   pagination={false}
                   columns={[
-                    { title: "动作", dataIndex: "action_type" },
-                    { title: "标的", dataIndex: "code" },
-                    { title: "分类", dataIndex: "classification" },
+                    {
+                      title: "动作",
+                      dataIndex: "action_type",
+                      render: (value: unknown) => displayCell(value),
+                    },
+                    {
+                      title: "标的",
+                      dataIndex: "code",
+                      render: (value: unknown) => (
+                        <SymbolCode code={textValue(value, "")} />
+                      ),
+                    },
+                    {
+                      title: "分类",
+                      dataIndex: "classification",
+                      render: (value: unknown) => displayCell(value),
+                    },
                     {
                       title: "可执行",
                       render: (
@@ -925,8 +992,13 @@ export function DecisionPage() {
                     },
                     {
                       title: "理由",
-                      render: (_value: unknown, row: Record<string, unknown>) =>
-                        stringList(row?.reason_codes).join(" · ") || "-",
+                      render: (
+                        _value: unknown,
+                        row: Record<string, unknown>,
+                      ) =>
+                        stringList(row?.reason_codes).length
+                          ? displayList(row?.reason_codes, " · ")
+                          : "-",
                     },
                   ]}
                 />
@@ -940,10 +1012,18 @@ export function DecisionPage() {
             <Card title="数据完整性" className="terminal-card">
               <Descriptions>
                 <Descriptions.Item itemKey="状态">
-                  {statusLabel(textValue(integrity.status, "unknown"))}
+                  {textValue(integrity.status, "unknown")}
                 </Descriptions.Item>
                 <Descriptions.Item itemKey="证据引用">
-                  {decision.evidence_refs.join("\n") || "-"}
+                  {decision.evidence_refs.length ? (
+                    <ul className="decision-evidence-ref-list">
+                      {decision.evidence_refs.map((ref) => (
+                        <li key={ref}>{textValue(ref, ref)}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    "-"
+                  )}
                 </Descriptions.Item>
               </Descriptions>
               <div className="decision-gate-list">
@@ -952,7 +1032,7 @@ export function DecisionPage() {
                     const gate = asRecordLoose(rawGate);
                     return (
                       <div className="decision-gate-row" key={key}>
-                        <code>{key}</code>
+                        <code>{fieldLabel(key)}</code>
                         <SourceGateBadge
                           value={textValue(gate.status, "unknown")}
                         />
@@ -968,7 +1048,7 @@ export function DecisionPage() {
               <Descriptions>
                 {Object.entries(asRecord(decision.review_hooks)).map(
                   ([key, value]) => (
-                    <Descriptions.Item itemKey={key} key={key}>
+                    <Descriptions.Item itemKey={fieldLabel(key)} key={key}>
                       {textValue(value, "-")}
                     </Descriptions.Item>
                   ),
@@ -1021,7 +1101,7 @@ export function DecisionPage() {
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="原始 DTO" itemKey="raw" forceRender>
-            <Card title="冻结 v2 DTO" className="terminal-card">
+            <Card title="冻结 DTO" className="terminal-card">
               <pre
                 className="decision-json"
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
@@ -1060,8 +1140,15 @@ export function DecisionPage() {
               {candidateJson}
             </pre>
             <Typography.Text type="tertiary">
-              {(candidateQuery.data.evidence_refs ?? []).join("\n") ||
-                "没有额外证据引用"}
+              {(candidateQuery.data.evidence_refs ?? []).length ? (
+                <ul className="decision-evidence-ref-list">
+                  {(candidateQuery.data.evidence_refs ?? []).map((ref) => (
+                    <li key={ref}>{textValue(ref, ref)}</li>
+                  ))}
+                </ul>
+              ) : (
+                "没有额外证据引用"
+              )}
             </Typography.Text>
             <Link to={`/reports/${encodeURIComponent(reportId)}`}>
               查看对应日报索引

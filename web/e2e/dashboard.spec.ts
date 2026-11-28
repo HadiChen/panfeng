@@ -112,7 +112,7 @@ test("reads the latest v2 decision bundle from the overview", async ({
   await expect(page.getByRole("heading", { name: "研究总览" })).toBeVisible();
   await expect(page.getByText("2026-09-04", { exact: true })).toBeVisible();
   await expect(page.getByLabel("决策状态 部分可用")).toBeVisible();
-  await expect(page.getByText("no_action", { exact: true })).toBeVisible();
+  await expect(page.getByText("不操作", { exact: true })).toBeVisible();
   await expect(
     page.getByText("不可执行", { exact: true }).first(),
   ).toBeVisible();
@@ -138,17 +138,13 @@ test("reads the latest v1 report and its frozen candidate evidence", async ({
     page.getByText("候选详情：002185.SZ", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("指标", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("冻结 Source Gates", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("冻结数据源闸门", { exact: true })).toBeVisible();
   await expect(page.getByText("T+1 计划", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("next_trading_day", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("下一交易日", { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole("dialog", { name: "候选详情：002185.SZ" })
-      .getByText("dual_source_confirmed", { exact: true }),
+      .getByText("双源确认", { exact: true }),
   ).toBeVisible();
 
   await expectNoSeriousAccessibilityViolations(page);
@@ -214,7 +210,7 @@ test("keeps pending and review-blocked outcomes distinct", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByLabel("复盘结果 复盘阻断")).toBeVisible();
   await expect(
-    page.getByText("API 值：review_blocked", { exact: true }),
+    page.getByText("复盘结果：复盘阻断", { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: /返回日报/ })).toHaveAttribute(
     "href",
@@ -250,6 +246,29 @@ test("filters only the selected decision's frozen source gates", async ({
   await audit.assertReadOnlyAndPrivate();
 });
 
+test("keeps the sidebar pinned while main content owns the scrollbar", async ({
+  page,
+}) => {
+  await page.goto("/decisions");
+  const content = page.locator(".panfeng-content");
+  const sider = page.locator(".panfeng-sider");
+  await expect(content).toBeVisible();
+  await expect(sider).toBeVisible();
+  await expect(content).toHaveCSS("overflow-y", "auto");
+
+  const metrics = await page.evaluate(() => ({
+    pageScrolls: document.documentElement.scrollHeight > window.innerHeight + 1,
+    siderHeight:
+      document.querySelector(".panfeng-sider")?.getBoundingClientRect()
+        .height ?? 0,
+    viewportHeight: window.innerHeight,
+  }));
+  expect(metrics.pageScrolls).toBe(false);
+  expect(metrics.siderHeight).toBeGreaterThanOrEqual(
+    metrics.viewportHeight - 1,
+  );
+});
+
 test("supports keyboard navigation through navigation, filters, rows and SideSheet", async ({
   page,
 }) => {
@@ -262,11 +281,16 @@ test("supports keyboard navigation through navigation, filters, rows and SideShe
     await expect(mobileNavigationButton).toBeFocused();
     await page.keyboard.press("Enter");
   }
-  const reportsNavigation = page.getByRole("menuitem", { name: "历史日报" });
-  await reportsNavigation.focus();
-  await expect(reportsNavigation).toBeFocused();
+  const decisionsNavigation = page.getByRole("menuitem", {
+    name: "决策工作台",
+  });
+  await decisionsNavigation.focus();
+  await expect(decisionsNavigation).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/reports");
+  await expect(page).toHaveURL("/decisions");
+  // 历史归档页已不作为界面模块展示，键盘链路改由旧链接进入后继续验证
+  // 筛选、表格行与抽屉。
+  await page.goto("/reports");
 
   const startDate = page.getByPlaceholder("开始日期");
   await startDate.focus();
@@ -281,7 +305,10 @@ test("supports keyboard navigation through navigation, filters, rows and SideShe
   // The report table briefly replaces its row identities while the filtered
   // query settles, so targeting the live locator (rather than a stale element
   // handle) keeps the keyboard-navigation contract stable in real browsers.
-  await page.locator("body").press("End");
+  // 滚动条归右侧主内容容器所有，整页 body 不再滚动。
+  await page.locator(".panfeng-content").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
   await reportLink.focus();
   await expect(reportLink).toBeFocused();
   await page.keyboard.press("Enter");
