@@ -1444,3 +1444,87 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- R-2：候选矩阵（方案 6.1/6.2 字号阶 + 4px 间距基数）---- */
+
+.decision-matrix-section {
+  margin-bottom: 20px;
+}
+
+.decision-matrix-section > .ant-typography {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.candidate-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.candidate-matrix th,
+.candidate-matrix td {
+  padding: 8px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.candidate-matrix thead th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.candidate-matrix tbody tr {
+  height: 34px;
+  cursor: pointer;
+}
+
+.candidate-matrix tbody tr:hover,
+.candidate-matrix tbody tr.is-selected {
+  background: var(--paper);
+}
+
+.candidate-matrix tbody tr:focus-visible {
+  outline: 2px solid var(--night);
+  outline-offset: -2px;
+}
+
+.candidate-matrix .matrix-rank {
+  width: 36px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.candidate-matrix .matrix-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.candidate-matrix .matrix-blockers {
+  color: var(--amber);
+  white-space: normal;
+}
+
+.candidate-matrix .symbol-cell {
+  font-size: 12px;
+}
+
+.decision-empty-account {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+}

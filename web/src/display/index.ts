@@ -7,6 +7,14 @@ import {
 import { fieldLabel, keyOf, labelOf } from "./labels";
 
 export { isDateOnly } from "./datetime";
+export {
+  formatAmount,
+  formatPercent,
+  formatPrice,
+  formatRatio,
+  formatShares,
+  MISSING,
+} from "./format";
 export { FIELD_LABELS, VALUE_LABELS } from "./labels";
 export {
   fieldLabel,

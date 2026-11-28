@@ -1,9 +1,11 @@
 /**
  * 候选价格位与技术上下文（只读展示件）。
  *
- * 所有数值来自冻结候选字段，原样格式化两位小数；缺失字段不渲染，
+ * 所有数值来自冻结候选字段，经 display/format 统一出口格式化；缺失字段不渲染，
  * 全部缺失时渲染「未提供」。绝不重算或推断价位。
  */
+
+import { formatPrice, formatRatio } from "../../display/format";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -20,13 +22,8 @@ function num(value: unknown): number | null {
   return null;
 }
 
-function fmt(value: number): string {
-  return value.toFixed(2);
-}
-
-function pct(value: number): string {
-  return `${(value * 100).toFixed(2)}%`;
-}
+const fmt = formatPrice;
+const pct = formatRatio;
 
 function Entry({
   label,

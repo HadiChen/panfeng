@@ -5,7 +5,7 @@ import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
 import { useSymbolNames } from "../components/SymbolCode";
-import { resolveSymbolName } from "../display";
+import { formatPercent, resolveSymbolName } from "../display";
 import { Banner, Button, Card, Empty, Tag, Typography } from "../ui";
 import {
   asRecord,
@@ -29,11 +29,7 @@ function kpiText(value: number | null | undefined, fallback = "—"): string {
     : fallback;
 }
 
-function pctText(value: number | null | undefined): string {
-  return typeof value === "number" && Number.isFinite(value)
-    ? `${value.toFixed(2)}%`
-    : "—";
-}
+const pctText = formatPercent;
 
 function ResearchKpiSection() {
   const account = useQuery(dashboardQueries.accountSummary());

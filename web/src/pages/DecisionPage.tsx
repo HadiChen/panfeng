@@ -4,13 +4,17 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
+import {
+  CandidateMatrix,
+  matrixCandidate,
+} from "../components/decision/CandidateMatrix";
 import { ConflictResolutionCard } from "../components/decision/ConflictResolutionCard";
 import { PriceLevels } from "../components/decision/PriceLevels";
 import { SetupConditionList } from "../components/decision/SetupConditionList";
 import { StageTimeline } from "../components/decision/StageTimeline";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import { SymbolCode, useSymbolNames } from "../components/SymbolCode";
-import { resolveSymbolName } from "../display";
+import { formatAmount, resolveSymbolName } from "../display";
 import { fieldExplanation, stageExplanation } from "../display/labels";
 import {
   Banner,
@@ -121,6 +125,10 @@ export function DecisionPage() {
   const candidateJson = useMemo(
     () => (candidateQuery.data ? jsonText(candidateQuery.data.candidate) : ""),
     [candidateQuery.data],
+  );
+  const matrixRows = useMemo(
+    () => (query.data?.strategy_candidates ?? []).map(matrixCandidate),
+    [query.data?.strategy_candidates],
   );
 
   if (query.isLoading) return <LoadingState label="正在读取决策包" />;
@@ -401,6 +409,21 @@ export function DecisionPage() {
           className="terminal-tabs"
         >
           <Tabs.TabPane tab="候选" itemKey="candidates" forceRender>
+            {matrixRows.length ? (
+              <section
+                className="decision-matrix-section"
+                aria-label="候选速览"
+              >
+                <CandidateMatrix
+                  candidates={matrixRows}
+                  selectedId={selectedCandidate}
+                  onSelect={setSelectedCandidate}
+                />
+                <Typography.Text type="tertiary">
+                  点击行查看该候选的完整证据；下方为逐只详情。
+                </Typography.Text>
+              </section>
+            ) : null}
             {candidates.length ? (
               <div className="decision-candidate-cards">
                 {candidates.map((raw, index) => {
@@ -838,6 +861,16 @@ export function DecisionPage() {
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="持仓与预算" itemKey="holdings" forceRender>
+            {!positions.length ? (
+              <div className="decision-empty-account">
+                <Typography.Text>
+                  空仓，可用现金{" "}
+                  {formatAmount(Number(account.cash_available ?? 0))}
+                  ，单笔风险预算{" "}
+                  {formatAmount(Number(account.risk_budget ?? 0))}。
+                </Typography.Text>
+              </div>
+            ) : null}
             <Card title="持仓明细" className="terminal-card">
               <section aria-label="持仓明细">
                 {positions.length ? (
@@ -887,9 +920,7 @@ export function DecisionPage() {
                       },
                     ]}
                   />
-                ) : (
-                  <Empty description="工件没有持仓明细段" />
-                )}
+                ) : null}
               </section>
             </Card>
             <Card title="预算决策" className="terminal-card">
