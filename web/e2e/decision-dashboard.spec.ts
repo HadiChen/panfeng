@@ -92,7 +92,10 @@ test("shows the persisted partial decision and candidate evidence", async ({
   await expect(levels).toContainText("22.70");
   await expect(levels).toContainText("24.10 – 24.50");
 
-  await expect(page.getByLabel("阶段流水").first()).toContainText("启动前");
+  // R-2：逐只详情已进抽屉，明确限定作用域，避免命中 tab 里的 pipeline 时间线。
+  await expect(
+    page.getByLabel("候选证据").getByLabel("阶段流水"),
+  ).toContainText("启动前");
   await expect(page.getByText("待复盘", { exact: true }).first()).toBeVisible();
 
   // 抽屉遮罩会拦截后续 tab 点击，先按 Esc 关闭再继续（antd Drawer 默认 keyboard）。

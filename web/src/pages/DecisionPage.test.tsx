@@ -109,6 +109,10 @@ describe("DecisionPage", () => {
 
     await screen.findByLabelText("决策状态 部分可用");
 
+    // R-2：逐只详情已收进抽屉，先打开首只候选的详情再断言卡片字段。
+    fireEvent.click(screen.getByRole("button", { name: "查看证据" }));
+    await screen.findByText("冻结证据 JSON");
+
     // 形态条件清单（结构化，不再是 JSON dump）
     const core = screen.getByLabelText("形态条件 core_setup_confirmed");
     expect(core).toHaveTextContent("通过");
@@ -162,17 +166,26 @@ describe("DecisionPage", () => {
   });
 
   it("stays fail-closed when the candidate lacks setup evaluation and levels", async () => {
+    const bare = {
+      candidate_id: "bare-candidate",
+      code: "000001.SZ",
+      classification: "watch_only",
+    };
     server.use(
       http.get("*/api/v1/decisions/latest", () =>
         HttpResponse.json({
           ...decisionDetail,
-          strategy_candidates: [
-            {
-              candidate_id: "bare-candidate",
-              code: "000001.SZ",
-              classification: "watch_only",
-            },
-          ],
+          strategy_candidates: [bare],
+        }),
+      ),
+      // 详情端点与 latest 同源：真实链路上两者读同一份冻结工件。
+      http.get("*/api/v1/decisions/:reportId/candidates/:candidateId", () =>
+        HttpResponse.json({
+          report_id: decisionDetail.report_id,
+          candidate_id: bare.candidate_id,
+          index: 0,
+          candidate: bare,
+          evidence_refs: [],
         }),
       ),
     );
@@ -185,6 +198,8 @@ describe("DecisionPage", () => {
     expect(
       await screen.findByLabelText("决策状态 部分可用"),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "查看证据" }));
+    await screen.findByText("冻结证据 JSON");
     expect(screen.getAllByText("未提供").length).toBeGreaterThanOrEqual(3);
   });
 });
@@ -229,7 +244,6 @@ describe("DecisionPage R-4 状态取证标注", () => {
   });
 });
 
-
 describe("DecisionPage R-4 基准数字展开", () => {
   it("expands close / MA20 / MA60 from the read-only market endpoint", async () => {
     renderPage({
@@ -243,5 +257,26 @@ describe("DecisionPage R-4 基准数字展开", () => {
     fireEvent.click(summary);
     expect(await screen.findByText("3300.11")).toBeVisible();
     expect(screen.queryByText("不可复核", { exact: false })).toBeNull();
+  });
+});
+
+describe("DecisionPage R-2 一屏可览", () => {
+  it("shows only the matrix in the tab and moves per-candidate detail into the drawer", async () => {
+    renderPage({
+      route: "/decisions",
+      path: "/decisions",
+      element: <DecisionPage />,
+    });
+
+    // 首屏只有矩阵，逐只详情大卡片不再平铺。
+    expect(await screen.findByLabelText("候选矩阵")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^候选 /)).toBeNull();
+    expect(screen.queryByText("形态条件清单")).toBeNull();
+
+    // 打开抽屉后详情与冻结证据一起出现。
+    fireEvent.click(screen.getByRole("button", { name: "查看证据" }));
+    expect(await screen.findByText("冻结证据 JSON")).toBeVisible();
+    expect(screen.getByText("形态条件清单")).toBeVisible();
+    expect(screen.getAllByLabelText(/^候选 /).length).toBeGreaterThan(0);
   });
 });

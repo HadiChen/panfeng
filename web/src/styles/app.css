@@ -1710,3 +1710,56 @@ body {
   font-weight: 600;
   background: var(--paper);
 }
+
+/* R-2：ResearchPage 内联 style 全部收敛为语义类（验收：无内联 style）。
+   antd Typography 自带 margin，用 .ant-typography 提升 specificity 覆盖，
+   避免 !important。 */
+.research-loading {
+  padding: 48px 0;
+  text-align: center;
+}
+
+.research-page {
+  padding: 16px;
+}
+
+.research-gap-12,
+.ant-typography.research-gap-12 {
+  margin-bottom: 12px;
+}
+
+.research-gap-8,
+.ant-typography.research-gap-8 {
+  margin-bottom: 8px;
+}
+
+.research-gap-4,
+.ant-typography.research-gap-4 {
+  margin-bottom: 4px;
+}
+
+.research-gap-top-12,
+.ant-typography.research-gap-top-12 {
+  margin-top: 12px;
+}
+
+.ant-typography.research-title {
+  margin: 0;
+}
+
+.research-select-wide {
+  min-width: 200px;
+}
+
+.research-select-narrow {
+  min-width: 100px;
+}
+
+.decision-matrix-actions {
+  margin-top: 10px;
+  align-items: center;
+}
+
+.candidate-side-sheet-content > .decision-candidate-card {
+  margin-bottom: 16px;
+}

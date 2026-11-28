@@ -89,6 +89,291 @@ function asRecordLoose(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/**
+ * R-5 / 7.4：候选详情的**单一形状校验入口**。
+ *
+ * 详情端点的 ``candidate`` 是冻结 DTO 的 ``dict[str, Any]``（后端刻意保留完整
+ * 字段，不逐字段重算）。这里一次性把形状收口成强类型视图；下面的渲染层只读
+ * 视图字段，不再出现散落的 ``asRecordLoose`` 兜底链。缺失一律 null / 空数组，
+ * 由展示工具统一降级为「未提供」——不猜、不补默认值。
+ */
+interface CandidateDetailView {
+  id: string | null;
+  code: string | null;
+  name: string | null;
+  strategyId: string | null;
+  strategyVersion: string | null;
+  role: string | null;
+  classification: string | null;
+  resolvedClassification: string | null;
+  signalStage: string | null;
+  structureRule: string | null;
+  structureTransition: string | null;
+  sectorId: string | null;
+  sectorStage: string | null;
+  marketRegime: string | null;
+  setupEvaluation: unknown;
+  transitionHistory: unknown;
+  /** PriceLevels 自带字段校验，需要完整候选对象。 */
+  raw: Record<string, unknown>;
+  overlay: {
+    status: string | null;
+    hardVeto: boolean;
+    actionBefore: string | null;
+    actionAfter: string | null;
+    reasonCodes: string[];
+  };
+  riskFlags: Array<{ label: string; value: boolean | string }>;
+  evidence: unknown[];
+  noChase: boolean;
+}
+
+function parseCandidateDetail(value: unknown): CandidateDetailView | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const row = value as Record<string, unknown>;
+  const str = (item: unknown): string | null =>
+    typeof item === "string" && item.trim() !== "" ? item : null;
+  const rec = (item: unknown): Record<string, unknown> =>
+    typeof item === "object" && item !== null && !Array.isArray(item)
+      ? (item as Record<string, unknown>)
+      : {};
+  const overlay = rec(row.risk_overlay);
+  const snapshot = rec(row.risk_snapshot);
+  const structure = rec(row.structure_snapshot);
+  const id = str(row.candidate_id) ?? str(row.code) ?? str(row.symbol);
+  const riskFlag = (label: string, item: unknown) => ({
+    label,
+    value: typeof item === "boolean" ? item : str(item),
+  });
+  const flags = [
+    riskFlag("顶部结构", snapshot.top_structure ?? row.top_structure),
+    riskFlag(
+      "高量滞涨",
+      snapshot.high_volume_stalling ?? row.high_volume_stalling,
+    ),
+    riskFlag("顶背离", snapshot.bearish_divergence ?? row.bearish_divergence),
+    riskFlag("加速风险", snapshot.acceleration_risk ?? row.acceleration_risk),
+    riskFlag("低风险入场错失", row.missed_low_risk_entry),
+  ].filter(
+    (flag): flag is { label: string; value: boolean | string } =>
+      flag.value !== null,
+  );
+  return {
+    id,
+    code: str(row.code) ?? str(row.symbol) ?? id,
+    name: str(row.name),
+    strategyId: str(row.strategy_id),
+    strategyVersion: str(row.strategy_version),
+    role: str(row.role),
+    classification: str(row.classification),
+    resolvedClassification:
+      str(row.resolved_classification) ?? str(row.classification),
+    signalStage: str(row.signal_stage) ?? str(row.setup_status),
+    structureRule:
+      str(structure.structure_rule) ??
+      str(row.structure_rule) ??
+      str(row.structure_stage),
+    structureTransition: str(structure.structure_transition),
+    sectorId: str(row.sector_id),
+    sectorStage: str(row.sector_stage),
+    marketRegime: str(row.market_regime),
+    setupEvaluation: row.setup_evaluation ?? null,
+    transitionHistory: row.transition_history ?? null,
+    raw: row,
+    overlay: {
+      status: str(overlay.overlay) ?? str(overlay.status),
+      hardVeto: overlay.hard_veto === true,
+      actionBefore: str(overlay.action_before),
+      actionAfter: str(overlay.action_after),
+      reasonCodes: Array.isArray(overlay.reason_codes)
+        ? overlay.reason_codes.filter(
+            (item): item is string => typeof item === "string",
+          )
+        : [],
+    },
+    riskFlags: flags,
+    evidence: Array.isArray(row.evidence) ? row.evidence : [],
+    noChase: row.no_chase === true,
+  };
+}
+
+/** 候选逐只详情：只在抽屉里渲染选中候选，tab 首页保持矩阵一屏可览。 */
+function CandidateDetailPanel({
+  view,
+  nameOf,
+  reportId,
+}: {
+  view: CandidateDetailView;
+  nameOf: (thscode: string) => string | null;
+  reportId: string;
+}) {
+  const code = view.code ?? "";
+  const name = resolveSymbolName(view.name, code, nameOf);
+  return (
+    <Card
+      title={`${code}${name && name !== code ? ` · ${name}` : ""}`}
+      className="terminal-card decision-candidate-card"
+      aria-label={`候选 ${code}`}
+    >
+      <Descriptions>
+        <Descriptions.Item itemKey="候选 ID">
+          {textValue(view.id, "未提供")}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="策略">
+          {textValue(view.strategyId, "未提供")}
+          {view.strategyVersion ? `@${view.strategyVersion}` : ""}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="角色">
+          {textValue(view.role, "未提供")}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="分类（原始）">
+          {textValue(view.classification, "未提供")}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="分类（resolved）">
+          {textValue(view.resolvedClassification, "未提供")}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="信号阶段">
+          {textValue(view.signalStage, "未提供")}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="结构">
+          {textValue(view.structureRule, "未提供")}
+          {view.structureTransition
+            ? ` · ${labelOf(view.structureTransition)}`
+            : ""}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="板块">
+          {textValue(view.sectorId, "未提供")}
+          {view.sectorStage ? ` · ${labelOf(view.sectorStage)}` : ""}
+        </Descriptions.Item>
+        <Descriptions.Item itemKey="市场状态">
+          {textValue(view.marketRegime, "未提供")}
+        </Descriptions.Item>
+      </Descriptions>
+
+      <PriceLevels candidate={view.raw} />
+
+      <section
+        className="decision-candidate-section"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+        tabIndex={0}
+      >
+        <Typography.Text className="decision-section-label">
+          形态条件清单
+        </Typography.Text>
+        <SetupConditionList evaluation={view.setupEvaluation} />
+      </section>
+
+      <section
+        className="decision-candidate-section"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+        tabIndex={0}
+      >
+        <Typography.Text className="decision-section-label">
+          阶段流水
+        </Typography.Text>
+        <StageTimeline history={view.transitionHistory} />
+      </section>
+
+      <section
+        className="decision-candidate-section"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+        tabIndex={0}
+      >
+        <Typography.Text className="decision-section-label">
+          风险与纪律标记
+        </Typography.Text>
+        <div className="decision-risk-flags">
+          <span>
+            风险覆盖：
+            <Tag color="orange">{textValue(view.overlay.status, "未提供")}</Tag>
+          </span>
+          {view.overlay.hardVeto ? <Tag color="red">硬否决</Tag> : null}
+          {view.overlay.actionBefore && view.overlay.actionAfter ? (
+            <span>
+              动作：{labelOf(view.overlay.actionBefore)} →{" "}
+              {labelOf(view.overlay.actionAfter)}
+            </span>
+          ) : null}
+          {view.overlay.reasonCodes.length ? (
+            <span>{displayList(view.overlay.reasonCodes)}</span>
+          ) : null}
+          {view.noChase ? <Tag color="orange">禁追</Tag> : null}
+          {view.riskFlags.map((flag) => (
+            <span key={flag.label}>
+              {flag.label}：
+              {flag.value === true ? (
+                <Tag color="red">是</Tag>
+              ) : flag.value === false ? (
+                <Tag color="grey">否</Tag>
+              ) : (
+                flag.value
+              )}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      {view.evidence.length ? (
+        <section
+          className="decision-candidate-section"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
+          tabIndex={0}
+        >
+          <Typography.Text className="decision-section-label">
+            证据条目
+          </Typography.Text>
+          <Table
+            rowKey={(row2: Record<string, unknown>) =>
+              textValue(row2.evidence_id, "ev-0")
+            }
+            dataSource={view.evidence as Record<string, unknown>[]}
+            pagination={false}
+            columns={[
+              {
+                title: "证据 ID",
+                dataIndex: "evidence_id",
+                render: (value: unknown) => displayCell(value),
+              },
+              {
+                title: "类型",
+                dataIndex: "kind",
+                render: (value: unknown) => displayCell(value),
+              },
+              {
+                title: "状态",
+                dataIndex: "status",
+                render: (value: unknown) => displayCell(value),
+              },
+              {
+                title: "置信度",
+                dataIndex: "confidence",
+                render: (value: unknown) => displayCell(value),
+              },
+              {
+                title: "硬约束",
+                dataIndex: "is_hard_constraint",
+                render: (value: unknown) => displayCell(value),
+              },
+            ]}
+          />
+        </section>
+      ) : null}
+
+      {code ? (
+        <Space>
+          <Link
+            to={`/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(code)}`}
+          >
+            时序
+          </Link>
+        </Space>
+      ) : null}
+    </Card>
+  );
+}
+
 function numericValue(value: unknown): number {
   if (typeof value === "number") return value;
   if (typeof value === "string" && value.trim() !== "") return Number(value);
@@ -135,13 +420,19 @@ export function DecisionPage() {
     () => (candidateQuery.data ? jsonText(candidateQuery.data.candidate) : ""),
     [candidateQuery.data],
   );
+  const detailView = useMemo(
+    () => parseCandidateDetail(candidateQuery.data?.candidate),
+    [candidateQuery.data?.candidate],
+  );
   const matrixRows = useMemo(
     () => (query.data?.strategy_candidates ?? []).map(matrixCandidate),
     [query.data?.strategy_candidates],
   );
   // R-4：市场状态词的原始数字。冻结工件只有 status+trade_date，明细由只读
   // 行情端点按 report_id 的交易日现算；取不到就是 unavailable，不冒充 weak。
-  const marketContext = useQuery(dashboardQueries.decisionMarketContext(reportId));
+  const marketContext = useQuery(
+    dashboardQueries.decisionMarketContext(reportId),
+  );
 
   if (query.isLoading) return <LoadingState label="正在读取决策包" />;
   if (query.isError && isNotFound(query.error, "decision_not_found"))
@@ -482,246 +773,23 @@ export function DecisionPage() {
                   selectedId={selectedCandidate}
                   onSelect={setSelectedCandidate}
                 />
-                <Typography.Text type="tertiary">
-                  点击行查看该候选的完整证据；下方为逐只详情。
-                </Typography.Text>
+                <Space className="decision-matrix-actions" wrap>
+                  <Typography.Text type="tertiary">
+                    点击表格行在右侧抽屉查看逐只详情与冻结证据。
+                  </Typography.Text>
+                  <Button
+                    type="tertiary"
+                    size="small"
+                    onClick={() =>
+                      setSelectedCandidate(
+                        selectedCandidate ?? matrixRows[0]?.id ?? "",
+                      )
+                    }
+                  >
+                    查看证据
+                  </Button>
+                </Space>
               </section>
-            ) : null}
-            {candidates.length ? (
-              <div className="decision-candidate-cards">
-                {candidates.map((raw, index) => {
-                  const row = asRecordLoose(raw);
-                  const id = textValue(
-                    row.candidate_id ?? row.code ?? row.symbol,
-                    "",
-                  );
-                  const code = textValue(
-                    row.code ?? row.symbol ?? row.candidate_id,
-                    "",
-                  );
-                  const name = resolveSymbolName(row.name, code, nameOf);
-                  const overlay = asRecordLoose(row.risk_overlay);
-                  const snapshot = asRecordLoose(row.risk_snapshot);
-                  const structure = asRecordLoose(row.structure_snapshot);
-                  const evidence = Array.isArray(row.evidence)
-                    ? row.evidence
-                    : [];
-                  const riskFlags: Array<[string, unknown]> = [
-                    ["顶部结构", snapshot.top_structure ?? row.top_structure],
-                    [
-                      "高量滞涨",
-                      snapshot.high_volume_stalling ?? row.high_volume_stalling,
-                    ],
-                    [
-                      "顶背离",
-                      snapshot.bearish_divergence ?? row.bearish_divergence,
-                    ],
-                    [
-                      "加速风险",
-                      snapshot.acceleration_risk ?? row.acceleration_risk,
-                    ],
-                    ["低风险入场错失", row.missed_low_risk_entry],
-                  ];
-                  return (
-                    <Card
-                      title={`${code}${name && name !== code ? ` · ${name}` : ""}`}
-                      className="terminal-card decision-candidate-card"
-                      key={id || index}
-                      aria-label={`候选 ${code}`}
-                    >
-                      <Descriptions>
-                        <Descriptions.Item itemKey="候选 ID">
-                          {textValue(id, "未提供")}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="策略">
-                          {textValue(row.strategy_id, "未提供")}
-                          {typeof row.strategy_version === "string"
-                            ? `@${row.strategy_version}`
-                            : ""}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="角色">
-                          {textValue(row.role, "未提供")}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="分类（原始）">
-                          {textValue(row.classification, "未提供")}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="分类（resolved）">
-                          {textValue(
-                            row.resolved_classification ?? row.classification,
-                            "未提供",
-                          )}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="信号阶段">
-                          {textValue(
-                            row.signal_stage ?? row.setup_status,
-                            "未提供",
-                          )}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="结构">
-                          {textValue(
-                            structure.structure_rule ??
-                              row.structure_rule ??
-                              row.structure_stage,
-                            "未提供",
-                          )}
-                          {typeof structure.structure_transition === "string"
-                            ? ` · ${labelOf(structure.structure_transition)}`
-                            : ""}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="板块">
-                          {textValue(row.sector_id, "未提供")}
-                          {typeof row.sector_stage === "string"
-                            ? ` · ${labelOf(row.sector_stage)}`
-                            : ""}
-                        </Descriptions.Item>
-                        <Descriptions.Item itemKey="市场状态">
-                          {textValue(row.market_regime, "未提供")}
-                        </Descriptions.Item>
-                      </Descriptions>
-
-                      <PriceLevels candidate={row} />
-
-                      <section
-                        className="decision-candidate-section"
-                        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
-                        tabIndex={0}
-                      >
-                        <Typography.Text className="decision-section-label">
-                          形态条件清单
-                        </Typography.Text>
-                        <SetupConditionList evaluation={row.setup_evaluation} />
-                      </section>
-
-                      <section
-                        className="decision-candidate-section"
-                        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
-                        tabIndex={0}
-                      >
-                        <Typography.Text className="decision-section-label">
-                          阶段流水
-                        </Typography.Text>
-                        <StageTimeline history={row.transition_history} />
-                      </section>
-
-                      <section
-                        className="decision-candidate-section"
-                        // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
-                        tabIndex={0}
-                      >
-                        <Typography.Text className="decision-section-label">
-                          风险与纪律标记
-                        </Typography.Text>
-                        <div className="decision-risk-flags">
-                          <span>
-                            风险覆盖：
-                            <Tag color="orange">
-                              {textValue(
-                                overlay.overlay ?? overlay.status,
-                                "未提供",
-                              )}
-                            </Tag>
-                          </span>
-                          {overlay.hard_veto === true ? (
-                            <Tag color="red">硬否决</Tag>
-                          ) : null}
-                          {typeof overlay.action_before === "string" &&
-                          typeof overlay.action_after === "string" ? (
-                            <span>
-                              动作：{labelOf(overlay.action_before)} →{" "}
-                              {labelOf(overlay.action_after)}
-                            </span>
-                          ) : null}
-                          {stringList(overlay.reason_codes).length ? (
-                            <span>{displayList(overlay.reason_codes)}</span>
-                          ) : null}
-                          {row.no_chase === true ? (
-                            <Tag color="orange">禁追</Tag>
-                          ) : null}
-                          {riskFlags
-                            .filter(([, value]) => value !== undefined)
-                            .map(([label, value]) => (
-                              <span key={label}>
-                                {label}：
-                                {value === true ? (
-                                  <Tag color="red">是</Tag>
-                                ) : value === false ? (
-                                  <Tag color="grey">否</Tag>
-                                ) : (
-                                  textValue(value, "未提供")
-                                )}
-                              </span>
-                            ))}
-                        </div>
-                      </section>
-
-                      {evidence.length ? (
-                        <section
-                          className="decision-candidate-section"
-                          // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
-                          tabIndex={0}
-                        >
-                          <Typography.Text className="decision-section-label">
-                            证据条目
-                          </Typography.Text>
-                          <Table
-                            rowKey={(row2: Record<string, unknown>) =>
-                              textValue(row2.evidence_id, `ev-${index}`)
-                            }
-                            dataSource={evidence as Record<string, unknown>[]}
-                            pagination={false}
-                            columns={[
-                              {
-                                title: "证据 ID",
-                                dataIndex: "evidence_id",
-                                render: (value: unknown) => displayCell(value),
-                              },
-                              {
-                                title: "类型",
-                                dataIndex: "kind",
-                                render: (value: unknown) => displayCell(value),
-                              },
-                              {
-                                title: "状态",
-                                dataIndex: "status",
-                                render: (value: unknown) => displayCell(value),
-                              },
-                              {
-                                title: "置信度",
-                                dataIndex: "confidence",
-                                render: (value: unknown) => displayCell(value),
-                              },
-                              {
-                                title: "硬约束",
-                                dataIndex: "is_hard_constraint",
-                                render: (value: unknown) => displayCell(value),
-                              },
-                            ]}
-                          />
-                        </section>
-                      ) : null}
-
-                      <Space>
-                        {id ? (
-                          <Button
-                            type="tertiary"
-                            size="small"
-                            onClick={() => setSelectedCandidate(id)}
-                          >
-                            查看证据
-                          </Button>
-                        ) : null}
-                        {code ? (
-                          <Link
-                            to={`/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(code)}`}
-                          >
-                            时序
-                          </Link>
-                        ) : null}
-                      </Space>
-                    </Card>
-                  );
-                })}
-              </div>
             ) : (
               <Empty description="没有候选" />
             )}
@@ -1217,26 +1285,41 @@ export function DecisionPage() {
         visible={Boolean(selectedCandidate)}
         onCancel={() => setSelectedCandidate(null)}
         placement="right"
-        width={520}
+        width={760}
       >
         {candidateQuery.isLoading ? (
-          <LoadingState label="正在读取候选证据" />
+          <LoadingState label="正在读取候选详情" />
         ) : null}
         {candidateQuery.isError ? (
           <ErrorState error={candidateQuery.error} />
         ) : null}
         {candidateQuery.data ? (
           <div className="candidate-side-sheet-content">
-            <Typography.Title heading={5}>
-              {candidateQuery.data.candidate_id}
-            </Typography.Title>
-            <pre
-              className="decision-json"
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+            {detailView ? (
+              <CandidateDetailPanel
+                view={detailView}
+                nameOf={nameOf}
+                reportId={reportId}
+              />
+            ) : (
+              <Empty description="候选详情形状未通过校验" />
+            )}
+            <section
+              className="decision-candidate-section"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
               tabIndex={0}
             >
-              {candidateJson}
-            </pre>
+              <Typography.Text className="decision-section-label">
+                冻结证据 JSON
+              </Typography.Text>
+              <pre
+                className="decision-json"
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+                tabIndex={0}
+              >
+                {candidateJson}
+              </pre>
+            </section>
             <Typography.Text type="tertiary">
               {(candidateQuery.data.evidence_refs ?? []).length ? (
                 <ul className="decision-evidence-ref-list">

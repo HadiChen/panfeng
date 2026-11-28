@@ -43,7 +43,7 @@ function ErrorState({ error }: { error: unknown }) {
 
 function Loading() {
   return (
-    <div style={{ padding: "48px 0", textAlign: "center" }}>
+    <div className="research-loading">
       <Typography.Text type="secondary">加载中…</Typography.Text>
     </div>
   );
@@ -118,11 +118,11 @@ function FactorRankingPane() {
 
   return (
     <section aria-label="因子截面" data-testid="research-factor-pane">
-      <Space style={{ marginBottom: 12 }} wrap>
+      <Space className="research-gap-12" wrap>
         <Select
           aria-label="排序因子"
           value={sortFactor}
-          style={{ minWidth: 200 }}
+          className="research-select-wide"
           onChange={setSortFactor}
           options={factorNames.map((name) => ({
             value: name,
@@ -132,7 +132,7 @@ function FactorRankingPane() {
         <Select
           aria-label="排序方向"
           value={sortDirection}
-          style={{ minWidth: 100 }}
+          className="research-select-narrow"
           onChange={(value) =>
             setSortDirection(value === "asc" ? "asc" : "desc")
           }
@@ -142,7 +142,7 @@ function FactorRankingPane() {
           ]}
         />
       </Space>
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+      <Typography.Paragraph type="secondary" className="research-gap-8">
         共 {data.total_rows ?? 0} 行，返回 {data.returned_rows ?? 0} 行
         {data.truncated ? "（已截断）" : ""}
         {data.rejected_counts && Object.keys(data.rejected_counts).length > 0
@@ -221,15 +221,15 @@ function RotationPane() {
           showIcon
           message="研究锚声明（原文）"
           description={data.scope_note}
-          style={{ marginBottom: 8 }}
+          className="research-gap-8"
         />
       ) : null}
       {data.composite_score === null || data.composite_score === undefined ? (
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+        <Typography.Paragraph type="secondary" className="research-gap-8">
           composite_score = None（设计上不设综合评分）
         </Typography.Paragraph>
       ) : null}
-      <Space style={{ marginBottom: 12 }} wrap>
+      <Space className="research-gap-12" wrap>
         {Object.entries(tierCounts).map(([tier, count]) => (
           <Tag key={tier} color={STATUS_TAG_COLOR[tier] ?? "default"}>
             {labelOf(tier)} × {count}
@@ -265,7 +265,7 @@ function RotationPane() {
       ) : null}
       <Table
         size="small"
-        style={{ marginTop: 12 }}
+        className="research-gap-top-12"
         columns={columns}
         dataSource={rows}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
@@ -544,13 +544,13 @@ function EventGatesPane() {
         showIcon
         message="事件日内族没有日更工件落盘"
         description={data.note ?? undefined}
-        style={{ marginBottom: 12 }}
+        className="research-gap-12"
       />
       <Card
         size="small"
         title="任务门状态（fail-closed：全部未判定，不推断已开/未开）"
       >
-        <Typography.Paragraph style={{ marginBottom: 4 }}>
+        <Typography.Paragraph className="research-gap-4">
           <Tag color="grey">{labelOf(gateStatus?.status ?? "unknown")}</Tag>
           <strong>任务 0 硬门 + 任务 1-6 时间门</strong>
           {gateStatus?.missing_artifact_note
@@ -559,7 +559,7 @@ function EventGatesPane() {
           {gateTaskCount === null ? "" : `　已登记任务：${gateTaskCount} 条`}
         </Typography.Paragraph>
       </Card>
-      <Typography.Title level={5} style={{ marginTop: 12 }}>
+      <Typography.Title level={5} className="research-gap-top-12">
         数据源能力清单（{data.capability_count ?? rows.length} 条）
       </Typography.Title>
       <Table
@@ -670,7 +670,7 @@ function MlReadinessPane() {
         message={alert.message}
         description={alert.description}
         data-testid="research-ml-alert"
-        style={{ marginBottom: 12 }}
+        className="research-gap-12"
       />
       <Card
         size="small"
@@ -692,7 +692,7 @@ function MlReadinessPane() {
           {discrimination?.verdict ? labelOf(discrimination.verdict) : "—"}
         </Typography.Paragraph>
       </Card>
-      <Typography.Title level={5} style={{ marginTop: 12 }}>
+      <Typography.Title level={5} className="research-gap-top-12">
         时间折叠（purge/embargo）
       </Typography.Title>
       <Table
@@ -710,8 +710,8 @@ function MlReadinessPane() {
 export function ResearchPage() {
   const [activeKey, setActiveKey] = useState("factors");
   return (
-    <div className="page-stack" style={{ padding: 16 }}>
-      <Typography.Title level={3} style={{ margin: 0 }}>
+    <div className="page-stack research-page">
+      <Typography.Title level={3} className="research-title">
         策略族研究
       </Typography.Title>
       <Typography.Text type="secondary">
