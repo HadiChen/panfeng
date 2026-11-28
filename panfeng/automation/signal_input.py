@@ -2089,12 +2089,45 @@ def _exact_feature_row(frame: pd.DataFrame, trade_date: date, symbol: str) -> pd
 
 
 def _row_name(store: DuckDBStore, thscode: str) -> str:
-    row = store.connection.execute(
-        "SELECT name FROM symbols WHERE thscode = ?", [thscode]
-    ).fetchone()
-    if row is None or not row[0]:
-        return thscode
-    return str(row[0])
+    """代码 → 名称，三级来源与 dashboard 的名称目录同源（R-5 / 7.5）。
+
+    原实现只查 ``symbols.name``；查不到就回填代码本身，导致决策包里 8/8
+    候选 ``name == code``，前端名称目录永远走不到、屏幕上代码出现两遍。
+    优先级：stock_universe(arg_max) → symbols → sector_memberships，先到先得，
+    不拼接、不猜测（与 market_api.symbol_directory 完全同口径）。
+
+    任一表不存在或查询失败都退回下一来源；全部无命中时仍返回代码本身 —— 这是
+    决策包里可接受的最后兜底（前端已把 name===code 视为缺失并查目录）。
+    """
+    sources = (
+        (
+            "stock_universe",
+            "SELECT arg_max(name, as_of_date) FROM stock_universe "
+            "WHERE thscode = ? AND name IS NOT NULL AND name <> ''",
+        ),
+        (
+            "symbols",
+            "SELECT name FROM symbols WHERE thscode = ? "
+            "AND name IS NOT NULL AND name <> ''",
+        ),
+        (
+            "sector_memberships",
+            "SELECT arg_max(sector_name, as_of_date) FROM sector_memberships "
+            "WHERE sector_code = ? AND sector_name IS NOT NULL AND sector_name <> ''",
+        ),
+    )
+    for table, sql in sources:
+        exists = store.connection.execute(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?",
+            [table],
+        ).fetchone()
+        if exists is None or not exists[0]:
+            # 表不存在是空态，不是错误；其余查询异常照常抛出，不掩盖。
+            continue
+        row = store.connection.execute(sql, [thscode]).fetchone()
+        if row is not None and row[0]:
+            return str(row[0])
+    return thscode
 
 
 def _normalize_adjust_token(value: Any) -> str | None:

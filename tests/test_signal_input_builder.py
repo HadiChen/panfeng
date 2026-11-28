@@ -15,6 +15,7 @@ from panfeng.config import load_watchlist
 from panfeng.automation.signal_input import (
     AutomationConfig,
     _fact_time_context,
+    _row_name,
     _sector_strength_observation,
     build_signal_input,
     load_automation_config,
@@ -2265,3 +2266,63 @@ def test_sector_strength_observation_requires_two_bars():
 
     assert observation["sector_day_change_pct"] is None
     assert observation["sector_above_ma5"] is True
+
+
+def test_row_name_resolves_from_universe_symbols_and_sector_memberships(
+    tmp_path: Path,
+) -> None:
+    """R-5 / 7.5：三级来源与 dashboard 名称目录同源，不再回填代码。"""
+    db_path = tmp_path / "names.duckdb"
+    with DuckDBStore(db_path) as store:
+        connection = store.connection
+        connection.execute("DELETE FROM stock_universe")
+        connection.execute("DELETE FROM symbols")
+        connection.execute("DELETE FROM sector_memberships")
+        connection.execute(
+            "INSERT INTO stock_universe "
+            "(thscode, as_of_date, name, asset_type, is_st, is_recent_listing, "
+            "source, ingested_at) VALUES "
+            "('600809.SH', '2026-11-26', '山西汾酒', 'stock', false, false, "
+            "'test', CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "INSERT INTO symbols "
+            "(thscode, ticker, market, asset_type, name, source, updated_at) "
+            "VALUES ('601166.SH', '601166', 'SH', 'stock', '兴业银行', "
+            "'test', CURRENT_TIMESTAMP)"
+        )
+        connection.execute(
+            "INSERT INTO sector_memberships "
+            "(as_of_date, thscode, sector_type, sector_code, sector_name, "
+            "source, created_at) VALUES "
+            "('2026-11-26', '601166.SH', 'industry', '881155.TI', '银行', "
+            "'test', CURRENT_TIMESTAMP)"
+        )
+        assert _row_name(store, "600809.SH") == "山西汾酒"
+        assert _row_name(store, "601166.SH") == "兴业银行"
+        assert _row_name(store, "881155.TI") == "银行"
+        # 无任何来源时才退回代码本身（前端会把它当缺失并查名称目录）。
+        assert _row_name(store, "999999.SZ") == "999999.SZ"
+
+
+def test_row_name_prefers_universe_over_symbols_and_skips_missing_tables(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "names-min.duckdb"
+    with DuckDBStore(db_path) as store:
+        connection = store.connection
+        connection.execute("DELETE FROM stock_universe")
+        # symbols / sector_memberships 表不存在 → 空态，不报错。
+        connection.execute("DROP TABLE symbols")
+        connection.execute("DROP TABLE sector_memberships")
+        connection.execute(
+            "INSERT INTO stock_universe "
+            "(thscode, as_of_date, name, asset_type, is_st, is_recent_listing, "
+            "source, ingested_at) VALUES "
+            "('600809.SH', '2026-11-01', '旧名称', 'stock', false, false, "
+            "'test', CURRENT_TIMESTAMP), "
+            "('600809.SH', '2026-11-26', '最新名称', 'stock', false, false, "
+            "'test', CURRENT_TIMESTAMP)"
+        )
+        assert _row_name(store, "600809.SH") == "最新名称"
+        assert _row_name(store, "000001.SZ") == "000001.SZ"

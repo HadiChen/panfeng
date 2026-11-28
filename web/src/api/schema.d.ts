@@ -207,6 +207,16 @@ export interface components {
       trade_date?: string | null;
       [key: string]: unknown;
     };
+    DecisionSummaryResponse: {
+      candidates?: Array<components["schemas"]["SummaryCandidate"]>;
+      gates?: Array<{ [key: string]: unknown }>;
+      market?: { [key: string]: unknown };
+      positions?: Array<{ [key: string]: unknown }>;
+      report_id: string;
+      sectors?: Array<{ [key: string]: unknown }>;
+      verdict?: components["schemas"]["Verdict"] | null;
+      [key: string]: unknown;
+    };
     DecisionTimeSeriesResponse: {
       actions?: Array<components["schemas"]["TimeSeriesAction"]>;
       gaps?: Array<components["schemas"]["TimeSeriesGap"]>;
@@ -721,6 +731,19 @@ export interface components {
       symbols?: Array<string>;
       [key: string]: unknown;
     };
+    SummaryCandidate: {
+      blockers?: Array<string>;
+      classification?: string | null;
+      code: string;
+      executable?: boolean | null;
+      invalidation?: number | null;
+      name?: string | null;
+      price?: number | null;
+      setup?: string | null;
+      structure?: string | null;
+      trigger?: number | null;
+      [key: string]: unknown;
+    };
     SymbolDirectoryResponse: {
       count: number;
       items: Array<components["schemas"]["SymbolNameRow"]>;
@@ -856,6 +879,7 @@ export interface paths {
   "/api/v2/decisions/{report_id}/data-quality": { get: unknown };
   "/api/v2/decisions/{report_id}/evidence": { get: unknown };
   "/api/v2/decisions/{report_id}/review": { get: unknown };
+  "/api/v2/decisions/{report_id}/summary": { get: unknown };
   "/api/v2/decisions/{report_id}/timeseries/{thscode}": { get: unknown };
   "/api/v2/indicators/{thscode}": { get: unknown };
   "/api/v2/market/daily-bars/{thscode}": { get: unknown };

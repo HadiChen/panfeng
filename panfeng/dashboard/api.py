@@ -75,6 +75,7 @@ from panfeng.dashboard.decision_api import (
     DecisionNotFoundError,
     DecisionProjectionService,
     DecisionReviewHooks,
+    DecisionSummaryResponse,
     DecisionTimeSeriesResponse,
 )
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
@@ -491,6 +492,16 @@ def create_app(
         decision_service: DecisionProjectionService = Depends(get_decision_service),
     ) -> DecisionDetail:
         return decision_service.detail(_bounded_id(report_id, "report_id"))
+
+    @app.get(
+        "/api/v2/decisions/{report_id}/summary",
+        response_model=DecisionSummaryResponse,
+    )
+    def v2_decision_summary(
+        report_id: str,
+        decision_service: DecisionProjectionService = Depends(get_decision_service),
+    ) -> DecisionSummaryResponse:
+        return decision_service.summary(_bounded_id(report_id, "report_id"))
 
     @app.get(
         "/api/v2/decisions/{report_id}/candidates/{candidate_id}",

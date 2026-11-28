@@ -193,8 +193,38 @@ class DecisionTimeSeriesResponse(DashboardModel):
     gaps: list[TimeSeriesGap] = Field(default_factory=list)
 
 
+class SummaryCandidate(DashboardModel):
+    """Ten-field read-only candidate row (R-5 / 7.4).
+
+    Full fields stay on the existing detail endpoint.  Missing values are
+    ``None`` — never 0 / "" — so the UI cannot mistake a gap for a measurement.
+    """
+
+    code: str
+    name: str | None = None
+    structure: str | None = None
+    setup: str | None = None
+    classification: str | None = None
+    price: float | None = None
+    trigger: float | None = None
+    invalidation: float | None = None
+    blockers: list[str] = Field(default_factory=list)
+    executable: bool | None = None
+
+
+class DecisionSummaryResponse(DashboardModel):
+    report_id: str
+    verdict: Verdict | None = None
+    market: dict[str, Any] = Field(default_factory=dict)
+    sectors: list[dict[str, Any]] = Field(default_factory=list)
+    candidates: list[SummaryCandidate] = Field(default_factory=list)
+    positions: list[dict[str, Any]] = Field(default_factory=list)
+    gates: list[dict[str, Any]] = Field(default_factory=list)
+
+
 __all__ = [
     "CandidateDetail",
+    "DecisionSummaryResponse",
     "DecisionAccountSnapshot",
     "DecisionDataQualityResponse",
     "DecisionDataQualityRow",

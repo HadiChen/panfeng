@@ -19,6 +19,8 @@ from panfeng.dashboard.decision_summary import (
 )
 from panfeng.dashboard.decision_schemas import (
     CandidateDetail,
+    DecisionSummaryResponse,
+    SummaryCandidate,
     DecisionAccountSnapshot,
     DecisionDataQualityResponse,
     DecisionDataQualityRow,
@@ -292,6 +294,80 @@ class DecisionProjectionService:
     def detail(self, report_id: str) -> DecisionDetail:
         bundle, digest = self.store.load_with_digest(report_id)
         return _detail(bundle, digest)
+
+    def summary(self, report_id: str) -> DecisionSummaryResponse:
+        """R-5 / 7.4：十字段封顶的类型化候选摘要（纯加法，不动详情端点）。
+
+        字段全部从冻结 payload 原样投影；数值缺失为 None、理由码缺失为空列表，
+        绝不在这里补默认值或重算业务指标。详情仍走既有详情端点。
+        """
+        detail = self.detail(report_id)
+        bundle = self.store.load(report_id)
+        payload = bundle.payload
+        rows: list[SummaryCandidate] = []
+        for raw in _mapping_sequence(payload.get("strategy_candidates")):
+            setup = _mapping(raw.get("setup_evaluation"))
+            blockers = [
+                code
+                for code in _string_list(raw.get("reason_codes"))
+                if code.startswith(("veto:", "condition_failed:"))
+            ]
+            rows.append(
+                SummaryCandidate(
+                    code=str(
+                        raw.get("code")
+                        if isinstance(raw.get("code"), str)
+                        else raw.get("symbol")
+                        if isinstance(raw.get("symbol"), str)
+                        else _candidate_identity(raw)
+                    ),
+                    name=raw.get("name") if isinstance(raw.get("name"), str) else None,
+                    structure=raw.get("structure_stage")
+                    if isinstance(raw.get("structure_stage"), str)
+                    else None,
+                    setup=setup.get("setup_type")
+                    if isinstance(setup.get("setup_type"), str)
+                    else None,
+                    classification=raw.get("classification")
+                    if isinstance(raw.get("classification"), str)
+                    else None,
+                    price=_optional_number(raw.get("current_price")),
+                    trigger=_optional_number(
+                        setup.get("trigger_price", raw.get("trigger_price"))
+                    ),
+                    invalidation=_optional_number(
+                        setup.get("invalidation_price", raw.get("invalidation"))
+                    ),
+                    blockers=blockers,
+                    executable=raw.get("executable")
+                    if isinstance(raw.get("executable"), bool)
+                    else None,
+                )
+            )
+        sector_state = _mapping(payload.get("sector_state"))
+        sector_pairs = _mapping(sector_state.get("sectors"))
+        gates = [
+            {"key": key, **dict(_mapping(value))}
+            for key, value in _mapping(
+                _mapping(payload.get("data_integrity")).get("source_gates")
+            ).items()
+        ]
+        return DecisionSummaryResponse(
+            report_id=detail.report_id,
+            verdict=detail.verdict,
+            market=detail.market_state,
+            sectors=[
+                {"code": code, "stage": stage} for code, stage in sector_pairs.items()
+            ],
+            candidates=rows,
+            positions=[
+                dict(item)
+                for item in _mapping_sequence(
+                    _mapping(payload.get("account_constraints")).get("positions")
+                )
+            ],
+            gates=gates,
+        )
 
     def candidate(self, report_id: str, candidate_id: str) -> CandidateDetail:
         bundle = self.store.load(report_id)
@@ -839,6 +915,17 @@ def _string_list(value: object) -> list[str]:
     if not isinstance(value, (list, tuple)):
         return []
     return [item for item in value if isinstance(item, str)]
+
+
+def _optional_number(value: object) -> float | None:
+    """投影层数值：只接受有限数，缺字段返回 None，绝不用 0 顶替。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if result == result and abs(result) != float("inf") else None
 
 
 def _jsonable(value: object) -> Any:

@@ -1294,6 +1294,64 @@
         "title": "DecisionSummary",
         "type": "object"
       },
+      "DecisionSummaryResponse": {
+        "additionalProperties": true,
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "gates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Gates",
+            "type": "array"
+          },
+          "market": {
+            "additionalProperties": true,
+            "title": "Market",
+            "type": "object"
+          },
+          "positions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "sectors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sectors",
+            "type": "array"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["report_id"],
+        "title": "DecisionSummaryResponse",
+        "type": "object"
+      },
       "DecisionTimeSeriesResponse": {
         "additionalProperties": true,
         "description": "Persistent v2 read-only time-series contract consumed by ECharts.",
@@ -4702,6 +4760,114 @@
         "title": "StopBaselineReplayResponse",
         "type": "object"
       },
+      "SummaryCandidate": {
+        "additionalProperties": true,
+        "description": "Ten-field read-only candidate row (R-5 / 7.4).\n\nFull fields stay on the existing detail endpoint.  Missing values are\n``None`` \u2014 never 0 / \"\" \u2014 so the UI cannot mistake a gap for a measurement.",
+        "properties": {
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "executable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executable"
+          },
+          "invalidation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalidation"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup"
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger"
+          }
+        },
+        "required": ["code"],
+        "title": "SummaryCandidate",
+        "type": "object"
+      },
       "SymbolDirectoryResponse": {
         "description": "``code \u2192 \u540d\u79f0`` \u76ee\u5f55\uff1b\u754c\u9762\u7528\u5b83\u7ed9\u4ee3\u7801\u914d\u4e0a\u4e2d\u6587\u540d\u3002",
         "properties": {
@@ -6802,6 +6968,45 @@
           }
         },
         "summary": "V2 Decision Review"
+      }
+    },
+    "/api/v2/decisions/{report_id}/summary": {
+      "get": {
+        "operationId": "v2_decision_summary_api_v2_decisions__report_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Decision Summary"
       }
     },
     "/api/v2/decisions/{report_id}/timeseries/{thscode}": {

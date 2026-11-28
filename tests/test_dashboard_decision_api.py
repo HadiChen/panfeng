@@ -323,3 +323,38 @@ def test_legacy_bundle_without_execution_plans_defaults_to_empty(
     detail = TestClient(app).get(f"/api/v1/decisions/{REPORT_ID}").json()
     assert detail["execution_plans"] == []
     assert detail["pipeline_stage"] is None
+
+
+def test_decision_summary_endpoint_projects_ten_field_candidates(
+    tmp_path: Path,
+) -> None:
+    """R-5 / 7.4：类型化摘要端点是纯加法，缺字段为 None，不为 0。"""
+    app, _ = _app(tmp_path)
+    response = TestClient(app).get(f"/api/v2/decisions/{REPORT_ID}/summary")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["report_id"] == REPORT_ID
+    assert len(body["candidates"]) == 1
+    row = body["candidates"][0]
+    assert set(row) == {
+        "code",
+        "name",
+        "structure",
+        "setup",
+        "classification",
+        "price",
+        "trigger",
+        "invalidation",
+        "blockers",
+        "executable",
+    }
+    assert row["code"] == "600460.SH"
+    assert row["price"] is None
+    assert row["trigger"] is None
+    assert row["invalidation"] is None
+    assert row["blockers"] == []
+    assert row["executable"] is None
+    # 该夹具候选缺 reason_codes → 派生层 fail-closed，verdict=None，
+    # 摘要端点不编造结论（前端据此显示未取证）。
+    assert body["verdict"] is None
+    assert body["gates"][0]["key"] == "intraday"
