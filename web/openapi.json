@@ -476,6 +476,44 @@
         "title": "BaselineSummary",
         "type": "object"
       },
+      "Blocker": {
+        "additionalProperties": true,
+        "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "integer"
+          },
+          "current": {
+            "title": "Current",
+            "type": "string"
+          },
+          "derived": {
+            "default": false,
+            "title": "Derived",
+            "type": "boolean"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          },
+          "scope": {
+            "default": "symbol",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": ["layer", "rule", "current", "required", "affected"],
+        "title": "Blocker",
+        "type": "object"
+      },
       "CandidateDetail": {
         "additionalProperties": true,
         "properties": {
@@ -773,6 +811,13 @@
             "title": "Behavioral Reminders",
             "type": "array"
           },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/Blocker"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
           "canonical_objects": {
             "items": {
               "additionalProperties": true,
@@ -949,6 +994,16 @@
             },
             "title": "Transition History",
             "type": "array"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4648,7 +4703,7 @@
         "type": "object"
       },
       "SymbolDirectoryResponse": {
-        "description": "``code → 名称`` 目录；界面用它给代码配上中文名。",
+        "description": "``code \u2192 \u540d\u79f0`` \u76ee\u5f55\uff1b\u754c\u9762\u7528\u5b83\u7ed9\u4ee3\u7801\u914d\u4e0a\u4e2d\u6587\u540d\u3002",
         "properties": {
           "count": {
             "title": "Count",
@@ -5060,6 +5115,54 @@
         },
         "required": ["loc", "msg", "type"],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Verdict": {
+        "additionalProperties": true,
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/VerdictCounts"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "primary_blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Blocker"
+          }
+        },
+        "required": ["headline", "counts"],
+        "title": "Verdict",
+        "type": "object"
+      },
+      "VerdictCounts": {
+        "additionalProperties": true,
+        "properties": {
+          "confirmed_entry": {
+            "default": 0,
+            "title": "Confirmed Entry",
+            "type": "integer"
+          },
+          "rejected": {
+            "default": 0,
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "watch_only": {
+            "default": 0,
+            "title": "Watch Only",
+            "type": "integer"
+          }
+        },
+        "title": "VerdictCounts",
         "type": "object"
       },
       "WalkForwardResponse": {
@@ -5785,12 +5888,12 @@
             }
           },
           {
-            "description": "交易日 YYYY-MM-DD",
+            "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
             "in": "query",
             "name": "trade_date",
             "required": true,
             "schema": {
-              "description": "交易日 YYYY-MM-DD",
+              "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
               "format": "date",
               "title": "Trade Date",
               "type": "string"

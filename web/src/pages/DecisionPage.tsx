@@ -9,6 +9,10 @@ import {
   matrixCandidate,
 } from "../components/decision/CandidateMatrix";
 import { ConflictResolutionCard } from "../components/decision/ConflictResolutionCard";
+import {
+  DecisionAnswerBar,
+  DecisionBlockers,
+} from "../components/decision/DecisionAnswer";
 import { PriceLevels } from "../components/decision/PriceLevels";
 import { SetupConditionList } from "../components/decision/SetupConditionList";
 import { StageTimeline } from "../components/decision/StageTimeline";
@@ -268,6 +272,12 @@ export function DecisionPage() {
             ) : null}
           </div>
         </section>
+
+        <DecisionAnswerBar verdict={decision.verdict} />
+        <DecisionBlockers
+          blockers={decision.blockers}
+          verdictAvailable={Boolean(decision.verdict)}
+        />
 
         {blocked ? (
           <Banner

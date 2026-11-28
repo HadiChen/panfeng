@@ -64,6 +64,16 @@ export interface components {
       wrong_exit_fraction?: number | null;
       [key: string]: unknown;
     };
+    Blocker: {
+      affected: number;
+      current: string;
+      derived?: boolean;
+      layer: string;
+      required: string;
+      rule: string;
+      scope?: string;
+      [key: string]: unknown;
+    };
     CandidateDetail: {
       candidate: { [key: string]: unknown };
       candidate_id: string;
@@ -124,6 +134,7 @@ export interface components {
     DecisionDetail: {
       account_constraints: { [key: string]: unknown };
       behavioral_reminders?: Array<{ [key: string]: unknown }>;
+      blockers?: Array<components["schemas"]["Blocker"]>;
       canonical_objects: Array<{ [key: string]: unknown }>;
       conflict_resolutions?: Array<{ [key: string]: unknown }>;
       content_sha256?: string;
@@ -150,6 +161,7 @@ export interface components {
       t1_plan: { [key: string]: unknown };
       trade_date?: string | null;
       transition_history: Array<{ [key: string]: unknown }>;
+      verdict?: components["schemas"]["Verdict"] | null;
       [key: string]: unknown;
     };
     DecisionEvidence: {
@@ -769,6 +781,18 @@ export interface components {
       loc: Array<string | number>;
       msg: string;
       type: string;
+    };
+    Verdict: {
+      counts: components["schemas"]["VerdictCounts"];
+      headline: string;
+      primary_blocker?: string | null;
+      [key: string]: unknown;
+    };
+    VerdictCounts: {
+      confirmed_entry?: number;
+      rejected?: number;
+      watch_only?: number;
+      [key: string]: unknown;
     };
     WalkForwardResponse: {
       aggregate?: { [key: string]: unknown };

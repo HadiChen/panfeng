@@ -13,6 +13,7 @@ from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from panfeng.dashboard.decision_summary import derive_decision_summary
 from panfeng.dashboard.decision_schemas import (
     CandidateDetail,
     DecisionAccountSnapshot,
@@ -596,8 +597,11 @@ def _detail(bundle: DecisionBundle, content_sha256: str) -> DecisionDetail:
     payload = _jsonable(bundle.payload)
     if not isinstance(payload, dict):
         raise AssertionError("payload is not a dict")
+    summary_projection = derive_decision_summary(payload)
     return DecisionDetail(
         **_summary(bundle, content_sha256).model_dump(),
+        verdict=summary_projection.verdict if summary_projection else None,
+        blockers=summary_projection.blockers if summary_projection else [],
         data_integrity=dict(_mapping(payload["data_integrity"])),
         market_state=dict(_mapping(payload["market_state"])),
         sector_state=dict(_mapping(payload["sector_state"])),

@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import Field
 
 from panfeng.contracts import DecisionStatus
+from panfeng.dashboard.decision_summary import Blocker, Verdict
 from panfeng.dashboard.schemas import DashboardModel
 
 
@@ -35,6 +36,10 @@ class DecisionSummary(DashboardModel):
 
 
 class DecisionDetail(DecisionSummary):
+    # R-3：只读投影层派生的结论句与结构化阻断项。冻结工件不含这两段，
+    # 派生失败时 verdict=None（前端显示「未取证」，不是「无阻断」）。
+    verdict: Verdict | None = None
+    blockers: list[Blocker] = Field(default_factory=list)
     data_integrity: dict[str, Any]
     market_state: dict[str, Any]
     sector_state: dict[str, Any]

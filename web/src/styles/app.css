@@ -1528,3 +1528,106 @@ body {
   border-radius: 4px;
   font-size: 13px;
 }
+
+/* ---- R-3：结论带 + 阻断清单 ---- */
+
+.decision-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--night);
+  border-radius: 4px;
+}
+
+.decision-answer-kicker {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.decision-answer-headline {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.decision-answer-counts {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-answer-unknown strong {
+  font-size: 15px;
+  color: var(--amber);
+}
+
+.decision-answer-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.decision-blockers {
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.decision-blockers h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.decision-blockers p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.decision-blockers-unknown {
+  color: var(--amber);
+}
+
+.decision-blocker-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.decision-blocker-table th,
+.decision-blocker-table td {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.decision-blocker-table thead th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--paper);
+}
+
+.decision-blocker-table code {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.blocker-derived {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.blocker-affected {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
