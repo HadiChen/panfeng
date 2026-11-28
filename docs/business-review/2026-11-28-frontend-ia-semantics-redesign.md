@@ -538,7 +538,7 @@ GET /api/v2/decisions/{report_id}/summary
 **为什么 R-1 先做**：不依赖后端、不改契约、当天可验证。老大现在最痛的是"读不懂"，
 先把词典和措辞修对，收益立刻可见。
 
-### 8.1 落地记录（2026-11-28 当日全部完成）
+### 8.1 首轮落地记录（含后被 8.3 推翻的降级项，保留原始判断以便追溯）
 
 | 批次 | commit | 实际交付与偏差 |
 |---|---|---|
@@ -580,6 +580,65 @@ fail-closed 下候选只能停在观察态。 remedy 是补探针工件，不是
 
 **验收**：前端 rstest 22 文件 122 passed（新增 2 条理由码断言）、tsc 通过、biome 85 文件 0 问题。
 e2e 仍受沙箱 FS shim 限制，需在普通终端复验 20 条。
+
+### 8.3 老大第二轮验收「标准根本没达到」：7 条全补（2026-11-28 晚）
+
+8.1 把「降级 / 不做 / 未跑」标成「全部完成」，是不成立的。逐条按第 8 节原文自查：
+
+| # | 第 8 节标准 | 8.1 实际 | 本轮补修 |
+|---|---|---|---|
+| 1 | R-2 1440×900 一屏看全候选关键列 | 大卡片仍平铺，矩阵只是加在前面 | 逐只详情整体移入 SideSheet（760px），tab 首屏只剩矩阵 + 「查看证据」；只渲染选中候选 |
+| 2 | R-2 无内联 `style` | ResearchPage 15 处存量 | 全部收敛为 `.research-*` 语义类（antd Typography 用 specificity 覆盖自带 margin，不用 `!important`） |
+| 3 | R-2 e2e 全量通过 | 一次没跑过 | **28 passed**（14 用例 × desktop/mobile 双视口） |
+| 4 | R-4 状态词旁可展开原始数字 | 降级为「不可复核」 | 新增只读端点 `GET /api/v2/decisions/{id}/market-context`，从 `index_daily_bars` 现算四个基准的 close/MA20/MA60；前端 `<details>` 展开 |
+| 5 | R-4 `sector_state.strength` 真实落盘 | 说好 11-30 盘中验，未验 | **修了链路真 bug**（见下），单测钉住全链；真实数据仍等新包（如实，见下） |
+| 6 | R-5 `asRecord` 兜底链从候选卡片消失 | 原卡片还在 | 详情改消费类型化详情端点，形状校验收敛到单一 `parseCandidateDetail()`；渲染层零 `asRecordLoose` |
+| 7 | R-5 包体积实测下降 | 7.6 标「刻意不做」 | 落盘去顶层重复段；**实测 639 409 B → 327 300 B（-48.8%）**，`digest()`/存量 210 包不变 |
+
+#### 8.3.1 契约改动的第二次自查（重要，差点又漏）
+
+R-5 采用「写盘只写 `payload` 一份，`to_dict()`/`digest()` 保持双份」的兼容方案。
+**第一次只搜了 `payload` 键依赖，漏搜了「读落盘 JSON 顶层 section」的调用点**——
+全量 pytest 抓到 9 个失败（`test_v2_minimal_pipeline` 4 / `test_p1_closing_invariants` 4 /
+`test_v2_facts_integration` 1），生产侧还有 `oos_runner.close_report_incompleteness`、
+`tools/daily_brief.render`、`tools/trace_divergence_e2e.main` 共 3 处直接读顶层
+`data_integrity` / `strategy_candidates`。
+
+修法不是逐个改断言口径，而是加 `expand_report_sections()`（
+`panfeng/reports/decision_bundle.py`）：磁盘仍单份，只读消费者在内存里还原历史展开视图；
+顶层已有键优先（`setdefault`），对无 `payload` 键的普通 JSON 是 no-op。
+3 处生产 + 9 处测试统一接入。**教训与既有纪律一致：改契约必须全库搜调用点，定向测试不算验收。**
+
+#### 8.3.2 板块强度：链路 bug 与时间门控分开记
+
+全库扫了 210 个存量包：`strategy_candidates` 里**根本没有** `sector_*` 观测字段（
+`signal_input` 写进了 `rows`，但 `v2_pipeline` 构造候选时只透传 `sector_stage`），
+而 `derive_state_details` 恰恰从候选行反推强度 → **即使新包落盘也永远读不到**。
+
+本轮改为：投影层优先读 `v2_decision._aggregate_sector_state` 聚合落盘的
+`sector_state.strength`（权威、每板块单值），存量包回退读候选行。新增两条测试钉住
+「rows 观测 → 落盘 `strength` → 投影读出」全链，以及「全缺时不写 0/False 占位」。
+
+**真实数据落盘仍未验证，不编**：今天 2026-11-28 是周六休市、WorkBuddy app 未启动，
+最新工件停在 11-27，210 个存量包全部无强度字段。强度观测是 11-28 代码改动后
+才可能产出的，必须等 **11-30 盘中轮新包**。届时复核命令：
+`python -c "import json; d=json.load(open(<新包>/report.json)); print(d['payload']['sector_state'].get('strength'))"`
+（非空即落盘成功；再打开决策页看板块当日涨幅是否从「—」变成数值）。
+
+#### 8.3.3 e2e 白屏的根因不是代码
+
+首次全量 22 passed / 6 failed，其中 4 个是首页 `/` 全白。trace 抓到
+`ChunkLoadError: Loading chunk 64 failed (404)` —— **rspack 在 WorkBuddy 沙箱的
+`node-language-shim`（`NODE_OPTIONS=--require=...`）下没把全部 chunk 写进 dist**：
+`dist/assets` 缺 `64.f3c6ec5b.js`，而 OverviewPage 正是这个懒加载 chunk；
+`/decisions` 用另一个已存在的 chunk 所以正常。用 `env -u NODE_OPTIONS pnpm build`
+后 exit=0、17 个 assets 齐全，e2e 28/28 通过。
+另 2 个失败是抽屉化把「阶段流水」时间线移进 portal 后，e2e 的 `.first()` 命中了
+tab 里的 pipeline 时间线 —— 已改为在 `候选证据` 抽屉作用域内查找。
+
+**验收**：后端全量 **3595 passed / 0 failed**；前端 rstest 22 文件 126 passed、
+tsc 通过、biome 85 文件 0 问题、ruff format/check + mypy 改动文件干净；
+e2e **28 passed**（构建需 `env -u NODE_OPTIONS pnpm build` 绕开沙箱 shim）。
 
 ---
 

@@ -417,7 +417,8 @@ export const dashboardApi = {
         isString(body.report_id) &&
         Array.isArray(body.benchmarks) &&
         body.benchmarks.every(
-          (row) => isRecord(row) && isString(row.thscode) && isString(row.status),
+          (row) =>
+            isRecord(row) && isString(row.thscode) && isString(row.status),
         ),
     ),
   decisionCandidate: (
