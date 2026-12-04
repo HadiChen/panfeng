@@ -704,6 +704,8 @@ def _expand_sector_probe_codes(
     watchlist_path: Path,
     automation_config_path: Path,
     root: Path,
+    db: Path | None = None,
+    as_of: date | None = None,
 ) -> list[str]:
     result = list(dict.fromkeys(codes))
     try:
@@ -741,6 +743,30 @@ def _expand_sector_probe_codes(
         for core in config.core_symbols_by_sector.get(sector, ()):
             if core not in result:
                 result.append(core)
+
+    # 2026-12-03：配置里每板块只有 watchlist 自己那只票，消费端排除自身后
+    # core_probes 恒空。取证侧必须补真实同板块代表股，否则上面扩的 probe
+    # 全是白抓。派生失败只是少证据，不能把已有候选 probe 一起丢掉。
+    if db is not None:
+        try:
+            from panfeng.automation.sector_core_probe import select_sector_core_probes
+            from panfeng.storage.duckdb_store import DuckDBStore
+
+            with DuckDBStore(db, read_only=True) as store:
+                derived = select_sector_core_probes(
+                    store,
+                    sector_codes=sorted(
+                        value for value in sectors if isinstance(value, str)
+                    ),
+                    excluded_codes={*result, *config.sector_by_symbol},
+                    as_of=as_of or date.today(),
+                )
+        except Exception:
+            derived = {}
+        for sector in sorted(derived):
+            for code in derived[sector]:
+                if code not in result:
+                    result.append(code)
     return result
 
 
@@ -891,6 +917,8 @@ def run_heartbeat(
                             watchlist_path=watchlist,
                             automation_config_path=automation_config,
                             root=root,
+                            db=db,
+                            as_of=date.fromisoformat(trade_date),
                         )
                 else:
                     raise ValueError("pre-scan artifact must be an object")

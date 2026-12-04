@@ -94,23 +94,34 @@ def evaluate_sector_sync(
             ("sector_retreat",),
             tuple(dict.fromkeys(refs)),
         )
+    # 2026-12-03：11-05 板块换血时 ``sector_proxy_by_index`` 被整段清退，
+    # 配置注释写明「sector_sync 的板块佐证退化为仅 core probe」，但此处仍坚持
+    # 必须有 sector_probe，于是 BREAKOUT_FOLLOW 的 required sector_sync 永远是
+    # unknown——该形态连同 trend_extension 结构一起在数学上不可达。
+    # core-only 模式不是放宽阈值：core 必须同样是同日、同窗口、双源可消费且
+    # VWAP 路径确认，并以独立 reason code 标明缺板块代理。
     if sector_probe is None:
-        return SectorSyncDecision(
-            "unknown",
-            sector_code,
-            core_symbols,
-            ("sector_intraday_probe_missing",),
-            tuple(refs),
-        )
-    if not core_probes:
-        return SectorSyncDecision(
-            "unknown",
-            sector_code,
-            core_symbols,
-            ("core_intraday_probe_missing",),
-            tuple(refs),
-        )
-    probes = (sector_probe, *core_probes)
+        if not core_probes:
+            return SectorSyncDecision(
+                "unknown",
+                sector_code,
+                core_symbols,
+                ("sector_intraday_probe_missing",),
+                tuple(refs),
+            )
+        probes = core_probes
+        core_only = True
+    else:
+        if not core_probes:
+            return SectorSyncDecision(
+                "unknown",
+                sector_code,
+                core_symbols,
+                ("core_intraday_probe_missing",),
+                tuple(refs),
+            )
+        probes = (sector_probe, *core_probes)
+        core_only = False
     window_identities: list[tuple[object, object]] = []
     for probe in probes:
         if probe.get("trade_date") != expected_date:
@@ -156,14 +167,18 @@ def evaluate_sector_sync(
             ("probe_path_fields_missing",),
             tuple(dict.fromkeys(refs)),
         )
-    sector_status = statuses[0]
-    core_statuses = statuses[1:]
-    if sector_status and all(core_statuses):
+    confirmed = all(statuses)
+    if confirmed:
+        reason = (
+            "sector_core_only_vwap_path_confirmed"
+            if core_only
+            else "sector_and_core_vwap_path_confirmed"
+        )
         return SectorSyncDecision(
             "synchronized",
             sector_code,
             core_symbols,
-            ("sector_and_core_vwap_path_confirmed",),
+            (reason,),
             tuple(dict.fromkeys(refs)),
         )
     return SectorSyncDecision(

@@ -59,6 +59,7 @@ from panfeng.portfolio.resolution import PortfolioBinding, parse_portfolio_bindi
 from panfeng.regime import market_regime, sector_stage
 from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 from panfeng.regime.sector_sync import evaluate_sector_sync
+from panfeng.automation.sector_core_probe import select_sector_core_probes
 from panfeng.reports.snapshot import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore, _naive_utc
 from panfeng.symbols import (
@@ -738,6 +739,23 @@ def build_signal_input(
     }
 
     with DuckDBStore(db_path) as store:
+        # 板块 core probe 代表股：从真实成分表按截至当日的成交额派生。
+        # 11-05 后配置里每板块只有 watchlist 自己那只票，排除自身后为空，
+        # sector_sync 因此在 BREAKOUT_FOLLOW（required）里恒 unknown。
+        # 这里只提供候选代码，实际证据仍要求同日、同窗口、双源 probe 工件。
+        derived_core_by_sector = select_sector_core_probes(
+            store,
+            sector_codes=tuple(
+                dict.fromkeys(
+                    [
+                        *validated_sector_by_symbol.values(),
+                        *config.core_symbols_by_sector,
+                    ]
+                )
+            ),
+            excluded_codes=set(watchlist_symbols),
+            as_of=requested_date,
+        )
         # 数据锚点：preopen 用上一交易日（盘前拿不到当天已完成日线），
         # intraday/close 锚运行日本身，行为不变。
         if mode == "preopen":
@@ -1056,6 +1074,14 @@ def build_signal_input(
             sector_observation = _sector_strength_observation(
                 sector_row, sector_features, anchor_date
             )
+            core_codes = tuple(
+                dict.fromkeys(
+                    [
+                        *config.core_symbols_by_sector.get(sector_code, ()),
+                        *derived_core_by_sector.get(sector_code, ()),
+                    ]
+                )
+            )
             sector_sync = evaluate_sector_sync(
                 sector_code=sector_code,
                 sector_stage=sector_state,
@@ -1066,7 +1092,7 @@ def build_signal_input(
                 ),
                 core_probes=tuple(
                     snapshot
-                    for core_code in config.core_symbols_by_sector.get(sector_code, ())
+                    for core_code in core_codes
                     if core_code != code
                     for snapshot in (
                         _sector_probe_snapshot(

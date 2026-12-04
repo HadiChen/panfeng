@@ -2326,3 +2326,46 @@ def test_row_name_prefers_universe_over_symbols_and_skips_missing_tables(
         )
         assert _row_name(store, "600809.SH") == "最新名称"
         assert _row_name(store, "000001.SZ") == "000001.SZ"
+
+
+def test_signal_input_consumes_derived_core_probe_without_sector_proxy(tmp_path: Path):
+    """11-05 后板块无 ETF 代理时，必须消费从成分表派生的非自身核心票。
+
+    配置里每个板块只有 watchlist 自己那只票，``core_code != code`` 排除后
+    core_probes 恒空；修法在取证侧派生同板块代表股。这里钉住端到端消费：
+    代表股有真实双源 probe 时，行内 sector_sync 必须是可判定的 synchronized，
+    且 reason 明标 core-only，不能伪装成板块代理确认。
+    """
+    db_path = _seed_signal_input_db(tmp_path)
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            "INSERT INTO sector_memberships "
+            "(as_of_date, thscode, sector_type, sector_code, sector_name, source, created_at) "
+            "VALUES (?, ?, 'industry', ?, 'test', 'fixture', ?)",
+            [
+                TARGET_DATE - timedelta(days=5),
+                "000001.SZ",
+                "885756.TI",
+                datetime.min,
+            ],
+        )
+        store.connection.execute(
+            "INSERT INTO daily_bars "
+            "(thscode, trade_date, close, volume, turnover, source, adjust, ingested_at) "
+            "VALUES (?, ?, 10.0, 100, 1000.0, 'hithink', 'forward', ?)",
+            ["000001.SZ", TARGET_DATE, datetime.min],
+        )
+
+    probe = _target_probe_payload(make_probe_v1())
+    probe["thscode"] = "000001.SZ"
+    probe_path = _write_json_artifact(tmp_path / "derived-core-probe.json", probe)
+    payload = _build_signal_input_from_db(db_path, probe_paths=(probe_path,))
+
+    row = next(item for item in payload["rows"] if item["code"] == "002185.SZ")
+    assert row["sector_sync_status"] == "synchronized"
+    assert row["sector_sync"] is True
+    assert row["sector_sync_reason_codes"] == ["sector_core_only_vwap_path_confirmed"]
+    assert row["sector_sync_evidence_refs"]
+    assert all(
+        ref.startswith("probe:sha256:") for ref in row["sector_sync_evidence_refs"]
+    )

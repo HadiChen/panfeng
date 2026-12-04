@@ -11,6 +11,7 @@ core probe。pre-scan 候选被 ``scan_records`` 硬性截到 5 个，于是 8 �
 所在板块 881155 没抓到 probe 而得到 ``unknown``。
 """
 
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -143,3 +144,51 @@ def test_expansion_degrades_to_input_when_config_is_unreadable(tmp_path: Path):
 
     # 配置坏了不能连原本的候选 probe 也一起丢掉：取证可以少，决策不能断。
     assert codes == ["600887.SH"]
+
+
+def test_expansion_adds_derived_non_watchlist_core_probes(tmp_path: Path):
+    """11-05 后每板块只配 1 只票且就是候选自己，消费端排除后恒空。
+
+    取证侧必须从真实板块成分派生代表股，否则抓回来的 probe 全被丢掉，
+    sector_sync 永远 unknown、BREAKOUT_FOLLOW 永远不可达。
+    """
+
+    import duckdb
+
+    db_path = tmp_path / "p.duckdb"
+    with duckdb.connect(str(db_path)) as connection:
+        connection.execute(
+            "CREATE TABLE sector_memberships ("
+            "as_of_date DATE, thscode VARCHAR, sector_type VARCHAR, "
+            "sector_code VARCHAR, sector_name VARCHAR, source VARCHAR, "
+            "created_at TIMESTAMP)"
+        )
+        connection.execute(
+            "CREATE TABLE daily_bars ("
+            "thscode VARCHAR, trade_date DATE, turnover DOUBLE, volume DOUBLE)"
+        )
+        connection.execute(
+            "INSERT INTO sector_memberships VALUES "
+            "(DATE '2026-10-19', '603198.SH', 'industry', '881133.TI', 'x', 'h', NOW())"
+        )
+        connection.execute(
+            "INSERT INTO daily_bars VALUES ('603198.SH', DATE '2026-12-02', 300.0, 1.0)"
+        )
+
+    watchlist_path, automation_path = _write_configs(tmp_path)
+    codes = _expand_sector_probe_codes(
+        ["600887.SH"],
+        signal_input={
+            "rows": [
+                {"code": "600887.SH", "sector_code": "881133.TI"},
+                {"code": "601166.SH", "sector_code": "881155.TI"},
+            ]
+        },
+        watchlist_path=watchlist_path,
+        automation_config_path=automation_path,
+        root=tmp_path,
+        db=db_path,
+        as_of=date(2026, 12, 3),
+    )
+
+    assert codes == ["600887.SH", "605499.SH", "601166.SH", "600036.SH", "603198.SH"]
