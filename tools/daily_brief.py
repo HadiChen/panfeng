@@ -21,8 +21,6 @@ from __future__ import annotations
 import argparse
 import glob
 import json
-
-from panfeng.reports.decision_bundle import expand_report_sections
 import os
 import re
 import sys
@@ -32,6 +30,8 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from panfeng.reports.decision_bundle import expand_report_sections  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = PROJECT_ROOT / "data" / "panfeng.duckdb"
@@ -411,15 +411,26 @@ def _gate_history(trade_date: str) -> dict[str, Any]:
     }
 
 
+# 动作层结果码：它们是上游拦截产生 no_action **之后**的落盘结果，不是拦截原因。
+# 12-03 诊断：`budget_action_has_no_budget_leg` 335 次被简报列成头号拦路条件，
+# 按它排查只会一直查预算腿；真因在 setup/gate 层（budget.py:182 直接对
+# 无资金腿的 no_action 返回该码）。结果码不参与拦路排序。
+_DOWNSTREAM_RESULT_CODES = frozenset(
+    {"budget_action_has_no_budget_leg", "action_plan_blocked"}
+)
+
+
 def _classify_gaps(report: dict[str, Any]) -> list[tuple[str, int, str]]:
     """Aggregate why candidates did not turn into actionable plans."""
     counts: dict[str, int] = {}
     for row in report.get("position_actions") or []:
         for code in row.get("reason_codes") or []:
-            counts[str(code)] = counts.get(str(code), 0) + 1
+            text = str(code)
+            if text in _DOWNSTREAM_RESULT_CODES:
+                continue
+            counts[text] = counts.get(text, 0) + 1
     labels = {
         "candidate_not_today_actionable": "候选未进入当日可执行阶段（结构/setup 未确认）",
-        "budget_action_has_no_budget_leg": "动作未携带风险预算腿（budget leg 缺失）",
         "missing_core_evidence": "缺核心证据（probe/双源确认未完成）",
         "source_conflict": "双源行情冲突（fail-closed 拒绝）",
         "core_setup_unconfirmed": "核心 setup 未确认",
