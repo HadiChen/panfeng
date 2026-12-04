@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from panfeng.reports.decision_bundle import expand_report_sections
+
 from panfeng.contracts import (
     ActionPlan,
     ActionType,
@@ -141,7 +143,7 @@ def test_gap02_newest_real_reports_are_v2_schema():
     import json
 
     newest = max(reports, key=lambda path: path.stat().st_mtime)
-    payload = json.loads(newest.read_text(encoding="utf-8"))
+    payload = expand_report_sections(json.loads(newest.read_text(encoding="utf-8")))
     assert int(payload.get("schema_version", 0)) >= 2
     # v1 日报已停产：v1 目录不得有比最新 v2 报告更新的工件。
     if V1_REPORTS.exists():
@@ -162,7 +164,9 @@ def test_gap03_v2_reports_carry_evidence_refs():
         pytest.skip("no v2 decision report in this checkout")
     import json
 
-    payload = json.loads(reports[-1].read_text(encoding="utf-8"))
+    payload = expand_report_sections(
+        json.loads(reports[-1].read_text(encoding="utf-8"))
+    )
     assert isinstance(payload.get("evidence_refs"), list)
     assert payload["evidence_refs"], "real report must cite evidence"
 

@@ -32,6 +32,7 @@ from panfeng.execution.round import PaperRoundError, run_paper_round
 from panfeng.execution.settlement import SettlementError
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
 from panfeng.portfolio.resolution import trading_calendar_from_bars
+from panfeng.reports.decision_bundle import expand_report_sections
 from panfeng.storage.duckdb_store import DuckDBStore
 from tools.heartbeat import _default_session  # reuse the same session clock
 
@@ -92,9 +93,12 @@ def _frozen_report(
                 f"{report_path} fails its sha256 sidecar "
                 f"(expected {expected[:12]}..., got {actual[:12]}...)"
             )
-        return json.loads(raw.decode("utf-8")), None
+        # 7c5c765 起落盘只写 payload envelope；execution 链仍从顶层读
+        # account_constraints / strategy_candidates / execution_plans。
+        # 与 daily_brief 一样在内存里补齐顶层视图（旧双份工件是 no-op）。
+        return expand_report_sections(json.loads(raw.decode("utf-8"))), None
     return (
-        json.loads(raw.decode("utf-8")),
+        expand_report_sections(json.loads(raw.decode("utf-8"))),
         f"{report_path} has no sha256 sidecar; accepted unverified",
     )
 

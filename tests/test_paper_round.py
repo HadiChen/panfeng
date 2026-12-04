@@ -866,3 +866,49 @@ def test_a_replayed_sell_fill_is_counted_as_replayed_not_executed(tmp_path):
             [PAPER],
         ).fetchone()
         assert row is not None and row[0] == 2
+
+
+def test_frozen_report_expands_payload_only_shape(tmp_path):
+    """The 7c5c765 storage shape writes a single ``payload`` envelope.
+
+    The paper round's dual-read must restore top-level sections (in memory)
+    before the execution chain reads ``account_constraints`` /
+    ``strategy_candidates`` / ``execution_plans`` off the top level.  Otherwise
+    a well-formed frozen close report is rejected as "no account_constraints".
+    """
+    from tools.paper_round import _frozen_report
+
+    run_root = tmp_path / "v2"
+    run_dir = run_root / "2026-11-30-close-20261130T093128000000Z"
+    run_dir.mkdir(parents=True)
+    payload = {
+        "account_constraints": {
+            "cash_available": "100000",
+            "cash_reserved": "10000",
+            "risk_budget": "2000",
+        },
+        "strategy_candidates": [],
+        "execution_plans": [],
+        "market_state": "weak",
+    }
+    report = {
+        "report_id": "2026-11-30-close-20261130T093128000000Z",
+        "schema_version": 1,
+        "status": "ready",
+        "research_only": True,
+        "offline": True,
+        "payload": payload,
+    }
+    raw = json.dumps(report, ensure_ascii=False).encode("utf-8")
+    (run_dir / "report.json").write_bytes(raw)
+    (run_dir / "report.json.sha256").write_text(
+        hashlib.sha256(raw).hexdigest(), encoding="utf-8"
+    )
+
+    expanded, warning = _frozen_report(run_root, "2026-11-30", "close")
+    assert warning is None
+    assert expanded is not None
+    assert expanded["account_constraints"] == payload["account_constraints"]
+    assert expanded["strategy_candidates"] == []
+    assert expanded["execution_plans"] == []
+    assert expanded["payload"] == payload
