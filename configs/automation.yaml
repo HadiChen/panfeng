@@ -1,37 +1,101 @@
 history_lookback_calendar_days: 400
 max_probe_candidates: 5
 output_directory: data/reports/automation
-# 2026-11-05 配套换血（11-04 watchlist 个股换血的遗漏补齐）：以下三段映射
-# 必须与 watchlist 个股一致（signal_input fail-closed 校验：映射键必须在
-# watchlist 里，值板块必须在 watchlist sector_indices 里）。板块归属依据 =
-# 库内 sector_memberships 2026-11-04 截面的 881 大类行业指数。
-# 旧映射备份：data/backups/automation.yaml.bak-20261105-sector-rotation
+# 2026-12-14 扩池换血配套（池 8 → 32）：以下三段映射必须与 watchlist 个股一致
+# （signal_input fail-closed 校验：映射键必须在 watchlist 里，值板块必须在
+# watchlist sector_indices 里）。板块归属依据 = 库内 sector_memberships 最新
+# 截面的 881 大类行业指数。名单由 tools/pool_screener.py 规则产出
+# （依据快照：data/reports/factors/2026-12-14/pool-screener.json，as-of 2026-12-11）。
+# 旧映射备份：data/backups/automation.yaml.bak-20261214-pool-expansion
 sector_by_symbol:
-  600887.SH: 881133.TI  # 乳品 -> 饮料制造
-  600809.SH: 881273.TI  # 白酒
-  000538.SZ: 881141.TI  # 中药
-  601728.SH: 881162.TI  # 电信运营商 -> 通信服务
-  601088.SH: 881105.TI  # 煤炭 -> 煤炭开采加工
-  601166.SH: 881155.TI  # 股份制银行 -> 银行
-  601919.SH: 881148.TI  # 航运 -> 港口航运
-  600760.SH: 881166.TI  # 航空装备 -> 军工装备
+  # 881133 饮料制造
+  600887.SH: 881133.TI  # 伊利股份 -> 乳品
+  000729.SZ: 881133.TI  # 燕京啤酒
+  001318.SZ: 881133.TI  # 阳光乳业
+  600600.SH: 881133.TI  # 青岛啤酒
+  # 881273 白酒
+  000995.SZ: 881273.TI  # 皇台酒业
+  600809.SH: 881273.TI  # 山西汾酒
+  000596.SZ: 881273.TI  # 古井贡酒
+  000568.SZ: 881273.TI  # 泸州老窖
+  # 881141 中药
+  600285.SH: 881141.TI  # 羚锐制药
+  600566.SH: 881141.TI  # 济川药业
+  600436.SH: 881141.TI  # 片仔癀
+  000538.SZ: 881141.TI  # 云南白药
+  # 881162 通信服务
+  002148.SZ: 881162.TI  # 北纬科技
+  002467.SZ: 881162.TI  # 二六三
+  600941.SH: 881162.TI  # 中国移动
+  601728.SH: 881162.TI  # 中国电信
+  # 881105 煤炭开采加工
+  601225.SH: 881105.TI  # 陕西煤业
+  601088.SH: 881105.TI  # 中国神华
+  600408.SH: 881105.TI  # 安泰集团
+  601918.SH: 881105.TI  # 新集能源
+  # 881155 银行
+  601328.SH: 881155.TI  # 交通银行
+  601398.SH: 881155.TI  # 工商银行
+  601288.SH: 881155.TI  # 农业银行
+  601825.SH: 881155.TI  # 沪农商行
+  # 881148 港口航运
+  601000.SH: 881148.TI  # 唐山港
+  601919.SH: 881148.TI  # 中远海控 -> 航运
+  600018.SH: 881148.TI  # 上港集团
+  601018.SH: 881148.TI  # 宁波港
+  # 881166 军工装备
+  600760.SH: 881166.TI  # 中航沈飞 -> 航空装备
+  002265.SZ: 881166.TI  # 建设工业
+  600862.SH: 881166.TI  # 中航高科
+  600150.SH: 881166.TI  # 中国船舶
 # 显式行业标注（TODO 620）：symbol -> 四个粗行业标签之一
 # （technology/pharma/consumer/cyclical）。只用于选择研究问题/证伪模板，
 # 绝不进入 setup 评分或硬动作；未标注的标的只是没有行业研究，不阻断。
 # 说明：这是粗行业分类，与上面 sector_by_symbol 的 .TI 行业指数是两套
 # 分类法——行业指数按产业链归类，粗行业按主题四分。
 industry_by_symbol:
+  # consumer（消费）
   600887.SH: consumer
+  000729.SZ: consumer
+  001318.SZ: consumer
+  600600.SH: consumer
+  000995.SZ: consumer
   600809.SH: consumer
+  000596.SZ: consumer
+  000568.SZ: consumer
+  # pharma（医药）
+  600285.SH: pharma
+  600566.SH: pharma
+  600436.SH: pharma
   000538.SZ: pharma
-  601728.SH: cyclical
-  601088.SH: cyclical
-  601166.SH: cyclical
-  601919.SH: cyclical
+  # technology（科技/军工装备，跟随 600760 既有标注风格）
+  002148.SZ: technology
+  002467.SZ: technology
   600760.SH: technology
+  002265.SZ: technology
+  600862.SH: technology
+  # cyclical（周期：港口航运/煤炭/银行/运营商/船舶）
+  601000.SH: cyclical
+  601919.SH: cyclical
+  600018.SH: cyclical
+  601018.SH: cyclical
+  600408.SH: cyclical
+  601918.SH: cyclical
+  601088.SH: cyclical
+  601225.SH: cyclical
+  600941.SH: cyclical
+  601728.SH: cyclical
+  601328.SH: cyclical
+  601398.SH: cyclical
+  601288.SH: cyclical
+  601825.SH: cyclical
+  600150.SH: cyclical
 # 2026-11-05：sector_proxy_by_index / core_symbols_by_sector 随旧板块一并清退。
 # 行业 ETF 代理在 industry_etf_map 中无记录（表为空），新 8 板块暂无 ETF 代理，
 # sector_sync 的板块佐证退化为仅 core probe；两个段均为 optional，缺失即空。
+# 2026-12-14 扩池后恢复显式核心票：每板块取池内 60 日均成交额最大者
+# （代表性）；12-03 修复后 core probe 已从成分表自动派生非 watchlist 代表股，
+# 本段只补"显式核心"语义。
 core_symbols_by_sector:
   881133.TI:
     - symbol: 600887.SH
@@ -43,19 +107,19 @@ core_symbols_by_sector:
     - symbol: 000538.SZ
       asset_type: stock
   881162.TI:
-    - symbol: 601728.SH
+    - symbol: 600941.SH
       asset_type: stock
   881105.TI:
     - symbol: 601088.SH
       asset_type: stock
   881155.TI:
-    - symbol: 601166.SH
+    - symbol: 601398.SH
       asset_type: stock
   881148.TI:
     - symbol: 601919.SH
       asset_type: stock
   881166.TI:
-    - symbol: 600760.SH
+    - symbol: 600150.SH
       asset_type: stock
 
 # Bind the heartbeat to a persisted account.  The section is intentionally
