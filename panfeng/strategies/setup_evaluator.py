@@ -750,6 +750,10 @@ def _evaluate_semantics(
                 # 同样量价配合。两者都不改变"量价支撑"的判定方向。
                 "ma20_reclaim_shrink",
                 "breakout_volume",
+                # 12-14 数据校准：平量收复 MA5（0.5~1.0）——五年回测中该带
+                # T+20 期望最好（+0.61%~+0.79%），与 reclaim_volume_ok 同为
+                # 量价配合方向。
+                "reclaim_volume_normal",
             }
             # 数据不足时 _volume_price_state 返回 "unknown" 字符串：那是
             # "没证据"，必须记 unknown（watch）而不是 failed（reject）——
@@ -788,8 +792,12 @@ def _evaluate_semantics(
             required=False,
         )
         check(
+            # 12-14 数据校准：健康回踩量能带 0.5~1.2。回踩日量比中位 0.81、
+            # 放量 1.2x 通过率仅 6.4%（基线 21.3%）——回踩与放量结构性互斥；
+            # 量比分桶显示 0.5~1.2 为正期望带（+0.61%/+0.79%），>1.2 放量桶
+            # 最差（-0.59%）、<0.5 枯竭桶 -0.60%。supporting 层不再是"放量"。
             "volume_confirms",
-            None if volume_ratio is None else volume_ratio >= 1.0,
+            None if volume_ratio is None else 0.5 <= volume_ratio <= 1.2,
             required=False,
         )
         check(

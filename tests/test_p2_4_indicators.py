@@ -148,6 +148,26 @@ def test_volume_state_distribution_and_unknown_unchanged():
     assert _volume_price_state(_vp_row(close=None)) == "unknown"
 
 
+def test_volume_state_reclaim_volume_normal():
+    # 平量收复（0.5~1.0）：收复 MA5 但未放量——五年回测（371 只、2022~2026）
+    # 中该量比带 T+20 期望最好（0.9~1.2 平量桶 +0.79%、0.5~0.7 缩量桶
+    # +0.61%），原 >=1.0 门槛把健康平量收复落成 unknown、被 required 层拒。
+    state = _volume_price_state(_vp_row(close=10.2, ma5=10.1, volume_ratio_5=0.9))
+    assert state == "reclaim_volume_normal"
+
+
+def test_volume_state_reclaim_boundaries_unchanged():
+    # >=1.0 仍是 reclaim_volume_ok（原语义不变）；<0.5 量能枯竭仍是 unknown。
+    assert (
+        _volume_price_state(_vp_row(close=10.2, ma5=10.1, volume_ratio_5=1.0))
+        == "reclaim_volume_ok"
+    )
+    assert (
+        _volume_price_state(_vp_row(close=10.2, ma5=10.1, volume_ratio_5=0.4))
+        == "unknown"
+    )
+
+
 # --------------------------------------------------------------------------
 # VCP context
 # --------------------------------------------------------------------------

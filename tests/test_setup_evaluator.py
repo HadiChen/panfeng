@@ -162,6 +162,45 @@ def test_ma_pullback_requires_vwap_path_volume_and_pressure_space():
     assert "condition_failed:reclaimed_vwap" in rejected.reason_codes
 
 
+def test_ma_pullback_accepts_flat_volume_reclaim_state():
+    # 12-14 数据校准：收复 MA5 的平量（volume_ratio 0.5~1.0）是健康回踩形态，
+    # reclaim_volume_normal 与 reclaim_volume_ok 同为量价配合；回踩日量比
+    # 中位 0.81，原语义将其拒之门外。
+    features = _features() | {
+        "structure_stage": "trend_extension",
+        "volume_price_state": "reclaim_volume_normal",
+        "volume_ratio_5": 0.9,
+    }
+    result = evaluate_setup(
+        SetupType.MA_PULLBACK_CONFIRM,
+        features,
+        t1_context={"sellable_quantity": 0},
+    )
+    assert result.status == "signal"
+    states = {item["name"]: item["state"] for item in result.conditions}
+    assert states["volume_price_support"] == "passed"
+    assert states["volume_confirms"] == "passed"
+
+
+def test_ma_pullback_volume_confirms_rejects_dry_and_heavy_outside_healthy_band():
+    # 健康回踩带 0.5~1.2 之外：>1.2 放量（1.2~1.5 桶五年回测期望最差 -0.59%）
+    # 与 <0.5 枯竭（-0.60%）都不再算"量能确认"。supporting 层语义修正。
+    heavy = evaluate_setup(
+        SetupType.MA_PULLBACK_CONFIRM,
+        _features() | {"structure_stage": "trend_extension", "volume_ratio_5": 1.4},
+        t1_context={"sellable_quantity": 0},
+    )
+    states_heavy = {item["name"]: item["state"] for item in heavy.conditions}
+    assert states_heavy["volume_confirms"] == "failed"
+    dry = evaluate_setup(
+        SetupType.MA_PULLBACK_CONFIRM,
+        _features() | {"structure_stage": "trend_extension", "volume_ratio_5": 0.4},
+        t1_context={"sellable_quantity": 0},
+    )
+    states_dry = {item["name"]: item["state"] for item in dry.conditions}
+    assert states_dry["volume_confirms"] == "failed"
+
+
 def test_ma20_support_reclaim_rejects_break_and_sector_retreat():
     result = evaluate_setup(
         SetupType.MA20_SUPPORT_RECLAIM,

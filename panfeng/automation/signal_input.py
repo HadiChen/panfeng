@@ -2267,6 +2267,12 @@ def _volume_price_state(row: Mapping[str, object]) -> str:
         return "distribution"
     if close >= ma5 and volume_ratio >= 1.0:
         return "reclaim_volume_ok"
+    # 12-14 数据校准（五年回测 371 只）：收复 MA5 的平量（0.5~1.0）是健康
+    # 回踩形态——0.9~1.2 平量桶 T+20 均值 +0.79%、0.5~0.7 缩量桶 +0.61%，
+    # 原>=1.0 门槛把该带落成 unknown、被 volume_price_support（required）
+    # 拒绝；<0.5 量能枯竭桶 -0.60% 仍不认。
+    if close >= ma5 and 0.5 <= volume_ratio < 1.0:
+        return "reclaim_volume_normal"
     return "unknown"
 
 

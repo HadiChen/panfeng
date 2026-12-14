@@ -264,6 +264,7 @@ export const VALUE_LABELS: Record<string, string> = {
   ma20_reclaim_shrink: "MA20 收复缩量",
   pullback_volume_ok: "回踩量能正常",
   reclaim_volume_ok: "收复量能正常",
+  reclaim_volume_normal: "平量收复",
   dense_zone: "筹码密集区",
   ma5_ma20: "MA5/MA20",
   platform_prior_high: "平台前高",

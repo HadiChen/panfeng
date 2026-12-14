@@ -573,6 +573,7 @@ P2、P3 未完成时不能宣称 `v2 Full Ready`，但扩展能力不得阻断�
 - **持久化**：迁移 `012_p2_4_indicators.sql` 把 bollinger 全族、vwap_20、顶部结构/放量滞涨、ATR、量价状态、VCP 五线索、锚定 VWAP 写入 `indicator_snapshots`（与 009/010/011 同表同纪律、首写胜出）。
 - 测试见 `tests/test_p2_4_indicators.py`（20 项）：状态事实性、两新量价形态、VCP 五线索/预热/幂等、锚定 VWAP 锚点与 unknown、接线、持久化 round-trip、VCP 不改变硬动作不变量。
 - **行为修正（2026-10-13 review）**：`volume_price_support` 遇 `volume_price_state == "unknown"`（数据不足）此前被记 failed（reject），现按 fail-closed 纪律记 unknown（watch）——缺证据不再被记成"证据反对"；有数据的各形态判定不变。
+- **量能判据数据校准（2026-12-14）**：五年回测（371 只当前 8 板块成分并集、2022-01~2026-12、6297 个 MA 回踩信号）发现回踩与放量**结构性互斥**——回踩信号日量比中位 0.81（基线 0.95）、放量 1.2x 通过率仅 6.4%（基线 21.3%）；量比分桶 T+20 均值呈非单调 U 型：0.5~0.7 缩量 +0.61%、0.9~1.2 平量 +0.79%、**1.2~1.5 放量 -0.59%（全场最差）**、<0.5 枯竭 -0.60%、>1.5 大量 +2.07%（n=74 过小不下重注）。据此两处语义修正：① `_volume_price_state` 新增 `reclaim_volume_normal`（收复 MA5 且 0.5≤量比<1.0 的平量收复），`volume_price_support`（required）白名单接纳——原 >=1.0 门槛把健康平量收复落成 unknown；② MA_PULLBACK_CONFIRM 的 supporting 检查 `volume_confirms` 从"放量（≥1.0）"改为**健康回踩带 0.5~1.2**——"放量确认"对回踩形态是语义错配（消融实验：加放量过滤后期望 +0.41%→-1.75%）。BREAKOUT_FOLLOW 的 `volume_confirms`（required，放量突破）语义正确不动。测试：`tests/test_p2_4_indicators.py` 新增平量收复/边界锚（<0.5 仍 unknown、≥1.0 仍 reclaim_volume_ok），`tests/test_setup_evaluator.py` 新增白名单接纳与健康带外 failed 两用例；前端 label `web/src/display/labels.ts` 补 `reclaim_volume_normal: "平量收复"`。回测口径局限（固定持有无止损、收盘价近似、幸存者偏差、日线近似判据）已记录于 `.workbuddy/memory/2026-12-14.md`。
 
 **显式残余（未在本轮关闭）：**
 
