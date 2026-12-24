@@ -55,6 +55,7 @@ class SetupType(StrEnum):
     MA20_SUPPORT_RECLAIM = "ma20_support_reclaim"
     TREND_RECLAIM_VWAP = "trend_reclaim_vwap"
     BREAKOUT_FOLLOW = "breakout_follow"
+    RANGE_PULLBACK = "range_pullback"
     TEMPORARY_EXIT_WATCH = "temporary_exit_watch"
     WATCH_OR_REJECT = "watch_or_reject"
     UNKNOWN = "unknown"

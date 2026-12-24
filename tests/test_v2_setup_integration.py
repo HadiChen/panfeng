@@ -249,6 +249,7 @@ def test_pipeline_resolves_account_budget_before_execution_plan(tmp_path):
         "setup_type": "trend_reclaim_vwap",
         "setup_status": "signal",
         "classification": "confirmed_entry",
+        "market_regime": "trend",  # 批次 60 组合层仓位总闸；trend cap=1.0 不改本测试语义
         "action_type": "open",
         "entry_band": [9.8, 10.0],
         "pressure": 11.0,
@@ -335,6 +336,7 @@ def test_pipeline_allocates_one_shared_budget_across_multiple_candidates(tmp_pat
             "setup_type": "trend_reclaim_vwap",
             "setup_status": "signal",
             "classification": "confirmed_entry",
+            "market_regime": "trend",  # 批次 60 组合层仓位总闸；trend cap=1.0 不改本测试语义
             "action_type": "open",
             "entry_band": [9.8, 10.0],
             "pressure": 11.0,

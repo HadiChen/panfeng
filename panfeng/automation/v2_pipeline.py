@@ -75,6 +75,7 @@ from panfeng.portfolio.ledger import (
     canonical_position_role,
 )
 from panfeng.portfolio.position_gate import gate_position_action
+from panfeng.portfolio.regime_gate import apply_regime_cap_to_candidate
 from panfeng.portfolio.tradability import (
     TradabilityEvidence,
     refuse_untradable,
@@ -1570,6 +1571,8 @@ def _size_candidate(
         # risk position, the same "wrong cheaply" discipline as the reclaim.
         by_risk = by_risk / Decimal(2)
         candidate["position_scale"] = "breakout_follow_half"
+    # range_pullback 刻意不做减半：v1 的震荡回踩是 MA5 支撑处的常规入场，
+    # 不是 extension probe，无"买贵了"的额外风险。恢复能力不附带新约束。
     # 含费可负担（与预算层同一费率口径，见 BudgetPolicy/buy_cost）：
     # 现金先扣最低门槛，再按费率+滑点价折算。默认零时与裸价公式逐字节一致。
     effective_price = Decimal(str(price)) * (1 + buy_fee_rate + slippage_rate)
@@ -2130,6 +2133,11 @@ def _cover_and_resolve_candidates(
                     buy_fee_minimum=budget_policy.buy_fee_minimum,
                     slippage_rate=budget_policy.slippage_rate,
                 )
+                # 批次 60：大盘择时作为组合层仓位总闸（唯一正贡献因子）。
+                # 只收紧已算好的 desired_quantity，不产动作、不放宽任何 gate；
+                # 已有仓位的减仓/平仓不动（new_exposure_only）。缺 regime
+                # fail-closed 到 0 —— 大胆的假设小心地求证，绝不默认 trend。
+                apply_regime_cap_to_candidate(item["candidate"], new_exposure_only=True)
             provisional_plan = build_action_plan(
                 **item["plan_arguments"],
                 blocking_reasons=item["base_blocking_reasons"],

@@ -175,6 +175,15 @@ _SETUP_METADATA: dict[SetupType, dict[str, object]] = {
         "invalidation_policy": ("invalidation_price", "ma20_break"),
         "validation_status": ValidationStatus.UNVALIDATED.value,
     },
+    SetupType.RANGE_PULLBACK: {
+        "family": "range_structure",
+        "candidate_rules": (
+            "market-level override: market_regime == range",
+            "v1 rule: low <= ma5 * 1.015 and ma5 <= close <= ma5 * 1.03",
+        ),
+        "invalidation_policy": ("invalidation_price", "price_below_invalidation"),
+        "validation_status": ValidationStatus.UNVALIDATED.value,
+    },
 }
 
 #: A setup the router can reach is a strategy the decision chain may actually

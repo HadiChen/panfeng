@@ -155,6 +155,15 @@ SETUP_SPECS = {
         ),
         ("failed_breakout", "sector_retreat", "risk_veto"),
     ),
+    SetupType.RANGE_PULLBACK: SetupSpec(
+        SetupType.RANGE_PULLBACK,
+        # v1 range_pullback 的全部准入证据：仅这三个价格字段。缺一即
+        # missing_required（fail-closed）。刻意不含 market_tailwind——它
+        # 只认 trend，正是 v1 震荡出口在 v2 丢失的根因。
+        ("close", "ma5", "low", "invalidation_price"),
+        (),
+        ("sector_retreat", "risk_veto", "price_below_invalidation"),
+    ),
     SetupType.TEMPORARY_EXIT_WATCH: SetupSpec(
         SetupType.TEMPORARY_EXIT_WATCH,
         ("close", "ma5", "ma20", "invalidation_price"),
@@ -211,6 +220,10 @@ def structures_for_setup(setup: SetupType) -> tuple[str, ...]:
 
     stages = {stage for stage, target in SETUP_STRUCTURE_MAP.items() if target is setup}
     stages |= {stage for (stage, target) in CONTEXTUAL_SETUP_ROUTES if target is setup}
+    # 市场级覆盖不挑 stage：只要 predicate 成立，任意 stage 都能产出该 setup。
+    # 声明为全 stage，registry 的 applicable_structures 才不会漏报可达路径。
+    if any(target is setup for _, target in MARKET_CONTEXT_SETUP_OVERRIDES):
+        stages |= set(SETUP_STRUCTURE_MAP)
     return tuple(sorted(stages))
 
 
@@ -237,9 +250,39 @@ CONTEXTUAL_SETUP_ROUTES: dict[
 }
 
 
-def route_setup(stage: str | None, features: Mapping[str, object]) -> SetupType:
-    """Route a row to its setup: stage map first, then context overrides."""
+def _is_range_pullback_context(features: Mapping[str, object]) -> bool:
+    """震荡市回踩 MA5：严格照搬 v1 `rules.py` 的 range_pullback 价格判据。
 
+    v1 原文：
+        market == "range" and low <= ma5 * 1.015 and ma5 <= close <= ma5 * 1.03
+
+    这是市场级出口——震荡市里个股回踩 MA5 的结构在 v2 structure.py 里
+    大多落成 unknown/trend_extension，拿不到任何进攻形态。此处只按行内
+    冻结值判定，缺任一字段返回 False（fail-closed，不猜、不放宽）。
+    """
+    if features.get("market_regime") != "range":
+        return False
+    close = _number(features.get("close"))
+    ma5 = _number(features.get("ma5"))
+    low = _number(features.get("low"))
+    if close is None or ma5 is None or low is None or ma5 <= 0:
+        return False
+    return low <= ma5 * 1.015 and ma5 <= close <= ma5 * 1.03
+
+
+#: 市场级覆盖：与具体 stage 无关，只要行内证据满足就在 stage 路由之前接管。
+#: 用于恢复 v1 遗留、v2 未迁移的市场专属出口（当前仅 range_pullback）。
+MARKET_CONTEXT_SETUP_OVERRIDES: tuple[
+    tuple[Callable[[Mapping[str, object]], bool], SetupType], ...
+] = ((_is_range_pullback_context, SetupType.RANGE_PULLBACK),)
+
+
+def route_setup(stage: str | None, features: Mapping[str, object]) -> SetupType:
+    """Route a row to its setup: market overrides, stage map, then context."""
+
+    for predicate, target in MARKET_CONTEXT_SETUP_OVERRIDES:
+        if predicate(features):
+            return target
     base = (
         SETUP_STRUCTURE_MAP.get(stage, SetupType.WATCH_OR_REJECT)
         if stage
@@ -357,6 +400,15 @@ def evaluate_setup(
             # 放量跌破 MA20: heavy volume through the medium average ends the
             # setup regardless of what the intraday windows did after.
             reasons.append("veto:volume_break_ma20")
+    if resolved is SetupType.RANGE_PULLBACK:
+        # 与进攻形态一致的保守 veto：板块退潮 / 强风险覆盖 / 收盘破失效位。
+        # 照搬 v1 的准入，但保留 v2 通用的硬否决纪律，不放宽。
+        if features.get("sector_stage") == "retreat":
+            reasons.append("veto:sector_retreat")
+        if features.get("risk_veto") is True:
+            reasons.append("veto:risk_veto")
+        if close is not None and invalidation is not None and close <= invalidation:
+            reasons.append("veto:price_below_invalidation")
     if resolved is SetupType.BREAKOUT_FOLLOW:
         # TODO 224 vetoes: a high-position false break (heavy volume that
         # stalls and falls back through the level), a retreating sector, and
@@ -1024,6 +1076,28 @@ def _evaluate_semantics(
             "not_overextended",
             None if volume is None else volume <= 3.0,
             required=False,
+        )
+    elif setup is SetupType.RANGE_PULLBACK:
+        # 严格照搬 v1 range_pullback 判据：市场档位 + MA5 回踩容忍带。
+        # 三个条件在这里复述一遍以进证据链（route 已按同一判据覆盖路由）。
+        low = _number(features.get("low"))
+        regime = features.get("market_regime")
+        check(
+            "market_is_range",
+            regime == "range" if regime is not None else None,
+            required=True,
+        )
+        check(
+            "pullback_near_ma5",
+            None if low is None or ma5 is None or ma5 <= 0 else low <= ma5 * 1.015,
+            required=True,
+        )
+        check(
+            "close_at_ma5_band",
+            None
+            if close is None or ma5 is None or ma5 <= 0
+            else ma5 <= close <= ma5 * 1.03,
+            required=True,
         )
     elif setup is SetupType.TEMPORARY_EXIT_WATCH:
         distance = _number(features.get("distance_ma5_pct"))

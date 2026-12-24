@@ -64,6 +64,7 @@ def test_canonical_object_types_and_enums_are_stable():
         "ma20_support_reclaim",
         "trend_reclaim_vwap",
         "breakout_follow",
+        "range_pullback",
         "temporary_exit_watch",
         "watch_or_reject",
         "unknown",

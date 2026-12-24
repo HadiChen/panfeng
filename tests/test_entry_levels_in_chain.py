@@ -338,6 +338,9 @@ def candidate(**overrides: object) -> dict[str, object]:
         "setup_type": "trend_reclaim_vwap",
         "setup_status": "signal",
         "classification": "confirmed_entry",
+        # 生产候选真实带 market_regime；批次 60 的组合层仓位总闸读它。
+        # trend 档 cap=1.0，不改变本 fixture 的 sizing 语义。
+        "market_regime": "trend",
         "action_type": "open",
         "entry_band": [9.9, 10.2],
         "pressure": 11.0,

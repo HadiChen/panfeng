@@ -1,0 +1,123 @@
+{
+  "source": "hithink_pit_restated",
+  "reports": [
+    "2022-1",
+    "2022-2",
+    "2022-3",
+    "2022-4",
+    "2023-1",
+    "2023-2",
+    "2023-3",
+    "2023-4",
+    "2024-1",
+    "2024-2",
+    "2024-3",
+    "2024-4",
+    "2025-1",
+    "2025-2",
+    "2025-3",
+    "2025-4"
+  ],
+  "symbols_requested": 5580,
+  "rows_written": 50934,
+  "failed_calls": 12065,
+  "per_report": {
+    "2022-1": {
+      "fetched": 5580,
+      "written": 0,
+      "failed": 1069,
+      "as_of": "2022-04-30"
+    },
+    "2022-2": {
+      "fetched": 5580,
+      "written": 0,
+      "failed": 941,
+      "as_of": "2022-08-31"
+    },
+    "2022-3": {
+      "fetched": 5580,
+      "written": 0,
+      "failed": 997,
+      "as_of": "2022-10-31"
+    },
+    "2022-4": {
+      "fetched": 5580,
+      "written": 0,
+      "failed": 815,
+      "as_of": "2023-04-30"
+    },
+    "2023-1": {
+      "fetched": 5580,
+      "written": 0,
+      "failed": 797,
+      "as_of": "2023-04-30"
+    },
+    "2023-2": {
+      "fetched": 5580,
+      "written": 1881,
+      "failed": 699,
+      "as_of": "2023-08-31"
+    },
+    "2023-3": {
+      "fetched": 5580,
+      "written": 4876,
+      "failed": 704,
+      "as_of": "2023-10-31"
+    },
+    "2023-4": {
+      "fetched": 5580,
+      "written": 4975,
+      "failed": 605,
+      "as_of": "2024-04-30"
+    },
+    "2024-1": {
+      "fetched": 5580,
+      "written": 4974,
+      "failed": 606,
+      "as_of": "2024-04-30"
+    },
+    "2024-2": {
+      "fetched": 5580,
+      "written": 5078,
+      "failed": 502,
+      "as_of": "2024-08-31"
+    },
+    "2024-3": {
+      "fetched": 5580,
+      "written": 4608,
+      "failed": 972,
+      "as_of": "2024-10-31"
+    },
+    "2024-4": {
+      "fetched": 5580,
+      "written": 2969,
+      "failed": 2611,
+      "as_of": "2025-04-30"
+    },
+    "2025-1": {
+      "fetched": 5580,
+      "written": 5280,
+      "failed": 300,
+      "as_of": "2025-04-30"
+    },
+    "2025-2": {
+      "fetched": 5580,
+      "written": 5386,
+      "failed": 194,
+      "as_of": "2025-08-31"
+    },
+    "2025-3": {
+      "fetched": 5580,
+      "written": 5401,
+      "failed": 179,
+      "as_of": "2025-10-31"
+    },
+    "2025-4": {
+      "fetched": 5580,
+      "written": 5506,
+      "failed": 74,
+      "as_of": "2026-04-30"
+    }
+  },
+  "honesty": "restated current-caliber values, legal-disclosure-date as-of; not true point-in-time; valuation history not backfilled"
+}
