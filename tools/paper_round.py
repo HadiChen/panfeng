@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from panfeng.automation.signal_input import load_automation_config
 from panfeng.config import load_config, load_watchlist
 from panfeng.data.time_context import TradingCalendar
+from panfeng.execution.orders import plan_is_fillable
 from panfeng.execution.round import PaperRoundError, run_paper_round
 from panfeng.execution.settlement import SettlementError
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
@@ -39,6 +40,10 @@ from tools.heartbeat import _default_session  # reuse the same session clock
 BEIJING = ZoneInfo("Asia/Shanghai")
 PAPER_ACCOUNT_ID = "paper-account-001"
 _SESSIONS = ("preopen", "intraday", "close")
+#: How many past trade days the round re-scans for pending plans whose own
+#: evening round never ran (automation outage).  A week is generous; older
+#: pendings are stale by any swing definition and are left dead.
+CARRYOVER_LOOKBACK_DAYS = 5
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -103,6 +108,93 @@ def _frozen_report(
     )
 
 
+def _has_fillable_plan(report: dict) -> bool:
+    """Whether any plan in the report is offered for paper execution.
+
+    Only reports carrying an ``execution_plan_pending`` (or already
+    executable) plan are worth re-matching; a blocked report produces
+    rejections, not orders, and re-scanning it every day would just pile up
+    noise.
+    """
+
+    plans = report.get("execution_plans")
+    if not isinstance(plans, list):
+        return False
+    return any(
+        isinstance(entry, dict) and plan_is_fillable(entry.get("plan") or {})
+        for entry in plans
+    )
+
+
+def _collect_carryover(
+    run_root: Path,
+    calendar: TradingCalendar,
+    day: date,
+    *,
+    sessions: tuple[str, ...] = ("preopen", "intraday"),
+) -> list[tuple[str, str, dict]]:
+    """Past days' reports whose pending plans never got their evening round.
+
+    Scans the last ``CARRYOVER_LOOKBACK_DAYS`` trade days before ``day`` and
+    keeps, per day and session, the newest report that still carries a
+    fillable plan.  Matching happens at each report's own close, so nothing
+    here adds hindsight; duplicates are refused by ``already_filled`` in the
+    broker, never doubled.
+    """
+
+    carryover: list[tuple[str, str, dict]] = []
+    cursor = day
+    for _ in range(CARRYOVER_LOOKBACK_DAYS):
+        previous = calendar.previous_trade_date(cursor)
+        if previous is None:
+            break
+        cursor = previous
+        for session in sessions:
+            report, hash_warning = _frozen_report(
+                run_root, previous.isoformat(), session
+            )
+            if hash_warning:
+                # The sidecar warning travels with the round like any other
+                # unverified report; a bad hash raises instead of slipping in.
+                continue
+            if report is not None and _has_fillable_plan(report):
+                carryover.append((previous.isoformat(), session, report))
+    return carryover
+
+
+def _load_position_profiles(
+    store: DuckDBStore, *, account_id: str
+) -> dict[str, dict[str, str]]:
+    """Persisted position files (P1-1 TODO:303) from the same store.
+
+    Settlement refuses a held symbol with no stated stop, so the round reads
+    the profiles the heartbeat chain records.  A missing table (migration 016
+    on an old store) means no profiles, not an error.
+    """
+
+    table = store.connection.execute(
+        """SELECT COUNT(*) FROM information_schema.tables
+           WHERE table_name = 'position_profiles'"""
+    ).fetchone()
+    if not (table and table[0] == 1):
+        return {}
+    rows = store.connection.execute(
+        """SELECT symbol, thesis_id, planned_invalidation,
+                  last_action, last_action_date
+           FROM position_profiles WHERE account_id = ?""",
+        [account_id],
+    ).fetchall()
+    profiles: dict[str, dict[str, str]] = {}
+    for symbol, thesis_id, invalidation, last_action, last_action_date in rows:
+        profiles[str(symbol)] = {
+            "thesis_id": thesis_id,
+            "planned_invalidation": invalidation,
+            "last_action": last_action,
+            "last_action_date": last_action_date,
+        }
+    return profiles
+
+
 def _bootstrap_account(
     store: DuckDBStore,
     calendar: TradingCalendar,
@@ -147,10 +239,6 @@ def main(argv: list[str] | None = None) -> int:
             reports[session] = report
             if hash_warning:
                 unverified.append(hash_warning)
-    if not reports and args.bootstrap_starting_cash is None:
-        print(f"paper round blocked: no frozen report for {day}", file=sys.stderr)
-        return 1
-
     app = load_config(root)
     database = app.storage.database
     # The fee caliber lives on the portfolio binding (automation.local.yaml),
@@ -213,6 +301,11 @@ def main(argv: list[str] | None = None) -> int:
                 unverified.append(previous_hash_warning)
             if previous_report is not None:
                 previous_close = (previous_day.isoformat(), previous_report)
+        carryover = _collect_carryover(run_root, calendar, day)
+        if not reports and not carryover and args.bootstrap_starting_cash is None:
+            print(f"paper round blocked: no frozen report for {day}", file=sys.stderr)
+            return 1
+        position_profiles = _load_position_profiles(store, account_id=PAPER_ACCOUNT_ID)
         result = (
             run_paper_round(
                 store=store,
@@ -224,8 +317,10 @@ def main(argv: list[str] | None = None) -> int:
                 max_positions=args.max_positions,
                 now=snapshot_at,
                 adjust=args.adjust,
+                position_profiles=position_profiles,
+                carryover=carryover,
             )
-            if reports
+            if reports or carryover
             else None
         )
 

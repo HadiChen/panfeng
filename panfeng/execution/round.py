@@ -369,6 +369,7 @@ def run_paper_round(
     adjust: str = "forward",
     position_profiles: Mapping[str, Mapping[str, Any]] | None = None,
     paper_account_ids: frozenset[str] = frozenset({PAPER_ACCOUNT_ID}),
+    carryover: Sequence[tuple[str, str, Mapping[str, Any]]] | None = None,
 ) -> PaperRoundResult:
     """Run one paper execution round for ``trade_date``.
 
@@ -379,6 +380,17 @@ def run_paper_round(
     reconciling it today would either double-count plans that have not had
     their turn, or invent fills for them.  ``previous_close`` is the previous
     trading day's close report paired with its date.
+
+    ``carryover`` is the rescue lane for pending plans whose own evening round
+    never ran (2026-12-18/12-21: the envelope outage killed the close
+    automation and the evening paper round with it).  Each entry is
+    ``(trade_date, session, report)`` for an earlier day's preopen/intraday
+    report that still carries a fillable ``execution_plan_pending``.  Such a
+    plan was approved for its own day's close before that close happened, so
+    matching it against that day's already-frozen bar adds no hindsight -- it
+    just performs the execution that was missed.  Idempotency stays with
+    ``already_filled``: a report already absorbed by an earlier round is
+    refused, never doubled.
     """
 
     if not isinstance(store, DuckDBStore):
@@ -420,6 +432,39 @@ def run_paper_round(
 
     previous_orders: list[Any] = []
     previous_trade_date: str | None = None
+
+    # Carryover first: an older day's pending plans fill at that day's close,
+    # which precedes yesterday-close-at-today-open and today's own close.  The
+    # account view rolls forward in execution order, so cash each later batch
+    # is sized against already carries the earlier reservations.  Like
+    # ``previous_close``, no account-state cross-check: the report described
+    # the ledger as it stood then, and it has legitimately moved since --
+    # ``already_filled`` keeps a replay from doubling.
+    carryover_batches: list[Any] = []
+    carryover_reports: list[Mapping[str, Any]] = []
+    carryover_orders_by_date: dict[str, list[Any]] = {}
+    for entry_date, entry_session, entry_report in sorted(
+        carryover or [], key=lambda item: (item[0], item[1])
+    ):
+        if entry_date >= trade_date:
+            raise PaperRoundError(
+                "carryover reports must be from an earlier trade date, got "
+                f"{entry_date} for round {trade_date}"
+            )
+        carryover_reports.append(entry_report)
+        batch = build_paper_orders(
+            entry_report,
+            account=rolling,
+            policy=policy,
+            trade_date=entry_date,
+            session=entry_session,
+            created_at=created_at,
+        )
+        carryover_batches.append(batch)
+        if batch.orders:
+            carryover_orders_by_date.setdefault(entry_date, []).extend(batch.orders)
+        rolling = _state_after_reservations(rolling, batch.orders)
+
     if previous_close is not None:
         previous_trade_date, previous_report = previous_close
         # No account-state cross-check here, deliberately: the previous close
@@ -496,6 +541,43 @@ def run_paper_round(
         require_fresh_close=True,
     )
     warnings.extend(fresh_bar_warnings)
+
+    # Carryover matching: each pending day fills against its own frozen close
+    # bars.  A missing bar for that day is a refusal, never a guessed price.
+    for entry_date in sorted(carryover_orders_by_date):
+        entry_orders = carryover_orders_by_date[entry_date]
+        entry_bars, entry_bar_warnings = load_session_bars(
+            store.connection,
+            trade_date=entry_date,
+            adjust=adjust,
+            require_fresh_close=True,
+        )
+        warnings.extend(entry_bar_warnings)
+        entry_tradability = None
+        try:
+            entry_tradability = load_tradability(
+                store.connection, trade_date=entry_date
+            )
+        except Exception as error:  # noqa: BLE001 - the gate must stay visibly on.
+            warnings.append(
+                f"tradability load failed for {entry_date} ({error}); gate disabled"
+            )
+        matched = match_orders(
+            entry_orders,
+            account=running_state,
+            policy=policy,
+            bars=entry_bars,
+            trade_date=entry_date,
+            fill_basis=FILL_BASIS_CLOSE,
+            tradability=entry_tradability,
+            already_filled=known_order_ids,
+        )
+        fill_batches.append(matched)
+        running_state = _state_after(
+            running_state,
+            [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
+        )
+
     if previous_orders:
         next_open_orders = [
             order
@@ -579,6 +661,7 @@ def run_paper_round(
         prior_reports: dict[str, Mapping[str, Any]] = {}
         for report in (
             *same_day_reports.values(),
+            *carryover_reports,
             *([previous_close[1]] if previous_close is not None else []),
         ):
             report_id = report.get("report_id")
@@ -624,15 +707,16 @@ def run_paper_round(
     reconciliation = reconcile_round(
         [
             *same_day_reports.values(),
+            *carryover_reports,
             *([previous_close[1]] if previous_close is not None else []),
         ],
-        [*order_batches, *previous_orders],
+        [*carryover_batches, *order_batches, *previous_orders],
         fill_batches,
         known_transaction_ids=ledger_fill_ids,
     )
     return PaperRoundResult(
         trade_date=trade_date,
-        order_batches=tuple([*order_batches, *previous_orders]),
+        order_batches=tuple([*carryover_batches, *order_batches, *previous_orders]),
         fill_batches=tuple(fill_batches),
         receipt=receipt,
         pnl=pnl,
