@@ -145,6 +145,21 @@ export const handlers = [
       { status: 404 },
     ),
   ),
+  http.get("*/api/v2/account/lots", () =>
+    HttpResponse.json({ row_count: 0, truncated: false, lots: [] }),
+  ),
+  http.get("*/api/v2/account/transactions", () =>
+    HttpResponse.json({ row_count: 0, truncated: false, transactions: [] }),
+  ),
+  http.get("*/api/v2/market/daily-bars/*", () =>
+    HttpResponse.json({
+      thscode: "",
+      table: "daily_bars",
+      row_count: 0,
+      truncated: false,
+      bars: [],
+    }),
+  ),
   http.get("*/api/v2/reviews/mfe-mae", () =>
     HttpResponse.json({
       window: { from: null, to: null },

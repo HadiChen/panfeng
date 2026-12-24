@@ -17,6 +17,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from panfeng.dashboard.account_api import AccountQueryService  # noqa: E402
 from panfeng.dashboard.api import create_dashboard_app  # noqa: E402
 from panfeng.dashboard.config import DashboardConfig  # noqa: E402
 from panfeng.dashboard.decision_api import (  # noqa: E402
@@ -378,6 +379,158 @@ def build_decision_artifacts(root: Path) -> None:
         )
 
 
+PAPER_ROUND_ARTIFACT = {
+    "schema_version": 1,
+    "research_only": True,
+    "trade_date": "2026-09-04",
+    "session_clock": "close",
+    "fill_batches": [
+        {
+            "trade_date": "2026-09-04",
+            "fills": [
+                {
+                    "fill_id": "pf-e2e-1",
+                    "symbol": "600460.SH",
+                    "side": "buy",
+                    "quantity": 500,
+                    "price": "20.02",
+                    "gross": "10010.00",
+                    "fee": "5",
+                    "executed_at": "2026-09-04T14:57:00+08:00",
+                    "fill_basis": "close",
+                }
+            ],
+            "rejections": [],
+        }
+    ],
+    "reconciliation": {
+        "consistent": True,
+        "counts": {
+            "executed": 1,
+            "fills": 1,
+            "orders": 2,
+            "plans_actionable": 3,
+            "refused": 1,
+            "replayed": 0,
+            "violations": 0,
+        },
+        "refused": [
+            {
+                "symbol": "000426.SZ",
+                "action_type": "open",
+                "stage": "match",
+                "reason_code": "price_above_entry_band",
+                "report_id": "2026-09-04-intraday-e2e",
+            }
+        ],
+        "violations": [],
+    },
+    "warnings": [],
+}
+
+
+def build_paper_account_fixture(
+    connection: duckdb.DuckDBPyConnection, decision_root: Path
+) -> None:
+    """Seed paper account tables + one paper round artifact for the /paper E2E."""
+    connection.execute(
+        """
+        CREATE TABLE holding_accounts (
+            account_id VARCHAR, starting_cash DECIMAL(18,6),
+            cash_available DECIMAL(18,6), cash_reserved DECIMAL(18,6),
+            total_equity DECIMAL(18,6), risk_budget DECIMAL(18,6),
+            used_risk_budget DECIMAL(18,6), snapshot_at TIMESTAMP WITH TIME ZONE,
+            version BIGINT, reconciliation_status VARCHAR
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO holding_accounts VALUES (
+            'paper-account-001', 100000, 90000, 5000, 101000, 2000, 300,
+            '2026-09-04T15:05:00+08:00', 3, 'reconciled'
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE position_lots (
+            lot_id VARCHAR, account_id VARCHAR, symbol VARCHAR,
+            transaction_id VARCHAR, opened_at TIMESTAMP WITH TIME ZONE,
+            opened_quantity BIGINT, remaining_quantity BIGINT,
+            cost_basis DECIMAL(18,6), available_on DATE, sellability VARCHAR,
+            role VARCHAR, holding_horizon VARCHAR, strategy_id VARCHAR,
+            status VARCHAR
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO position_lots VALUES
+            ('lot-e2e-1', 'paper-account-001', '600460.SH', 'tx-e2e-1',
+             '2026-09-04T14:57:00+08:00', 500, 500, 20.0, '2026-09-07',
+             'sellable_position', 'trading_position', 'swing_position',
+             'range_pullback', 'open'),
+            ('lot-e2e-closed', 'paper-account-001', '000426.SZ', 'tx-e2e-closed',
+             '2026-08-20T14:57:00+08:00', 100, 0, 10.0, '2026-08-21',
+             'sellable_position', 'trading_position', 'swing_position',
+             'range_pullback', 'closed'),
+            ('lot-e2e-real', 'real-ths-account-001', '600183.SH', 'tx-e2e-real',
+             '2026-08-20T14:57:00+08:00', 200, 200, 30.0, '2026-08-21',
+             'sellable_position', 'trading_position', 'swing_position',
+             'range_pullback', 'open')
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE portfolio_transactions (
+            transaction_id VARCHAR, symbol VARCHAR, side VARCHAR,
+            quantity BIGINT, price DECIMAL(18,6), executed_at TIMESTAMP WITH TIME ZONE,
+            role VARCHAR, strategy_id VARCHAR, reconciliation_source VARCHAR,
+            account_id VARCHAR, holding_horizon VARCHAR, source_action_id VARCHAR,
+            fee DECIMAL(18,6)
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO portfolio_transactions VALUES
+            ('tx-e2e-1', '600460.SH', 'buy', 500, 20.02,
+             '2026-09-04T14:57:00+08:00', 'trading_position', 'range_pullback',
+             'paper_simulation', 'paper-account-001', 'swing_position',
+             'act-e2e-1', 5),
+            ('tx-e2e-real', '601899.SH', 'buy', 100, 18.0,
+             '2026-08-20T14:57:00+08:00', 'trading_position', 'range_pullback',
+             'paper_simulation', 'real-ths-account-001', 'swing_position',
+             'act-e2e-real', 5)
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE daily_bars (
+            thscode VARCHAR, trade_date DATE, open DOUBLE, high DOUBLE,
+            low DOUBLE, close DOUBLE, volume BIGINT, turnover DOUBLE,
+            source VARCHAR, adjust VARCHAR
+        )
+        """
+    )
+    connection.execute(
+        """
+        INSERT INTO daily_bars (thscode, trade_date, open, high, low, close,
+            volume, turnover, source, adjust)
+        VALUES ('600460.SH', DATE '2026-09-04', 20.5, 21.2, 20.3, 21.0,
+            1000, 21000, 'hithink', 'forward')
+        """
+    )
+    paper_dir = decision_root / "2026-09-04-paper"
+    paper_dir.mkdir(parents=True, exist_ok=True)
+    (paper_dir / "paper_round.json").write_text(
+        json.dumps(PAPER_ROUND_ARTIFACT, ensure_ascii=False, sort_keys=True, indent=2)
+        + "\n",
+        encoding="utf-8",
+    )
+
+
 def main() -> int:
     import uvicorn
 
@@ -466,6 +619,7 @@ def main() -> int:
                     ),
                 ],
             )
+            build_paper_account_fixture(connection, decision_root)
         config = DashboardConfig(
             project_root=REPOSITORY_ROOT,
             database_path=index["path"],
@@ -479,6 +633,9 @@ def main() -> int:
                 config,
                 decision_service=DecisionProjectionService(
                     DecisionBundleStore(decision_root)
+                ),
+                account_service=AccountQueryService(
+                    index["path"], v2_reports_root=decision_root
                 ),
             ),
             host=config.host,

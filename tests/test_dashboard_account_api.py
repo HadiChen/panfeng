@@ -470,3 +470,32 @@ def test_account_endpoints_are_get_only(tmp_path):
         for method in ("post", "put", "patch", "delete"):
             response = getattr(client, method)(path)
             assert response.status_code == 405, (path, method)
+
+
+def test_account_query_service_is_thread_safe(tmp_path):
+    """共享 DuckDB 连接不可跨线程并发 execute/fetchall。
+
+    并发请求 /paper 会同时打 summary/lots/transactions；修复前会出现
+    空行或串行结果（实测混入别的查询行导致 pydantic 校验失败）。
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from panfeng.dashboard.account_api import AccountQueryService
+
+    service = AccountQueryService(_build_db(tmp_path), v2_reports_root=tmp_path)
+    try:
+
+        def call(kind: str):
+            if kind == "summary":
+                return service.summary().model_dump()
+            if kind == "lots":
+                return service.lots(limit=100).model_dump()
+            return service.transactions(limit=100).model_dump()
+
+        expected = {kind: call(kind) for kind in ("summary", "lots", "transactions")}
+        kinds = ["summary", "lots", "transactions"] * 80
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda kind: (kind, call(kind)), kinds))
+        assert all(payload == expected[kind] for kind, payload in results)
+    finally:
+        service.close()

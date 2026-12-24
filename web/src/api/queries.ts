@@ -188,6 +188,25 @@ export const dashboardQueries = {
       queryFn: ({ signal }) => dashboardApi.accountPaperRound(signal),
       ...manualRefreshOptions,
     }),
+  accountLots: () =>
+    queryOptions({
+      queryKey: ["dashboard", "account-lots"],
+      queryFn: ({ signal }) => dashboardApi.accountLots(signal),
+      ...manualRefreshOptions,
+    }),
+  accountTransactions: () =>
+    queryOptions({
+      queryKey: ["dashboard", "account-transactions"],
+      queryFn: ({ signal }) => dashboardApi.accountTransactions(signal),
+      ...manualRefreshOptions,
+    }),
+  dailyBars: (thscode: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "daily-bars", thscode],
+      queryFn: ({ signal }) => dashboardApi.dailyBars(thscode, signal),
+      enabled: Boolean(thscode),
+      ...manualRefreshOptions,
+    }),
   // 代码 → 名称目录：一次取回、页面内复用。名称来自库里的静态快照，
   // 不是行情，5 分钟内不重复拉取即可。
   symbolDirectory: () =>

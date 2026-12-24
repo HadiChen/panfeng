@@ -43,7 +43,14 @@ export type SymbolDirectoryResponse =
   components["schemas"]["SymbolDirectoryResponse"];
 export type AccountSummaryResponse =
   components["schemas"]["AccountSummaryResponse"];
+export type AccountSummaryRow = components["schemas"]["AccountSummaryRow"];
+export type LotRow = components["schemas"]["LotRow"];
+export type LotsResponse = components["schemas"]["LotsResponse"];
+export type TransactionRow = components["schemas"]["TransactionRow"];
+export type TransactionsResponse =
+  components["schemas"]["TransactionsResponse"];
 export type PaperRoundResponse = components["schemas"]["PaperRoundResponse"];
+export type BarsResponse = components["schemas"]["BarsResponse"];
 export type SourceStatusResponse =
   components["schemas"]["SourceStatusResponse"];
 

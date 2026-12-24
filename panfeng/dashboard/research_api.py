@@ -170,9 +170,19 @@ class ResearchArtifactStore:
                 raise ResearchFilterError("research trade date must be YYYY-MM-DD")
         else:
             dates = self.available_dates(root)
-            if not dates:
+            # 根目录下可能混有不含本工件的日期目录（如 factors/2026-12-14/
+            # 只有 pool-screener.json）；默认取「最新且真的带该工件」的日期，
+            # 不能因杂项文件目录把整条端点打成 404。显式指定日期仍严格校验。
+            trade_date = next(
+                (
+                    candidate
+                    for candidate in dates
+                    if (Path(root) / candidate / artifact_name).is_file()
+                ),
+                None,
+            )
+            if trade_date is None:
                 raise ResearchArtifactMissingError("research artifact not found")
-            trade_date = dates[0]
         payload = self.load_json(Path(root) / trade_date / artifact_name, Path(root))
         if not isinstance(payload, dict):
             raise ResearchArtifactInvalidError("research artifact is invalid")

@@ -12,6 +12,9 @@ export function getSelectedNavigationKey(pathname: string) {
   if (pathname === "/decisions" || pathname.startsWith("/decisions/")) {
     return "/decisions";
   }
+  if (pathname === "/paper" || pathname.startsWith("/paper/")) {
+    return "/paper";
+  }
   if (pathname === "/reviews" || pathname.startsWith("/reviews/")) {
     return "/reviews";
   }

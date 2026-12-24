@@ -520,3 +520,40 @@ def test_symbol_directory_is_empty_when_tables_are_missing(tmp_path):
 
     assert response.status_code == 200
     assert response.json() == {"count": 0, "items": []}
+
+
+def test_market_query_service_is_thread_safe(tmp_path):
+    """/paper 会并发拉多只标的日线：共享连接并发 execute/fetchall 会串结果。"""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from panfeng.dashboard.market_api import MarketQueryService
+
+    service = MarketQueryService(_build_db(tmp_path))
+    try:
+
+        def call(kind: str):
+            if kind == "daily":
+                return service.daily_bars(
+                    table="daily_bars",
+                    thscode="000426.SZ",
+                    limit=4,
+                    date_from=None,
+                    date_to=None,
+                ).model_dump()
+            if kind == "index":
+                return service.daily_bars(
+                    table="index_daily_bars",
+                    thscode="881153.TI",
+                    limit=4,
+                    date_from=None,
+                    date_to=None,
+                ).model_dump()
+            return service.indicator(thscode="000426.SZ", date_value=None).model_dump()
+
+        expected = {kind: call(kind) for kind in ("daily", "index", "indicator")}
+        kinds = ["daily", "index", "indicator"] * 80
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(lambda kind: (kind, call(kind)), kinds))
+        assert all(payload == expected[kind] for kind, payload in results)
+    finally:
+        service.close()

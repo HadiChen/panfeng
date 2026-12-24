@@ -40,6 +40,9 @@ const DecisionTimeseriesPage = lazy(() =>
 const ResearchPage = lazy(() =>
   import("../pages/ResearchPage").then((m) => ({ default: m.ResearchPage })),
 );
+const PaperPage = lazy(() =>
+  import("../pages/PaperPage").then((m) => ({ default: m.PaperPage })),
+);
 
 function RouteFallback() {
   return (
@@ -80,6 +83,7 @@ export function DashboardRouter() {
           <Route path="/data-quality" element={<DataQualityPage />} />
           <Route path="/reviews/:reviewId" element={<ReviewDetailPage />} />
           <Route path="/research" element={<ResearchPage />} />
+          <Route path="/paper" element={<PaperPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

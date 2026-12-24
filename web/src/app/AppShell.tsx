@@ -6,6 +6,7 @@ import {
   MenuOutlined,
   MenuUnfoldOutlined,
   UnorderedListOutlined,
+  WalletOutlined,
 } from "@ant-design/icons";
 import { Button, Layout, Menu, Typography } from "antd";
 import { useState } from "react";
@@ -21,6 +22,7 @@ const navigation = [
     text: "决策工作台",
     icon: <UnorderedListOutlined />,
   },
+  { itemKey: "/paper", text: "模拟盘", icon: <WalletOutlined /> },
   { itemKey: "/research", text: "策略族研究", icon: <ExperimentOutlined /> },
   { itemKey: "/data-quality", text: "数据质量", icon: <BarChartOutlined /> },
 ];

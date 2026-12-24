@@ -1,6 +1,7 @@
 import type {
   AccountSummaryResponse,
   AnomaliesResponse,
+  BarsResponse,
   CandidateDetail,
   DataQualityResponse,
   DecisionAccountSnapshot,
@@ -15,6 +16,7 @@ import type {
   EventGatesResponse,
   FactorRankingResponse,
   HealthResponse,
+  LotsResponse,
   MetaResponse,
   MfeMaeResponse,
   MlReadinessResponse,
@@ -28,6 +30,7 @@ import type {
   SourceStatusResponse,
   StopBaselineReplayResponse,
   SymbolDirectoryResponse,
+  TransactionsResponse,
   WalkForwardResponse,
 } from "./models";
 import { hasArrayField, isRecord } from "./models";
@@ -589,5 +592,38 @@ export const dashboardApi = {
       signal,
       (body) =>
         isRecord(body) && isString(body.date) && isRecord(body.artifact),
+    ),
+  accountLots: (signal?: AbortSignal) =>
+    getJson<LotsResponse>("/api/v2/account/lots", signal, (body) =>
+      Boolean(
+        isRecord(body) &&
+          isArrayOf(body.lots, (row) => isRecord(row) && isString(row.symbol)),
+      ),
+    ),
+  accountTransactions: (signal?: AbortSignal) =>
+    getJson<TransactionsResponse>(
+      "/api/v2/account/transactions",
+      signal,
+      (body) =>
+        Boolean(
+          isRecord(body) &&
+            isArrayOf(
+              body.transactions,
+              (row) => isRecord(row) && isString(row.symbol),
+            ),
+        ),
+    ),
+  // Paper 持仓的逐标的估值用：只取最近一根已冻结日线（收盘价）。
+  dailyBars: (thscode: string, signal?: AbortSignal) =>
+    getJson<BarsResponse>(
+      `/api/v2/market/daily-bars/${encodeURIComponent(thscode)}?limit=1`,
+      signal,
+      (body) =>
+        isRecord(body) &&
+        isString(body.thscode) &&
+        isArrayOf(
+          body.bars,
+          (row) => isRecord(row) && isString(row.trade_date),
+        ),
     ),
 };

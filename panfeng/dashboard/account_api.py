@@ -8,6 +8,7 @@ summary/transactions/lots/source-status/metrics 读 duckdb（只读连接，库�
 from __future__ import annotations
 
 import json
+import threading
 from datetime import date, timedelta
 from typing import Any
 
@@ -114,6 +115,11 @@ class AccountQueryService:
         *,
         v2_reports_root: Any,
     ) -> None:
+        # DuckDBPyConnection 的 execute/fetchall 共用同一结果句柄，多个
+        # FastAPI 线程并发请求会互相串行抢占结果（实测：/paper 并发拉
+        # summary+lots+transactions 时返回空行或错位行）。连接只读且查询
+        # 为本地小结果集，用锁把「execute+fetchall」串行化即可。
+        self._lock = threading.Lock()
         try:
             self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
                 str(database_path), read_only=True
@@ -129,20 +135,22 @@ class AccountQueryService:
             self._runs_repository = None
 
     def close(self) -> None:
-        if self._connection is not None:
-            self._connection.close()
-            self._connection = None
+        with self._lock:
+            if self._connection is not None:
+                self._connection.close()
+                self._connection = None
         if self._runs_repository is not None:
             self._runs_repository.close()
             self._runs_repository = None
 
     def _execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
-        if self._connection is None:
-            return []
-        try:
-            return self._connection.execute(sql, params).fetchall()
-        except duckdb.Error:
-            return []
+        with self._lock:
+            if self._connection is None:
+                return []
+            try:
+                return self._connection.execute(sql, params).fetchall()
+            except duckdb.Error:
+                return []
 
     # -- 账户 ---------------------------------------------------------------
 

@@ -110,7 +110,9 @@ test("reads the latest v2 decision bundle from the overview", async ({
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "研究总览" })).toBeVisible();
-  await expect(page.getByText("2026-09-04", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("决策包摘要").getByText("2026-09-04", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByLabel("决策状态 部分可用")).toBeVisible();
   await expect(page.getByText("不操作", { exact: true })).toBeVisible();
   await expect(

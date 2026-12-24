@@ -352,6 +352,60 @@ body {
   color: var(--amber);
 }
 
+/* ---- 模拟盘页（/paper）：账户 KPI 四列 + 撮合摘要 ---- */
+
+.overview-kpis.paper-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpi-tile strong.is-negative {
+  color: var(--down);
+}
+
+.paper-meta {
+  margin: 10px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.paper-pnl-up {
+  color: var(--up-text);
+}
+
+.paper-pnl-down {
+  color: var(--down);
+}
+
+.paper-round-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+  margin-bottom: 14px;
+}
+
+.paper-round-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.paper-round-count strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.paper-round-subhead {
+  display: block;
+  margin: 14px 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
 .overview-columns {
   display: grid;
   grid-template-columns: minmax(320px, 5fr) minmax(360px, 7fr);
@@ -1416,6 +1470,10 @@ body {
     grid-template-columns: 1fr;
   }
 
+  .overview-kpis.paper-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .overview-intro,
   .decision-hero {
     flex-direction: column;
@@ -1465,6 +1523,10 @@ body {
   }
 
   .overview-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .overview-kpis.paper-kpis {
     grid-template-columns: 1fr;
   }
 }

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import threading
 from datetime import date, timedelta
 from typing import Any
 
@@ -108,6 +109,9 @@ class MarketQueryService:
     """行情组只读查询。数据库不可用即空态，不抛错、不重试、不建表。"""
 
     def __init__(self, database_path: str | Any) -> None:
+        # 同 AccountQueryService：共享 DuckDBPyConnection 不能跨线程并发
+        # execute/fetchall（/paper 会并发拉多只标的日线），用锁串行化。
+        self._lock = threading.Lock()
         try:
             self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
                 str(database_path), read_only=True
@@ -116,18 +120,20 @@ class MarketQueryService:
             self._connection = None
 
     def close(self) -> None:
-        if self._connection is None:
-            return
-        self._connection.close()
-        self._connection = None
+        with self._lock:
+            if self._connection is None:
+                return
+            self._connection.close()
+            self._connection = None
 
     def _execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
-        if self._connection is None:
-            return []
-        try:
-            return self._connection.execute(sql, params).fetchall()
-        except duckdb.Error:
-            return []
+        with self._lock:
+            if self._connection is None:
+                return []
+            try:
+                return self._connection.execute(sql, params).fetchall()
+            except duckdb.Error:
+                return []
 
     # -- bars ---------------------------------------------------------------
 
@@ -382,17 +388,18 @@ class MarketQueryService:
             day = rows[0][0] if rows and rows[0][0] is not None else None
             if day is None:
                 return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
-        connection = self._connection
-        if connection is None:
-            return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
-        cursor = connection.execute(
-            "SELECT * FROM indicator_snapshots WHERE thscode = ? AND trade_date = ?",
-            [thscode, day],
-        )
-        rows = cursor.fetchall()
-        if not rows:
-            return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
-        columns = [desc[0] for desc in cursor.description]
+        with self._lock:
+            connection = self._connection
+            if connection is None:
+                return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
+            cursor = connection.execute(
+                "SELECT * FROM indicator_snapshots WHERE thscode = ? AND trade_date = ?",
+                [thscode, day],
+            )
+            rows = cursor.fetchall()
+            if not rows:
+                return IndicatorResponse(thscode=thscode, row_count=0, snapshot=None)
+            columns = [desc[0] for desc in cursor.description]
         return IndicatorResponse(
             thscode=thscode,
             row_count=1,

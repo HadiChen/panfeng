@@ -80,6 +80,7 @@ export const VALUE_LABELS: Record<string, string> = {
   ma20_support_reclaim: "MA20 支撑收复",
   trend_reclaim_vwap: "趋势收复 VWAP",
   breakout_follow: "突破跟随",
+  range_pullback: "区间回踩",
   temporary_exit_watch: "临时离场观察",
   watch_or_reject: "观察或剔除",
 
@@ -235,6 +236,11 @@ export const VALUE_LABELS: Record<string, string> = {
   sector_intraday_probe_missing: "缺板块盘中探测",
   sector_retreat: "板块退潮",
   not_synchronized: "未同步",
+  // 模拟盘撮合/账户状态
+  reconciled: "已对账",
+  price_above_entry_band: "价格高于进场带",
+  max_positions_exceeded: "超过最大持仓数",
+  plan_not_executable: "计划不可执行",
 
   // 2026-11-28 补全：setup_evaluator 的必需字段名 / 条件名。
   // 这些是 reason_codes 的后缀，缺了就会在界面上原样冒英文。

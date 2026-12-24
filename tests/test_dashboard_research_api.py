@@ -788,6 +788,23 @@ def test_factor_ranking_missing_date_is_404_not_empty_shell(tmp_path):
     assert response.json()["error"]["code"] == "artifact_missing"
 
 
+def test_factor_ranking_skips_newer_date_dir_without_artifact(tmp_path):
+    client, paths = _build(tmp_path)
+    stray = paths["factor"].parent / "2026-12-14"
+    stray.mkdir()
+    (stray / "pool-screener.json").write_text('{"ok": true}', encoding="utf-8")
+
+    response = client.get("/api/v2/research/factor-ranking")
+
+    assert response.status_code == 200
+    assert response.json()["as_of_date"] == FACTOR_DATE
+    explicit = client.get(
+        "/api/v2/research/factor-ranking", params={"date": "2026-12-14"}
+    )
+    assert explicit.status_code == 404
+    assert explicit.json()["error"]["code"] == "artifact_missing"
+
+
 def test_rotation_ranking_rejects_tampered_sidecar_digest(tmp_path):
     client, paths = _build(tmp_path)
     paths["rotation"].with_name("industry-ranking.json.sha256").write_text(
