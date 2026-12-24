@@ -262,6 +262,7 @@ describe("PaperPage", () => {
     expect(screen.getByText("58,596")).toBeInTheDocument();
     expect(screen.getByText("冻结 10,000")).toBeInTheDocument();
     expect(screen.getByText("769 / 2,000")).toBeInTheDocument();
+    expect(screen.getByText("已占用 / 每笔最大亏损额")).toBeInTheDocument();
     expect(screen.getByText(/已对账/)).toBeInTheDocument();
     expect(screen.getByText(/2026-12-24 18:04:50/)).toBeInTheDocument();
   });

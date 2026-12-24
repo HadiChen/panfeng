@@ -255,6 +255,10 @@ class PaperAccountState:
     used_risk_budget: Decimal
     max_positions: int
     positions: Mapping[str, PositionState] = field(default_factory=dict)
+    # 同轮多批次滚动（补扫各日 pending / preopen+intraday）时，前一批已下单
+    # 新开仓但撮合尚未发生，positions 里还没有真实持仓数量；仅按 total_quantity>0
+    # 统计槽位会让下一批重新看见空槽 → 跨批次超开。这里显式记录已预留槽位的标的。
+    reserved_open_symbols: frozenset[str] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "account_id", _text(self.account_id, "account_id"))
@@ -280,6 +284,9 @@ class PaperAccountState:
         for symbol, position in self.positions.items():
             if not isinstance(position, PositionState) or position.symbol != symbol:
                 raise ValueError("positions must map symbol -> PositionState")
+        for symbol in self.reserved_open_symbols:
+            if not isinstance(symbol, str) or not symbol.strip():
+                raise ValueError("reserved_open_symbols must be non-empty strings")
 
     @property
     def spendable_cash(self) -> Decimal:
@@ -300,8 +307,14 @@ class PaperAccountState:
         )
 
     @property
+    def slot_symbols(self) -> frozenset[str]:
+        """已占槽位的标的：真实持仓 ∪ 同轮前批次已预留的新开仓。"""
+
+        return self.held_symbols | self.reserved_open_symbols
+
+    @property
     def open_slots(self) -> int:
-        return max(0, self.max_positions - len(self.held_symbols))
+        return max(0, self.max_positions - len(self.slot_symbols))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -311,6 +324,7 @@ class PaperAccountState:
             "risk_budget": _money(self.risk_budget),
             "used_risk_budget": _money(self.used_risk_budget),
             "max_positions": self.max_positions,
+            "reserved_open_symbols": sorted(self.reserved_open_symbols),
             "positions": [position.to_dict() for position in self.positions.values()],
         }
 
@@ -853,7 +867,7 @@ def build_paper_orders(
 
         risk_amount: Decimal | None = None
         cash_impact: Decimal = Decimal("0")
-        opens_new_slot = side == "buy" and symbol not in account.held_symbols
+        opens_new_slot = side == "buy" and symbol not in account.slot_symbols
 
         if side == "buy":
             if band is None:

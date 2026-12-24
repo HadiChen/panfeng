@@ -254,17 +254,9 @@ def _state_after_reservations(
         for order in orders
         if order.side == "buy" and order.intent == "open"
     }
-    positions = dict(state.positions)
-    for symbol in opened:
-        # A symbol opened by an earlier batch already occupies a slot; an
-        # existing position keeps its state untouched.
-        if symbol not in positions:
-            positions[symbol] = PositionState(
-                symbol=symbol,
-                total_quantity=0,
-                sellable_quantity=0,
-                locked_quantity=0,
-            )
+    # 新开仓占住槽位。不能靠往 positions 塞 total_quantity=0 的条目——held_symbols
+    # 只统计 total_quantity>0，那样下一批仍会看到空槽，跨批次超开（2026-12-24：
+    # 补扫 12-17 三笔 + 12-21 一笔，4 只持仓越过 max_positions=3）。
     return PaperAccountState(
         account_id=state.account_id,
         cash_available=state.cash_available + spent,
@@ -272,7 +264,8 @@ def _state_after_reservations(
         risk_budget=state.risk_budget,
         used_risk_budget=state.used_risk_budget + risk_used,
         max_positions=state.max_positions,
-        positions=positions,
+        positions=state.positions,
+        reserved_open_symbols=state.reserved_open_symbols | opened,
     )
 
 

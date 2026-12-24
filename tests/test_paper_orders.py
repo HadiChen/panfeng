@@ -733,3 +733,33 @@ def test_a_report_where_nothing_is_tradable_yields_an_empty_batch() -> None:
     assert batch.orders == ()
     assert batch.rejections == ()
     json.dumps(batch.to_dict(), ensure_ascii=False, allow_nan=False)
+
+
+def test_slots_reserved_by_an_earlier_batch_are_not_reopened() -> None:
+    """同轮多批次（补扫各日 pending / preopen+intraday）共用一个持仓数上限。
+
+    2026-12-24 补扫 12-17 三笔 + 12-21 一笔：每笔各自按空槽计算，落账后
+    模拟盘出现 4 只持仓而 max_positions=3。前一批新开仓的 symbol 必须占住
+    槽位，即使它还没有真实持仓数量（撮合尚未发生）。
+    """
+    from panfeng.execution.round import _state_after_reservations
+
+    account = _account(max_positions=3)
+    first = _build(
+        _report(
+            _plan("600018.SH"),
+            _plan("601000.SH"),
+            _plan("601225.SH"),
+        ),
+        account=account,
+    )
+    assert len(first.orders) == 3
+
+    rolled = _state_after_reservations(account, first.orders)
+    assert rolled.open_slots == 0
+
+    second = _build(_report(_plan("601919.SH")), account=rolled)
+    assert second.orders == ()
+    assert [item.reason_code for item in second.rejections] == [
+        "max_positions_exceeded"
+    ]

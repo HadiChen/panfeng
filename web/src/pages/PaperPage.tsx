@@ -338,7 +338,7 @@ function AccountSection({ account }: { account: AccountSummaryRow }) {
             {formatAmount(finiteNumber(account.used_risk_budget))} /{" "}
             {formatAmount(finiteNumber(account.risk_budget))}
           </strong>
-          <span className="kpi-note">已用 / 单笔上限</span>
+          <span className="kpi-note">已占用 / 每笔最大亏损额</span>
         </div>
       </section>
       <p className="paper-meta">
