@@ -912,3 +912,10 @@ def test_frozen_report_expands_payload_only_shape(tmp_path):
     assert expanded["strategy_candidates"] == []
     assert expanded["execution_plans"] == []
     assert expanded["payload"] == payload
+
+
+def test_paper_round_cli_default_max_positions_is_six() -> None:
+    """2026-12-24 授权：默认最大持仓数 3 → 6（保留 4 只持仓 + 2 个空槽）。"""
+    from tools.paper_round import parse_args
+
+    assert parse_args(["--date", "2026-12-24"]).max_positions == 6

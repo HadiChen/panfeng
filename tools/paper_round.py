@@ -52,7 +52,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--date", default=None, help="trade date, ISO (default: today, Beijing)"
     )
     parser.add_argument("--root", default=None)
-    parser.add_argument("--max-positions", type=int, default=3)
+    # 2026-12-24 老大授权：最大持仓数 3 → 6（原 12-17 补扫曾因槽位串批 bug 超到
+    # 4 只，修复后保留 4 只，上限放开到 6 留 2 个空槽）。
+    parser.add_argument("--max-positions", type=int, default=6)
     parser.add_argument(
         "--adjust",
         default="forward",
