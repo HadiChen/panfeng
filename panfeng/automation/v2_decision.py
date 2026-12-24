@@ -371,6 +371,7 @@ def run_v2_decision(
     correlation_by_symbol: Mapping[str, str] | None = None,
     previous_position_states: Mapping[str, str] | None = None,
     tradability: Mapping[str, TradabilityEvidence] | None = None,
+    stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> V2DecisionResult:
     """Run the v2 decision from a frozen signal-input artifact.
 
@@ -414,6 +415,7 @@ def run_v2_decision(
             tradability=tradability,
             market_state=market_state,
             sector_state=sector_state,
+            stop_rulings=stop_rulings,
         )
         v2_payload = v2_result.bundle.to_dict()
         position_actions = v2_payload.get("position_actions", [])

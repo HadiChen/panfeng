@@ -54,6 +54,7 @@ describe("OverviewPage", () => {
               cash_reserved: 10000,
               total_equity: 100500,
               risk_budget: 2000,
+              total_risk_budget: 3000,
               used_risk_budget: 0,
               snapshot_at: null,
               version: 2,
@@ -117,6 +118,7 @@ describe("OverviewPage", () => {
     const section = await screen.findByLabelText("研究族运行状态");
     expect(section).toBeInTheDocument();
     expect(await screen.findByText("100500")).toBeInTheDocument();
+    expect(screen.getByText(/总风险帽 3000/)).toBeInTheDocument();
     expect(screen.getByText("53.39%")).toBeInTheDocument();
     expect(screen.getByText("1/2")).toBeInTheDocument();
     expect(screen.getByText("对账一致")).toBeInTheDocument();

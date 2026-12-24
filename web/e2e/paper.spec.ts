@@ -33,10 +33,14 @@ test("paper page shows account, positions, transactions and latest round", async
   await expect(page.getByRole("heading", { name: "模拟盘" })).toBeVisible();
   // 账户概览：总权益 101,000 / 累计盈亏 +1,000（+1.00%）/ 可用现金 90,000。
   await expect(page.getByText("101,000", { exact: true })).toBeVisible();
+  await expect(page.getByText("起始资金 100,000 · 峰值 102,000")).toBeVisible();
   await expect(page.getByText("+1,000", { exact: true })).toBeVisible();
-  await expect(page.getByText(/\+1\.00% · 权益/)).toBeVisible();
+  await expect(page.getByText(/\+1\.00% · 回撤 0\.98%/)).toBeVisible();
   await expect(page.getByText("90,000", { exact: true })).toBeVisible();
-  await expect(page.getByText("300 / 2,000")).toBeVisible();
+  await expect(page.getByText("300 / 3,000")).toBeVisible();
+  await expect(
+    page.getByText("已占用 / 总风险帽 · 单笔上限 2,000"),
+  ).toBeVisible();
   await expect(page.getByText(/已对账/)).toBeVisible();
 
   // 持仓：只展示 paper 账户的 open 批次，带最新收盘/市值/浮盈。

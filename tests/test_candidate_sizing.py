@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from panfeng.automation.v2_pipeline import _size_candidate
 
 
@@ -34,26 +36,39 @@ def test_a_candidate_is_sized_by_per_share_risk():
 
 
 def test_the_lot_is_rounded_to_a_round_lot():
-    """每股风险 3 元、预算 1000 → 333 股 → 取整到 300 股。"""
-    candidate = _candidate(price=10.0, invalidation=7.0)
+    """每股风险 0.7 元、预算 1000 → 1428 股 → 取整到 1400 股（止损距离 7%≤10%）。"""
+    candidate = _candidate(price=10.0, invalidation=9.3)
     _size_candidate(
         candidate, risk_budget=Decimal("1000"), available_cash=Decimal("50000")
     )
 
-    assert candidate["desired_quantity"] == 300
+    assert candidate["desired_quantity"] == 1400
 
 
 def test_a_further_invalidation_means_a_smaller_lot():
     """失效位越远，每股风险越大，仓位越小 —— 这正是按风险定仓的意义。"""
-    near = _candidate(price=10.0, invalidation=9.0)
-    far = _candidate(price=10.0, invalidation=8.0)
+    near = _candidate(price=10.0, invalidation=9.2)
+    far = _candidate(price=10.0, invalidation=9.0)
     for item in (near, far):
         _size_candidate(
             item, risk_budget=Decimal("1000"), available_cash=Decimal("50000")
         )
 
-    assert near["desired_quantity"] == 1000
-    assert far["desired_quantity"] == 500
+    assert near["desired_quantity"] == 1200
+    assert far["desired_quantity"] == 1000
+
+
+def test_stop_distance_beyond_ten_percent_rejects_sizing():
+    """2026-12-25 止损上限：结构止损距离超过成本 10% 的候选不定仓、直接拒绝。"""
+    candidate = _candidate(price=10.0, invalidation=8.8)
+    _size_candidate(
+        candidate, risk_budget=Decimal("1000"), available_cash=Decimal("50000")
+    )
+
+    assert "desired_quantity" not in candidate
+    assert candidate["stop_distance_rejected"] is True
+    assert candidate["stop_distance_ratio"] == pytest.approx(0.12)
+    assert candidate["risk_sizing_rejection"] == "stop_distance_exceeds_limit"
 
 
 def test_cash_caps_the_size():

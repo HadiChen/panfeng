@@ -10,11 +10,13 @@ export interface components {
       account_id: string;
       cash_available: number | null;
       cash_reserved: number | null;
+      peak_equity?: number | null;
       reconciliation_status: string | null;
       risk_budget: number | null;
       snapshot_at: string | null;
       starting_cash: number | null;
       total_equity: number | null;
+      total_risk_budget?: number | null;
       used_risk_budget: number | null;
       version: number | null;
     };

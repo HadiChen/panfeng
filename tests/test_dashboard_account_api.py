@@ -29,17 +29,18 @@ def _build_db(tmp_path: Path) -> Path:
             cash_available DECIMAL(18,6), cash_reserved DECIMAL(18,6),
             total_equity DECIMAL(18,6), risk_budget DECIMAL(18,6),
             used_risk_budget DECIMAL(18,6), snapshot_at TIMESTAMP WITH TIME ZONE,
-            version BIGINT, reconciliation_status VARCHAR, content_hash VARCHAR
+            version BIGINT, reconciliation_status VARCHAR, content_hash VARCHAR,
+            peak_equity DECIMAL(18,6), total_risk_budget DECIMAL(18,6)
         )
         """
     )
     con.execute(
         """
         INSERT INTO holding_accounts VALUES
-            ('paper-account-001', 100000, 100000, 10000, 100000, 2000, 0,
-             '2026-10-30T15:05:00+08', 2, 'reconciled', 'sha256:a'),
+            ('paper-account-001', 100000, 100000, 10000, 100000, 1000, 0,
+             '2026-10-30T15:05:00+08', 2, 'reconciled', 'sha256:a', 100000, 3000),
             ('real-ths-account-001', 500000, 500000, 0, 500000, 0, 0,
-             '2026-10-30T15:05:00+08', 1, 'ledger-only', 'sha256:b')
+             '2026-10-30T15:05:00+08', 1, 'ledger-only', 'sha256:b', 500000, 0)
         """
     )
 
@@ -259,7 +260,9 @@ def test_account_summary_returns_all_accounts(tmp_path):
     assert ids == {"paper-account-001", "real-ths-account-001"}
     paper = next(r for r in body["accounts"] if r["account_id"] == "paper-account-001")
     assert paper["starting_cash"] == 100000
-    assert paper["risk_budget"] == 2000
+    assert paper["risk_budget"] == 1000
+    assert paper["total_risk_budget"] == 3000
+    assert paper["peak_equity"] == 100000
     assert paper["reconciliation_status"] == "reconciled"
 
 

@@ -47,6 +47,17 @@
             ],
             "title": "Cash Reserved"
           },
+          "peak_equity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Equity"
+          },
           "reconciliation_status": {
             "anyOf": [
               {
@@ -102,6 +113,17 @@
               }
             ],
             "title": "Total Equity"
+          },
+          "total_risk_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Risk Budget"
           },
           "used_risk_budget": {
             "anyOf": [

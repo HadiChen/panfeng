@@ -601,6 +601,30 @@ def test_binding_rejects_a_non_positive_max_staleness(bad: object):
         )
 
 
+def test_binding_defaults_drawdown_circuit_breaker_to_off():
+    parsed = parse_portfolio_binding(_raw_binding(), sector_by_symbol={})
+    assert parsed is not None
+
+    assert parsed.drawdown_circuit_breaker is False
+
+
+def test_binding_accepts_drawdown_circuit_breaker_switch():
+    raw = _raw_binding()
+    raw["drawdown_circuit_breaker"] = True
+    parsed = parse_portfolio_binding(raw, sector_by_symbol={})
+    assert parsed is not None
+
+    assert parsed.drawdown_circuit_breaker is True
+
+
+@pytest.mark.parametrize("bad", ["true", 1, None, "yes"])
+def test_binding_rejects_non_boolean_drawdown_circuit_breaker(bad: object):
+    raw = _raw_binding()
+    raw["drawdown_circuit_breaker"] = bad
+    with pytest.raises(ValueError, match="drawdown_circuit_breaker"):
+        parse_portfolio_binding(raw, sector_by_symbol={})
+
+
 # --------------------------------------------------------------------------- #
 # End to end: the resolved trio actually drives the pipeline
 # --------------------------------------------------------------------------- #

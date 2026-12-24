@@ -76,7 +76,7 @@ def test_a_quiet_day_projects_to_no_final_actions():
 
 
 def test_only_intended_actions_reach_the_envelope():
-    rows = [_row("starter_entry", symbol=f"60000{i}.SH") for i in range(3)]
+    rows = [_row("starter_entry", symbol=f"60000{i}.SH") for i in range(MAX_ACTIONS)]
     rows += [_row(NO_ACTION, symbol=f"60010{i}.SH") for i in range(5)]
 
     projected = _final_actions(rows)

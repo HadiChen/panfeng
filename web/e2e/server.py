@@ -439,7 +439,8 @@ def build_paper_account_fixture(
             account_id VARCHAR, starting_cash DECIMAL(18,6),
             cash_available DECIMAL(18,6), cash_reserved DECIMAL(18,6),
             total_equity DECIMAL(18,6), risk_budget DECIMAL(18,6),
-            used_risk_budget DECIMAL(18,6), snapshot_at TIMESTAMP WITH TIME ZONE,
+            total_risk_budget DECIMAL(18,6), used_risk_budget DECIMAL(18,6),
+            peak_equity DECIMAL(18,6), snapshot_at TIMESTAMP WITH TIME ZONE,
             version BIGINT, reconciliation_status VARCHAR
         )
         """
@@ -447,8 +448,8 @@ def build_paper_account_fixture(
     connection.execute(
         """
         INSERT INTO holding_accounts VALUES (
-            'paper-account-001', 100000, 90000, 5000, 101000, 2000, 300,
-            '2026-09-04T15:05:00+08:00', 3, 'reconciled'
+            'paper-account-001', 100000, 90000, 5000, 101000, 2000, 3000, 300,
+            102000, '2026-09-04T15:05:00+08:00', 3, 'reconciled'
         )
         """
     )

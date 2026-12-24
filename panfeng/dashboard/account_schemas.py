@@ -15,7 +15,9 @@ class AccountSummaryRow(BaseModel):
     cash_reserved: float | None
     total_equity: float | None
     risk_budget: float | None
+    total_risk_budget: float | None = None
     used_risk_budget: float | None
+    peak_equity: float | None = None
     snapshot_at: datetime | None
     version: int | None
     reconciliation_status: str | None

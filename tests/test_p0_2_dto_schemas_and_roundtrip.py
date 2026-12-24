@@ -547,7 +547,9 @@ def test_holding_account_round_trip_and_byte_compatible_to_dict() -> None:
         "cash_reserved": "1500",
         "total_equity": "100250.25",
         "risk_budget": "10000",
+        "total_risk_budget": "10000",
         "used_risk_budget": "3000",
+        "peak_equity": "100250.25",
         "snapshot_at": "2026-09-22T07:00:00+00:00",
         "version": 3,
         "reconciliation_status": "reconciled",
@@ -578,8 +580,10 @@ def test_holding_account_schema_and_counterexamples() -> None:
         variant(cash_available=Decimal("-1"))
     with pytest.raises(ValueError):  # reserved 不得超过 available
         variant(cash_reserved=Decimal("99999"))
-    with pytest.raises(ValueError):  # used_risk_budget 不得超过 risk_budget
-        variant(used_risk_budget=Decimal("10001"))
+    with pytest.raises(ValueError):  # total_risk_budget 非负
+        variant(total_risk_budget=Decimal("-1"))
+    with pytest.raises(ValueError):  # peak_equity 不得低于当前权益
+        variant(peak_equity=Decimal("1"))
     with pytest.raises(ValueError):  # 金额拒绝 float（精确数量域）
         variant(starting_cash=100000.5)
     with pytest.raises(ValueError):  # 金额须有限

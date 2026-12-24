@@ -763,3 +763,97 @@ def test_slots_reserved_by_an_earlier_batch_are_not_reopened() -> None:
     assert [item.reason_code for item in second.rejections] == [
         "max_positions_exceeded"
     ]
+
+
+def test_single_trade_cap_is_distinct_from_total_risk_cap() -> None:
+    """两层预算：单笔 1000（权益×1%）、总帽 3000（权益×3%）。
+
+    单笔最坏亏损 1050 > 1000 → 拒 ``risk_budget_exceeded``，即使总帽余量 3000 还很宽。
+    """
+    account = PaperAccountState(
+        account_id="paper-account-001",
+        cash_available=Decimal("100000"),
+        cash_reserved=Decimal("10000"),
+        risk_budget=Decimal("1000"),
+        total_risk_budget=Decimal("3000"),
+        used_risk_budget=Decimal("0"),
+        max_positions=3,
+    )
+    batch = _build(_report(_plan("000426.SZ", invalidation=8.4)), account=account)
+
+    assert batch.orders == ()
+    assert [item.reason_code for item in batch.rejections] == ["risk_budget_exceeded"]
+    detail = batch.rejections[0].detail
+    assert detail["risk_amount"] == Decimal("1050.0")
+    assert detail["single_trade_remaining"] == Decimal("1000")
+    assert detail["total_risk_remaining"] == Decimal("3000")
+
+
+def test_total_risk_cap_refuses_even_when_each_trade_fits_single_cap() -> None:
+    """总在场风险帽跨单累计：每笔 500 都 ≤ 单笔 1000，但总帽余量只剩 700 时第二笔被拒。"""
+    account = PaperAccountState(
+        account_id="paper-account-001",
+        cash_available=Decimal("100000"),
+        cash_reserved=Decimal("10000"),
+        risk_budget=Decimal("1000"),
+        total_risk_budget=Decimal("3000"),
+        used_risk_budget=Decimal("2300"),
+        max_positions=3,
+    )
+    # 每笔 500 股 × (10.5 - 9.5) = 500 风险；总帽余量 700 → 第一笔后剩 200
+    report = _report(
+        _plan("000426.SZ", invalidation=9.5),
+        _plan("002185.SZ", invalidation=9.5),
+    )
+    batch = _build(report, account=account)
+
+    assert len(batch.orders) == 1
+    assert batch.orders[0].symbol == "000426.SZ"
+    assert [item.reason_code for item in batch.rejections] == ["risk_budget_exceeded"]
+    detail = batch.rejections[0].detail
+    assert detail["risk_amount"] == Decimal("500.0")
+    assert detail["single_trade_remaining"] == Decimal("1000")
+    assert detail["total_risk_remaining"] == Decimal("200")
+
+
+def test_drawdown_halt_refuses_buys_but_not_sells() -> None:
+    """回撤熔断触发时：买单被拒（drawdown_circuit_breaker），卖单/减仓照常出单。"""
+    account = PaperAccountState(
+        account_id="paper-account-001",
+        cash_available=Decimal("100000"),
+        cash_reserved=Decimal("10000"),
+        risk_budget=Decimal("1000"),
+        total_risk_budget=Decimal("3000"),
+        used_risk_budget=Decimal("0"),
+        max_positions=3,
+        positions={"600000.SH": PositionState("600000.SH", 500, 500, 0)},
+        buy_halted=True,
+    )
+    report = _report(
+        _plan("000426.SZ", invalidation=9.5),
+        _plan("600000.SH", action_type="exit", entry_band=None, sellable_quantity=500),
+    )
+    batch = _build(report, account=account)
+
+    assert [order.symbol for order in batch.orders] == ["600000.SH"]
+    assert batch.orders[0].side == "sell"
+    assert [item.reason_code for item in batch.rejections] == [
+        "drawdown_circuit_breaker"
+    ]
+    assert batch.rejections[0].symbol == "000426.SZ"
+    assert batch.rejections[0].detail == {"drawdown_halt": True}
+
+
+def test_total_risk_budget_defaults_to_single_cap_when_absent() -> None:
+    """旧语义 fail-closed：未给总帽时不凭空放大成 3 倍，回退为单笔预算。"""
+    state = PaperAccountState(
+        account_id="paper-account-001",
+        cash_available=Decimal("100000"),
+        cash_reserved=Decimal("10000"),
+        risk_budget=Decimal("1000"),
+        used_risk_budget=Decimal("0"),
+        max_positions=3,
+    )
+    assert state.total_risk_budget == Decimal("1000")
+    assert state.remaining_risk_budget == Decimal("1000")
+    assert state.single_trade_risk_cap == Decimal("1000")

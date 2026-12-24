@@ -919,3 +919,61 @@ def test_paper_round_cli_default_max_positions_is_six() -> None:
     from tools.paper_round import parse_args
 
     assert parse_args(["--date", "2026-12-24"]).max_positions == 6
+
+
+def test_drawdown_circuit_breaker_halts_buys_and_flag_off_allows_them(tmp_path):
+    """可选回撤熔断：峰值 100000 → 权益 85000（-15%≥10%）时开关打开拒买，关闭照常。
+
+    走完整 run_paper_round 链路验证 ``drawdown_circuit_breaker`` 参数从
+    账户峰值/权益算出 ``buy_halted`` 并传到订单层。
+    """
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        payload = {
+            "account": {
+                "account_id": PAPER,
+                "starting_cash": "85000",
+                "cash_available": "85000",
+                "cash_reserved": "10000",
+                "total_equity": "85000",
+                "risk_budget": "850",
+                "total_risk_budget": "2550",
+                "used_risk_budget": "0",
+                "peak_equity": "100000",
+                "snapshot_at": "2026-10-19T15:30:00+08:00",
+                "version": 1,
+                "reconciliation_status": "reconciled",
+            },
+            "transactions": [],
+        }
+        PortfolioRepository(store).save(
+            import_account_snapshot(payload, calendar=_calendar())
+        )
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.40",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        report = _report(f"{DAY}-preopen-x", _plan())
+        report["account_constraints"]["cash_available"] = "85000"
+        kwargs: dict[str, Any] = dict(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": report},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        halted = run_paper_round(**kwargs, drawdown_circuit_breaker=True)
+        assert halted.fills == []
+        assert [
+            rejection.reason_code
+            for batch in halted.order_batches
+            for rejection in batch.rejections
+        ] == ["drawdown_circuit_breaker"]
+
+        allowed = run_paper_round(**kwargs, drawdown_circuit_breaker=False)
+        assert len(allowed.fills) == 1

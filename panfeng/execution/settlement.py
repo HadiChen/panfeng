@@ -44,6 +44,7 @@ from panfeng.portfolio.account import (
     ImportedAccountSnapshot,
     PortfolioRepository,
 )
+from panfeng.portfolio.budget import risk_caps_for_equity
 from panfeng.portfolio.ledger import (
     LotLedger,
     PortfolioSnapshot,
@@ -325,6 +326,11 @@ def _restated_account(
         market_value += Decimal(position.total_quantity) * price
         used_risk += Decimal(position.total_quantity) * distance
 
+    total_equity = portfolio.cash_balance + market_value
+    # 2026-12-25 风险口径：每次结算按最新权益重定两层预算并滚动峰值权益。
+    # 单笔 = 权益×1%、总帽 = 权益×3% 独立于单笔；峰值只升不降（回撤熔断基准）。
+    single_budget, total_budget = risk_caps_for_equity(total_equity)
+    peak_equity = max(account.peak_equity or total_equity, total_equity)
     return HoldingAccount(
         account_id=account.account_id,
         starting_cash=account.starting_cash,
@@ -332,9 +338,11 @@ def _restated_account(
         # it from anywhere but the ledger is not an option.
         cash_available=portfolio.cash_balance,
         cash_reserved=account.cash_reserved,
-        total_equity=portfolio.cash_balance + market_value,
-        risk_budget=account.risk_budget,
+        total_equity=total_equity,
+        risk_budget=single_budget,
+        total_risk_budget=total_budget,
         used_risk_budget=used_risk,
+        peak_equity=peak_equity,
         snapshot_at=snapshot_at,
         version=account.version + 1,
         reconciliation_status=account.reconciliation_status,

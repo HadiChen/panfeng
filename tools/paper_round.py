@@ -32,6 +32,7 @@ from panfeng.execution.orders import plan_is_fillable
 from panfeng.execution.round import PaperRoundError, run_paper_round
 from panfeng.execution.settlement import SettlementError
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
+from panfeng.portfolio.budget import risk_caps_for_equity
 from panfeng.portfolio.resolution import trading_calendar_from_bars
 from panfeng.reports.decision_bundle import expand_report_sections
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -67,8 +68,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--risk-budget",
-        default="2000",
-        help="paper account risk budget for bootstrap (single-trade max loss)",
+        default=None,
+        help=(
+            "paper account single-trade risk budget for bootstrap "
+            "(default: starting cash × 1%%)"
+        ),
     )
     return parser.parse_args(argv)
 
@@ -205,7 +209,9 @@ def _bootstrap_account(
     risk_budget: Decimal,
     cash_reserved: Decimal,
     snapshot_at: datetime,
+    total_risk_budget: Decimal | None = None,
 ) -> None:
+    total_budget = risk_budget * 3 if total_risk_budget is None else total_risk_budget
     payload = {
         "account": {
             "account_id": PAPER_ACCOUNT_ID,
@@ -214,7 +220,9 @@ def _bootstrap_account(
             "cash_reserved": str(cash_reserved),
             "total_equity": str(starting_cash),
             "risk_budget": str(risk_budget),
+            "total_risk_budget": str(total_budget),
             "used_risk_budget": "0",
+            "peak_equity": str(starting_cash),
             "snapshot_at": snapshot_at.astimezone(BEIJING).isoformat(),
             "version": 1,
             "reconciliation_status": "reconciled",
@@ -252,6 +260,11 @@ def main(argv: list[str] | None = None) -> int:
         project_root=root,
     )
     policy = automation.portfolio.budget_policy if automation.portfolio else None
+    drawdown_circuit_breaker = bool(
+        automation.portfolio.drawdown_circuit_breaker
+        if automation.portfolio is not None
+        else False
+    )
     if policy is None:
         print(
             "paper round blocked: no portfolio binding in "
@@ -284,11 +297,18 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
+            starting = Decimal(args.bootstrap_starting_cash)
+            if args.risk_budget is None:
+                risk_budget, total_risk_budget = risk_caps_for_equity(starting)
+            else:
+                risk_budget = Decimal(args.risk_budget)
+                total_risk_budget = risk_budget * 3
             _bootstrap_account(
                 store,
                 calendar,
-                starting_cash=Decimal(args.bootstrap_starting_cash),
-                risk_budget=Decimal(args.risk_budget),
+                starting_cash=starting,
+                risk_budget=risk_budget,
+                total_risk_budget=total_risk_budget,
                 cash_reserved=policy.hard_risk_cash_reserve,
                 snapshot_at=snapshot_at,
             )
@@ -321,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
                 adjust=args.adjust,
                 position_profiles=position_profiles,
                 carryover=carryover,
+                drawdown_circuit_breaker=drawdown_circuit_breaker,
             )
             if reports or carryover
             else None

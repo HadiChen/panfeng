@@ -276,3 +276,73 @@ def test_stop_skipped_when_no_portfolio_binding(tmp_path: Path) -> None:
     assert result["status"] in ("completed", "degraded"), (
         f"heartbeat failed without portfolio binding: {result['status']}"
     )
+
+
+# ---------------------------------------------------------------------------
+# Test 5: exit_available stop ruling is wired into the v2 decision and becomes
+# a sellable exit plan + heartbeat final action (自动止损接执行).
+# ---------------------------------------------------------------------------
+
+
+def test_exit_available_stop_ruling_reaches_v2_exit_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from panfeng.automation import heartbeat as hb_mod
+    from panfeng.automation.heartbeat import validate_heartbeat_result
+
+    db_path = _make_db(tmp_path)
+    captured: dict[str, Any] = {}
+
+    def _fake_rulings(*args: Any, **kwargs: Any) -> dict[str, dict[str, Any]]:
+        captured.update(kwargs)
+        return {
+            HELD_SYMBOL: {
+                "position_stop_state": "confirmed_breakdown",
+                "position_action": "exit_available",
+                "stop_policy_id": f"heartbeat:{TRADE_DATE}:{HELD_SYMBOL}",
+                "add_allowed": False,
+                "t_allowed": False,
+                "role": "trading_position",
+                "strategy_id": "unassigned",
+                "executable_quantity": 500,
+                "requested_exit_quantity": 500,
+                "blocked_quantity": 0,
+                "blocked_reason": None,
+                "ledger_conflict": False,
+                "current_price": 10.0,
+            }
+        }
+
+    monkeypatch.setattr(hb_mod, "_compute_stop_rulings", _fake_rulings)
+
+    result, run_dir = _run(tmp_path, db_path=db_path, binding=_binding())
+    assert captured, "stop rulings were not computed before the v2 decision"
+    assert result["status"] == "completed", result["errors"]
+    validated = validate_heartbeat_result(result)
+
+    exit_actions = [
+        action
+        for action in validated["final_actions"]
+        if action.get("action_type") == "exit"
+    ]
+    assert len(exit_actions) == 1
+    assert HELD_SYMBOL in exit_actions[0]["action_plan_id"]
+    assert exit_actions[0]["reason_codes"] == ["execution_plan_pending"]
+
+    report_path = tmp_path / result["artifacts"]["v2_decision"]
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    payload = report.get("payload", report)
+    assert [p["symbol"] for p in payload["execution_plans"]] == [HELD_SYMBOL]
+    plan = payload["execution_plans"][0]["plan"]
+    assert (plan["action_type"], plan["order_side"], plan["size"]) == (
+        "exit",
+        "sell",
+        500,
+    )
+    assert plan["reason_codes"] == ["execution_plan_pending"]
+    synthetic = payload["strategy_candidates"][0]
+    assert synthetic["role"] == "trading_position"
+    assert synthetic["strategy_id"] == "unassigned"
+
+    holdings = json.loads((run_dir / "holdings.json").read_text(encoding="utf-8"))
+    assert holdings["holdings"][0]["position_action"] == "exit_available"

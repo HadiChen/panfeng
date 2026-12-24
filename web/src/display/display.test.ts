@@ -239,11 +239,15 @@ describe("指标词典（R-1）", () => {
       "invalidation",
       "risk_overlay",
       "risk_budget",
+      "total_risk_budget",
+      "peak_equity",
       "source_gates",
     ]) {
       expect(fieldExplanation(key), `缺少字段说明 ${key}`).toBeDefined();
     }
     expect(fieldExplanation("risk_budget")).toContain("亏损上限");
+    expect(fieldExplanation("total_risk_budget")).toContain("总风险");
+    expect(fieldExplanation("peak_equity")).toContain("峰值");
     expect(fieldExplanation("veto")).toContain("声明");
     expect(fieldExplanation("not_a_field")).toBeUndefined();
   });

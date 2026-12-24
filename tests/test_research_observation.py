@@ -494,6 +494,7 @@ def test_research_observation_failure_does_not_fail_the_heartbeat(tmp_path):
         _GENERATED_AT,
         _RUN_ID,
         _TRADE_DATE,
+        _with_action_binding,
         _with_action_row,
     )
     from panfeng.automation.heartbeat import run_heartbeat
@@ -520,6 +521,7 @@ def test_research_observation_failure_does_not_fail_the_heartbeat(tmp_path):
         generated_at=_GENERATED_AT,
         max_probe_candidates=0,
         runner=runner,
+        portfolio_binding=_with_action_binding(tmp_path),
     )
     # 决策链不受观察层污染：仍 completed 语义下的 v2 ready 与动作
     assert result["status"] == "completed"

@@ -1115,3 +1115,79 @@ def test_the_fee_the_book_books_is_the_fee_the_broker_charged(tmp_path):
         restored = PortfolioRepository(store).load(PAPER, calendar=_calendar())
 
     assert restored.portfolio.transactions[0].fee == fill.fee
+
+
+def test_settlement_restates_two_tier_caps_and_rolls_peak_equity(tmp_path):
+    """2026-12-24 风险口径：结算按最新权益重定 1%/3% 预算，峰值权益只升不降。"""
+    from decimal import ROUND_HALF_UP as _ROUND
+    from decimal import Decimal as _Decimal
+
+    fill = _buy_fill()
+    quantum = _Decimal("0.000001")
+
+    def caps(equity: _Decimal) -> tuple[_Decimal, _Decimal]:
+        return (
+            (equity * _Decimal("0.01")).quantize(quantum, rounding=_ROUND),
+            (equity * _Decimal("0.03")).quantize(quantum, rounding=_ROUND),
+        )
+
+    with DuckDBStore(tmp_path / "portfolio.duckdb") as store:
+        _bootstrap(store)
+        # 首日：按 10.30 入账后按同价重述（权益 99989.85 < 起算峰值 100000）
+        first = settle_into_store(
+            store,
+            account_id=PAPER,
+            fills=(fill,),
+            calendar=_calendar(),
+            prices={SYMBOL: BUY_CLOSE},
+            risk_per_share={SYMBOL: STOP},
+            snapshot_at=BUY_SNAPSHOT_AT,
+        )
+        first_account = (
+            PortfolioRepository(store).load(PAPER, calendar=_calendar()).account
+        )
+        # 次日：价格涨到 10.80 → 权益创新高，峰值上移
+        second = settle_into_store(
+            store,
+            account_id=PAPER,
+            fills=(),
+            calendar=_calendar(),
+            prices={SYMBOL: Decimal("10.80")},
+            risk_per_share={SYMBOL: STOP},
+            snapshot_at=HOLD_SNAPSHOT_AT,
+        )
+        second_account = (
+            PortfolioRepository(store).load(PAPER, calendar=_calendar()).account
+        )
+        # 第三日：价格跌到 9.00 → 权益缩小，峰值停在第二日高点不动
+        third = settle_into_store(
+            store,
+            account_id=PAPER,
+            fills=(),
+            calendar=_calendar(),
+            prices={SYMBOL: Decimal("9.00")},
+            risk_per_share={SYMBOL: STOP},
+            snapshot_at=SELL_SNAPSHOT_AT,
+        )
+        third_account = (
+            PortfolioRepository(store).load(PAPER, calendar=_calendar()).account
+        )
+
+    # 首日未创新高：峰值保持起算值，两层预算按当日权益派生。
+    assert first.total_equity < Decimal("100000")
+    assert first_account.peak_equity == Decimal("100000")
+    assert first_account.risk_budget == caps(first.total_equity)[0]
+    assert first_account.total_risk_budget == caps(first.total_equity)[1]
+
+    # 第二日创新高：峰值上移到新权益，预算按新权益重定。
+    assert second.total_equity > Decimal("100000")
+    assert second_account.peak_equity == second.total_equity
+    assert second_account.risk_budget == caps(second.total_equity)[0]
+    assert second_account.total_risk_budget == caps(second.total_equity)[1]
+
+    # 第三日回撤：预算随权益缩小，但峰值不回落。
+    assert third.total_equity < second.total_equity
+    assert third_account.peak_equity == second_account.peak_equity
+    assert third_account.peak_equity > third_account.total_equity
+    assert third_account.risk_budget == caps(third.total_equity)[0]
+    assert third_account.total_risk_budget == caps(third.total_equity)[1]

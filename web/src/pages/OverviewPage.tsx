@@ -60,8 +60,8 @@ function ResearchKpiSection() {
         <span className="kpi-label">Paper 账户权益</span>
         <strong>{kpiText(paper?.total_equity ?? null)}</strong>
         <span className="kpi-note">
-          可用 {kpiText(paper?.cash_available ?? null)} · 风险预算{" "}
-          {kpiText(paper?.risk_budget ?? null)}
+          可用 {kpiText(paper?.cash_available ?? null)} · 总风险帽{" "}
+          {kpiText(paper?.total_risk_budget ?? paper?.risk_budget ?? null)}
         </span>
       </div>
       <div className="kpi-tile kpi-tile--signal">

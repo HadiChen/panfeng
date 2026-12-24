@@ -13,7 +13,9 @@ const paperAccount = {
   cash_available: 58595.617,
   cash_reserved: 10000,
   total_equity: 101495.617,
+  peak_equity: 102000,
   risk_budget: 2000,
+  total_risk_budget: 3000,
   used_risk_budget: 769.343,
   snapshot_at: "2026-12-24T18:04:50.105576+08:00",
   version: 4,
@@ -261,8 +263,14 @@ describe("PaperPage", () => {
     expect(screen.getByText(/\+1\.50%/)).toBeInTheDocument();
     expect(screen.getByText("58,596")).toBeInTheDocument();
     expect(screen.getByText("冻结 10,000")).toBeInTheDocument();
-    expect(screen.getByText("769 / 2,000")).toBeInTheDocument();
-    expect(screen.getByText("已占用 / 每笔最大亏损额")).toBeInTheDocument();
+    expect(
+      screen.getByText("起始资金 100,000 · 峰值 102,000"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/回撤 0\.49%/)).toBeInTheDocument();
+    expect(screen.getByText("769 / 3,000")).toBeInTheDocument();
+    expect(
+      screen.getByText("已占用 / 总风险帽 · 单笔上限 2,000"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/已对账/)).toBeInTheDocument();
     expect(screen.getByText(/2026-12-24 18:04:50/)).toBeInTheDocument();
   });

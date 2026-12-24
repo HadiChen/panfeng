@@ -14,10 +14,16 @@ heartbeat drives.
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from test_heartbeat_automation import _HeartbeatRunner
 
 from panfeng.automation.heartbeat import run_heartbeat
+from panfeng.data.time_context import TradingCalendar
+from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
+from panfeng.portfolio.budget import BudgetPolicy
+from panfeng.portfolio.resolution import PortfolioBinding
+from panfeng.storage.duckdb_store import DuckDBStore
 
 
 _RUN_ID = "2026-08-27-close-20260827T030000000000Z"
@@ -25,7 +31,72 @@ _TRADE_DATE = "2026-08-27"
 _GENERATED_AT = datetime(2026, 8, 27, 3, tzinfo=timezone.utc)
 
 
-def _run_chain(tmp_path, **runner_kwargs):
+def _with_action_binding(tmp_path) -> PortfolioBinding:
+    """A minimal flat account snapshot + binding so sizing can produce a real plan.
+
+    Without a binding, ``_size_candidate`` is skipped, the action plan stays
+    ``portfolio_resolution_pending`` and the heartbeat envelope (which only
+    projects executable / ``execution_plan_pending`` rows) correctly drops it.
+    Callers that assert a non-empty ``final_actions`` must bind an account.
+    """
+
+    calendar = TradingCalendar(
+        {"2026-08-26": ("preopen", "intraday", "close"), _TRADE_DATE: ("close",)}
+    )
+    payload = {
+        "account": {
+            "account_id": "broker-account-001",
+            "starting_cash": "20000",
+            "cash_available": "20000",
+            "cash_reserved": "0",
+            "total_equity": "20000",
+            "risk_budget": "4000",
+            "used_risk_budget": "0",
+            "snapshot_at": "2026-08-26T15:00:00+08:00",
+            "version": 1,
+            "reconciliation_status": "reconciled",
+        },
+        "transactions": [],
+    }
+    with DuckDBStore(tmp_path / "db.duckdb") as store:
+        # resolve_run_portfolio derives the trading calendar from local bars,
+        # so the snapshot window needs at least one bar day before the run.
+        for trade_date in ("2026-08-26", _TRADE_DATE):
+            store.connection.execute(
+                """INSERT INTO daily_bars
+                (thscode, trade_date, open, high, low, close, volume, turnover,
+                 source, adjust, ingested_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, current_timestamp)""",
+                [
+                    "000426.SZ",
+                    trade_date,
+                    10.0,
+                    10.0,
+                    10.0,
+                    10.0,
+                    100,
+                    1000.0,
+                    "hithink",
+                    "none",
+                ],
+            )
+        PortfolioRepository(store).save(
+            import_account_snapshot(payload, calendar=calendar)
+        )
+    return PortfolioBinding(
+        account_id="broker-account-001",
+        budget_policy=BudgetPolicy(
+            symbol_cap=Decimal("30000"),
+            strategy_cap=Decimal("60000"),
+            sector_cap=Decimal("80000"),
+            correlation_cap=Decimal("30000"),
+            hard_risk_cash_reserve=Decimal("1000"),
+        ),
+        sector_by_symbol={},
+    )
+
+
+def _run_chain(tmp_path, *, with_binding: bool = False, **runner_kwargs):
     run_dir = tmp_path / "automation" / "2026-08-27" / _RUN_ID
     runner = _HeartbeatRunner(run_dir, **runner_kwargs)
     result = run_heartbeat(
@@ -40,6 +111,7 @@ def _run_chain(tmp_path, **runner_kwargs):
         generated_at=_GENERATED_AT,
         max_probe_candidates=0,
         runner=runner,
+        portfolio_binding=_with_action_binding(tmp_path) if with_binding else None,
     )
     return result, runner
 
@@ -78,15 +150,17 @@ def _with_action_row() -> dict:
     confirmation, via a positive MACD histogram), so ``evaluate_setup`` returns
     ``signal`` and the candidate is classified ``starter_only`` carrying an
     ``open`` action.
-    This is the only way to reach a non-``no_action`` ``final_actions`` without a
-    real account: the action is still research-only because no portfolio binding
-    exists.
+    This is the only way to reach a non-``no_action`` ``final_actions`` with a
+    bound account: the action stays research-only because the binding is a
+    replayed test account, not a live broker connection.
     """
     return {
         "code": "000426.SZ",
         "asset_type": "stock",
         "trade_date": _TRADE_DATE,
+        "market_regime": "trend",
         "close": 10.0,
+        "high_20": 10.2,  # yields the `pressure` level required for an open action plan
         "ma5": 9.9,
         "ma20": 9.95,
         "ma60": 10.5,
@@ -171,7 +245,9 @@ def test_v2_production_chain_with_action_form(tmp_path):
     action reaches ``final_actions``.  Without a real account the action cannot
     be executable, but it is a genuine v2 decision, not a v1 fallback.
     """
-    result, _ = _run_chain(tmp_path, signal_input_rows=[_with_action_row()])
+    result, _ = _run_chain(
+        tmp_path, with_binding=True, signal_input_rows=[_with_action_row()]
+    )
 
     assert result["status"] == "completed"
     assert result["decision_status"] == "ready"

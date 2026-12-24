@@ -921,6 +921,9 @@ class DuckDBStore:
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "021_rotation_family.sql"
         )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "022_risk_policy.sql"
+        )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
         self.connection.execute(

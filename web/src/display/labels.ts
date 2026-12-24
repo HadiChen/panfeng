@@ -387,7 +387,10 @@ export const FIELD_LABELS: Record<string, string> = {
   budget_used: "已用预算",
   budget_total: "预算总额",
   risk_budget: "单笔风险预算",
+  total_risk_budget: "总风险预算",
   used_risk_budget: "已用风险预算",
+  peak_equity: "峰值权益",
+  drawdown_pct: "回撤",
   total_equity: "总权益",
   starting_cash: "起始现金",
   snapshot_at: "快照时间",
@@ -771,9 +774,14 @@ export const FIELD_EXPLANATIONS: Record<string, string> = {
     "可用现金：当前可用来下单的现金余额（模拟账户实测 100,000）。",
   cash_reserved: "冻结现金：预留、不参与交易的现金（模拟账户实测 10,000）。",
   risk_budget:
-    "单笔风险预算（元）：账户允许某一笔交易最多亏损的金额上限。系统按「买入价到失效位的距离」反推可买股数——可买手数 = floor(单笔风险预算 ÷ 每股最大亏损 ÷ 每手股数)。模拟账户实测 2,000元。这不是仓位上限，是亏损上限。",
+    "单笔风险预算（元）：账户允许某一笔交易最多亏损的上限，结算时按最新权益 × 1% 重定。系统按「买入价到失效位的距离」反推可买股数。这不是仓位上限，是亏损上限。",
+  total_risk_budget:
+    "总风险预算（元）：所有在场持仓合计风险敞口的上限（权益 × 3%），独立于单笔风险预算；结算时随权益重定。",
   used_risk_budget:
-    "已用风险预算（元）：已下单 / 持仓所承担的风险敞口。剩余可动用 = 单笔风险预算 − 已用风险预算。",
+    "已用风险预算（元）：全部持仓按成本到止损距离合计承担的风险敞口；剩余 = 总风险预算 − 已用风险预算。",
+  peak_equity:
+    "峰值权益：结算滚动记录的权益高点（只升不降）；当前权益自峰值回撤 10% 会触发可选的回撤熔断。",
+  drawdown_pct: "回撤：当前总权益相对峰值权益的下降百分比。",
   sellable_quantity:
     "可卖数量：A 股 T+1，当日买入不可卖。sellable=0 时做 T 无意义。",
   locked_quantity: "锁定数量：当日买入、次日才能卖的持仓。",

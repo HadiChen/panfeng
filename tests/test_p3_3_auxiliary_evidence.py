@@ -78,10 +78,11 @@ def test_auxiliary_evidence_never_changes_final_actions(tmp_path):
     # auxiliary_evidence 只是展示件：同样的价格/风险输入加上全部辅助字段，
     # final_actions 必须逐字不变（两个完全隔离的 run 目录）。
     baseline, _ = _run_chain(
-        tmp_path / "baseline", signal_input_rows=[_with_action_row()]
+        tmp_path / "baseline", with_binding=True, signal_input_rows=[_with_action_row()]
     )
     with_aux, _ = _run_chain(
         tmp_path / "with_aux",
+        with_binding=True,
         signal_input_rows=[{**_with_action_row(), **_AUX_FIELDS}],
     )
 

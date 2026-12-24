@@ -48,7 +48,11 @@ _OPTIONAL_POLICY_KEYS = (
     "liquidity_participation_rate",
 )
 _BINDING_KEYS = ("account_id", "budget_policy")
-_BINDING_OPTIONAL_KEYS = ("max_staleness_sessions", "correlation_groups")
+_BINDING_OPTIONAL_KEYS = (
+    "max_staleness_sessions",
+    "correlation_groups",
+    "drawdown_circuit_breaker",
+)
 # A real account snapshot is a point-in-time reconciliation input, not a live
 # feed: the system never connects to a broker, so holdings drift away from the
 # snapshot the moment the user trades.  Beyond this many trading sessions the
@@ -73,6 +77,9 @@ class PortfolioBinding:
     # time before the binding refuses to ground decisions.  See the module
     # constant above for why this exists and why the default is five.
     max_staleness_sessions: int = _DEFAULT_MAX_STALENESS_SESSIONS
+    # 回撤熔断（2026-12 口径）：权益自峰值回撤达到 DRAWDOWN_HALT_RATIO 时停止新开仓，
+    # 只允许卖出/止损。默认关闭（观测为主）；打开后由 paper round 对买单拒绝。
+    drawdown_circuit_breaker: bool = False
 
     def correlation_bucket(self, symbol: str) -> str:
         """相关性桶的解析链，与敞口聚合侧（``_exposures``）严格同口径。"""
@@ -103,6 +110,8 @@ class PortfolioBinding:
             or self.max_staleness_sessions < 1
         ):
             raise ValueError("max_staleness_sessions must be a positive integer")
+        if not isinstance(self.drawdown_circuit_breaker, bool):
+            raise ValueError("drawdown_circuit_breaker must be a boolean")
         object.__setattr__(
             self, "sector_by_symbol", MappingProxyType(dict(self.sector_by_symbol))
         )
@@ -251,7 +260,16 @@ def parse_portfolio_binding(
         max_staleness_sessions=_max_staleness_sessions(
             raw.get("max_staleness_sessions", _DEFAULT_MAX_STALENESS_SESSIONS)
         ),
+        drawdown_circuit_breaker=_bool_flag(
+            raw.get("drawdown_circuit_breaker", False), "drawdown_circuit_breaker"
+        ),
     )
+
+
+def _bool_flag(value: object, field: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"portfolio {field} must be a boolean")
+    return value
 
 
 def _parse_correlation_groups(raw: object) -> dict[str, str]:

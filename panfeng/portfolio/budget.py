@@ -1,8 +1,62 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from panfeng.contracts import ActionPlan, ActionType
 from .ledger import Position
+
+# 2026-12-25 账户风险口径（老大拍板方案）：
+#   * 单笔风险预算 = 权益 × 1%（试仓再 ÷3，仍由 sizing 层 `_size_candidate` 执行）；
+#   * 总在场风险帽 = 权益 × 3%，独立于单笔——已用风险超过帽只禁止新开仓，
+#     不会把事实中的 used_risk_budget 判为非法（市值上涨会自然抬高在险额）；
+#   * 个股结构止损距离上限 = 成本 × 10%，超过的候选拒绝开仓（不截断止损）；
+#   * 回撤熔断 = 权益从峰值回落 10%（可选开启，见 PortfolioBinding）。
+SINGLE_TRADE_RISK_RATIO = Decimal("0.01")
+TOTAL_RISK_RATIO = Decimal("0.03")
+MAX_STOP_DISTANCE_RATIO = Decimal("0.10")
+DRAWDOWN_HALT_RATIO = Decimal("0.10")
+_RISK_MONEY_QUANTUM = Decimal("0.000001")
+
+
+def risk_caps_for_equity(total_equity: Decimal) -> tuple[Decimal, Decimal]:
+    """(单笔风险预算, 总在场风险帽) —— 由权益按固定比例派生，量化到列精度。"""
+
+    if isinstance(total_equity, bool) or not isinstance(total_equity, Decimal):
+        raise ValueError("total_equity must be a Decimal")
+    if total_equity < 0:
+        raise ValueError("total_equity must be non-negative")
+    single = (total_equity * SINGLE_TRADE_RISK_RATIO).quantize(
+        _RISK_MONEY_QUANTUM, rounding=ROUND_HALF_UP
+    )
+    total = (total_equity * TOTAL_RISK_RATIO).quantize(
+        _RISK_MONEY_QUANTUM, rounding=ROUND_HALF_UP
+    )
+    return single, total
+
+
+def equity_drawdown_ratio(peak_equity: Decimal, total_equity: Decimal) -> Decimal:
+    """权益自峰值的回撤比例（0 表示未回撤/创新高）。"""
+
+    if isinstance(peak_equity, bool) or not isinstance(peak_equity, Decimal):
+        raise ValueError("peak_equity must be a Decimal")
+    if isinstance(total_equity, bool) or not isinstance(total_equity, Decimal):
+        raise ValueError("total_equity must be a Decimal")
+    if peak_equity <= 0 or total_equity >= peak_equity:
+        return Decimal("0")
+    return (peak_equity - total_equity) / peak_equity
+
+
+def drawdown_halted(
+    peak_equity: Decimal,
+    total_equity: Decimal,
+    *,
+    enabled: bool,
+    threshold: Decimal = DRAWDOWN_HALT_RATIO,
+) -> bool:
+    """是否触发回撤熔断：开关开启且回撤达到阈值。"""
+
+    if not enabled:
+        return False
+    return equity_drawdown_ratio(peak_equity, total_equity) >= threshold
 
 
 @dataclass(frozen=True)

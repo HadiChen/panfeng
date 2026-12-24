@@ -124,7 +124,9 @@ def load_account_payload(connection: Any, account_id: str) -> dict[str, object]:
         """SELECT account_id, starting_cash, cash_available, cash_reserved,
                   total_equity, risk_budget, used_risk_budget,
                   CAST(snapshot_at AS VARCHAR),
-                  version, reconciliation_status
+                  version, reconciliation_status,
+                  COALESCE(peak_equity, total_equity),
+                  COALESCE(total_risk_budget, risk_budget)
            FROM holding_accounts WHERE account_id = ?""",
         [account_id],
     ).fetchone()
@@ -153,6 +155,8 @@ def load_account_payload(connection: Any, account_id: str) -> dict[str, object]:
             "snapshot_at": _timestamp_text(row[7]),
             "version": row[8],
             "reconciliation_status": row[9],
+            "peak_equity": str(row[10]),
+            "total_risk_budget": str(row[11]),
         },
         "transactions": [
             {
@@ -208,9 +212,10 @@ class PortfolioRepository:
             connection.execute(
                 """INSERT OR REPLACE INTO holding_accounts
                 (account_id, starting_cash, cash_available, cash_reserved,
-                 total_equity, risk_budget, used_risk_budget, snapshot_at,
-                 version, reconciliation_status, content_hash)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 total_equity, risk_budget, total_risk_budget, used_risk_budget,
+                 peak_equity, snapshot_at, version, reconciliation_status,
+                 content_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
                     account.account_id,
                     account.starting_cash,
@@ -218,7 +223,9 @@ class PortfolioRepository:
                     account.cash_reserved,
                     account.total_equity,
                     account.risk_budget,
+                    account.total_risk_budget,
                     account.used_risk_budget,
+                    account.peak_equity,
                     account.snapshot_at,
                     account.version,
                     account.reconciliation_status,
@@ -332,7 +339,9 @@ class PortfolioRepository:
                 """SELECT account_id, starting_cash, cash_available, cash_reserved,
                           total_equity, risk_budget, used_risk_budget,
                           CAST(snapshot_at AS VARCHAR),
-                          version, reconciliation_status, content_hash
+                          version, reconciliation_status, content_hash,
+                          COALESCE(peak_equity, total_equity),
+                          COALESCE(total_risk_budget, risk_budget)
                    FROM holding_accounts WHERE account_id = ?""",
                 [account_id],
             ),
@@ -681,7 +690,9 @@ class PortfolioRepository:
             """SELECT account_id, starting_cash, cash_available, cash_reserved,
                       total_equity, risk_budget, used_risk_budget,
                       CAST(snapshot_at AS VARCHAR), version,
-                      reconciliation_status, content_hash
+                      reconciliation_status, content_hash,
+                      COALESCE(peak_equity, total_equity),
+                      COALESCE(total_risk_budget, risk_budget)
                FROM holding_accounts WHERE account_id = ?""",
             [account.account_id],
         ).fetchone()
@@ -704,6 +715,8 @@ class PortfolioRepository:
             snapshot_at=_timestamp(existing[7], "snapshot_at"),
             version=existing_version,
             reconciliation_status=existing[9],
+            peak_equity=existing[11],
+            total_risk_budget=existing[12],
         )
         derived_existing_digest = _digest(existing_account.to_dict())
         if (
@@ -772,6 +785,8 @@ class PortfolioRepository:
 
 
 def _holding_account_from_dict(value: Mapping[str, object]) -> HoldingAccount:
+    raw_peak = value.get("peak_equity")
+    raw_total_budget = value.get("total_risk_budget")
     return HoldingAccount(
         account_id=_text(value.get("account_id"), "account_id"),
         starting_cash=_decimal(value.get("starting_cash"), "starting_cash"),
@@ -786,6 +801,12 @@ def _holding_account_from_dict(value: Mapping[str, object]) -> HoldingAccount:
         version=_positive_int(value.get("version"), "version"),
         reconciliation_status=_text(
             value.get("reconciliation_status"), "reconciliation_status"
+        ),
+        peak_equity=(None if raw_peak is None else _decimal(raw_peak, "peak_equity")),
+        total_risk_budget=(
+            None
+            if raw_total_budget is None
+            else _decimal(raw_total_budget, "total_risk_budget")
         ),
     )
 

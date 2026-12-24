@@ -104,14 +104,21 @@ def test_import_account_snapshot_rejects_cash_position_as_stock_lot_role():
         import_account_snapshot(payload, calendar=calendar())
 
 
-def test_import_account_snapshot_rejects_used_risk_above_budget():
+def test_import_account_snapshot_keeps_used_risk_above_cap_as_fact():
+    """在险额是按市价重述的事实，可以超过帽；帽只约束新开仓（不再做字段级拒绝）。
+
+    旧契约把 used_risk_budget 当“已批准额度”与 risk_budget 硬比较；市值上涨
+    会自然抬高在险额（mark - stop），结算会因此整批失败。新口径把上限留给
+    预算/下单层，账户快照如实保留事实值。
+    """
     payload = account_payload()
     account = dict(payload["account"])
     account["used_risk_budget"] = "5000"
     payload["account"] = account
 
-    with pytest.raises(ValueError, match="used_risk_budget"):
-        import_account_snapshot(payload, calendar=calendar())
+    imported = import_account_snapshot(payload, calendar=calendar())
+
+    assert imported.account.used_risk_budget == Decimal("5000")
 
 
 def test_import_account_snapshot_replays_unsorted_transactions_chronologically():

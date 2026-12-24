@@ -395,24 +395,24 @@ def test_trend_reclaim_sizes_below_pullback_confirm():
         "classification": "confirmed_entry",
         "setup_type": "trend_reclaim_vwap",
         "current_price": 10.0,
-        "invalidation_price": 7.0,
+        "invalidation_price": 9.0,
     }
     _size_candidate(
         reclaim, risk_budget=Decimal("3000"), available_cash=Decimal("100000")
     )
-    assert reclaim["desired_quantity"] == 500
+    assert reclaim["desired_quantity"] == 1500
     assert reclaim["position_scale"] == "trend_reclaim_half"
 
     pullback = {
         "classification": "confirmed_entry",
         "setup_type": "ma_pullback_confirm",
         "current_price": 10.0,
-        "invalidation_price": 7.0,
+        "invalidation_price": 9.0,
     }
     _size_candidate(
         pullback, risk_budget=Decimal("3000"), available_cash=Decimal("100000")
     )
-    assert pullback["desired_quantity"] == 1000
+    assert pullback["desired_quantity"] == 3000
     assert "position_scale" not in pullback
 
 
@@ -423,10 +423,10 @@ def test_breakout_follow_sizes_at_half_the_planned_risk_position():
         "classification": "confirmed_entry",
         "setup_type": "breakout_follow",
         "current_price": 10.0,
-        "invalidation_price": 7.0,
+        "invalidation_price": 9.0,
     }
     _size_candidate(
         breakout, risk_budget=Decimal("3000"), available_cash=Decimal("100000")
     )
-    assert breakout["desired_quantity"] == 500
+    assert breakout["desired_quantity"] == 1500
     assert breakout["position_scale"] == "breakout_follow_half"

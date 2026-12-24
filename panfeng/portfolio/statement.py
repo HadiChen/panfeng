@@ -733,7 +733,9 @@ def build_account_payload(
     cash_reserved: Decimal | str = Decimal("0"),
     total_equity: Decimal | str | None = None,
     risk_budget: Decimal | str = Decimal("0"),
+    total_risk_budget: Decimal | str | None = None,
     used_risk_budget: Decimal | str = Decimal("0"),
+    peak_equity: Decimal | str | None = None,
     version: int = 1,
     reconciliation_status: str | None = None,
 ) -> dict[str, Any]:
@@ -797,9 +799,17 @@ def build_account_payload(
         raise ValueError("cash_reserved cannot exceed cash_available")
     budget = _to_decimal(risk_budget)
     used_budget = _to_decimal(used_risk_budget)
-    if used_budget > budget:
-        raise ValueError("used_risk_budget cannot exceed risk_budget")
+    if used_budget < 0:
+        raise ValueError("used_risk_budget must be non-negative")
+    total_budget = (
+        budget if total_risk_budget is None else _to_decimal(total_risk_budget)
+    )
+    if total_budget < 0:
+        raise ValueError("total_risk_budget must be non-negative")
     equity = available if total_equity is None else _to_decimal(total_equity)
+    peak = equity if peak_equity is None else _to_decimal(peak_equity)
+    if peak < equity:
+        raise ValueError("peak_equity cannot be below total_equity")
 
     return {
         "schema_version": 1,
@@ -813,7 +823,9 @@ def build_account_payload(
             "cash_reserved": _money(reserved),
             "total_equity": _money(equity),
             "risk_budget": _money(budget),
+            "total_risk_budget": _money(total_budget),
             "used_risk_budget": _money(used_budget),
+            "peak_equity": _money(peak),
             "snapshot_at": moment.isoformat(),
             "version": version,
             "reconciliation_status": status,

@@ -1269,6 +1269,17 @@ class HoldingAccount:
     snapshot_at: datetime
     version: int
     reconciliation_status: str
+    # 2026-12-25 两层风险预算 + 回撤熔断基准：
+    #   * ``risk_budget`` = 单笔风险预算（权益 × 1%）；
+    #   * ``total_risk_budget`` = 总在场风险帽（权益 × 3%），缺省回退为
+    #     ``risk_budget``（旧 payload/旧契约语义：单笔与总帽混用，fail-closed）；
+    #   * ``peak_equity`` = 历史峰值权益，缺省回退为 ``total_equity``（不从
+    #     无记录的历史里编造回撤）。
+    # ``used_risk_budget`` 是按市价重述的在险事实（市值上涨会自然抬高），
+    # 不是"已被批准的额度"，因此不再用帽做字段级硬约束；帽在预算/下单层
+    # 对新开仓生效。
+    peak_equity: Decimal | None = None
+    total_risk_budget: Decimal | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.account_id, str) or not self.account_id.strip():
@@ -1287,8 +1298,22 @@ class HoldingAccount:
             object.__setattr__(self, field_name, coerced)
         if self.cash_reserved > self.cash_available:
             raise ValueError("cash_reserved cannot exceed cash_available")
-        if self.used_risk_budget > self.risk_budget:
-            raise ValueError("used_risk_budget cannot exceed risk_budget")
+        if self.peak_equity is None:
+            peak = self.total_equity
+        else:
+            peak = _coerce_decimal(self.peak_equity, "peak_equity")
+            if peak < 0:
+                raise ValueError("peak_equity must be non-negative")
+            if peak < self.total_equity:
+                raise ValueError("peak_equity cannot be below total_equity")
+        object.__setattr__(self, "peak_equity", peak)
+        if self.total_risk_budget is None:
+            total_budget = self.risk_budget
+        else:
+            total_budget = _coerce_decimal(self.total_risk_budget, "total_risk_budget")
+            if total_budget < 0:
+                raise ValueError("total_risk_budget must be non-negative")
+        object.__setattr__(self, "total_risk_budget", total_budget)
         if (
             not isinstance(self.snapshot_at, datetime)
             or self.snapshot_at.tzinfo is None
@@ -1310,7 +1335,9 @@ class HoldingAccount:
             "cash_reserved": _decimal_text(self.cash_reserved),
             "total_equity": _decimal_text(self.total_equity),
             "risk_budget": _decimal_text(self.risk_budget),
+            "total_risk_budget": _decimal_text(self.total_risk_budget),  # type: ignore[arg-type]
             "used_risk_budget": _decimal_text(self.used_risk_budget),
+            "peak_equity": _decimal_text(self.peak_equity),  # type: ignore[arg-type]
             "snapshot_at": self.snapshot_at.astimezone(timezone.utc).isoformat(),
             "version": self.version,
             "reconciliation_status": self.reconciliation_status,
@@ -1338,6 +1365,8 @@ class HoldingAccount:
         version = value["version"]
         if isinstance(version, bool) or not isinstance(version, int) or version < 1:
             raise ValueError("version must be a positive integer")
+        peak_value = value.get("peak_equity")
+        total_budget_value = value.get("total_risk_budget")
         return cls(
             account_id=str(value["account_id"]),
             starting_cash=_coerce_decimal(value["starting_cash"], "starting_cash"),
@@ -1353,6 +1382,12 @@ class HoldingAccount:
             snapshot_at=_timestamp_value(value["snapshot_at"], "snapshot_at"),
             version=version,
             reconciliation_status=str(value["reconciliation_status"]),
+            peak_equity=None
+            if peak_value is None
+            else _coerce_decimal(peak_value, "peak_equity"),
+            total_risk_budget=None
+            if total_budget_value is None
+            else _coerce_decimal(total_budget_value, "total_risk_budget"),
         )
 
 
@@ -2128,7 +2163,9 @@ def holding_account_json_schema() -> dict[str, Any]:
             "cash_reserved",
             "total_equity",
             "risk_budget",
+            "total_risk_budget",
             "used_risk_budget",
+            "peak_equity",
             "snapshot_at",
             "version",
             "reconciliation_status",
@@ -2140,7 +2177,9 @@ def holding_account_json_schema() -> dict[str, Any]:
             "cash_reserved": {"type": "string"},
             "total_equity": {"type": "string"},
             "risk_budget": {"type": "string"},
+            "total_risk_budget": {"type": "string"},
             "used_risk_budget": {"type": "string"},
+            "peak_equity": {"type": "string"},
             "snapshot_at": {"type": "string", "format": "date-time"},
             "version": {"type": "integer", "minimum": 1},
             "reconciliation_status": {

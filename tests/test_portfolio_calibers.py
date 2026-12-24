@@ -221,7 +221,7 @@ def test_policy_parser_validates_rates():
 def test_size_candidate_cash_cap_is_fee_aware():
     candidate = {
         "current_price": 10.0,
-        "invalidation_price": 7.0,
+        "invalidation_price": 9.0,
     }
     _size_candidate(
         candidate,

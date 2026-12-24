@@ -304,25 +304,34 @@ const REFUSAL_COLUMNS: ColumnsType<Record<string, unknown>> = [
 function AccountSection({ account }: { account: AccountSummaryRow }) {
   const equity = finiteNumber(account.total_equity);
   const starting = finiteNumber(account.starting_cash);
+  const peak = finiteNumber(account.peak_equity);
   const pnl = equity !== null && starting !== null ? equity - starting : null;
   const pnlPct =
     pnl !== null && starting !== null && starting > 0
       ? (pnl / starting) * 100
       : null;
+  const drawdownPct =
+    equity !== null && peak !== null && peak > 0
+      ? ((peak - equity) / peak) * 100
+      : null;
+  const singleBudget = finiteNumber(account.risk_budget);
+  const totalBudget = finiteNumber(account.total_risk_budget);
   return (
     <>
       <section className="overview-kpis paper-kpis" aria-label="模拟盘账户">
         <div className="kpi-tile kpi-tile--risk">
           <span className="kpi-label">总权益</span>
           <strong>{formatAmount(equity)}</strong>
-          <span className="kpi-note">起始资金 {formatAmount(starting)}</span>
+          <span className="kpi-note">
+            起始资金 {formatAmount(starting)} · 峰值 {formatAmount(peak)}
+          </span>
         </div>
         <div className="kpi-tile kpi-tile--signal">
           <span className="kpi-label">累计盈亏</span>
           <strong className={kpiPnlClass(pnl)}>{signedAmountText(pnl)}</strong>
           <span className="kpi-note">
-            {pnlPct === null ? MISSING : formatSignedPercent(pnlPct)} · 权益 −
-            起始资金
+            {pnlPct === null ? MISSING : formatSignedPercent(pnlPct)} · 回撤{" "}
+            {drawdownPct === null ? MISSING : `${drawdownPct.toFixed(2)}%`}
           </span>
         </div>
         <div className="kpi-tile kpi-tile--execute">
@@ -336,9 +345,11 @@ function AccountSection({ account }: { account: AccountSummaryRow }) {
           <span className="kpi-label">风险预算</span>
           <strong>
             {formatAmount(finiteNumber(account.used_risk_budget))} /{" "}
-            {formatAmount(finiteNumber(account.risk_budget))}
+            {formatAmount(totalBudget)}
           </strong>
-          <span className="kpi-note">已占用 / 每笔最大亏损额</span>
+          <span className="kpi-note">
+            已占用 / 总风险帽 · 单笔上限 {formatAmount(singleBudget)}
+          </span>
         </div>
       </section>
       <p className="paper-meta">

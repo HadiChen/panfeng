@@ -56,7 +56,7 @@ from panfeng.execution.settlement import (
     PAPER_ACCOUNT_ID,
     settle_into_store,
 )
-from panfeng.portfolio.budget import BudgetPolicy
+from panfeng.portfolio.budget import BudgetPolicy, drawdown_halted
 from panfeng.portfolio.tradability import load_tradability
 from panfeng.storage.duckdb_store import DuckDBStore
 
@@ -167,7 +167,11 @@ def load_session_bars(
 
 
 def _paper_state_from_ledger(
-    snapshot: Any, *, max_positions: int, as_of: datetime
+    snapshot: Any,
+    *,
+    max_positions: int,
+    as_of: datetime,
+    drawdown_circuit_breaker: bool = False,
 ) -> PaperAccountState:
     """The account as this round's trade date sees it.
 
@@ -198,6 +202,12 @@ def _paper_state_from_ledger(
         used_risk_budget=account.used_risk_budget,
         max_positions=max_positions,
         positions=positions,
+        total_risk_budget=account.total_risk_budget,
+        buy_halted=drawdown_halted(
+            account.peak_equity,
+            account.total_equity,
+            enabled=drawdown_circuit_breaker,
+        ),
     )
 
 
@@ -215,6 +225,8 @@ def _state_after(state: PaperAccountState, fills: Sequence[Any]) -> PaperAccount
         used_risk_budget=state.used_risk_budget,
         max_positions=state.max_positions,
         positions=state.positions,
+        total_risk_budget=state.total_risk_budget,
+        buy_halted=state.buy_halted,
     )
 
 
@@ -266,6 +278,8 @@ def _state_after_reservations(
         max_positions=state.max_positions,
         positions=state.positions,
         reserved_open_symbols=state.reserved_open_symbols | opened,
+        total_risk_budget=state.total_risk_budget,
+        buy_halted=state.buy_halted,
     )
 
 
@@ -363,6 +377,7 @@ def run_paper_round(
     position_profiles: Mapping[str, Mapping[str, Any]] | None = None,
     paper_account_ids: frozenset[str] = frozenset({PAPER_ACCOUNT_ID}),
     carryover: Sequence[tuple[str, str, Mapping[str, Any]]] | None = None,
+    drawdown_circuit_breaker: bool = False,
 ) -> PaperRoundResult:
     """Run one paper execution round for ``trade_date``.
 
@@ -400,6 +415,7 @@ def run_paper_round(
         snapshot,
         max_positions=max_positions,
         as_of=datetime.fromisoformat(f"{trade_date}T23:59:00+08:00"),
+        drawdown_circuit_breaker=drawdown_circuit_breaker,
     )
     ledger_fill_ids = frozenset(
         transaction.transaction_id for transaction in snapshot.portfolio.transactions

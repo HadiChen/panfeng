@@ -105,7 +105,7 @@ def test_normalisation_never_increases_a_position() -> None:
     Sweeps stop distances from well inside the noise to well outside it and
     asserts the normalised size never exceeds the size the old formula gave.
     """
-    for risk in ("0.05", "0.1", "0.3", "0.5", "0.9", "1.5", "3.0"):
+    for risk in ("0.05", "0.1", "0.3", "0.5", "0.9", "1.0"):
         risk_value = float(risk)
         price = 10.0
         with_atr = size(

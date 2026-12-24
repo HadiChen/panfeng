@@ -50,6 +50,7 @@ from panfeng.automation.review_lifecycle import (
     build_review_lifecycle,
     review_hook_object,
 )
+from panfeng.automation.stop_exit import build_stop_exit_items
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
 from panfeng.strategies.setup_evaluator import SETUP_SPECS
@@ -63,6 +64,7 @@ from panfeng.portfolio.t1 import (
     build_t_action_plan,
 )
 from panfeng.portfolio.budget import (
+    MAX_STOP_DISTANCE_RATIO,
     BudgetContext,
     BudgetDecision,
     BudgetPolicy,
@@ -1047,6 +1049,7 @@ def run_frozen_v2_pipeline(
     tradability: Mapping[str, TradabilityEvidence] | None = None,
     market_state: Mapping[str, object] | None = None,
     sector_state: Mapping[str, object] | None = None,
+    stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -1078,6 +1081,7 @@ def run_frozen_v2_pipeline(
         previous_position_states=previous_position_states,
         market_state=market_state,
         sector_state=sector_state,
+        stop_rulings=stop_rulings,
     )
 
 
@@ -1262,6 +1266,7 @@ def run_minimal_v2_pipeline(
     tradability: Mapping[str, TradabilityEvidence] | None = None,
     market_state: Mapping[str, object] | None = None,
     sector_state: Mapping[str, object] | None = None,
+    stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -1330,7 +1335,9 @@ def run_minimal_v2_pipeline(
             failed_stage = "candidates_generated"
         else:
             stage = _advance(transitions, stage, "candidates_generated", timestamp)
-            if candidates:
+            # 自动止损退出不依赖候选生成：即使当日候选池为空，只要存在
+            # exit_available 的持仓裁决，也要进入风险解析合成退出计划。
+            if candidates or stop_rulings:
                 try:
                     (
                         candidates,
@@ -1351,6 +1358,7 @@ def run_minimal_v2_pipeline(
                         risk_budget=risk_budget,
                         previous_position_states=previous_position_states,
                         tradability=tradability,
+                        stop_rulings=stop_rulings,
                     )
                 except Exception:
                     # TODO.md:77: a stage failure must keep the failure
@@ -1542,6 +1550,16 @@ def _size_candidate(
         return
     per_share_risk = abs(Decimal(str(price)) - Decimal(str(invalidation)))
     if per_share_risk <= 0:
+        return
+    # 2026-12-25 止损上限：结构止损距离超过成本 10% 的候选直接拒绝开仓
+    # （止损不截断、不硬塞进 10%：距离本身就是"这笔交易需要亏多少才能
+    # 证明看错"，超过上限说明这笔交易不该用这个风险单位做）。ATR 噪音下限
+    # 仍在下面把过窄的止损折算成更小的仓位。
+    stop_distance_ratio = per_share_risk / Decimal(str(price))
+    if stop_distance_ratio > MAX_STOP_DISTANCE_RATIO:
+        candidate["stop_distance_rejected"] = True
+        candidate["stop_distance_ratio"] = float(stop_distance_ratio)
+        candidate["risk_sizing_rejection"] = "stop_distance_exceeds_limit"
         return
 
     effective_risk = _volatility_floor(candidate, per_share_risk=per_share_risk)
@@ -1740,6 +1758,7 @@ def _cover_and_resolve_candidates(
     risk_budget: Decimal | None = None,
     previous_position_states: Mapping[str, str] | None = None,
     tradability: Mapping[str, TradabilityEvidence] | None = None,
+    stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, object]],
@@ -2112,6 +2131,35 @@ def _cover_and_resolve_candidates(
                 "t_plan": t_plan,
             }
         )
+
+    # 自动止损（2026-12-25）：心跳把持仓止损状态机的 exit_available 裁决
+    # 传进来，在这里合成 EXIT 动作并走同一套预算/执行计划链，让 paper_round
+    # 次日/当轮就能出自动卖单。同一 symbol 有常规候选时以退出为准（退出优先，
+    # 避免卖单与买单同时挂在一个标的上）。
+    if stop_rulings and portfolio_snapshot is not None:
+        stop_items, stop_candidates = build_stop_exit_items(
+            stop_rulings=stop_rulings,
+            portfolio_snapshot=portfolio_snapshot,
+            source_gate=source_gate,
+            generated_at=generated_at,
+            run_id=run_id,
+            trade_date=trade_date,
+        )
+        if stop_items:
+            stop_symbols = {str(item["symbol"]) for item in stop_items}
+            resolved_items = stop_items + [
+                item
+                for item in resolved_items
+                if str(item["symbol"]) not in stop_symbols
+            ]
+            # 订单层按 strategy_candidates 首个同代码候选取 role/strategy_id/
+            # holding_horizon；合成候选必须替换原候选并排在前面，否则卖单会
+            # 落到错误 (role, strategy_id) 组导致账本无法减仓。
+            processed = stop_candidates + [
+                item
+                for item in processed
+                if _candidate_symbol(item) not in stop_symbols
+            ]
 
     decisions_by_index: dict[int, BudgetDecision] = {}
     allocatable: list[tuple[int, BudgetRequest]] = []
@@ -2528,10 +2576,15 @@ def _budget_request_or_decision(
         or not isinstance(desired_quantity, int)
         or desired_quantity < 1
     ):
+        sizing_rejection = candidate.get("risk_sizing_rejection")
         return BudgetDecision(
             "rejected",
             0,
-            reason_codes=("desired_quantity_missing",),
+            reason_codes=(
+                sizing_rejection
+                if isinstance(sizing_rejection, str) and sizing_rejection
+                else "desired_quantity_missing",
+            ),
         )
     price_value = candidate.get("current_price")
     if (

@@ -76,7 +76,10 @@ SESSIONS = frozenset(Session)
 RESEARCH_OBSERVATION_SESSIONS = frozenset({"close"})
 MAX_ERROR_ITEMS = 20
 MAX_TEXT_CHARS = 240
-MAX_ACTIONS = 3
+# 上限口径：自 12-24 max_positions 放开到 6，自动止损可同时给出最多 6 张
+# 退出的意图，另有新开/加仓意图；3 会打爆信封并连坐整轮心跳。取持仓上限的
+# 两倍仍是有界的（6 笔退出 + 6 笔开/加）。
+MAX_ACTIONS = 12
 _ABSOLUTE_PATH_RE = re.compile(
     r"(?:^|[\s\"'])/(?:[^\s\"']+)|(?:^|[\s\"'])[A-Za-z]:[\\/]"
 )
@@ -1061,6 +1064,48 @@ def run_heartbeat(
     run_artifacts: dict[str, Any] = {
         "run_dir": project_relative_path(run_dir, project_root=root)
     }
+    # v2.1 position-stop ruling (design §2.1 / §14): read-only state machine
+    # that produces position_stop_state / position_action per symbol.  The
+    # entire call is fail-closed — any exception degrades every symbol to
+    # data_insufficient and the v2 action_state is NEVER affected.
+    # 2026-12-24：在 v2 决策之前算，把 exit_available 裁决传入管线合成自动
+    # 止损卖单（危险时退出不能等下一轮）；异常仍降级为无裁决，不阻断决策。
+    stop_rulings: dict[str, dict[str, Any]] = {}
+    if portfolio_binding is not None and portfolio_snapshot is not None:
+        try:
+            # Read signal-input rows for market facts the stop state machine
+            # needs (ATR, MAs, close).  Same frozen artifact the v2 decision
+            # consumes, so no new data is pulled in here.
+            _stop_rows: dict[str, Mapping[str, Any]] = {}
+            try:
+                _si_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
+                if isinstance(_si_payload, Mapping):
+                    for _row in _si_payload.get("rows") or ():
+                        if isinstance(_row, Mapping):
+                            _code = _row.get("code")
+                            if isinstance(_code, str) and _code:
+                                _stop_rows[_code] = _row
+            except Exception:
+                _stop_rows = {}
+            _stop_profiles = (
+                _load_position_profiles(db, account_id=portfolio_binding.account_id)
+                if portfolio_binding is not None
+                else None
+            )
+            stop_rulings = _compute_stop_rulings(
+                portfolio_snapshot=portfolio_snapshot,
+                database=db,
+                account_id=portfolio_binding.account_id,
+                trade_date=trade_date,
+                signal_input_rows=_stop_rows,
+                profiles=_stop_profiles,
+                now=decision_generated_at,
+            )
+        except Exception:
+            # §14 fail-closed: a problem in the stop module must never break
+            # the heartbeat.  We record that it errored (so the report can
+            # note it) but keep moving.
+            stop_rulings = {}
     v2 = run_v2_decision(
         final_input_path=final_input_path,
         root=root,
@@ -1088,6 +1133,7 @@ def run_heartbeat(
             if portfolio_binding is not None
             else None
         ),
+        stop_rulings=stop_rulings if stop_rulings else None,
     )
     if v2.available and portfolio_binding is not None and v2.position_states:
         # Persist after the decision, never before: a state is what the run
@@ -1170,48 +1216,6 @@ def run_heartbeat(
     # scan: the point of the section is what is actually owned.  Written as its
     # own artifact so the rendering layer reads a frozen document rather than
     # recomputing a view from live inputs.
-    #
-    # v2.1 position-stop ruling (design §2.1 / §14): read-only state machine
-    # that produces position_stop_state / position_action per symbol.  The
-    # entire call is fail-closed — any exception degrades every symbol to
-    # data_insufficient and the v2 action_state is NEVER affected.
-    stop_rulings: dict[str, dict[str, Any]] = {}
-    if portfolio_binding is not None and portfolio_snapshot is not None:
-        try:
-            # Read signal-input rows for market facts the stop state machine
-            # needs (ATR, MAs, close).  Same frozen artifact the v2 decision
-            # consumed, so no new data is pulled in here.
-            _stop_rows: dict[str, Mapping[str, Any]] = {}
-            try:
-                _si_payload = json.loads(final_input_path.read_text(encoding="utf-8"))
-                if isinstance(_si_payload, Mapping):
-                    for _row in _si_payload.get("rows") or ():
-                        if isinstance(_row, Mapping):
-                            _code = _row.get("code")
-                            if isinstance(_code, str) and _code:
-                                _stop_rows[_code] = _row
-            except Exception:
-                _stop_rows = {}
-            _stop_profiles = (
-                _load_position_profiles(db, account_id=portfolio_binding.account_id)
-                if portfolio_binding is not None
-                else None
-            )
-            stop_rulings = _compute_stop_rulings(
-                portfolio_snapshot=portfolio_snapshot,
-                database=db,
-                account_id=portfolio_binding.account_id,
-                trade_date=trade_date,
-                signal_input_rows=_stop_rows,
-                profiles=_stop_profiles,
-                now=decision_generated_at,
-            )
-        except Exception:
-            # §14 fail-closed: a problem in the stop module must never break
-            # the heartbeat.  We record that it errored (so the report can
-            # note it) but keep moving.
-            stop_rulings = {}
-
     holdings_report = _build_holdings_report(
         portfolio_snapshot=portfolio_snapshot,
         report_actions=report_actions,
@@ -1438,6 +1442,14 @@ def _compute_stop_rulings(
                 "stop_policy_id": None,
                 "add_allowed": False,
                 "t_allowed": False,
+                "role": None,
+                "strategy_id": None,
+                "executable_quantity": 0,
+                "requested_exit_quantity": 0,
+                "blocked_quantity": 0,
+                "blocked_reason": None,
+                "ledger_conflict": False,
+                "current_price": None,
             }
     return rulings
 
@@ -1473,8 +1485,11 @@ def _stop_ruling_for_symbol(
 
         ma20 = signal_row.get("ma20")
         ma60 = signal_row.get("ma60")
-        # Horizon-matched MA: core → MA60, trading → MA20
-        role = position.primary_role if hasattr(position, "primary_role") else None
+        # Horizon-matched MA: core → MA60, trading → MA20.  Ledger ``Position``
+        # carries lots (no ``primary_role`` attribute); 持仓含核心仓时按核心仓
+        # 口径取 MA60，否则按机动仓取 MA20。
+        roles_here = {lot.role for lot in position.lots}
+        role = "core_position" if "core_position" in roles_here else "trading_position"
         ref_val = ma60 if role == "core_position" else ma20
         if ref_val is not None:
             try:
@@ -1495,6 +1510,14 @@ def _stop_ruling_for_symbol(
             "stop_policy_id": None,
             "add_allowed": False,
             "t_allowed": False,
+            "role": None,
+            "strategy_id": None,
+            "executable_quantity": 0,
+            "requested_exit_quantity": 0,
+            "blocked_quantity": 0,
+            "blocked_reason": None,
+            "ledger_conflict": False,
+            "current_price": None,
         }
 
     from decimal import Decimal as _Dec
@@ -1556,8 +1579,10 @@ def _stop_ruling_for_symbol(
 
     role_holdings = []
     for role, lots in role_lots.items():
-        sellable = sum(lot.quantity for lot in lots if lot.sellable)
-        locked = sum(lot.quantity for lot in lots if not lot.sellable)
+        # Ledger ``Lot`` 无 ``sellable`` 属性（原写法必抛 AttributeError 被外层
+        # 吞成 data_insufficient，止损状态机恒不可用）；T+1 可卖看 is_sellable_at。
+        sellable = sum(lot.quantity for lot in lots if lot.is_sellable_at(now))
+        locked = sum(lot.quantity for lot in lots if not lot.is_sellable_at(now))
         role_holdings.append(
             RoleHolding(
                 role=role,
@@ -1577,6 +1602,14 @@ def _stop_ruling_for_symbol(
             "stop_policy_id": policy.stop_policy_id,
             "add_allowed": False,
             "t_allowed": False,
+            "role": None,
+            "strategy_id": None,
+            "executable_quantity": 0,
+            "requested_exit_quantity": 0,
+            "blocked_quantity": 0,
+            "blocked_reason": None,
+            "ledger_conflict": False,
+            "current_price": None,
         }
 
     holding = HoldingContext(symbol=position.symbol, roles=tuple(role_holdings))
@@ -1775,7 +1808,60 @@ def _stop_ruling_for_symbol(
             "stop_policy_id": policy.stop_policy_id,
             "add_allowed": False,
             "t_allowed": False,
+            "role": None,
+            "strategy_id": None,
+            "executable_quantity": 0,
+            "requested_exit_quantity": 0,
+            "blocked_quantity": 0,
+            "blocked_reason": None,
+            "ledger_conflict": False,
+            "current_price": (
+                float(current_price) if current_price is not None else None
+            ),
         }
+
+    # 退出裁决的可执行数量：单张卖单只能声明一个 (role, strategy_id)，多组
+    # 持仓（不同角色/策略）不由自动止损拆单——fails closed，记录原因交回人工。
+    exit_rulings = [
+        ruling for ruling in rulings_list if ruling.position_action == "exit_available"
+    ]
+    exit_role: str | None = None
+    exit_strategy: str | None = None
+    executable_quantity = 0
+    requested_exit_quantity = 0
+    blocked_quantity = 0
+    blocked_reason: str | None = None
+    ledger_conflict = False
+    if exit_rulings:
+        requested_exit_quantity = sum(
+            ruling.requested_exit_quantity or 0 for ruling in exit_rulings
+        )
+        blocked_quantity = sum(ruling.blocked_quantity or 0 for ruling in exit_rulings)
+        blocked_reason = next(
+            (
+                ruling.blocked_reason
+                for ruling in exit_rulings
+                if ruling.blocked_reason is not None
+            ),
+            None,
+        )
+        ledger_conflict = any(ruling.ledger_conflict for ruling in exit_rulings)
+        exit_roles = {ruling.role for ruling in exit_rulings}
+        exit_lots = [lot for lot in position.lots if lot.role in exit_roles]
+        groups = sorted({(lot.role, lot.strategy_id) for lot in exit_lots})
+        if ledger_conflict:
+            blocked_reason = blocked_reason or "ledger_conflict"
+        elif len(groups) == 1:
+            exit_role, exit_strategy = groups[0]
+            # 与预算层同口径（position.sellable_quantity_for 用 snapshot_at，
+            # 与 now 同步）：卖单数量不能超过该组实际可卖。
+            executable_quantity = position.sellable_quantity_for(
+                role=exit_role, strategy_id=exit_strategy
+            )
+        elif len(groups) > 1:
+            blocked_reason = "mixed_role_strategy_position"
+            if blocked_quantity == 0:
+                blocked_quantity = sum(lot.quantity for lot in exit_lots)
 
     # --- Persist the transition (append-only) -----------------------
     if has_stop_table and previous_state != state:
@@ -1810,6 +1896,14 @@ def _stop_ruling_for_symbol(
         "stop_policy_id": policy.stop_policy_id,
         "add_allowed": worst_ruling.add_allowed,
         "t_allowed": worst_ruling.t_allowed,
+        "role": exit_role or worst_ruling.role,
+        "strategy_id": exit_strategy,
+        "executable_quantity": executable_quantity,
+        "requested_exit_quantity": requested_exit_quantity,
+        "blocked_quantity": blocked_quantity,
+        "blocked_reason": blocked_reason,
+        "ledger_conflict": ledger_conflict,
+        "current_price": (float(current_price) if current_price is not None else None),
     }
 
 

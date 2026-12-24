@@ -129,15 +129,15 @@ def test_starter_only_position_capped_to_third_of_planned_risk():
     candidate = {
         "classification": "starter_only",
         "current_price": 10.0,
-        "invalidation_price": 7.0,
+        "invalidation_price": 9.0,
     }
     _size_candidate(
         candidate,
         risk_budget=Decimal("3000"),
         available_cash=Decimal("100000"),
     )
-    # 3000 / 3 = 1000 shares uncapped; starter_only may take one third.
-    assert candidate["desired_quantity"] == 300
+    # 3000 / 1 = 3000 shares uncapped; starter_only may take one third.
+    assert candidate["desired_quantity"] == 1000
     assert candidate["starter_position_cap"] == "planned_risk_position_third"
 
 
@@ -145,14 +145,14 @@ def test_confirmed_entry_keeps_full_planned_risk_position():
     candidate = {
         "classification": "confirmed_entry",
         "current_price": 10.0,
-        "invalidation_price": 7.0,
+        "invalidation_price": 9.0,
     }
     _size_candidate(
         candidate,
         risk_budget=Decimal("3000"),
         available_cash=Decimal("100000"),
     )
-    assert candidate["desired_quantity"] == 1000
+    assert candidate["desired_quantity"] == 3000
     assert "starter_position_cap" not in candidate
 
 

@@ -90,6 +90,9 @@ REASON_RISK_EXCEEDED = "risk_budget_exceeded"
 REASON_CASH_SHORT = "insufficient_cash"
 REASON_MAX_POSITIONS = "max_positions_exceeded"
 REASON_DUPLICATE = "duplicate_symbol"
+# 回撤熔断（可选开启，见 PortfolioBinding.drawdown_circuit_breaker）：权益自峰值
+# 回撤达到 10% 后只允许减风险（卖出），买入新开/加仓被拒并留有记录。
+REASON_DRAWDOWN_HALT = "drawdown_circuit_breaker"
 
 
 # --------------------------------------------------------------------------- #
@@ -251,14 +254,20 @@ class PaperAccountState:
     account_id: str
     cash_available: Decimal
     cash_reserved: Decimal
+    #: 单笔风险预算（权益×1%）：每笔新开/加仓的最坏情况风险上限。
     risk_budget: Decimal
     used_risk_budget: Decimal
     max_positions: int
+    #: 总在场风险帽（权益×3%），独立于单笔。缺省回退为 ``risk_budget``
+    #: （旧语义：单笔与总帽混用；fail-closed，不凭空放大到 3 倍）。
+    total_risk_budget: Decimal | None = None
     positions: Mapping[str, PositionState] = field(default_factory=dict)
     # 同轮多批次滚动（补扫各日 pending / preopen+intraday）时，前一批已下单
     # 新开仓但撮合尚未发生，positions 里还没有真实持仓数量；仅按 total_quantity>0
     # 统计槽位会让下一批重新看见空槽 → 跨批次超开。这里显式记录已预留槽位的标的。
     reserved_open_symbols: frozenset[str] = field(default_factory=frozenset)
+    #: 回撤熔断开关开启且已触发时，买单被拒（卖单/止损照常）。
+    buy_halted: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "account_id", _text(self.account_id, "account_id"))
@@ -271,6 +280,16 @@ class PaperAccountState:
             value = getattr(self, name)
             if not isinstance(value, Decimal):
                 raise ValueError(f"{name} must be a Decimal")
+        total_budget = self.total_risk_budget
+        if total_budget is None:
+            total_budget = self.risk_budget
+        elif not isinstance(total_budget, Decimal):
+            raise ValueError("total_risk_budget must be a Decimal")
+        if total_budget < 0:
+            raise ValueError("total_risk_budget must not be negative")
+        object.__setattr__(self, "total_risk_budget", total_budget)
+        if not isinstance(self.buy_halted, bool):
+            raise ValueError("buy_halted must be a boolean")
         if self.cash_reserved < 0:
             raise ValueError("cash_reserved must not be negative")
         if self.used_risk_budget < 0:
@@ -296,7 +315,18 @@ class PaperAccountState:
 
     @property
     def remaining_risk_budget(self) -> Decimal:
-        return self.risk_budget - self.used_risk_budget
+        """总在场风险剩余额度（总额 - 已用）；可能为负（在险超帽 → 只许减仓）。"""
+
+        total_budget = self.total_risk_budget
+        if total_budget is None:
+            raise ValueError("total_risk_budget must be a Decimal")
+        return total_budget - self.used_risk_budget
+
+    @property
+    def single_trade_risk_cap(self) -> Decimal:
+        """单笔风险上限（不随已用额度递减：它是每笔交易各自的门槛）。"""
+
+        return self.risk_budget
 
     @property
     def held_symbols(self) -> frozenset[str]:
@@ -322,9 +352,15 @@ class PaperAccountState:
             "cash_available": _money(self.cash_available),
             "cash_reserved": _money(self.cash_reserved),
             "risk_budget": _money(self.risk_budget),
+            "total_risk_budget": _money(
+                self.total_risk_budget
+                if isinstance(self.total_risk_budget, Decimal)
+                else self.risk_budget
+            ),
             "used_risk_budget": _money(self.used_risk_budget),
             "max_positions": self.max_positions,
             "reserved_open_symbols": sorted(self.reserved_open_symbols),
+            "buy_halted": self.buy_halted,
             "positions": [position.to_dict() for position in self.positions.values()],
         }
 
@@ -355,6 +391,7 @@ class PaperAccountState:
         risk_budget = _opt_decimal(constraints.get("risk_budget"))
         if risk_budget is None:
             raise ValueError("account_constraints.risk_budget must be a number")
+        total_risk_budget = _opt_decimal(constraints.get("total_risk_budget"))
 
         positions: dict[str, PositionState] = {}
         raw_positions = constraints.get("positions")
@@ -380,6 +417,7 @@ class PaperAccountState:
             risk_budget=risk_budget,
             used_risk_budget=used_risk_budget,
             max_positions=max_positions,
+            total_risk_budget=total_risk_budget,
             positions=positions,
         )
 
@@ -390,6 +428,7 @@ class PaperAccountState:
         *,
         max_positions: int,
         positions: Mapping[str, PositionState] | None = None,
+        buy_halted: bool = False,
     ) -> PaperAccountState:
         """Read a ``holding_accounts`` row -- the authority on risk already used."""
 
@@ -399,6 +438,7 @@ class PaperAccountState:
                 raise ValueError(f"account row {key} must be a number")
             return value
 
+        total_budget = _opt_decimal(row.get("total_risk_budget"))
         return cls(
             account_id=_text(row.get("account_id"), "account_id"),
             cash_available=money("cash_available"),
@@ -406,7 +446,9 @@ class PaperAccountState:
             risk_budget=money("risk_budget"),
             used_risk_budget=money("used_risk_budget"),
             max_positions=max_positions,
+            total_risk_budget=total_budget,
             positions=dict(positions or {}),
+            buy_halted=buy_halted,
         )
 
 
@@ -791,6 +833,10 @@ def build_paper_orders(
             )
             continue
 
+        if side == "buy" and account.buy_halted:
+            reject(REASON_DRAWDOWN_HALT, detail={"drawdown_halt": True})
+            continue
+
         budget = budget_by_symbol.get(symbol)
         if budget is None:
             reject(REASON_BUDGET_MISSING)
@@ -887,12 +933,19 @@ def build_paper_orders(
             # at the top of the band, every fill below it is too.
             buy_price = band[1]
             risk_amount = Decimal(rounded) * (buy_price - invalidation)
-            if risk_amount > risk_left:
+            single_remaining = account.single_trade_risk_cap
+            total_remaining = risk_left
+            # 两层预算：单笔最坏亏损 ≤ 单笔预算（权益×1%），且本批累计
+            # 在险 + 这笔 ≤ 总在场风险帽余量（权益×3% − 已用）。两者任一
+            # 不够就拒，detail 同时给出两个口径。
+            if risk_amount > single_remaining or risk_amount > total_remaining:
                 reject(
                     REASON_RISK_EXCEEDED,
                     detail={
                         "risk_amount": risk_amount,
-                        "risk_budget_remaining": risk_left,
+                        "risk_budget_remaining": min(single_remaining, total_remaining),
+                        "single_trade_remaining": single_remaining,
+                        "total_risk_remaining": total_remaining,
                         "invalidation": invalidation,
                     },
                     requested=rounded,

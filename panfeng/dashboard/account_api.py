@@ -159,7 +159,9 @@ class AccountQueryService:
             """
             SELECT account_id, starting_cash, cash_available, cash_reserved,
                    total_equity, risk_budget, used_risk_budget, snapshot_at,
-                   version, reconciliation_status
+                   version, reconciliation_status,
+                   COALESCE(peak_equity, total_equity),
+                   COALESCE(total_risk_budget, risk_budget)
             FROM holding_accounts
             ORDER BY account_id
             """,
@@ -179,6 +181,8 @@ class AccountQueryService:
                     snapshot_at=row[7],
                     version=row[8],
                     reconciliation_status=row[9],
+                    peak_equity=_to_float(row[10]),
+                    total_risk_budget=_to_float(row[11]),
                 )
                 for row in rows
             ],
