@@ -1048,7 +1048,13 @@ def test_v2_candidates_are_sourced_from_frozen_bars_not_v1_scan(tmp_path: Path):
     assert "600000.SH" not in candidate_codes
     # The published decision is the frozen-bar candidate's, and it is ready.
     assert result["decision_status"] == "ready"
-    assert result["final_actions"][0]["action_type"] != "no_action"
+    # The frozen-bar candidate is a starter_only open: a real non-no_action row
+    # in the report, but blocked (not execution_plan_pending), so the bounded
+    # envelope -- "what this run will execute" -- correctly stays empty.
+    report_actions = payload["payload"]["position_actions"]
+    assert report_actions
+    assert all(row["action_type"] != "no_action" for row in report_actions)
+    assert result["final_actions"] == []
 
 
 def test_heartbeat_bundle_concurrent_identical_writers_are_idempotent(tmp_path: Path):

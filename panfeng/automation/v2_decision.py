@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from panfeng.contracts import ActionType
+from panfeng.execution.orders import EXECUTION_PENDING_REASON
 from panfeng.portfolio.tradability import TradabilityEvidence
 from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
 from panfeng.portfolio.ledger import PortfolioSnapshot
@@ -43,6 +44,17 @@ def _final_actions(position_actions: Sequence[object]) -> list[Mapping[str, Any]
     ``no_action`` rows as actions would make a quiet day look like a busy one
     and would trip the bound on exactly the days that have nothing to do.
 
+    A row that a gate or risk layer has already refused (``executable=False``
+    with any other blocking reason) is likewise not something this run will
+    do: the execution layer rejects those plans as ``plan_not_executable`` and
+    they can never become orders.  Publishing them into a bounded envelope
+    only kills the heartbeat -- and with it the evening paper round that
+    executes the plans that *are* waiting (2026-12-18 / 2026-12-21: six
+    blocked ``open`` rows blew the limit and the day's approved pending
+    orders were never matched).  Only rows that are executable today, or
+    whose single blocking reason is ``execution_plan_pending`` (the paper
+    round's input), count as intent.
+
     A row we cannot classify is rejected rather than guessed at: the run
     degrades to ``v2_decision_failed`` instead of publishing a projection
     nobody can explain.
@@ -56,7 +68,17 @@ def _final_actions(position_actions: Sequence[object]) -> list[Mapping[str, Any]
             raise ValueError("v2 position action has no action_type")
         if action_type == ActionType.NO_ACTION.value:
             continue
-        actions.append(row)
+        if row.get("executable") is True:
+            actions.append(row)
+            continue
+        reasons = row.get("reason_codes")
+        reason_set = (
+            {reason for reason in reasons if isinstance(reason, str)}
+            if isinstance(reasons, Sequence) and not isinstance(reasons, (str, bytes))
+            else set()
+        )
+        if reason_set == {EXECUTION_PENDING_REASON}:
+            actions.append(row)
     return actions
 
 
