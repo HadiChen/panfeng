@@ -14,10 +14,12 @@ import duckdb
 import pytest
 
 from panfeng.portfolio.budget import (
+    DEFAULT_MAX_POSITIONS,
     DRAWDOWN_HALT_RATIO,
     MAX_STOP_DISTANCE_RATIO,
     SINGLE_TRADE_RISK_RATIO,
     TOTAL_RISK_RATIO,
+    bootstrap_risk_caps,
     drawdown_halted,
     equity_drawdown_ratio,
     risk_caps_for_equity,
@@ -76,6 +78,24 @@ def test_drawdown_halted_requires_switch_on_and_threshold_reached() -> None:
     assert drawdown_halted(Decimal("100"), Decimal("50"), enabled=False) is False
 
 
+def test_bootstrap_risk_caps_keep_total_cap_independent() -> None:
+    """显式覆盖单笔预算时，总在场风险帽仍按权益×3% 派生，不跟着放大。"""
+
+    single, total = bootstrap_risk_caps(Decimal("100000"))
+    assert (single, total) == (
+        Decimal("1000.000000"),
+        Decimal("3000.000000"),
+    )
+    single, total = bootstrap_risk_caps(
+        Decimal("100000"), single_trade_override=Decimal("2000")
+    )
+    assert (single, total) == (
+        Decimal("2000"),
+        Decimal("3000.000000"),
+    )
+    assert DEFAULT_MAX_POSITIONS == 6
+
+
 def test_migration_022_backfills_risk_policy_columns(tmp_path: Path) -> None:
     db = tmp_path / "legacy.duckdb"
     conn = duckdb.connect(str(db))
@@ -128,4 +148,24 @@ def test_migration_022_backfills_risk_policy_columns(tmp_path: Path) -> None:
         Decimal("0.000000"),
         Decimal("0.000000"),
         Decimal("0.000000"),
+    )
+
+    # 重复执行迁移不得按当前 total_equity 覆盖新口径已结算的 risk_budget
+    conn = duckdb.connect(str(db))
+    try:
+        conn.execute(
+            "UPDATE holding_accounts SET risk_budget = 1234.56, "
+            "peak_equity = 150000 WHERE account_id = 'paper-account-001'"
+        )
+        conn.execute(MIGRATION_022.read_text(encoding="utf-8"))
+        row = conn.execute(
+            "SELECT risk_budget, total_risk_budget, peak_equity "
+            "FROM holding_accounts WHERE account_id = 'paper-account-001'"
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (
+        Decimal("1234.560000"),
+        Decimal("3000.000000"),
+        Decimal("150000.000000"),
     )

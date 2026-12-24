@@ -14,7 +14,11 @@ import subprocess
 import sys
 from typing import Any
 
-from panfeng.portfolio.budget import BudgetContext, BudgetPolicy
+from panfeng.portfolio.budget import (
+    DEFAULT_MAX_POSITIONS,
+    BudgetContext,
+    BudgetPolicy,
+)
 from panfeng.reports.signal_candidate import SignalScanCandidate
 from panfeng.contracts import Session
 from panfeng.portfolio.ledger import PortfolioSnapshot
@@ -76,10 +80,10 @@ SESSIONS = frozenset(Session)
 RESEARCH_OBSERVATION_SESSIONS = frozenset({"close"})
 MAX_ERROR_ITEMS = 20
 MAX_TEXT_CHARS = 240
-# 上限口径：自 12-24 max_positions 放开到 6，自动止损可同时给出最多 6 张
-# 退出的意图，另有新开/加仓意图；3 会打爆信封并连坐整轮心跳。取持仓上限的
-# 两倍仍是有界的（6 笔退出 + 6 笔开/加）。
-MAX_ACTIONS = 12
+# 上限口径：自动止损可同时给出最多 DEFAULT_MAX_POSITIONS 张退出意图，另有
+# 新开/加仓意图；取持仓上限的两倍仍是有界的（6 笔退出 + 6 笔开/加），
+# 且随持仓上限联动，不再硬编码。
+MAX_ACTIONS = 2 * DEFAULT_MAX_POSITIONS
 _ABSOLUTE_PATH_RE = re.compile(
     r"(?:^|[\s\"'])/(?:[^\s\"']+)|(?:^|[\s\"'])[A-Za-z]:[\\/]"
 )
@@ -1101,10 +1105,10 @@ def run_heartbeat(
                 profiles=_stop_profiles,
                 now=decision_generated_at,
             )
-        except Exception:
+        except Exception as exc:
             # §14 fail-closed: a problem in the stop module must never break
-            # the heartbeat.  We record that it errored (so the report can
-            # note it) but keep moving.
+            # the heartbeat, but must be visible in errors (bounded, path-free).
+            errors.append(f"stop_rulings_failed: {_portfolio_reason(exc)}")
             stop_rulings = {}
     v2 = run_v2_decision(
         final_input_path=final_input_path,

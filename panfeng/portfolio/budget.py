@@ -14,6 +14,9 @@ SINGLE_TRADE_RISK_RATIO = Decimal("0.01")
 TOTAL_RISK_RATIO = Decimal("0.03")
 MAX_STOP_DISTANCE_RATIO = Decimal("0.10")
 DRAWDOWN_HALT_RATIO = Decimal("0.10")
+# 模拟盘最大持仓数（心跳 MAX_ACTIONS 按 2× 派生：最多 max_positions 笔退出
+# + max_positions 笔开/加仓意图，避免自动止损打爆信封连坐整轮心跳）。
+DEFAULT_MAX_POSITIONS = 6
 _RISK_MONEY_QUANTUM = Decimal("0.000001")
 
 
@@ -30,6 +33,27 @@ def risk_caps_for_equity(total_equity: Decimal) -> tuple[Decimal, Decimal]:
     total = (total_equity * TOTAL_RISK_RATIO).quantize(
         _RISK_MONEY_QUANTUM, rounding=ROUND_HALF_UP
     )
+    return single, total
+
+
+def bootstrap_risk_caps(
+    starting_cash: Decimal, *, single_trade_override: Decimal | None = None
+) -> tuple[Decimal, Decimal]:
+    """账户初始化时的 (单笔预算, 总在场风险帽)。
+
+    总帽始终由权益 × 3% 派生，不随显式单笔覆盖放大——两层预算独立；
+    单笔覆盖只替换第一项，且必须非负 Decimal（fail-closed，不猜默认值）。
+    """
+
+    single, total = risk_caps_for_equity(starting_cash)
+    if single_trade_override is not None:
+        if isinstance(single_trade_override, bool) or not isinstance(
+            single_trade_override, Decimal
+        ):
+            raise ValueError("single_trade_override must be a Decimal")
+        if single_trade_override < 0:
+            raise ValueError("single_trade_override must be non-negative")
+        single = single_trade_override
     return single, total
 
 

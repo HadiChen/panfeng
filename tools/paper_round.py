@@ -32,7 +32,11 @@ from panfeng.execution.orders import plan_is_fillable
 from panfeng.execution.round import PaperRoundError, run_paper_round
 from panfeng.execution.settlement import SettlementError
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
-from panfeng.portfolio.budget import risk_caps_for_equity
+from panfeng.portfolio.budget import (
+    DEFAULT_MAX_POSITIONS,
+    bootstrap_risk_caps,
+    risk_caps_for_equity,
+)
 from panfeng.portfolio.resolution import trading_calendar_from_bars
 from panfeng.reports.decision_bundle import expand_report_sections
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -55,7 +59,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--root", default=None)
     # 2026-12-24 老大授权：最大持仓数 3 → 6（原 12-17 补扫曾因槽位串批 bug 超到
     # 4 只，修复后保留 4 只，上限放开到 6 留 2 个空槽）。
-    parser.add_argument("--max-positions", type=int, default=6)
+    parser.add_argument("--max-positions", type=int, default=DEFAULT_MAX_POSITIONS)
     parser.add_argument(
         "--adjust",
         default="forward",
@@ -211,7 +215,11 @@ def _bootstrap_account(
     snapshot_at: datetime,
     total_risk_budget: Decimal | None = None,
 ) -> None:
-    total_budget = risk_budget * 3 if total_risk_budget is None else total_risk_budget
+    total_budget = (
+        risk_caps_for_equity(starting_cash)[1]
+        if total_risk_budget is None
+        else total_risk_budget
+    )
     payload = {
         "account": {
             "account_id": PAPER_ACCOUNT_ID,
@@ -298,11 +306,12 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             starting = Decimal(args.bootstrap_starting_cash)
-            if args.risk_budget is None:
-                risk_budget, total_risk_budget = risk_caps_for_equity(starting)
-            else:
-                risk_budget = Decimal(args.risk_budget)
-                total_risk_budget = risk_budget * 3
+            risk_budget, total_risk_budget = bootstrap_risk_caps(
+                starting,
+                single_trade_override=(
+                    None if args.risk_budget is None else Decimal(args.risk_budget)
+                ),
+            )
             _bootstrap_account(
                 store,
                 calendar,

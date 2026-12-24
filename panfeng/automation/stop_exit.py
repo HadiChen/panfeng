@@ -145,7 +145,7 @@ def build_stop_exit_items(
             "classification": Classification.TEMPORARY_EXIT_WATCH.value,
             "decision_status": DecisionStatus.READY,
             "structure_stage": StructureStage.BREAKDOWN,
-            "setup_type": SetupType.TEMPORARY_EXIT_WATCH,
+            "setup_type": SetupType.WATCH_OR_REJECT,
             "risk_overlay": RiskOverlay.NONE,
             "evidence_status": source_gate.status,
             "generated_at": generated_at,

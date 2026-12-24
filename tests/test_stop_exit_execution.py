@@ -79,6 +79,12 @@ def test_exit_available_ruling_becomes_exit_plan_and_paper_sell_order(tmp_path: 
     action = payload["position_actions"][0]
     assert action["action_type"] == "exit"
     assert action["classification"] == "temporary_exit_watch"
+    # 候选与动作计划的 setup_type 必须同口径，避免审计/筛选时读到两个值
+    assert (
+        payload["strategy_candidates"][0]["setup_type"]
+        == action["setup_type"]
+        == "watch_or_reject"
+    )
     assert action["sellable_quantity"] == 500
     assert action["reason_codes"] == ["execution_plan_pending"]
 

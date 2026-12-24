@@ -11,9 +11,11 @@ ALTER TABLE holding_accounts
 ALTER TABLE holding_accounts
     ADD COLUMN IF NOT EXISTS total_risk_budget DECIMAL(18, 6);
 
+-- 只回填旧库：total_risk_budget IS NULL 即尚未按新口径重定过。
+-- 重复执行不得按当前 total_equity 覆盖已结算的 risk_budget。
 UPDATE holding_accounts
    SET risk_budget = ROUND(GREATEST(total_equity, 0) * 0.01, 6)
- WHERE risk_budget IS NOT NULL;
+ WHERE risk_budget IS NOT NULL AND total_risk_budget IS NULL;
 
 UPDATE holding_accounts
    SET total_risk_budget = ROUND(GREATEST(total_equity, 0) * 0.03, 6)

@@ -31,6 +31,7 @@ from panfeng.automation.heartbeat import (
     validate_heartbeat_result,
 )
 from panfeng.contracts import ActionType
+from panfeng.portfolio.budget import DEFAULT_MAX_POSITIONS
 
 NO_ACTION = ActionType.NO_ACTION.value
 
@@ -170,3 +171,9 @@ def test_pending_mixed_with_executable_stays_bounded():
 
     with pytest.raises(ValueError, match="bounded limit"):
         validate_heartbeat_result(_envelope(_final_actions(rows)))
+
+
+def test_max_actions_is_derived_from_position_limit():
+    """6 笔退出 + 6 笔开/加仓意图同时出现也不能打爆信封。"""
+
+    assert MAX_ACTIONS == 2 * DEFAULT_MAX_POSITIONS

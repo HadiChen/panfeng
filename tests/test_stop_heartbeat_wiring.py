@@ -150,6 +150,11 @@ def test_stop_exception_does_not_break_heartbeat(
     assert result.get("decision_status") != "unavailable", (
         "v2 decision should still be available despite stop failure"
     )
+    # 静默吞异常会掩盖止损链路失效；必须有界、无路径地记入 errors
+    assert any("stop_rulings_failed" in err for err in result["errors"]), result[
+        "errors"
+    ]
+    assert not any("/" in err for err in result["errors"]), result["errors"]
 
     holdings_path = run_dir / "holdings.json"
     assert holdings_path.is_file(), f"holdings report missing at {holdings_path}"
