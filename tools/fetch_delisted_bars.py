@@ -224,14 +224,20 @@ def fetch_daily_bars_tencent(
     """
     import requests
 
-    symbol = thscode.lower()  # 300799.SZ -> sz300799
+    bare, market = thscode.split(".")
+    symbol = f"{market.lower()}{bare}"  # 300799.SZ -> sz300799
     url = (
         "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
         f"?param={symbol},day,{start.isoformat()},{end.isoformat()},640,{ADJUST}"
     )
     response = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
     response.raise_for_status()
-    node = response.json().get("data", {}).get(symbol, {})
+    data = response.json().get("data")
+    if not isinstance(data, dict):
+        return pd.DataFrame()  # invalid/unknown symbol -> empty, caller records empty
+    node = data.get(symbol)
+    if not isinstance(node, dict):
+        return pd.DataFrame()
     days = node.get(f"{ADJUST}day") or node.get("day") or []
     if not days:
         return pd.DataFrame()
