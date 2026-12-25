@@ -191,6 +191,7 @@ DATA_TABLES = {
     "sector_snapshots",
     "limit_up_pool",
     "limit_down_pool",
+    "auction_snapshot",
     "stock_universe",
     "valuation_snapshots",
     "fundamentals_snapshots",
@@ -926,6 +927,9 @@ class DuckDBStore:
         )
         self._apply_sql_migration(
             Path(__file__).resolve().parent / "migrations" / "023_delisted_universe.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "024_auction_snapshot.sql"
         )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:

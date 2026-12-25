@@ -50,10 +50,11 @@
 - 原计划 `panfeng/data/minute_bars.py` + `minute_bars` 表**暂不实施**：hithink 零能力、akshare 单源成功率 1/15，不满足双源与稳定摄取任一条件（Task 0 判定第 3 条）。
 - 重启前提（须新开证据目录重新判定）：找到第二分钟线源，或 akshare 稳定性修复并实测 ≥ 20 个交易日连续成功。
 
-### Task 2: 竞价快照与涨停队列摄取 —— **拆分执行（未启动）**
+### Task 2: 竞价快照与涨停队列摄取 —— **拆分执行**（竞价半已落地 2026-12-25；涨停队列半未启动）
 
-- `panfeng/data/auction.py`：`auction_snapshot` 表 + 前向摄取（每日 09:25 后 scheduler 触发，`market auction-snapshot` 只取当天）；`limit_up_queue` **复用既有 `limit_up_pool` 表**（同语义，已含 trade_date/seal_money/limit_up_time/continue_day_cnt；缺 `max_seal_money`/`limit_up_reason`/`price_change_ratio_pct` 与炸板标记——需扩列迁移或新表，实施时定），历史回补走 `special limit-up-pool --date-ms`（≈6.2 年）。
-- 验收：字段级完整性校验；与交易所公开口径抽查对账；竞价表**只进不前向伪造历史**（首行 `ingested_at` 即最早可见日）。
+- **竞价快照半（✅ 2026-12-25 落地，前向积累自当日始）**：迁移 024 `auction_snapshot`（PK `thscode+trade_date+source`，量额 DOUBLE，含 `auction_phase`/`data_status`/`timestamp` 审计列）+ `panfeng/data/auction.py`（解析+摄取）+ `tools/fetch_auction.py`（universe = `daily_bars` distinct ≈5381 只，100 只/批 ≈54 批）。fail-closed 契约：只写 `data_status=final`；`timestamp` 必带且派生交易日必须等于请求日（today-only 源，错位/回退一律拒写）；非交易日守护；任一批失败整体不落库；同日重跑按键替换幂等。真实冒烟 2026-12-25：5381/5381 行、汾酒 600809 与 CLI 直查逐字段一致（150.26/-0.4835/175/2629550/45/150.99）、54 批 raw 全溯源、`auction_price` NULL=竞价无成交（停牌/零撮合，1.7% 上游真实状态）。调度（每日 09:25 后）待接 automation。测试 `tests/test_auction_snapshot.py` 15 项。
+- `limit_up_queue` 半（未启动）：**复用既有 `limit_up_pool` 表**（同语义，已含 trade_date/seal_money/limit_up_time/continue_day_cnt；缺 `max_seal_money`/`limit_up_reason`/`price_change_ratio_pct` 与炸板标记——需扩列迁移或新表，实施时定），历史回补走 `special limit-up-pool --date-ms`（≈6.2 年）。
+- 验收：字段级完整性校验 ✅（空值率/异常值抽查见上）；与交易所公开口径抽查对账 ✅（上游 CLI 直查比对）；竞价表**只进不前向伪造历史**（首行 `ingested_at` 即最早可见日）✅（解析层契约钉死）。
 
 ## 4. 策略层
 
