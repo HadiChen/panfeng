@@ -337,24 +337,30 @@ def main(argv: list[str] | None = None) -> int:
             print(f"paper round blocked: no frozen report for {day}", file=sys.stderr)
             return 1
         position_profiles = _load_position_profiles(store, account_id=PAPER_ACCOUNT_ID)
-        result = (
-            run_paper_round(
-                store=store,
-                calendar=calendar,
-                trade_date=day.isoformat(),
-                reports=reports,
-                previous_close=previous_close,
-                policy=policy,
-                max_positions=args.max_positions,
-                now=snapshot_at,
-                adjust=args.adjust,
-                position_profiles=position_profiles,
-                carryover=carryover,
-                drawdown_circuit_breaker=drawdown_circuit_breaker,
+        try:
+            result = (
+                run_paper_round(
+                    store=store,
+                    calendar=calendar,
+                    trade_date=day.isoformat(),
+                    reports=reports,
+                    previous_close=previous_close,
+                    policy=policy,
+                    max_positions=args.max_positions,
+                    now=snapshot_at,
+                    adjust=args.adjust,
+                    position_profiles=position_profiles,
+                    carryover=carryover,
+                    drawdown_circuit_breaker=drawdown_circuit_breaker,
+                )
+                if reports or carryover
+                else None
             )
-            if reports or carryover
-            else None
-        )
+        except (PaperRoundError, SettlementError, InvalidOperation) as exc:
+            # 有报告、有绑定、进了执行仍失败 = 需要留痕的异常。落盘后按原
+            # 语义抛出（stderr + 退出码 1），调度层的升级路径不变。
+            _write_blocked_report(run_root, day, sorted(reports), len(carryover), exc)
+            raise
 
     if result is None:
         # Bootstrap-only invocation: there is nothing to execute, and
@@ -394,6 +400,38 @@ def main(argv: list[str] | None = None) -> int:
             print(f"violation: {json.dumps(violation, ensure_ascii=False)}")
         return 2
     return 0
+
+
+def _write_blocked_report(
+    run_root: Path,
+    day: date,
+    sessions: list[str],
+    carryover_count: int,
+    exc: Exception,
+) -> Path:
+    """结算/撮合失败时把 blocked 原因落盘成持久证据。
+
+    stderr 只活一次，调度重试与人工巡检都读不到；文件才是证据。文件名
+    独立于 ``paper_round.json``，不会遮蔽成功轮的产物；同轮重试再失败时
+    覆盖同一文件，不堆积。
+    """
+    bundle_dir = run_root / f"{day.isoformat()}-paper"
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": 1,
+        "trade_date": day.isoformat(),
+        "blocked_at": datetime.now(BEIJING).isoformat(),
+        "sessions": sorted(sessions),
+        "carryover_reports": carryover_count,
+        "error_type": type(exc).__name__,
+        "reason": str(exc),
+    }
+    path = bundle_dir / "paper_round_blocked.json"
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return path
 
 
 def _markdown(result) -> str:  # noqa: ANN001 - PaperRoundResult, kept import-light

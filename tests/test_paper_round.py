@@ -23,6 +23,7 @@ import pytest
 
 from panfeng.data.time_context import TradingCalendar
 from panfeng.execution.round import PaperRoundError, run_paper_round
+from panfeng.execution.settlement import SettlementError
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
 from panfeng.portfolio.budget import BudgetPolicy, buy_cost
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -977,3 +978,41 @@ def test_drawdown_circuit_breaker_halts_buys_and_flag_off_allows_them(tmp_path):
 
         allowed = run_paper_round(**kwargs, drawdown_circuit_breaker=False)
         assert len(allowed.fills) == 1
+
+
+def test_blocked_round_writes_a_durable_report(tmp_path):
+    """结算/撮合失败时落盘 blocked 报告：stderr 只活一次，文件才是证据。"""
+    from tools.paper_round import _write_blocked_report
+
+    run_root = tmp_path / "reports" / "v2"
+    day = date(2026, 12, 25)
+    exc = SettlementError("no mark-to-market price for held symbol 000426.SZ")
+    path = _write_blocked_report(run_root, day, ["intraday", "preopen"], 2, exc)
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["trade_date"] == "2026-12-25"
+    assert payload["sessions"] == ["intraday", "preopen"]
+    assert payload["carryover_reports"] == 2
+    assert payload["error_type"] == "SettlementError"
+    assert "000426.SZ" in payload["reason"]
+    assert path.parent.name == "2026-12-25-paper"
+    # 幂等：同轮重试再失败覆盖同一文件，不堆积多份。
+    path2 = _write_blocked_report(run_root, day, ["intraday"], 2, exc)
+    assert path2 == path
+
+
+def test_blocked_report_does_not_shadow_a_successful_round(tmp_path):
+    """blocked 文件名独立于 paper_round.json，成功轮的产物不被遮蔽。"""
+    from tools.paper_round import _write_blocked_report
+
+    run_root = tmp_path / "reports" / "v2"
+    path = _write_blocked_report(
+        run_root,
+        date(2026, 12, 25),
+        ["preopen"],
+        0,
+        PaperRoundError("boom"),
+    )
+    assert path.name == "paper_round_blocked.json"
+    assert not (path.parent / "paper_round.json").exists()

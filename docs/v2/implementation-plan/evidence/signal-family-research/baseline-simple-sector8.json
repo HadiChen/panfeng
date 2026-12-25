@@ -1,0 +1,289 @@
+{
+  "baseline": {
+    "breakout": {
+      "count": 38280,
+      "gross_mean": 0.00231,
+      "gross_median": -0.012815,
+      "net_mean": -0.00045,
+      "net_median": -0.015575,
+      "per_month": 660.0,
+      "win_rate": 0.4381
+    },
+    "ma_pullback": {
+      "count": 11270,
+      "gross_mean": 0.00118,
+      "gross_median": -0.0108,
+      "net_mean": -0.00158,
+      "net_median": -0.01356,
+      "per_month": 194.31,
+      "win_rate": 0.4504
+    }
+  },
+  "hypotheses": {
+    "h1_market_context": {
+      "breakout_lower": {
+        "count": 11626,
+        "gross_mean": -0.001663,
+        "gross_median": -0.017341,
+        "net_mean": -0.004423,
+        "net_median": -0.020101,
+        "per_month": 200.45,
+        "win_rate": 0.4179
+      },
+      "breakout_upper": {
+        "count": 26654,
+        "gross_mean": 0.004044,
+        "gross_median": -0.010831,
+        "net_mean": 0.001284,
+        "net_median": -0.013591,
+        "per_month": 459.55,
+        "win_rate": 0.4469
+      },
+      "ma_pullback_lower": {
+        "count": 3936,
+        "gross_mean": -0.006984,
+        "gross_median": -0.016437,
+        "net_mean": -0.009744,
+        "net_median": -0.019197,
+        "per_month": 67.86,
+        "win_rate": 0.422
+      },
+      "ma_pullback_upper": {
+        "count": 7334,
+        "gross_mean": 0.005562,
+        "gross_median": -0.007603,
+        "net_mean": 0.002802,
+        "net_median": -0.010363,
+        "per_month": 126.45,
+        "win_rate": 0.4656
+      },
+      "yearly_pullback_upper": {
+        "2022": {
+          "count": 921,
+          "gross_mean": -0.029233,
+          "gross_median": -0.032906,
+          "net_mean": -0.031993,
+          "net_median": -0.035666,
+          "per_month": 15.88,
+          "win_rate": 0.3594
+        },
+        "2023": {
+          "count": 1089,
+          "gross_mean": -0.003177,
+          "gross_median": -0.018219,
+          "net_mean": -0.005937,
+          "net_median": -0.020979,
+          "per_month": 18.78,
+          "win_rate": 0.4086
+        },
+        "2024": {
+          "count": 2096,
+          "gross_mean": 0.019902,
+          "gross_median": 0.004972,
+          "net_mean": 0.017142,
+          "net_median": 0.002212,
+          "per_month": 36.14,
+          "win_rate": 0.521
+        },
+        "2025": {
+          "count": 2394,
+          "gross_mean": 0.019626,
+          "gross_median": 0.002667,
+          "net_mean": 0.016866,
+          "net_median": -9.3e-05,
+          "per_month": 41.28,
+          "win_rate": 0.5096
+        },
+        "2026": {
+          "count": 834,
+          "gross_mean": -0.021012,
+          "gross_median": -0.025738,
+          "net_mean": -0.023772,
+          "net_median": -0.028498,
+          "per_month": 14.38,
+          "win_rate": 0.3921
+        }
+      }
+    },
+    "h2_sector_momentum": {
+      "breakout_sector_strong": {
+        "count": 30062,
+        "gross_mean": 0.002765,
+        "gross_median": -0.013641,
+        "net_mean": 5e-06,
+        "net_median": -0.016401,
+        "per_month": 518.31,
+        "win_rate": 0.4325
+      },
+      "breakout_sector_weak": {
+        "count": 8218,
+        "gross_mean": 0.000646,
+        "gross_median": -0.009636,
+        "net_mean": -0.002114,
+        "net_median": -0.012396,
+        "per_month": 141.69,
+        "win_rate": 0.4587
+      },
+      "ma_pullback_strong": {
+        "count": 8209,
+        "gross_mean": 0.005574,
+        "gross_median": -0.008325,
+        "net_mean": 0.002814,
+        "net_median": -0.011085,
+        "per_month": 141.53,
+        "win_rate": 0.46
+      },
+      "ma_pullback_weak": {
+        "count": 3061,
+        "gross_mean": -0.010601,
+        "gross_median": -0.01625,
+        "net_mean": -0.013361,
+        "net_median": -0.01901,
+        "per_month": 52.78,
+        "win_rate": 0.4247
+      },
+      "yearly_pullback_strong": {
+        "2022": {
+          "count": 1108,
+          "gross_mean": -0.021264,
+          "gross_median": -0.029207,
+          "net_mean": -0.024024,
+          "net_median": -0.031967,
+          "per_month": 19.1,
+          "win_rate": 0.3809
+        },
+        "2023": {
+          "count": 1473,
+          "gross_mean": -0.008161,
+          "gross_median": -0.026493,
+          "net_mean": -0.010921,
+          "net_median": -0.029253,
+          "per_month": 25.4,
+          "win_rate": 0.368
+        },
+        "2024": {
+          "count": 2233,
+          "gross_mean": 0.023959,
+          "gross_median": 0.00892,
+          "net_mean": 0.021199,
+          "net_median": 0.00616,
+          "per_month": 38.5,
+          "win_rate": 0.5374
+        },
+        "2025": {
+          "count": 2282,
+          "gross_mean": 0.019866,
+          "gross_median": 0.002932,
+          "net_mean": 0.017106,
+          "net_median": 0.000172,
+          "per_month": 39.34,
+          "win_rate": 0.5101
+        },
+        "2026": {
+          "count": 1113,
+          "gross_mean": -0.015724,
+          "gross_median": -0.017663,
+          "net_mean": -0.018484,
+          "net_median": -0.020423,
+          "per_month": 19.19,
+          "win_rate": 0.4025
+        }
+      }
+    }
+  },
+  "metadata": {
+    "caliber": "simple",
+    "end": "2026-12-31",
+    "holding_days": 20,
+    "pool": "sector8",
+    "round_trip_cost": 0.0027600000000000003,
+    "slope_up_threshold": null,
+    "start": "2022-01-01",
+    "symbols_with_bars": 358
+  },
+  "sanity_checks": {
+    "pullback_market_lower": {
+      "count": 3936,
+      "gross_mean": -0.006984,
+      "gross_median": -0.016437,
+      "net_mean": -0.009744,
+      "net_median": -0.019197,
+      "per_month": 67.86,
+      "win_rate": 0.422
+    },
+    "pullback_market_upper": {
+      "count": 7334,
+      "gross_mean": 0.005562,
+      "gross_median": -0.007603,
+      "net_mean": 0.002802,
+      "net_median": -0.010363,
+      "per_month": 126.45,
+      "win_rate": 0.4656
+    },
+    "pullback_volume_buckets": {
+      "0.5-0.7": {
+        "count": 2035,
+        "gross_mean": -0.000437,
+        "gross_median": -0.008103,
+        "net_mean": -0.003197,
+        "net_median": -0.010863,
+        "per_month": 35.09,
+        "win_rate": 0.4541
+      },
+      "0.7-0.9": {
+        "count": 2821,
+        "gross_mean": -0.001057,
+        "gross_median": -0.011905,
+        "net_mean": -0.003817,
+        "net_median": -0.014665,
+        "per_month": 48.64,
+        "win_rate": 0.4491
+      },
+      "0.9-1.2": {
+        "count": 2965,
+        "gross_mean": 0.00027,
+        "gross_median": -0.010024,
+        "net_mean": -0.00249,
+        "net_median": -0.012784,
+        "per_month": 51.12,
+        "win_rate": 0.4553
+      },
+      "1.2-1.5": {
+        "count": 1381,
+        "gross_mean": 0.006123,
+        "gross_median": -0.007375,
+        "net_mean": 0.003363,
+        "net_median": -0.010135,
+        "per_month": 23.81,
+        "win_rate": 0.4605
+      },
+      "<0.5": {
+        "count": 472,
+        "gross_mean": -1.1e-05,
+        "gross_median": -0.017051,
+        "net_mean": -0.002771,
+        "net_median": -0.019811,
+        "per_month": 8.14,
+        "win_rate": 0.428
+      },
+      ">=1.5": {
+        "count": 1596,
+        "gross_mean": 0.004964,
+        "gross_median": -0.016132,
+        "net_mean": 0.002204,
+        "net_median": -0.018892,
+        "per_month": 27.52,
+        "win_rate": 0.4367
+      }
+    },
+    "pullback_volume_ge_1_2": {
+      "count": 2977,
+      "gross_mean": 0.005501,
+      "gross_median": -0.011327,
+      "net_mean": 0.002741,
+      "net_median": -0.014087,
+      "per_month": 51.33,
+      "win_rate": 0.4478
+    }
+  }
+}
