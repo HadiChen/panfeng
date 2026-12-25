@@ -51,11 +51,41 @@ MONOTONIC_CORRELATION_THRESHOLD = 0.8
 MIN_YEARS_NONNEGATIVE = 4
 
 
+def _bars_union_sql(universe: str) -> str:
+    """``snapshot`` = 现存名单回补池；``pit`` = 并入退市股（幸存者修正）。
+
+    PIT 语义：退市股数据天然止于其最后一个交易日，LEAD 越过退市点为
+    NULL → 被分档前的完整性过滤排除——退市前最后 ``HOLDING_DAYS`` 个
+    交易日的信号无法计算 T+20，真实退市损失发生在窗口内时**不会**被
+    计入该信号行，这是口径声明而非缺陷（终审结论按此口径解读）。
+    """
+    if universe == "snapshot":
+        return """
+        SELECT thscode, trade_date, close
+        FROM daily_bars
+        WHERE adjust = 'forward' AND source = 'hithink'
+          AND thscode NOT LIKE '92%'
+        """
+    return """
+        SELECT thscode, trade_date, close
+        FROM daily_bars
+        WHERE adjust = 'forward' AND source = 'hithink'
+          AND thscode NOT LIKE '92%'
+        UNION ALL
+        SELECT thscode, trade_date, close
+        FROM delisted_daily_bars
+        WHERE adjust = 'qfq'
+          AND thscode NOT LIKE '92%'
+          AND source IN ('tencent', 'eastmoney')
+        """
+
+
 def _fetch_tiles(
     connection: Any,
     start: date,
     end: date,
     window: int,
+    universe: str = "snapshot",
 ) -> list[tuple[str, int, float | None]]:
     """返回 (year, tile, forward_return) 有效行列表。
 
@@ -63,7 +93,10 @@ def _fetch_tiles(
     """
     rows = connection.execute(
         f"""
-        WITH win AS (
+        WITH all_bars AS (
+            {_bars_union_sql(universe)}
+        ),
+        win AS (
             SELECT thscode,
                    trade_date,
                    close,
@@ -71,11 +104,8 @@ def _fetch_tiles(
                    LAG(trade_date, {window}) OVER w AS date_lag,
                    LEAD(close, {HOLDING_DAYS}) OVER w AS close_fwd,
                    LEAD(trade_date, {HOLDING_DAYS}) OVER w AS date_fwd
-            FROM daily_bars
-            WHERE adjust = 'forward'
-              AND source = 'hithink'
-              AND trade_date BETWEEN ? AND ?
-              AND thscode NOT LIKE '92%'
+            FROM all_bars
+            WHERE trade_date BETWEEN ? AND ?
             WINDOW w AS (PARTITION BY thscode ORDER BY trade_date)
         ),
         signals AS (
@@ -195,16 +225,25 @@ def probe(
     start: date,
     end: date,
     windows: tuple[int, ...] = MOMENTUM_WINDOWS,
+    universe: str = "snapshot",
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "schema_version": 1,
         "metadata": {
             "kind": "cross_section_momentum_probe",
-            "pool": "universe_snapshot",
+            "universe": universe,
+            "pool": (
+                "universe_snapshot"
+                if universe == "snapshot"
+                else "pit_snapshot_plus_delisted"
+            ),
             "bias_note": (
-                "库内 daily_bars 为 2026-12 现存名单回补快照——幸存者池（5381 只"
-                "全部存活至 2026-10 后，无退市股）：赢家档收益被高估。不达标=保守"
-                "正确可毙；达标=仅值得补数据债 universe 后复核，非终审。"
+                "snapshot：库内 daily_bars 为 2026-12 现存名单回补快照——幸存者池"
+                "（5381 只全部存活至 2026-10 后，无退市股）：赢家档收益被高估。"
+                "pit：并入 delisted_daily_bars 退市股（腾讯/东财 qfq），窗口内"
+                "退市的输家真实进入输家档，是幸存者修正后的终审口径；退市前"
+                "最后 HOLDING_DAYS 日的信号因无法计算 T+20 被排除（口径声明，"
+                "见 _bars_union_sql）。"
             ),
             "start": start.isoformat(),
             "end": end.isoformat(),
@@ -216,8 +255,15 @@ def probe(
         },
         "windows": {},
     }
+    if universe == "pit":
+        result["metadata"]["delisted_symbols"] = connection.execute(
+            "SELECT COUNT(DISTINCT thscode) FROM delisted_daily_bars"
+        ).fetchone()[0]
+        result["metadata"]["delisted_rows"] = connection.execute(
+            "SELECT COUNT(*) FROM delisted_daily_bars"
+        ).fetchone()[0]
     for window in windows:
-        rows = _fetch_tiles(connection, start, end, window)
+        rows = _fetch_tiles(connection, start, end, window, universe=universe)
         all_period = _tile_stats(rows)
         years = sorted({yr for yr, _, _ in rows})
         yearly = {
@@ -249,6 +295,12 @@ def main(argv: list[str] | None = None) -> int:
         help="动量回看窗口（交易日），默认 20 与 60 各跑一遍",
     )
     parser.add_argument("--out", default=None)
+    parser.add_argument(
+        "--universe",
+        choices=("snapshot", "pit"),
+        default="snapshot",
+        help="snapshot=现存名单回补池；pit=并入退市股（幸存者修正终审口径）",
+    )
     args = parser.parse_args(argv)
 
     from panfeng.storage.duckdb_store import DuckDBStore
@@ -259,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
             start=date.fromisoformat(args.start),
             end=date.fromisoformat(args.end),
             windows=tuple(args.window),
+            universe=args.universe,
         )
     text = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if args.out:

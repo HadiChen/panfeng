@@ -4,15 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import date, timedelta
+from pathlib import Path
 
 import duckdb
 import pytest
 
-from tools.cross_section_probe import HOLDING_DAYS, ROUND_TRIP_COST, probe
+from tools.cross_section_probe import (
+    HOLDING_DAYS,
+    ROUND_TRIP_COST,
+    probe,
+)
 
 START = date(2022, 1, 3)
 TOTAL_DAYS = 60
 WINDOW = 20
+MIGRATIONS = (Path("panfeng/storage/migrations/023_delisted_universe.sql"),)
 
 
 def _days(n: int) -> list[date]:
@@ -109,3 +115,58 @@ def test_probe_metadata_states_survivorship_bias(
     result = probe(memory_db, START, START + timedelta(days=30), windows=(WINDOW,))
     assert "幸存者" in result["metadata"]["bias_note"]
     assert result["metadata"]["round_trip_cost"] == ROUND_TRIP_COST
+
+
+@pytest.fixture()
+def pit_db() -> Iterator[duckdb.DuckDBPyConnection]:
+    """现存表一只票 + 退市表一只票，两表形状一致，验证并集语义。"""
+    conn = duckdb.connect(":memory:")
+    for path in MIGRATIONS:
+        conn.execute(path.read_text(encoding="utf-8"))
+    conn.execute(
+        """CREATE TABLE daily_bars (
+               thscode VARCHAR, trade_date DATE, close DOUBLE,
+               adjust VARCHAR, source VARCHAR, volume DOUBLE
+           )"""
+    )
+    days = _days(TOTAL_DAYS)
+    for i, day in enumerate(days):
+        conn.execute(
+            "INSERT INTO daily_bars VALUES ('600000.SH', ?, ?, 'forward', 'hithink', 1000.0)",
+            [day, 100.0 + i * 1.0],  # 单调涨
+        )
+        price = 100.0 - i * 0.5  # 单调跌（输家）
+        conn.execute(
+            "INSERT INTO delisted_daily_bars VALUES ('300799.SZ', ?, ?, ?, ?, ?, NULL, NULL, 'tencent', 'qfq', NULL, NOW())",
+            [day, price, price, price, price],
+        )
+    yield conn
+    conn.close()
+
+
+def test_pit_universe_includes_delisted_snapshot_excludes(
+    pit_db: duckdb.DuckDBPyConnection,
+) -> None:
+    snap = probe(
+        pit_db, START, START + timedelta(days=TOTAL_DAYS - 1), windows=(WINDOW,)
+    )
+    assert snap["metadata"]["pool"] == "universe_snapshot"
+    # snapshot 只看到现存表：每天仅 1 行信号，NTILE 全部落 Q1
+    snap_tiles = snap["windows"][str(WINDOW)]["all_period"]
+    assert snap_tiles["1"]["count"] > 0
+    assert snap_tiles["2"]["count"] == 0  # 没有第二个标的参与分档
+
+    pit = probe(
+        pit_db,
+        START,
+        START + timedelta(days=TOTAL_DAYS - 1),
+        windows=(WINDOW,),
+        universe="pit",
+    )
+    assert pit["metadata"]["pool"] == "pit_snapshot_plus_delisted"
+    assert pit["metadata"]["delisted_symbols"] == 1
+    pit_tiles = pit["windows"][str(WINDOW)]["all_period"]
+    # 两票分档：每天 2 行，按动量升序落 Q1（退市跌票）与 Q2（现存涨票）
+    assert pit_tiles["1"]["count"] > 0
+    assert pit_tiles["2"]["count"] > 0
+    assert pit_tiles["2"]["gross_mean"] > pit_tiles["1"]["gross_mean"]
