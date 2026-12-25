@@ -131,7 +131,7 @@ def map_hist_frame(
 ) -> list[tuple[Any, ...]]:
     """Map a daily frame (east money OR tencent shape) to bar tuples."""
     renamed = frame.rename(columns=_HIST_RENAME)
-    required = {"trade_date", "open", "close", "volume", "turnover"}
+    required = {"trade_date", "open", "close", "volume"}
     missing = required - set(renamed.columns)
     if missing:
         raise ValueError(f"history frame missing columns: {sorted(missing)}")
