@@ -87,7 +87,7 @@
 | Task | 落位 | 状态 |
 |---|---|---|
 | 1 全市场清单 + 日线摄取 | `panfeng/factors/universe.py`、`panfeng/factors/bars_ingest.py`、`tools/fetch_universe.py`、`tools/fetch_universe_bars.py`、迁移 `020_factor_family.sql`（`stock_universe`） | ✅ |
-| 2 财务/估值摄取 | `panfeng/factors/fundamentals.py`、`tools/fetch_valuations.py`、`tools/fetch_fundamentals.py`、`tools/fetch_factor_benchmark.py`（`valuation_snapshots`/`fundamentals_snapshots`，as-of 首见可见性） | ✅ |
+| 2 财务/估值摄取 | `panfeng/factors/fundamentals.py`、`tools/fetch_valuations.py`、`tools/fetch_fundamentals.py`、`tools/fetch_factor_benchmark.py`（`valuation_snapshots`/`fundamentals_snapshots`，as-of 首见可见性） | ✅（估值前向摄取收口 2026-12-26：工具改 HithinkClient 溯源 + 交易日守护 + fail-closed（任一批失败不落库）+ universe=daily_bars distinct；`ingest_valuation_snapshots` 模块化；调度 16:50 `df48ba2e` 每交易日攒 PE/PB 时间序列，估值历史不可回补、12-25 截面 5381 只已入库实测对账一致） |
 | 3 耗时影响测量 | `tools/measure_factor_ingest_impact.py` + 证据 `evidence/factor-family/universe-ingest-impact/impact-2026-10-23.json` | ✅（范围口径见下） |
 | 4 因子计算 | `panfeng/factors/compute.py`（20d 复用 screening，新增 60/120d + 估值/质量/成长；缺值 None 不伪造） | ✅ |
 | 5 排名与日报 | `panfeng/factors/reporting.py`、`tools/factor_daily_report.py`（逐因子分位，无合成总分） | ✅ |

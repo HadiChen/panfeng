@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
 import pandas as pd
 
@@ -117,6 +117,66 @@ def valuation_frame(
         for thscode, fields in sorted(parsed.items())
     ]
     return pd.DataFrame(rows, columns=list(VALUATION_COLUMNS))
+
+
+class ValuationClient(Protocol):
+    def run(self, command: Sequence[str], request_key: str) -> Any: ...
+
+
+#: Upstream cap measured on 2026-12-26: "thscodes accepts at most 100 raw tokens".
+MAX_CODES_PER_CALL = 100
+
+
+def ingest_valuation_snapshots(
+    store: Any,
+    client: ValuationClient,
+    *,
+    thscodes: Sequence[str],
+    as_of: date,
+    chunk_size: int = MAX_CODES_PER_CALL,
+    ingest_at: datetime | None = None,
+    source: str = "hithink",
+) -> tuple[int, list[Any]]:
+    """Fetch the whole universe in batches and write ONE atomic as-of section.
+
+    Valuation history cannot be backfilled upstream (``valuation snapshot``
+    serves the current cross-section only), so this is forward ingestion:
+    one row set per trading day.  Fail-closed: every batch must parse before
+    anything is written — a partial cross-section would silently bias factor
+    research — and the first failure aborts leaving the table untouched.
+    Re-running the same ``as_of`` replaces rows via the write-through key
+    ``(thscode, as_of_date, source)``; no other day is ever touched.
+    """
+
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    if not thscodes:
+        raise ValueError("thscodes must not be empty")
+    stamp = ingest_at or datetime.now(timezone.utc)
+    ordered = list(dict.fromkeys(thscodes))
+    parsed: dict[str, dict[str, float | None]] = {}
+    responses: list[Any] = []
+    for start in range(0, len(ordered), chunk_size):
+        chunk = ordered[start : start + chunk_size]
+        request_key = f"valuation-snapshot:{as_of.isoformat()}:{start // chunk_size}"
+        response = client.run(
+            ["valuation", "snapshot", "--thscodes", ",".join(chunk)],
+            request_key,
+        )
+        batch = parse_valuation_items(response.payload)
+        if not batch:
+            raise ValueError(
+                f"valuation snapshot batch {start // chunk_size} returned no "
+                "usable rows (items lost their thscode or upstream failed "
+                "silently); refusing to write a partial cross-section"
+            )
+        parsed.update(batch)
+        responses.append(response)
+    frame = valuation_frame(parsed, as_of=as_of, source=source, ingested_at=stamp)
+    store.write_dataframe(
+        "valuation_snapshots", frame, ["thscode", "as_of_date", "source"]
+    )
+    return len(frame), responses
 
 
 def parse_financial_indicator_payload(
