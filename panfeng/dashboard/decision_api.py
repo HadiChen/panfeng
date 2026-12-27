@@ -273,7 +273,13 @@ class DecisionProjectionService:
             )
         items: list[DecisionSummary] = []
         for report_id in self.store.list_report_ids():
-            bundle, digest = self.store.load_with_digest(report_id)
+            try:
+                bundle, digest = self.store.load_with_digest(report_id)
+            except DecisionArtifactMissingError:
+                # data/reports/v2 根下还并存 paper 结算与扫描等非决策目录，
+                # 它们没有 report.json，不是决策工件。跳过它们以免整页列表
+                # fail-closed；损坏或身份冲突的工件仍照常抛出。
+                continue
             items.append(_summary(bundle, digest))
         if filters is not None:
             items = [item for item in items if filters.matches(item)]

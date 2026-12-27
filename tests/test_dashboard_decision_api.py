@@ -156,6 +156,25 @@ def test_v2_decision_endpoints_project_candidate_evidence_account_and_review(tmp
     assert review.json()["transition_history"][0]["to"] == "setup_confirmed"
 
 
+def test_v2_decision_list_skips_non_decision_directories(tmp_path):
+    """v2 根下并存 paper 结算与扫描目录，它们没有 report.json，不是决策工件。
+
+    列表只投影真正存在决策工件的目录；不能因为无关目录而整页 fail-closed。
+    按 id 直接读取无工件目录仍须 fail-closed 404，损坏/冲突工件也仍须报错。
+    """
+
+    app, report_path = _app(tmp_path)
+    root = report_path.parent.parent
+    (root / "2026-12-24-paper").mkdir()
+    (root / "p2-7-scans").mkdir()
+    client = TestClient(app)
+
+    response = client.get("/api/v1/decisions")
+    assert response.status_code == 200
+    assert [item["report_id"] for item in response.json()["items"]] == [REPORT_ID]
+    assert client.get("/api/v1/decisions/2026-12-24-paper").status_code == 404
+
+
 def test_v2_decision_projection_is_get_only_and_fail_closed(tmp_path):
     app, _ = _app(tmp_path)
     client = TestClient(app)
