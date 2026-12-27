@@ -39,3 +39,9 @@ web/output/playwright/
 data/logs/
 docs/data/
 docs/v2/data/
+
+# 本地备份与批量回补/断点续传过程文件：不入库
+data/backups/
+data/progress/
+docs/v2/implementation-plan/evidence/data-foundation/pit-progress/flushed-*.json
+docs/v2/implementation-plan/evidence/data-foundation/pit-progress/progress-*.jsonl
