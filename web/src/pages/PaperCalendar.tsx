@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import type { PnlCalendarDay } from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { displayCell, MISSING } from "../display";
-import { Card, SideSheet, Tag, Typography } from "../ui";
+import { Button, Card, SideSheet, Tag, Typography } from "../ui";
 import { ErrorState, LoadingState } from "./shared";
 
 function signedAmount(value: number | null | undefined): string {
@@ -70,9 +70,29 @@ export function PaperCalendar() {
             </div>
             <Calendar
               value={dayjs(month, "YYYY-MM")}
-              onPanelChange={(value: Dayjs, mode: string) => {
-                if (mode === "month") setMonth(value.format("YYYY-MM"));
-              }}
+              headerRender={({ value }) => (
+                <div className="paper-cal-header">
+                  <Button
+                    type="tertiary"
+                    aria-label="上个月"
+                    onClick={() =>
+                      setMonth(value.subtract(1, "month").format("YYYY-MM"))
+                    }
+                  >
+                    ‹
+                  </Button>
+                  <strong>{value.format("YYYY-MM")}</strong>
+                  <Button
+                    type="tertiary"
+                    aria-label="下个月"
+                    onClick={() =>
+                      setMonth(value.add(1, "month").format("YYYY-MM"))
+                    }
+                  >
+                    ›
+                  </Button>
+                </div>
+              )}
               onSelect={(value: Dayjs) => {
                 setSelected(byIso.get(value.format("YYYY-MM-DD")) ?? null);
               }}

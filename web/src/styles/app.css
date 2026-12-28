@@ -382,6 +382,14 @@ body {
   font-size: 11px;
 }
 
+.paper-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
 .paper-cal-violations {
   margin: 8px 0;
   padding: 10px 12px;
