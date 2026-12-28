@@ -15,6 +15,7 @@ import {
   MISSING,
 } from "../display";
 import { Button, Card, Empty, Tag, Typography } from "../ui";
+import { PaperCalendar } from "./PaperCalendar";
 import {
   asRecord,
   asRecords,
@@ -462,6 +463,7 @@ export function PaperPage() {
     >
       <div className="page-stack terminal-page">
         <AccountSection account={account} />
+        <PaperCalendar />
 
         <Card className="terminal-card" title="当前持仓">
           <section aria-label="当前持仓">

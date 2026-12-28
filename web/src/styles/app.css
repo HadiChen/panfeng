@@ -376,6 +376,24 @@ body {
   color: var(--down);
 }
 
+.paper-cal-gap {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.paper-cal-violations {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
 .paper-round-head {
   display: flex;
   flex-wrap: wrap;

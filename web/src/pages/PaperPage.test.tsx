@@ -414,4 +414,56 @@ describe("PaperPage", () => {
     await waitFor(() => expect(methods.length).toBeGreaterThan(0));
     expect(methods.every((method) => method === "GET")).toBe(true);
   });
+
+  it("shows daily pnl calendar with gap days and detail drawer", async () => {
+    mockAccountEndpoints();
+    server.use(
+      http.get("*/api/v2/account/pnl-calendar", () =>
+        HttpResponse.json({
+          month: "2026-12",
+          account_id: "paper-account-001",
+          calendar_available: true,
+          days: [
+            {
+              date: "2026-12-24",
+              trading_day: true,
+              equity: 101495.617,
+              pnl: null,
+              gap: true,
+              fills: 4,
+              realized_pnl: "0.00",
+              violations: [],
+              artifact: "data/reports/v2/2026-12-24-paper/paper_round.json",
+            },
+            {
+              date: "2026-12-25",
+              trading_day: true,
+              equity: 101804.617,
+              pnl: 309,
+              gap: false,
+              fills: 0,
+              realized_pnl: "0.00",
+              violations: ["v1"],
+              artifact: "data/reports/v2/2026-12-25-paper/paper_round.json",
+            },
+          ],
+          month_total: 309,
+          max_drawdown: 0,
+          gap_days: 1,
+        }),
+      ),
+    );
+    renderPaperPage();
+
+    expect(await screen.findByText("每日盈亏日历")).toBeInTheDocument();
+    expect((await screen.findAllByText("+309")).length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(screen.getByText("缺口日")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("pnl-calendar-day-2026-12-24"));
+    expect(await screen.findByText("权益缺口")).toBeInTheDocument();
+    expect(
+      screen.getByText("data/reports/v2/2026-12-24-paper/paper_round.json"),
+    ).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll } from "@rstest/core";
+import { afterAll, afterEach, beforeAll, beforeEach } from "@rstest/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { server } from "../test/server";
@@ -52,6 +53,21 @@ Object.defineProperty(document, "createRange", {
 export function setupPageServer() {
   beforeAll(() => {
     server.listen({ onUnhandledRequest: "error" });
+  });
+  beforeEach(() => {
+    server.use(
+      http.get("*/api/v2/account/pnl-calendar", () =>
+        HttpResponse.json({
+          month: "2026-12",
+          account_id: "paper-account-001",
+          calendar_available: true,
+          days: [],
+          month_total: null,
+          max_drawdown: null,
+          gap_days: 0,
+        }),
+      ),
+    );
   });
   afterEach(() => {
     cleanup();
