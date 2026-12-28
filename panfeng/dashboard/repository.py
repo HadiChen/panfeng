@@ -9,6 +9,11 @@ from typing import Any, Self
 
 import duckdb
 
+from panfeng.dashboard.db_unavailable import (
+    DashboardDatabaseUnavailableError,
+    raise_for_query_error,
+)
+
 
 REPORT_SESSIONS = ("preopen", "intraday", "close", "offline", "review")
 DECISION_STATUSES = ("ready", "partial", "blocked")
@@ -284,9 +289,14 @@ def _review_record(row: tuple[Any, ...]) -> ReviewIndexRecord:
 class ReadOnlyReportRepository:
     def __init__(self, database_path: str | Path) -> None:
         self._database_path = Path(database_path)
-        self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
-            str(self._database_path), read_only=True
-        )
+        try:
+            self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
+                str(self._database_path), read_only=True
+            )
+        except duckdb.Error as exc:
+            raise DashboardDatabaseUnavailableError(
+                f"database is unavailable: {exc}"
+            ) from exc
 
     def __enter__(self) -> Self:
         return self
@@ -348,7 +358,8 @@ class ReadOnlyReportRepository:
                 """,
                 [thscode, trade_date, source],
             ).fetchall()
-        except duckdb.Error:
+        except duckdb.Error as exc:
+            raise_for_query_error(exc)
             return []
         return [
             {
@@ -381,7 +392,8 @@ class ReadOnlyReportRepository:
                 """,
                 [thscode, trade_date],
             ).fetchall()
-        except duckdb.Error:
+        except duckdb.Error as exc:
+            raise_for_query_error(exc)
             return None
         if not rows or rows[0][0] is None:
             return None

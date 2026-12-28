@@ -12,12 +12,14 @@ import uuid
 
 from panfeng.reports.artifacts import parse_report_id
 
+import duckdb
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 
 from panfeng.dashboard.config import DashboardConfig, load_dashboard_config
+from panfeng.dashboard.db_unavailable import DashboardDatabaseUnavailableError
 from panfeng.dashboard.artifact_files import (
     ArtifactInvalidError as DbArtifactInvalidError,
     ArtifactMissingError as DbArtifactMissingError,
@@ -892,6 +894,13 @@ def install_service_error_mapping(app: FastAPI) -> None:
     """Map service exceptions after app creation (keeps the factory testable)."""
 
     mappings = (
+        (
+            DashboardDatabaseUnavailableError,
+            "database_unavailable",
+            "database is unavailable",
+            503,
+        ),
+        (duckdb.Error, "database_unavailable", "database is unavailable", 503),
         (ReportNotFoundError, "report_not_found", "report not found", 404),
         (ReviewNotFoundError, "review_not_found", "review not found", 404),
         (

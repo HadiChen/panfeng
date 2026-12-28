@@ -1,8 +1,9 @@
 """批次 58：账户/运维组只读端点。
 
-summary/transactions/lots/source-status/metrics 读 duckdb（只读连接，库缺失
-即空态）；paper-round 走 ``FlaggedArtifactStore``（root 约束 + sidecar + 标志
-校验）；ops/runs 复用 ``ReadOnlyReportRepository.list_reports`` 的分页与游标。
+summary/transactions/lots/source-status/metrics 读 duckdb（只读连接，库文件
+不存在即空态；库存在但不可开/查询失败则 fail-closed 503）；paper-round 走
+``FlaggedArtifactStore``（root 约束 + sidecar + 标志校验）；ops/runs 复用
+``ReadOnlyReportRepository.list_reports`` 的分页与游标。
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ from panfeng.dashboard.account_schemas import (
 from panfeng.dashboard.artifact_files import (
     DATE_PREFIX_DIR_PATTERN,
     FlaggedArtifactStore,
+)
+from panfeng.dashboard.db_unavailable import (
+    DashboardDatabaseUnavailableError,
+    connect_read_only,
+    raise_for_query_error,
 )
 from panfeng.dashboard.repository import ReadOnlyReportRepository
 from panfeng.dashboard.research_api import (
@@ -107,7 +113,7 @@ def _decode_json_column(value: Any) -> Any:
 
 
 class AccountQueryService:
-    """账户/运维组只读查询。库缺失即空态；工件端点 fail-closed。"""
+    """账户/运维组只读查询。库文件不存在即空态；库不可用/查询失败 fail-closed。"""
 
     def __init__(
         self,
@@ -119,20 +125,28 @@ class AccountQueryService:
         # FastAPI 线程并发请求会互相串行抢占结果（实测：/paper 并发拉
         # summary+lots+transactions 时返回空行或错位行）。连接只读且查询
         # 为本地小结果集，用锁把「execute+fetchall」串行化即可。
-        self._lock = threading.Lock()
-        try:
-            self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
-                str(database_path), read_only=True
-            )
-        except duckdb.Error:
-            self._connection = None
+        # 惰性连接：paper-round 等纯工件端点不该因库锁被连带打成 503。
+        self._lock = threading.RLock()
+        self._database_path = database_path
+        self._connection: duckdb.DuckDBPyConnection | None = None
         self._paper_store = FlaggedArtifactStore(root=v2_reports_root)
-        # list_reports 复用现有分页与游标逻辑；库不可开时 runs 返回空态。
+        # list_reports 复用现有分页与游标逻辑；库文件不存在时 runs 返回空态。
         self._runs_repository: ReadOnlyReportRepository | None = None
-        try:
-            self._runs_repository = ReadOnlyReportRepository(database_path)
-        except duckdb.Error:
-            self._runs_repository = None
+
+    def _ensure_connection(self) -> duckdb.DuckDBPyConnection | None:
+        with self._lock:
+            if self._connection is None and self._runs_repository is None:
+                self._connection = connect_read_only(self._database_path)
+                if self._connection is not None:
+                    try:
+                        self._runs_repository = ReadOnlyReportRepository(
+                            self._database_path
+                        )
+                    except duckdb.Error as exc:
+                        raise DashboardDatabaseUnavailableError(
+                            f"database is unavailable: {exc}"
+                        ) from exc
+            return self._connection
 
     def close(self) -> None:
         with self._lock:
@@ -145,11 +159,13 @@ class AccountQueryService:
 
     def _execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
         with self._lock:
-            if self._connection is None:
+            connection = self._ensure_connection()
+            if connection is None:
                 return []
             try:
-                return self._connection.execute(sql, params).fetchall()
-            except duckdb.Error:
+                return connection.execute(sql, params).fetchall()
+            except duckdb.Error as exc:
+                raise_for_query_error(exc)
                 return []
 
     # -- 账户 ---------------------------------------------------------------
@@ -381,6 +397,7 @@ class AccountQueryService:
 
     def runs(self, *, limit: int) -> ReportRunsResponse:
         bounded = _require_limit(limit, default=DEFAULT_ROWS_LIMIT)
+        self._ensure_connection()
         if self._runs_repository is None:
             return ReportRunsResponse(row_count=0, truncated=False, runs=[])
         page = self._runs_repository.list_reports(limit=bounded)

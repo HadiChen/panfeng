@@ -1,8 +1,8 @@
 """批次 58：行情组只读端点（daily/index/fund bars、涨跌停池、情绪、板块、指标）。
 
-数据全部来自 duckdb 只读连接；库/表缺失是空态不是错误（照 read_minute_bars
-模式），但参数非法永远是 422。按日快照表（pools/sentiment/sectors）无数据日
-是 404 no_data，不返回空壳。
+数据全部来自 duckdb 只读连接；库文件不存在是空态，库存在但不可开/查询失败
+则 fail-closed 503；按日快照表（pools/sentiment/sectors）无数据日是 404
+no_data，不返回空壳；参数非法永远是 422。
 """
 
 from __future__ import annotations
@@ -12,10 +12,12 @@ import math
 import re
 import threading
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 import duckdb
 
+from panfeng.dashboard.db_unavailable import connect_read_only, raise_for_query_error
 from panfeng.dashboard.market_schemas import (
     BarRow,
     BarsResponse,
@@ -106,18 +108,22 @@ def _rows_to_bars(rows: list[tuple[Any, ...]]) -> list[BarRow]:
 
 
 class MarketQueryService:
-    """行情组只读查询。数据库不可用即空态，不抛错、不重试、不建表。"""
+    """行情组只读查询。库文件不存在即空态；库不可用/查询失败 fail-closed，不重试、不建表。"""
 
     def __init__(self, database_path: str | Any) -> None:
         # 同 AccountQueryService：共享 DuckDBPyConnection 不能跨线程并发
         # execute/fetchall（/paper 会并发拉多只标的日线），用锁串行化。
-        self._lock = threading.Lock()
-        try:
-            self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
-                str(database_path), read_only=True
-            )
-        except duckdb.Error:
-            self._connection = None
+        self._lock = threading.RLock()
+        self._database_path = database_path
+        self._connection: duckdb.DuckDBPyConnection | None = None
+
+    def _ensure_connection(self) -> duckdb.DuckDBPyConnection | None:
+        with self._lock:
+            if self._connection is None and not Path(self._database_path).exists():
+                return None
+            if self._connection is None:
+                self._connection = connect_read_only(self._database_path)
+            return self._connection
 
     def close(self) -> None:
         with self._lock:
@@ -128,11 +134,13 @@ class MarketQueryService:
 
     def _execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
         with self._lock:
-            if self._connection is None:
+            connection = self._ensure_connection()
+            if connection is None:
                 return []
             try:
-                return self._connection.execute(sql, params).fetchall()
-            except duckdb.Error:
+                return connection.execute(sql, params).fetchall()
+            except duckdb.Error as exc:
+                raise_for_query_error(exc)
                 return []
 
     # -- bars ---------------------------------------------------------------

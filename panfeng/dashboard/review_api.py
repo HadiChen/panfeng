@@ -24,6 +24,7 @@ from panfeng.dashboard.artifact_files import (
     ArtifactMissingError,
     FlaggedArtifactStore,
 )
+from panfeng.dashboard.db_unavailable import connect_read_only, raise_for_query_error
 from panfeng.dashboard.repository import _require_relative_path
 from panfeng.dashboard.review_schemas import (
     AnomaliesResponse,
@@ -79,12 +80,8 @@ class ReviewAggregateService:
         *,
         project_root: str | Any,
     ) -> None:
-        try:
-            self._connection: duckdb.DuckDBPyConnection | None = duckdb.connect(
-                str(database_path), read_only=True
-            )
-        except duckdb.Error:
-            self._connection = None
+        self._database_path = database_path
+        self._connection: duckdb.DuckDBPyConnection | None = None
         self._project_root = Path(project_root).resolve()
         self._v2_root = self._project_root / "data" / "reports" / "v2"
         self._store = FlaggedArtifactStore(root=self._v2_root)
@@ -92,17 +89,26 @@ class ReviewAggregateService:
         # p2-7 扫描（相对 v2 根）的基准不同，各用各的 store，不混拼。
         self._project_store = FlaggedArtifactStore(root=self._project_root)
 
+    def _ensure_connection(self) -> duckdb.DuckDBPyConnection | None:
+        if self._connection is None and not Path(self._database_path).exists():
+            return None
+        if self._connection is None:
+            self._connection = connect_read_only(self._database_path)
+        return self._connection
+
     def close(self) -> None:
         if self._connection is not None:
             self._connection.close()
             self._connection = None
 
     def _execute(self, sql: str, params: list[Any]) -> list[tuple[Any, ...]]:
-        if self._connection is None:
+        connection = self._ensure_connection()
+        if connection is None:
             return []
         try:
-            return self._connection.execute(sql, params).fetchall()
-        except duckdb.Error:
+            return connection.execute(sql, params).fetchall()
+        except duckdb.Error as exc:
+            raise_for_query_error(exc)
             return []
 
     # -- anomalies ----------------------------------------------------------
