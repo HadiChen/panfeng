@@ -376,6 +376,17 @@ body {
   color: var(--down);
 }
 
+.paper-cal-cell {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .paper-cal-gap {
   color: var(--muted);
   font-family: var(--mono);

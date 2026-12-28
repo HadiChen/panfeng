@@ -54,6 +54,9 @@ export const antdTheme: ThemeConfig = {
       darkItemSelectedColor: "#f8f3e9",
     },
     Card: { borderRadiusLG: 2 },
+    // 选中日历格日期使用 colorPrimary 文字；默认 itemActiveBg 对比度仅 2.58，
+    // 调浅至 #e6f0ed 后对 #2d7568 达 4.68:1（WCAG AA）。
+    Calendar: { itemActiveBg: "#e6f0ed" },
     Table: { headerBg: "#f0efe8" },
   },
 };

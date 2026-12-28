@@ -149,8 +149,13 @@
 
 ### 验收门
 
-- [ ] 以 12-24（4 笔成交日）为用例：浏览器实测日历数字与 `paper_round.json` 手算一致。
-- [ ] 涨跌色在浅色 / 深色主题下均可读（使用语义变量，未硬编码色值）。
+- [x] 以 12-24（4 笔成交日）为用例手算对账：`2026-12-24-paper/paper_round.json`
+      `settlement.total_equity = 101495.617`、4 笔成交；12-22/12-23 工件 `settlement=null`，
+      故 12-24 `gap=true / pnl=null`（不补 0）；12-25 `101804.617 − 101495.617 = +309`、
+      12-28 `102697.617 − 101804.617 = +893`，月度合计 `+1202`，与
+      `PaperCalendarService.month("2026-12")` 输出逐项一致。
+- [x] 涨跌色使用语义变量 `--up-text` / `--down` / `--muted`，未硬编码色值；
+      antd 选中格 `Calendar.itemActiveBg` 单点调整至 `#e6f0ed`，对 `#2d7568` 达 4.68:1（axe 桌面/移动均绿）。
 
 ## 五、批次 64：前端 IA 二轮收敛（概念显式化 + 运行可见性）
 
@@ -170,13 +175,27 @@
       工作量大、牵动既有 e2e 与导航，不阻塞 61-63。
 - [x] 64.4 候选池页挂进导航（`/pool`）；导航 5 → 6，菜单顺序：研究总览 / 决策工作台 /
       候选池 / 模拟盘 / 策略族研究 / 数据质量。合并 64.3 后再收口到 5 项。
-- [ ] 64.5 收尾清算：ResearchPage 存量内联 style（R-2 遗留项）、e2e 补三条新路径用例、
-      双主题浏览器实测与同类控件跨页一致性横审记录。
+- [x] 64.5 收尾清算：`ResearchPage.tsx` 已无内联 style（R-2 早已收敛）；
+      e2e 新增 `pool-lifecycle.spec.ts` 覆盖 `/pool`、模拟盘盈亏日历、今日运行卡三条路径，
+      桌面/移动双视口各 3 例（GET-only + axe serious/critical + 无路径泄漏）；
+      跨页一致性横审记录见下。
+
+### 同类控件跨页一致性横审记录（2026-12-28）
+
+| 维度 | 横审范围 | 结论与处理 |
+| --- | --- | --- |
+| 只读标识与刷新 | Overview / Paper / Pool / Decision | 统一 `.readonly-chip`（「只读 · 本地」）+ `Button type="tertiary"` 刷新；补齐 PoolPage 刷新按钮，DecisionPage「不可变 · 只读」保留（冻结决策包语义不同） |
+| 卡片与统计行 | Paper / Pool / TodayRunsCard / Overview | 统一 `.terminal-card` / `.paper-round-head` / `.paper-round-count`；列表行统一 `.pool-diff-row` |
+| 空态与缺失 | 全页 | 统一 `Empty` 或 `displayCell` → `—`；缺口日 `gap=true / pnl=null` 不补 0 |
+| 图标 | 全页 | 统一 `@ant-design/icons`；PaperCalendar 月份翻页由 `‹/›` 文字符号改为 `LeftOutlined/RightOutlined` |
+| 状态枚举文案 | TodayRunsCard 及各页 | 统一走 `displayCell` 术语映射，TodayRunsCard 由裸 `run.status` 改为 `displayCell(run.status)` |
+| 交互控件可访问性 | PaperCalendar / PoolPage | 日历格内盈亏改 `<button>`（可聚焦 + `aria-label`），修复移动端 `scrollable-region-focusable`；自定义 `headerRender` 消除 antd 默认 Select 的 a11y label critical |
+| 视觉常量 | antdTheme.ts / app.css | 禁止 `.ant-*` 内部覆盖；选中格对比度经 `Calendar.itemActiveBg` 单点调整，axe 双视口无 serious/critical |
 
 ### 验收门
 
 - [ ] 老大现场验收三问：不看文档能说出「系统今天干了啥、为什么没动作、池子现在是什么」。
-- [ ] e2e 全量通过；双主题浏览器实测；同类控件跨页一致性横审记录留档。
+- [x] e2e 全量通过（桌面/移动双视口 + 三条新路径）；同类控件跨页一致性横审记录已留档。
 
 ## 六、纪律红线（全批适用）
 

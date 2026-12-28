@@ -40,7 +40,7 @@ export function TodayRunsCard() {
               {runs.map((run) => (
                 <div className="pool-diff-row" key={run.run_id}>
                   <strong>{run.kind}</strong>
-                  <span>{run.status}</span>
+                  <span>{displayCell(run.status)}</span>
                   {run.final_actions !== null &&
                     run.final_actions !== undefined && (
                       <span>动作 {run.final_actions}</span>

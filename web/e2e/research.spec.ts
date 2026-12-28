@@ -67,7 +67,8 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
   // 降级为「暂无工件 artifact is unavailable」（空态/真实聚合由单测覆盖）。
   // 止损五基线与 walk-forward 读真实冻结工件（仓库根 data/reports/）。
   await activateTab(page, "回放与复盘");
-  await expect(page.getByTestId("research-error-state")).toBeVisible({
+  // MFE/MAE 与每日复盘两个区块各自 fail-closed 降级，可能有多个空态告警。
+  await expect(page.getByTestId("research-error-state").first()).toBeVisible({
     timeout: 15_000,
   });
   await expect(

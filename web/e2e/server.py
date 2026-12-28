@@ -24,6 +24,11 @@ from panfeng.dashboard.decision_api import (  # noqa: E402
     DecisionBundleStore,
     DecisionProjectionService,
 )
+from panfeng.dashboard.lifecycle_api import (  # noqa: E402
+    PaperCalendarService,
+    PoolLifecycleService,
+    TodayRunsService,
+)
 from panfeng.reports.artifacts import make_report_id  # noqa: E402
 from panfeng.reports.decision_bundle import build_decision_bundle  # noqa: E402
 from tests.dashboard_fixtures import (  # noqa: E402
@@ -532,6 +537,155 @@ def build_paper_account_fixture(
     )
 
 
+def _write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _build_lifecycle_fixture(root: Path, *, today: str) -> frozenset[date]:
+    """Deterministic fixture for pool lifecycle, P&L calendar and today's runs."""
+    configs = root / "configs"
+    configs.mkdir(parents=True, exist_ok=True)
+    (configs / "watchlist.yaml").write_text(
+        """version: 1
+881141.TI:
+  - symbol: "000423.SZ"
+    added_on: "2026-09-04"
+    reason: "三层规则通过"
+    rule_snapshot: "pool-screener-2026-09-04.json"
+    sector: "881141.TI"
+881155.TI:
+  - symbol: "600000.SH"
+    added_on: "2026-09-04"
+    reason: "三层规则通过"
+    rule_snapshot: "pool-screener-2026-09-04.json"
+    sector: "881155.TI"
+indices: []
+etfs: []
+sector_indices: []
+change_log:
+  - version: 1
+    as_of: "2026-09-04"
+    rule_snapshot: "pool-screener-2026-09-04.json"
+    entries_in: ["000423.SZ", "600000.SH"]
+    entries_out: ["000538.SZ"]
+    entries_held_locked: ["601919.SH"]
+""",
+        encoding="utf-8",
+    )
+    (configs / "automation.yaml").write_text(
+        """sector_by_symbol:
+  "000423.SZ": "881141.TI"
+  "600000.SH": "881155.TI"
+industry_by_symbol:
+  "000423.SZ": "中药"
+core_symbols_by_sector: {}
+""",
+        encoding="utf-8",
+    )
+    _write_json(
+        root
+        / "docs"
+        / "v2"
+        / "implementation-plan"
+        / "evidence"
+        / "pool-rotation-diff-2026-09-04.json",
+        {
+            "as_of": "2026-09-04",
+            "rules": {"min_turnover": 200000000.0, "per_sector": 4},
+            "entries_in": [
+                {
+                    "symbol": "000423.SZ",
+                    "sector": "881141.TI",
+                    "reason": "三层规则通过",
+                }
+            ],
+            "entries_out": [
+                {
+                    "symbol": "000538.SZ",
+                    "sector": "881141.TI",
+                    "reason": "排名未进前4",
+                }
+            ],
+            "entries_kept": [
+                {
+                    "symbol": "600000.SH",
+                    "sector": "881155.TI",
+                    "reason": "保持",
+                }
+            ],
+            "entries_held_locked": [
+                {
+                    "symbol": "601919.SH",
+                    "sector": "881148.TI",
+                    "reason": "当前持仓锁定保留",
+                }
+            ],
+            "new_industry_unlabelled": ["600000.SH"],
+        },
+    )
+    v2 = root / "data" / "reports" / "v2"
+    _write_json(
+        v2 / "2026-09-03-paper" / "paper_round.json",
+        {
+            "settlement": {
+                "total_equity": 100000,
+                "fills": 0,
+                "account_id": "paper-account-001",
+            },
+            "pnl": {"realized_pnl": 0},
+            "reconciliation": {"violations": []},
+        },
+    )
+    _write_json(
+        v2 / "2026-09-04-paper" / "paper_round.json",
+        {
+            "settlement": {
+                "total_equity": 101000,
+                "fills": 1,
+                "account_id": "paper-account-001",
+            },
+            "pnl": {"realized_pnl": 1000},
+            "reconciliation": {"violations": []},
+        },
+    )
+    _write_json(
+        v2 / "2026-09-04-preopen-20260904T010000000000Z" / "report.json",
+        {
+            "status": "completed",
+            "payload": {
+                "mode": "preopen",
+                "run_id": "2026-09-04-preopen-20260904T010000000000Z",
+                "final_actions": ["action-600460"],
+            },
+        },
+    )
+    _write_json(
+        v2 / f"{today}-preopen-20260904T010000000000Z" / "report.json",
+        {
+            "status": "completed",
+            "payload": {
+                "mode": "preopen",
+                "run_id": f"{today}-preopen-20260904T010000000000Z",
+                "final_actions": ["action-600460"],
+            },
+        },
+    )
+    _write_json(
+        v2 / f"{today}-paper" / "paper_round.json",
+        {
+            "settlement": {
+                "total_equity": 101000,
+                "fills": 1,
+                "account_id": "paper-account-001",
+            },
+            "pnl": {"realized_pnl": 1000},
+            "reconciliation": {"violations": []},
+        },
+    )
+    return frozenset({date(2026, 9, 3), date(2026, 9, 4)})
+
+
 def main() -> int:
     import uvicorn
 
@@ -621,6 +775,10 @@ def main() -> int:
                 ],
             )
             build_paper_account_fixture(connection, decision_root)
+        lifecycle_root = fixture_root / "lifecycle"
+        trading_day_set = _build_lifecycle_fixture(
+            lifecycle_root, today=date.today().isoformat()
+        )
         config = DashboardConfig(
             project_root=REPOSITORY_ROOT,
             database_path=index["path"],
@@ -638,6 +796,11 @@ def main() -> int:
                 account_service=AccountQueryService(
                     index["path"], v2_reports_root=decision_root
                 ),
+                pool_service=PoolLifecycleService(lifecycle_root),
+                calendar_service=PaperCalendarService(
+                    lifecycle_root, trading_day_set=trading_day_set
+                ),
+                today_runs_service=TodayRunsService(lifecycle_root),
             ),
             host=config.host,
             port=config.port,

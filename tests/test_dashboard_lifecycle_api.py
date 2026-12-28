@@ -193,6 +193,18 @@ def test_today_runs_and_get_only(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
+    stale_dir = (
+        tmp_path
+        / "data"
+        / "reports"
+        / "v2"
+        / "2026-12-27-preopen-20261227T012845000000Z"
+    )
+    stale_dir.mkdir(parents=True)
+    (stale_dir / "report.json").write_text(
+        json.dumps({"status": "ready", "payload": {"mode": "preopen"}}),
+        encoding="utf-8",
+    )
     _paper_round(
         tmp_path / "data" / "reports" / "v2" / "2026-12-28-paper" / "paper_round.json",
         "102697.617",

@@ -1,3 +1,4 @@
+import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "antd";
 import type { Dayjs } from "dayjs";
@@ -79,7 +80,7 @@ export function PaperCalendar() {
                       setMonth(value.subtract(1, "month").format("YYYY-MM"))
                     }
                   >
-                    ‹
+                    <LeftOutlined />
                   </Button>
                   <strong>{value.format("YYYY-MM")}</strong>
                   <Button
@@ -89,7 +90,7 @@ export function PaperCalendar() {
                       setMonth(value.add(1, "month").format("YYYY-MM"))
                     }
                   >
-                    ›
+                    <RightOutlined />
                   </Button>
                 </div>
               )}
@@ -102,21 +103,27 @@ export function PaperCalendar() {
                 if (!day) return null;
                 if (day.gap) {
                   return (
-                    <span
-                      className="paper-cal-gap"
+                    <button
+                      type="button"
+                      className="paper-cal-cell paper-cal-gap"
+                      aria-label={`${day.date} 权益缺口`}
                       data-testid={`pnl-calendar-day-${day.date}`}
+                      onClick={() => setSelected(day)}
                     >
                       {MISSING}
-                    </span>
+                    </button>
                   );
                 }
                 return (
-                  <span
-                    className={pnlClass(day.pnl)}
+                  <button
+                    type="button"
+                    className={`paper-cal-cell ${pnlClass(day.pnl)}`}
+                    aria-label={`${day.date} 日盈亏 ${signedAmount(day.pnl)}`}
                     data-testid={`pnl-calendar-day-${day.date}`}
+                    onClick={() => setSelected(day)}
                   >
                     {signedAmount(day.pnl)}
-                  </span>
+                  </button>
                 );
               }}
             />

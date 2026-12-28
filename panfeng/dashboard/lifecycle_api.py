@@ -325,16 +325,12 @@ class TodayRunsService:
                 if not child.is_dir():
                     continue
                 report = _json(child / "report.json")
-                if report is not None:
+                match = _V2_DIR.match(child.name)
+                if report is not None and match is not None and match.group(1) == day:
                     payload = report.get("payload") or {}
                     if not isinstance(payload, dict):
                         payload = {}
-                    match = _V2_DIR.match(child.name)
-                    kind = (
-                        str(payload.get("mode") or match.group(2))
-                        if match
-                        else str(payload.get("mode") or "unknown")
-                    )
+                    kind = str(payload.get("mode") or match.group(2))
                     final_actions = payload.get("final_actions")
                     runs.append(
                         TodayRun(

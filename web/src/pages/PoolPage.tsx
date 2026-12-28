@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { PoolEntry, PoolVersion } from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { displayCell, MISSING } from "../display";
-import { Card, Empty, Tabs, Tag, Typography } from "../ui";
+import { Button, Card, Empty, Tabs, Tag, Typography } from "../ui";
 import { ErrorState, LoadingState, PageFrame } from "./shared";
 
 const RESERVED_GROUPS = new Set(["indices", "etfs", "sector_indices"]);
@@ -175,7 +175,21 @@ export function PoolPage() {
   return (
     <PageFrame
       title="候选池"
-      action={<span className="readonly-chip">只读 · 本地</span>}
+      action={
+        <div className="page-actions">
+          <span className="readonly-chip">只读 · 本地</span>
+          <Button
+            type="tertiary"
+            onClick={() => {
+              void currentQuery.refetch();
+              void diffQuery.refetch();
+              void versionsQuery.refetch();
+            }}
+          >
+            刷新
+          </Button>
+        </div>
+      }
     >
       <Tabs items={items} />
     </PageFrame>
