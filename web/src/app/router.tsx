@@ -43,6 +43,9 @@ const ResearchPage = lazy(() =>
 const PaperPage = lazy(() =>
   import("../pages/PaperPage").then((m) => ({ default: m.PaperPage })),
 );
+const PoolPage = lazy(() =>
+  import("../pages/PoolPage").then((m) => ({ default: m.PoolPage })),
+);
 
 function RouteFallback() {
   return (
@@ -83,6 +86,7 @@ export function DashboardRouter() {
           <Route path="/data-quality" element={<DataQualityPage />} />
           <Route path="/reviews/:reviewId" element={<ReviewDetailPage />} />
           <Route path="/research" element={<ResearchPage />} />
+          <Route path="/pool" element={<PoolPage />} />
           <Route path="/paper" element={<PaperPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

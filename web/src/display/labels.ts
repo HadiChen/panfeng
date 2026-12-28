@@ -816,3 +816,21 @@ export function stageExplanation(stage: string): string | undefined {
 export function fieldExplanation(key: string): string | undefined {
   return FIELD_EXPLANATIONS[key];
 }
+
+// 881 板块代码 → 名称，取自 sector_memberships.sector_name。
+// 未命中时保留原代码，不猜名称。
+const SECTOR_NAMES: Record<string, string> = {
+  "881105.TI": "煤炭开采加工",
+  "881133.TI": "饮料制造",
+  "881141.TI": "中药",
+  "881148.TI": "港口航运",
+  "881155.TI": "银行",
+  "881162.TI": "通信服务",
+  "881166.TI": "军工装备",
+  "881273.TI": "白酒",
+};
+
+export function sectorLabel(code: unknown): string {
+  if (typeof code !== "string" || !code.trim()) return "—";
+  return SECTOR_NAMES[code] ?? code;
+}

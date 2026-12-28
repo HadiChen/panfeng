@@ -17,6 +17,7 @@ describe("AppShell", () => {
     );
     expect(view.getByText("研究总览")).toBeInTheDocument();
     expect(view.getByText("决策工作台")).toBeInTheDocument();
+    expect(view.getByText("候选池")).toBeInTheDocument();
     expect(view.getByText("模拟盘")).toBeInTheDocument();
     expect(view.getByText("策略族研究")).toBeInTheDocument();
     expect(view.getByText("数据质量")).toBeInTheDocument();
@@ -48,6 +49,7 @@ describe("AppShell", () => {
     expect(getSelectedNavigationKey("/reports/abc/reviews")).toBe("/reviews");
     expect(getSelectedNavigationKey("/reviews/abc")).toBe("/reviews");
     expect(getSelectedNavigationKey("/paper")).toBe("/paper");
+    expect(getSelectedNavigationKey("/pool")).toBe("/pool");
     expect(getSelectedNavigationKey("/decisions/abc/data-quality")).toBe(
       "/data-quality",
     );

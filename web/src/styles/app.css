@@ -505,6 +505,11 @@ body {
   min-width: 140px;
 }
 
+.candidate-sector {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .candidate-signal {
   display: flex;
   align-items: center;
@@ -1842,4 +1847,35 @@ body {
 
 .candidate-side-sheet-content > .decision-candidate-card {
   margin-bottom: 16px;
+}
+
+/* ---- 候选池页（/pool）：只读当前池、diff 与版本历史 ---- */
+
+.pool-diff-section {
+  margin-bottom: 18px;
+}
+
+.pool-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pool-diff-row,
+.pool-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.pool-diff-row > span,
+.pool-version-row > span {
+  color: var(--muted);
 }

@@ -4,7 +4,7 @@ import {
   formatDateTime,
   isTimeLike,
 } from "./datetime";
-import { fieldLabel, keyOf, labelOf } from "./labels";
+import { fieldLabel, keyOf, labelOf, sectorLabel } from "./labels";
 
 export { isDateOnly } from "./datetime";
 export {
@@ -25,6 +25,7 @@ export {
   isTimeLike,
   keyOf,
   labelOf,
+  sectorLabel,
 };
 
 /**

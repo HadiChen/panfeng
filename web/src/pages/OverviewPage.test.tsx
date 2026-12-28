@@ -162,4 +162,36 @@ describe("OverviewPage", () => {
     await waitFor(() => expect(methods).toHaveLength(2));
     expect(methods).toEqual(["GET", "GET"]);
   });
+
+  it("shows today's run status and candidate sector", async () => {
+    server.use(
+      http.get("*/api/v2/ops/today-runs", () =>
+        HttpResponse.json({
+          date: "2026-12-28",
+          runs: [
+            {
+              run_id: "2026-12-28-preopen",
+              kind: "preopen",
+              status: "ready",
+              final_actions: 1,
+              artifact: "data/reports/v2/2026-12-28-preopen/report.json",
+            },
+            {
+              run_id: "2026-12-28-paper",
+              kind: "paper_round",
+              status: "completed",
+              fills: 0,
+              artifact: "data/reports/v2/2026-12-28-paper/paper_round.json",
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage({ route: "/", path: "/", element: <OverviewPage /> });
+
+    expect(await screen.findByText("今日运行")).toBeInTheDocument();
+    expect(await screen.findByText("运行轮次")).toBeInTheDocument();
+    expect(screen.getByText("preopen")).toBeInTheDocument();
+    expect(screen.getByText("885430.TI")).toBeInTheDocument();
+  });
 });

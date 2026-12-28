@@ -1,4 +1,5 @@
 import {
+  AppstoreOutlined,
   BarChartOutlined,
   ExperimentOutlined,
   HomeOutlined,
@@ -22,6 +23,7 @@ const navigation = [
     text: "决策工作台",
     icon: <UnorderedListOutlined />,
   },
+  { itemKey: "/pool", text: "候选池", icon: <AppstoreOutlined /> },
   { itemKey: "/paper", text: "模拟盘", icon: <WalletOutlined /> },
   { itemKey: "/research", text: "策略族研究", icon: <ExperimentOutlined /> },
   { itemKey: "/data-quality", text: "数据质量", icon: <BarChartOutlined /> },

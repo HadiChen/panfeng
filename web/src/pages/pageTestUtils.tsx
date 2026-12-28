@@ -67,6 +67,32 @@ export function setupPageServer() {
           gap_days: 0,
         }),
       ),
+      http.get("*/api/v2/ops/today-runs", () =>
+        HttpResponse.json({ date: "2026-12-28", runs: [] }),
+      ),
+      http.get("*/api/v2/pool/current", () =>
+        HttpResponse.json({
+          version: null,
+          groups: {},
+          entries: [],
+          sector_by_symbol: {},
+          unlabelled_symbols: [],
+          config_inconsistent: false,
+        }),
+      ),
+      http.get("*/api/v2/pool/diff", () =>
+        HttpResponse.json({
+          status: "unavailable",
+          reason: "no diff artifact",
+          entries_in: [],
+          entries_out: [],
+          entries_kept: [],
+          entries_held_locked: [],
+        }),
+      ),
+      http.get("*/api/v2/pool/versions", () =>
+        HttpResponse.json({ versions: [] }),
+      ),
     );
   });
   afterEach(() => {

@@ -5,7 +5,11 @@ import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
 import { useSymbolNames } from "../components/SymbolCode";
-import { formatPercent, resolveSymbolName } from "../display";
+import {
+  formatPercent,
+  sectorLabel as resolveSectorLabel,
+  resolveSymbolName,
+} from "../display";
 import { Banner, Button, Card, Empty, Tag, Typography } from "../ui";
 import {
   asRecord,
@@ -19,6 +23,7 @@ import {
   stringList,
   textValue,
 } from "./shared";
+import { TodayRunsCard } from "./TodayRunsCard";
 
 // 批次 D：研究族 KPI 区块。数字全部来自端点透传（前端零计算），
 // 端点失败时区块级降级，不阻塞 Overview 主内容。
@@ -237,6 +242,7 @@ export function OverviewPage() {
         </section>
 
         <ResearchKpiSection />
+        <TodayRunsCard />
 
         <div className="overview-columns">
           <Card
@@ -318,6 +324,9 @@ export function OverviewPage() {
                         {resolveSymbolName(row.name, code, nameOf) ||
                           "未命名标的"}
                       </Typography.Text>
+                      <span className="candidate-sector">
+                        {resolveSectorLabel(row.sector_id)}
+                      </span>
                     </div>
                     <Tag className="candidate-classification">
                       {textValue(
