@@ -486,6 +486,65 @@ export interface components {
       available_dates: Array<string>;
       date: string;
     };
+    PnlCalendarDay: {
+      artifact?: string | null;
+      date: string;
+      equity?: number | null;
+      fills?: number;
+      gap?: boolean;
+      pnl?: number | null;
+      realized_pnl?: number | null;
+      trading_day?: boolean | null;
+      violations?: Array<unknown>;
+    };
+    PnlCalendarResponse: {
+      account_id?: string | null;
+      calendar_available?: boolean;
+      days?: Array<components["schemas"]["PnlCalendarDay"]>;
+      gap_days?: number;
+      max_drawdown?: number | null;
+      month: string;
+      month_total?: number | null;
+    };
+    PoolCurrentResponse: {
+      config_inconsistent?: boolean;
+      entries?: Array<components["schemas"]["PoolEntry"]>;
+      groups?: { [key: string]: Array<string> };
+      sector_by_symbol?: { [key: string]: string };
+      unlabelled_symbols?: Array<string>;
+      version?: number | null;
+    };
+    PoolDiffResponse: {
+      as_of?: string | null;
+      entries_held_locked?: Array<{ [key: string]: unknown }>;
+      entries_in?: Array<{ [key: string]: unknown }>;
+      entries_kept?: Array<{ [key: string]: unknown }>;
+      entries_out?: Array<{ [key: string]: unknown }>;
+      new_industry_unlabelled?: Array<string>;
+      reason?: string | null;
+      rules?: { [key: string]: unknown };
+      source?: string | null;
+      status: string;
+    };
+    PoolEntry: {
+      added_on?: string | null;
+      group: string;
+      reason?: string | null;
+      rule_snapshot?: string | null;
+      sector?: string | null;
+      symbol: string;
+    };
+    PoolVersion: {
+      as_of?: string | null;
+      entries_held_locked?: Array<string>;
+      entries_in?: Array<string>;
+      entries_out?: Array<string>;
+      rule_snapshot?: string | null;
+      version: number;
+    };
+    PoolVersionsResponse: {
+      versions?: Array<components["schemas"]["PoolVersion"]>;
+    };
     ReportDetail: {
       data_integrity: components["schemas"]["DataIntegrity"];
       decision_status: components["schemas"]["DecisionStatus"];
@@ -796,6 +855,18 @@ export interface components {
       vwap?: number | null;
       [key: string]: unknown;
     };
+    TodayRun: {
+      artifact?: string | null;
+      fills?: number | null;
+      final_actions?: number | null;
+      kind: string;
+      run_id: string;
+      status: string;
+    };
+    TodayRunsResponse: {
+      date: string;
+      runs?: Array<components["schemas"]["TodayRun"]>;
+    };
     TransactionRow: {
       account_id: string | null;
       executed_at: string | null;
@@ -887,6 +958,7 @@ export interface paths {
   "/api/v1/reviews/{review_id}": { get: unknown };
   "/api/v2/account/lots": { get: unknown };
   "/api/v2/account/paper-round": { get: unknown };
+  "/api/v2/account/pnl-calendar": { get: unknown };
   "/api/v2/account/summary": { get: unknown };
   "/api/v2/account/transactions": { get: unknown };
   "/api/v2/decisions": { get: unknown };
@@ -910,6 +982,10 @@ export interface paths {
   "/api/v2/ops/metrics": { get: unknown };
   "/api/v2/ops/runs": { get: unknown };
   "/api/v2/ops/source-status": { get: unknown };
+  "/api/v2/ops/today-runs": { get: unknown };
+  "/api/v2/pool/current": { get: unknown };
+  "/api/v2/pool/diff": { get: unknown };
+  "/api/v2/pool/versions": { get: unknown };
   "/api/v2/research/attribution/{kind}": { get: unknown };
   "/api/v2/research/event-gates": { get: unknown };
   "/api/v2/research/factor-ranking": { get: unknown };

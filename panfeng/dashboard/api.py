@@ -81,6 +81,18 @@ from panfeng.dashboard.decision_api import (
     DecisionSummaryResponse,
     DecisionTimeSeriesResponse,
 )
+from panfeng.dashboard.lifecycle_api import (
+    PaperCalendarService,
+    PoolLifecycleService,
+    TodayRunsService,
+)
+from panfeng.dashboard.lifecycle_schemas import (
+    PoolCurrentResponse,
+    PoolDiffResponse,
+    PoolVersionsResponse,
+    PnlCalendarResponse,
+    TodayRunsResponse,
+)
 from panfeng.dashboard.repository import ReadOnlyReportRepository, ReportFilters
 from panfeng.dashboard.research_api import (
     DEFAULT_FACTOR_TOP,
@@ -131,6 +143,9 @@ def create_app(
     market_service: MarketQueryService | None = None,
     account_service: AccountQueryService | None = None,
     review_service: ReviewAggregateService | None = None,
+    pool_service: PoolLifecycleService | None = None,
+    calendar_service: PaperCalendarService | None = None,
+    today_runs_service: TodayRunsService | None = None,
 ) -> FastAPI:
     """Build an app without opening storage until a request needs it."""
 
@@ -147,6 +162,9 @@ def create_app(
     app.state.market_service = market_service
     app.state.account_service = account_service
     app.state.review_service = review_service
+    app.state.pool_service = pool_service
+    app.state.calendar_service = calendar_service
+    app.state.today_runs_service = today_runs_service
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
@@ -258,6 +276,26 @@ def create_app(
             yield review
         finally:
             review.close()
+
+    def get_pool_service() -> PoolLifecycleService:
+        injected = app.state.pool_service
+        if injected is not None:
+            return injected
+        return PoolLifecycleService(
+            active_config.project_root, evidence_root=active_config.evidence_root
+        )
+
+    def get_calendar_service() -> PaperCalendarService:
+        injected = app.state.calendar_service
+        if injected is not None:
+            return injected
+        return PaperCalendarService(active_config.project_root)
+
+    def get_today_runs_service() -> TodayRunsService:
+        injected = app.state.today_runs_service
+        if injected is not None:
+            return injected
+        return TodayRunsService(active_config.project_root)
 
     @app.get("/api/v1/health", response_model=HealthResponse)
     def health() -> HealthResponse:
@@ -815,6 +853,38 @@ def create_app(
     ) -> MfeMaeResponse:
         return review.mfe_mae(from_value=from_, to_value=to)
 
+    @app.get("/api/v2/pool/current", response_model=PoolCurrentResponse)
+    def v2_pool_current(
+        pool: PoolLifecycleService = Depends(get_pool_service),
+    ) -> PoolCurrentResponse:
+        return pool.current()
+
+    @app.get("/api/v2/pool/diff", response_model=PoolDiffResponse)
+    def v2_pool_diff(
+        pool: PoolLifecycleService = Depends(get_pool_service),
+    ) -> PoolDiffResponse:
+        return pool.diff()
+
+    @app.get("/api/v2/pool/versions", response_model=PoolVersionsResponse)
+    def v2_pool_versions(
+        pool: PoolLifecycleService = Depends(get_pool_service),
+    ) -> PoolVersionsResponse:
+        return pool.versions()
+
+    @app.get("/api/v2/account/pnl-calendar", response_model=PnlCalendarResponse)
+    def v2_account_pnl_calendar(
+        month: str = Query(default=...),
+        calendar: PaperCalendarService = Depends(get_calendar_service),
+    ) -> PnlCalendarResponse:
+        return calendar.month(month)
+
+    @app.get("/api/v2/ops/today-runs", response_model=TodayRunsResponse)
+    def v2_ops_today_runs(
+        date: str = Query(default=...),
+        runs: TodayRunsService = Depends(get_today_runs_service),
+    ) -> TodayRunsResponse:
+        return runs.date_runs(date)
+
     @app.api_route(
         "/api/v2/{v2_path:path}",
         methods=["POST", "PUT", "PATCH", "DELETE"],
@@ -1019,6 +1089,9 @@ def create_dashboard_app(
     market_service: MarketQueryService | None = None,
     account_service: AccountQueryService | None = None,
     review_service: ReviewAggregateService | None = None,
+    pool_service: PoolLifecycleService | None = None,
+    calendar_service: PaperCalendarService | None = None,
+    today_runs_service: TodayRunsService | None = None,
 ) -> FastAPI:
     active_config = config or load_dashboard_config()
     app = create_app(
@@ -1029,6 +1102,9 @@ def create_dashboard_app(
         market_service=market_service,
         account_service=account_service,
         review_service=review_service,
+        pool_service=pool_service,
+        calendar_service=calendar_service,
+        today_runs_service=today_runs_service,
     )
     _install_production_ui(app, active_config)
     return app

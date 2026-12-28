@@ -15,7 +15,10 @@
             "type": "integer"
           }
         },
-        "required": ["row_count", "accounts"],
+        "required": [
+          "row_count",
+          "accounts"
+        ],
         "title": "AccountSummaryResponse",
         "type": "object"
       },
@@ -175,7 +178,10 @@
             "type": "string"
           }
         },
-        "required": ["date", "artifact"],
+        "required": [
+          "date",
+          "artifact"
+        ],
         "title": "AnomaliesResponse",
         "type": "object"
       },
@@ -232,7 +238,11 @@
             "type": "object"
           }
         },
-        "required": ["kind", "source", "artifact_dir"],
+        "required": [
+          "kind",
+          "source",
+          "artifact_dir"
+        ],
         "title": "AttributionResponse",
         "type": "object"
       },
@@ -372,7 +382,13 @@
             "type": "boolean"
           }
         },
-        "required": ["thscode", "table", "row_count", "truncated", "bars"],
+        "required": [
+          "thscode",
+          "table",
+          "row_count",
+          "truncated",
+          "bars"
+        ],
         "title": "BarsResponse",
         "type": "object"
       },
@@ -494,7 +510,9 @@
             "title": "Wrong Exit Fraction"
           }
         },
-        "required": ["key"],
+        "required": [
+          "key"
+        ],
         "title": "BaselineSummary",
         "type": "object"
       },
@@ -532,7 +550,13 @@
             "type": "string"
           }
         },
-        "required": ["layer", "rule", "current", "required", "affected"],
+        "required": [
+          "layer",
+          "rule",
+          "current",
+          "required",
+          "affected"
+        ],
         "title": "Blocker",
         "type": "object"
       },
@@ -564,7 +588,12 @@
             "type": "string"
           }
         },
-        "required": ["report_id", "candidate_id", "index", "candidate"],
+        "required": [
+          "report_id",
+          "candidate_id",
+          "index",
+          "candidate"
+        ],
         "title": "CandidateDetail",
         "type": "object"
       },
@@ -605,7 +634,9 @@
             "type": "string"
           }
         },
-        "required": ["status"],
+        "required": [
+          "status"
+        ],
         "title": "DataIntegrity",
         "type": "object"
       },
@@ -624,7 +655,10 @@
             "type": "array"
           }
         },
-        "required": ["report_id", "rows"],
+        "required": [
+          "report_id",
+          "rows"
+        ],
         "title": "DataQualityResponse",
         "type": "object"
       },
@@ -661,7 +695,11 @@
             "$ref": "#/components/schemas/SourceGateStatus"
           }
         },
-        "required": ["gate_key", "status", "allowed"],
+        "required": [
+          "gate_key",
+          "status",
+          "allowed"
+        ],
         "title": "DataQualityRow",
         "type": "object"
       },
@@ -733,7 +771,10 @@
             "type": "string"
           }
         },
-        "required": ["report_id", "status"],
+        "required": [
+          "report_id",
+          "status"
+        ],
         "title": "DecisionDataQualityResponse",
         "type": "object"
       },
@@ -813,7 +854,11 @@
             "type": "string"
           }
         },
-        "required": ["gate_key", "status", "allowed"],
+        "required": [
+          "gate_key",
+          "status",
+          "allowed"
+        ],
         "title": "DecisionDataQualityRow",
         "type": "object"
       },
@@ -1113,7 +1158,7 @@
       },
       "DecisionMarketContextResponse": {
         "additionalProperties": true,
-        "description": "\u51b3\u7b56\u5305\u6d89\u53ca\u7684\u6240\u6709\u57fa\u51c6\u7684\u5e02\u573a\u660e\u7ec6\uff0c\u6309\u57fa\u51c6\u4ee3\u7801\u6392\u5e8f\u3002\n\n``status`` \u4e0e\u51bb\u7ed3\u5de5\u4ef6\u7684 ``market_state.status`` \u540c\u6e90\u5224\u636e\uff1b\u6570\u5b57\u7531\n``index_daily_bars`` \u73b0\u7b97\u3002\u4efb\u4e00\u57fa\u51c6\u4e0d\u53ef\u5f97\u65f6\u8be5\u57fa\u51c6 ``status=unavailable``\n\u4e14\u6570\u5b57\u4e3a None\uff0c\u524d\u7aef\u4e0d\u62ff\u5b83\u5192\u5145 weak\u3002",
+        "description": "决策包涉及的所有基准的市场明细，按基准代码排序。\n\n``status`` 与冻结工件的 ``market_state.status`` 同源判据；数字由\n``index_daily_bars`` 现算。任一基准不可得时该基准 ``status=unavailable``\n且数字为 None，前端不拿它冒充 weak。",
         "properties": {
           "benchmarks": {
             "items": {
@@ -1139,7 +1184,10 @@
             "title": "Trade Date"
           }
         },
-        "required": ["report_id", "trade_date"],
+        "required": [
+          "report_id",
+          "trade_date"
+        ],
         "title": "DecisionMarketContextResponse",
         "type": "object"
       },
@@ -1227,7 +1275,9 @@
             "title": "Thscode"
           }
         },
-        "required": ["source"],
+        "required": [
+          "source"
+        ],
         "title": "DecisionQualityObservation",
         "type": "object"
       },
@@ -1260,12 +1310,20 @@
             "type": "array"
           }
         },
-        "required": ["report_id", "review_hooks", "transition_history"],
+        "required": [
+          "report_id",
+          "review_hooks",
+          "transition_history"
+        ],
         "title": "DecisionReviewHooks",
         "type": "object"
       },
       "DecisionStatus": {
-        "enum": ["ready", "partial", "blocked"],
+        "enum": [
+          "ready",
+          "partial",
+          "blocked"
+        ],
         "title": "DecisionStatus",
         "type": "string"
       },
@@ -1402,7 +1460,9 @@
             ]
           }
         },
-        "required": ["report_id"],
+        "required": [
+          "report_id"
+        ],
         "title": "DecisionSummaryResponse",
         "type": "object"
       },
@@ -1456,7 +1516,11 @@
             "title": "Trade Date"
           }
         },
-        "required": ["report_id", "thscode", "source_status"],
+        "required": [
+          "report_id",
+          "thscode",
+          "source_status"
+        ],
         "title": "DecisionTimeSeriesResponse",
         "type": "object"
       },
@@ -1501,7 +1565,9 @@
             "title": "Window"
           }
         },
-        "required": ["id"],
+        "required": [
+          "id"
+        ],
         "title": "EventCapability",
         "type": "object"
       },
@@ -1540,7 +1606,10 @@
             "$ref": "#/components/schemas/EventTaskGateStatus"
           }
         },
-        "required": ["source", "task_gate_status"],
+        "required": [
+          "source",
+          "task_gate_status"
+        ],
         "title": "EventGatesResponse",
         "type": "object"
       },
@@ -1576,7 +1645,9 @@
             "type": "string"
           }
         },
-        "required": ["task"],
+        "required": [
+          "task"
+        ],
         "title": "EventTaskGate",
         "type": "object"
       },
@@ -1772,7 +1843,9 @@
             "type": "string"
           }
         },
-        "required": ["thscode"],
+        "required": [
+          "thscode"
+        ],
         "title": "FactorRankingRow",
         "type": "object"
       },
@@ -1839,7 +1912,11 @@
             "title": "Summary"
           }
         },
-        "required": ["rank", "action_type", "executable"],
+        "required": [
+          "rank",
+          "action_type",
+          "executable"
+        ],
         "title": "FinalAction",
         "type": "object"
       },
@@ -1882,7 +1959,11 @@
             "type": "string"
           }
         },
-        "required": ["status", "database_readable", "reports_readable"],
+        "required": [
+          "status",
+          "database_readable",
+          "reports_readable"
+        ],
         "title": "HealthResponse",
         "type": "object"
       },
@@ -1909,7 +1990,11 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "row_count", "snapshot"],
+        "required": [
+          "thscode",
+          "row_count",
+          "snapshot"
+        ],
         "title": "IndicatorResponse",
         "type": "object"
       },
@@ -2210,13 +2295,17 @@
             "type": "boolean"
           }
         },
-        "required": ["row_count", "truncated", "lots"],
+        "required": [
+          "row_count",
+          "truncated",
+          "lots"
+        ],
         "title": "LotsResponse",
         "type": "object"
       },
       "MarketBenchmarkContext": {
         "additionalProperties": true,
-        "description": "\u4e00\u4e2a\u57fa\u51c6\u6307\u6570\u622a\u81f3\u51b3\u7b56\u4ea4\u6613\u65e5\u7684\u53ef\u590d\u6838\u6570\u5b57\uff08R-4\uff09\u3002",
+        "description": "一个基准指数截至决策交易日的可复核数字（R-4）。",
         "properties": {
           "bar_count": {
             "title": "Bar Count",
@@ -2652,7 +2741,11 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "trade_date", "count"],
+        "required": [
+          "thscode",
+          "trade_date",
+          "count"
+        ],
         "title": "MinuteBarListResponse",
         "type": "object"
       },
@@ -3134,7 +3227,11 @@
             "type": "string"
           }
         },
-        "required": ["trade_date", "row_count", "metrics"],
+        "required": [
+          "trade_date",
+          "row_count",
+          "metrics"
+        ],
         "title": "OperationMetricsResponse",
         "type": "object"
       },
@@ -3187,8 +3284,432 @@
             "type": "string"
           }
         },
-        "required": ["date", "available_dates", "artifact"],
+        "required": [
+          "date",
+          "available_dates",
+          "artifact"
+        ],
         "title": "PaperRoundResponse",
+        "type": "object"
+      },
+      "PnlCalendarDay": {
+        "properties": {
+          "artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "equity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equity"
+          },
+          "fills": {
+            "default": 0,
+            "title": "Fills",
+            "type": "integer"
+          },
+          "gap": {
+            "default": false,
+            "title": "Gap",
+            "type": "boolean"
+          },
+          "pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnl"
+          },
+          "realized_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized Pnl"
+          },
+          "trading_day": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trading Day"
+          },
+          "violations": {
+            "items": {},
+            "title": "Violations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "title": "PnlCalendarDay",
+        "type": "object"
+      },
+      "PnlCalendarResponse": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "calendar_available": {
+            "default": true,
+            "title": "Calendar Available",
+            "type": "boolean"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/PnlCalendarDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "gap_days": {
+            "default": 0,
+            "title": "Gap Days",
+            "type": "integer"
+          },
+          "max_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "month_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month Total"
+          }
+        },
+        "required": [
+          "month"
+        ],
+        "title": "PnlCalendarResponse",
+        "type": "object"
+      },
+      "PoolCurrentResponse": {
+        "properties": {
+          "config_inconsistent": {
+            "default": false,
+            "title": "Config Inconsistent",
+            "type": "boolean"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PoolEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "groups": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Groups",
+            "type": "object"
+          },
+          "sector_by_symbol": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Sector By Symbol",
+            "type": "object"
+          },
+          "unlabelled_symbols": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unlabelled Symbols",
+            "type": "array"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "PoolCurrentResponse",
+        "type": "object"
+      },
+      "PoolDiffResponse": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "entries_held_locked": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Entries Held Locked",
+            "type": "array"
+          },
+          "entries_in": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Entries In",
+            "type": "array"
+          },
+          "entries_kept": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Entries Kept",
+            "type": "array"
+          },
+          "entries_out": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Entries Out",
+            "type": "array"
+          },
+          "new_industry_unlabelled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "New Industry Unlabelled",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rules": {
+            "additionalProperties": true,
+            "title": "Rules",
+            "type": "object"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "PoolDiffResponse",
+        "type": "object"
+      },
+      "PoolEntry": {
+        "properties": {
+          "added_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added On"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rule_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Snapshot"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "symbol",
+          "group"
+        ],
+        "title": "PoolEntry",
+        "type": "object"
+      },
+      "PoolVersion": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "entries_held_locked": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entries Held Locked",
+            "type": "array"
+          },
+          "entries_in": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entries In",
+            "type": "array"
+          },
+          "entries_out": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entries Out",
+            "type": "array"
+          },
+          "rule_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Snapshot"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "PoolVersion",
+        "type": "object"
+      },
+      "PoolVersionsResponse": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/PoolVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "title": "PoolVersionsResponse",
         "type": "object"
       },
       "ReportDetail": {
@@ -3328,7 +3849,9 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "ReportListResponse",
         "type": "object"
       },
@@ -3390,7 +3913,11 @@
             "type": "boolean"
           }
         },
-        "required": ["row_count", "truncated", "runs"],
+        "required": [
+          "row_count",
+          "truncated",
+          "runs"
+        ],
         "title": "ReportRunsResponse",
         "type": "object"
       },
@@ -3550,7 +4077,9 @@
             "type": "array"
           }
         },
-        "required": ["items"],
+        "required": [
+          "items"
+        ],
         "title": "ReviewListResponse",
         "type": "object"
       },
@@ -3621,7 +4150,10 @@
             "type": "array"
           }
         },
-        "required": ["code", "review_result"],
+        "required": [
+          "code",
+          "review_result"
+        ],
         "title": "ReviewSignal",
         "type": "object"
       },
@@ -4007,7 +4539,9 @@
             "title": "Tier"
           }
         },
-        "required": ["thscode"],
+        "required": [
+          "thscode"
+        ],
         "title": "RotationRankingRow",
         "type": "object"
       },
@@ -4194,7 +4728,11 @@
             "type": "string"
           }
         },
-        "required": ["trade_date", "row_count", "rows"],
+        "required": [
+          "trade_date",
+          "row_count",
+          "rows"
+        ],
         "title": "SectorsResponse",
         "type": "object"
       },
@@ -4387,7 +4925,10 @@
             "$ref": "#/components/schemas/SourceGateStatus"
           }
         },
-        "required": ["status", "allowed"],
+        "required": [
+          "status",
+          "allowed"
+        ],
         "title": "SourceGateView",
         "type": "object"
       },
@@ -4472,7 +5013,10 @@
             "type": "string"
           }
         },
-        "required": ["source", "status"],
+        "required": [
+          "source",
+          "status"
+        ],
         "title": "SourceObservation",
         "type": "object"
       },
@@ -4491,7 +5035,10 @@
             "type": "string"
           }
         },
-        "required": ["date", "by_status"],
+        "required": [
+          "date",
+          "by_status"
+        ],
         "title": "SourceStatusHistoryRow",
         "type": "object"
       },
@@ -4798,7 +5345,9 @@
             "title": "Wrong Exit"
           }
         },
-        "required": ["baseline"],
+        "required": [
+          "baseline"
+        ],
         "title": "StopBaselinePosition",
         "type": "object"
       },
@@ -4890,7 +5439,7 @@
       },
       "SummaryCandidate": {
         "additionalProperties": true,
-        "description": "Ten-field read-only candidate row (R-5 / 7.4).\n\nFull fields stay on the existing detail endpoint.  Missing values are\n``None`` \u2014 never 0 / \"\" \u2014 so the UI cannot mistake a gap for a measurement.",
+        "description": "Ten-field read-only candidate row (R-5 / 7.4).\n\nFull fields stay on the existing detail endpoint.  Missing values are\n``None`` — never 0 / \"\" — so the UI cannot mistake a gap for a measurement.",
         "properties": {
           "blockers": {
             "items": {
@@ -4992,12 +5541,14 @@
             "title": "Trigger"
           }
         },
-        "required": ["code"],
+        "required": [
+          "code"
+        ],
         "title": "SummaryCandidate",
         "type": "object"
       },
       "SymbolDirectoryResponse": {
-        "description": "``code \u2192 \u540d\u79f0`` \u76ee\u5f55\uff1b\u754c\u9762\u7528\u5b83\u7ed9\u4ee3\u7801\u914d\u4e0a\u4e2d\u6587\u540d\u3002",
+        "description": "``code → 名称`` 目录；界面用它给代码配上中文名。",
         "properties": {
           "count": {
             "title": "Count",
@@ -5011,7 +5562,10 @@
             "type": "array"
           }
         },
-        "required": ["count", "items"],
+        "required": [
+          "count",
+          "items"
+        ],
         "title": "SymbolDirectoryResponse",
         "type": "object"
       },
@@ -5026,7 +5580,10 @@
             "type": "string"
           }
         },
-        "required": ["thscode", "name"],
+        "required": [
+          "thscode",
+          "name"
+        ],
         "title": "SymbolNameRow",
         "type": "object"
       },
@@ -5054,7 +5611,10 @@
             "title": "Time"
           }
         },
-        "required": ["label", "action_type"],
+        "required": [
+          "label",
+          "action_type"
+        ],
         "title": "TimeSeriesAction",
         "type": "object"
       },
@@ -5082,7 +5642,10 @@
             "type": "string"
           }
         },
-        "required": ["time", "gap_type"],
+        "required": [
+          "time",
+          "gap_type"
+        ],
         "title": "TimeSeriesGap",
         "type": "object"
       },
@@ -5205,8 +5768,86 @@
             "title": "Vwap"
           }
         },
-        "required": ["time"],
+        "required": [
+          "time"
+        ],
         "title": "TimeSeriesPoint",
+        "type": "object"
+      },
+      "TodayRun": {
+        "properties": {
+          "artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          },
+          "fills": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fills"
+          },
+          "final_actions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Actions"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "kind",
+          "status"
+        ],
+        "title": "TodayRun",
+        "type": "object"
+      },
+      "TodayRunsResponse": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/TodayRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "title": "TodayRunsResponse",
         "type": "object"
       },
       "TransactionRow": {
@@ -5371,7 +6012,11 @@
             "type": "boolean"
           }
         },
-        "required": ["row_count", "truncated", "transactions"],
+        "required": [
+          "row_count",
+          "truncated",
+          "transactions"
+        ],
         "title": "TransactionsResponse",
         "type": "object"
       },
@@ -5407,7 +6052,11 @@
             "type": "string"
           }
         },
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError",
         "type": "object"
       },
@@ -5433,7 +6082,10 @@
             "title": "Primary Blocker"
           }
         },
-        "required": ["headline", "counts"],
+        "required": [
+          "headline",
+          "counts"
+        ],
         "title": "Verdict",
         "type": "object"
       },
@@ -6182,12 +6834,12 @@
             }
           },
           {
-            "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+            "description": "交易日 YYYY-MM-DD",
             "in": "query",
             "name": "trade_date",
             "required": true,
             "schema": {
-              "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
+              "description": "交易日 YYYY-MM-DD",
               "format": "date",
               "title": "Trade Date",
               "type": "string"
@@ -6636,6 +7288,45 @@
           }
         },
         "summary": "V2 Account Paper Round"
+      }
+    },
+    "/api/v2/account/pnl-calendar": {
+      "get": {
+        "operationId": "v2_account_pnl_calendar_api_v2_account_pnl_calendar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "title": "Month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PnlCalendarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Account Pnl Calendar"
       }
     },
     "/api/v2/account/summary": {
@@ -7756,6 +8447,99 @@
           }
         },
         "summary": "V2 Ops Source Status"
+      }
+    },
+    "/api/v2/ops/today-runs": {
+      "get": {
+        "operationId": "v2_ops_today_runs_api_v2_ops_today_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "title": "Date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodayRunsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Ops Today Runs"
+      }
+    },
+    "/api/v2/pool/current": {
+      "get": {
+        "operationId": "v2_pool_current_api_v2_pool_current_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolCurrentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V2 Pool Current"
+      }
+    },
+    "/api/v2/pool/diff": {
+      "get": {
+        "operationId": "v2_pool_diff_api_v2_pool_diff_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolDiffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V2 Pool Diff"
+      }
+    },
+    "/api/v2/pool/versions": {
+      "get": {
+        "operationId": "v2_pool_versions_api_v2_pool_versions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolVersionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V2 Pool Versions"
       }
     },
     "/api/v2/research/attribution/{kind}": {
