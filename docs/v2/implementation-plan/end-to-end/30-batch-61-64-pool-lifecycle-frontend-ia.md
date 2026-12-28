@@ -1,7 +1,7 @@
 # 批次 61–64：选股漏斗生命周期收敛 + 前端 IA 二轮收敛 + 模拟盘前端增强
 
-日期：2026-12-28。状态：**执行中（批次 61 除 61.6、62（采用方案 C，写接口不做）、63、64 主体已落地；
-61.6 待合并 main 后创建 automation）**。
+日期：2026-12-28。状态：**已落地（批次 61 含 61.6 automation、61-64 全部合并 main；
+62 采用方案 C 不实现写接口；64.3 后置收口；现场验收三问待老大验收）**。
 来源：2026-12-28 老大对话拍板——「观察候选列表应是逐步递进收敛的漏斗，死列表毫无价值；收敛历史不合理遗留」；
 同日 17:02 补充拍板——「这些需要前端修改，现在界面上看起来也不太清晰」→ 增补批次 64。
 开工前必须复核：`07-hard-work-progress-tracker.md` 与本目录批次号未被占用（当前已用到批次 60）。
@@ -67,10 +67,13 @@
       与 `pool-screener-2026-12-28.json`（入 9 / 出 8 / 留 23 / 锁定 1）。
 - [x] 61.5 版本化：`watchlist.version` 递增 + `change_log` 变更日志段
       （as_of、规则快照、入/出/持仓锁定名单）。提交 `0611d89`。
-- [ ] 61.6 每周重评 automation：**周五 19:00**（必须晚于 18:30 全市场日线增量补数，
+- [x] 61.6 每周重评 automation：**周五 19:00**（必须晚于 18:30 全市场日线增量补数，
       否则 screener 用到不完整全市场日线；原估 16:20 已修正），跑 pool_screener 重评 +
       diff 报告，推送摘要；**只提名，不改池**。prompt 草案见
-      `evidence/batch-61-64/weekly-review-automation-prompt.md`，待批次合并 main 后创建。
+      `evidence/batch-61-64/weekly-review-automation-prompt.md`。
+      2026-12-28 合并 main（fast-forward 至 `9666c17`）后创建：automation id
+      `ad0cc5ae-3a90-494e-aa92-acc4f5c0737c`，ACTIVE，cwd `/Users/huadi/Desktop/panfeng`，
+      `FREQ=WEEKLY;BYDAY=FR;BYHOUR=19;BYMINUTE=0`，首跑 2027-01-01 19:00 CST。
 - [x] 61.7 测试：旧格式兼容、元数据校验、映射一致性、持仓锁定豁免、不挤占板块名额、
       DB 持仓读取 fail-closed、备份与回滚、版本递增共 23 个新单测全绿；ruff / mypy 改动文件干净。
       worktree 全量（arm64 git 包装器前置 PATH）：3751 passed、
@@ -82,7 +85,10 @@
 
 - [ ] 用 12-14 的扩池作为回放用例：工具重跑能复现当时名单（或给出当时数据下的差异说明）。
 - [x] diff 报告可读：每票一行的入/出/留 + 依据，老大不用查数据库就能拍板。
-- [ ] 全量测试绿（待合并 main 后按主仓库基线验证；worktree 环境差异已逐类对照排除）。
+- [x] 全量测试绿：2026-12-28 合并 main 后主仓库全量 pytest **3781 passed**（arm64 git 包装器
+      前置 PATH、basetemp 在 `$TMPDIR`；`/private/tmp/.git` 为本地环境垃圾会导致
+      preregistration 用例误报，已排除非代码原因）；前端 24 文件 / 138 例 + typecheck +
+      lint + build + e2e 36/36 全绿。
 
 ## 三、批次 62：池管理界面与确认流（回答「L3 能否自动确认」）
 
@@ -231,3 +237,33 @@
 - 「成交推送通知」不在本批（上一轮已拍板：等策略验证通过再接，避免长期空推）。
 - L2 观察池去留（归档废弃 or 排期接线）不在本批，独立拍板项：默认先归档声明
   （在 `docs/v2.1/candidate-pool-construction.md` 顶部加停摆说明），不删代码。
+
+## 八、合并 main 与收口记录（2026-12-28 23:45）
+
+- 合并：`git merge --ff-only batch/61-64-pool-lifecycle-ia`，main `ac1e5b3` → `9666c17`
+  （17 个提交，fast-forward，无冲突）；主仓库另有两处 `docs/v2.1/` 未提交改动属持仓动作
+  策略线，未纳入本批提交。
+- 61.6 automation 已创建：`ad0cc5ae-3a90-494e-aa92-acc4f5c0737c`，周五 19:00
+  （`FREQ=WEEKLY;BYDAY=FR;BYHOUR=19;BYMINUTE=0`），cwd `/Users/huadi/Desktop/panfeng`，
+  ACTIVE，首跑 2027-01-01 19:00 CST；prompt 即 `weekly-review-automation-prompt.md` 正文
+  （日期用 `<TODAY>` 由当次运行时 `TZ=Asia/Shanghai date +%F` 取）。
+- **合并后主仓库全量 pytest 暴露 13 例失败，根因与修复（提交 `66b98f7`）**：
+  1. 根因一：61.2 换血淘汰 8 票，但 `configs/automation.yaml` 的 `industry_by_symbol` 仍带
+     这 8 票。`load_automation_config` 校验「标注 key 必须在 watchlist」→
+     `ValueError: mapped symbol must exist in watchlist: 001318.SZ`，波及
+     `test_automation_local_override` / `test_heartbeat_portfolio` /
+     `test_p2_1_structure_parameters` / `test_signal_input_builder` 等 10 例。
+     修复：清理该 8 行（保留 25 条）；**`tools/pool_rotation.py` 新增
+     `_prune_yaml_mapping_entries()`，apply 时同步剔除不在新池的 industry 行**（保留注释
+     与其余行；保留/新入票的标注仍不猜默认，`core_symbols_by_sector` 不动）；测试夹具补
+     淘汰票标注并断言被清理。
+  2. 根因二：`flatten_watchlist` 遇到原始 yaml dict 时把顶层 `version: 1` 当分组迭代 →
+     `TypeError: 'int' object is not iterable`（`test_p2_1_structure_parameters`）。
+     修复：`flatten_watchlist` 跳过 `WATCHLIST_RESERVED_KEYS`；该测试改用 `load_watchlist()`。
+  3. 根因三（测试夹具跟随换血）：`tests/test_review_signals_v2.py` 用真实 configs 副本，
+     夹具候选 000538.SZ 已淘汰 → 换 600887.SH；`test_signal_input_builder` 行业标注断言
+     000538.SZ→600285.SH。
+  4. 留待老大拍板：`configs/automation.local.yaml` 的 `core_symbols_by_sector` 中
+     881141→000538.SZ、881155→601166.SH/601398.SH 已不在池（core 为 probe 取证对象，
+     加载器不要求入池），按「不猜默认」未改；如需按原口径（每板块池内 60 日均成交额最大者）
+     重选，由老大点头后在 local 更新。
