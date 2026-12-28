@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 import yaml
 
@@ -16,7 +17,6 @@ from panfeng.config import (
     load_watchlist_version,
 )
 from tools.pool_rotation import (
-    RotationBlockedError,
     RotationConfirmationError,
     apply_rotation,
     build_diff,
@@ -105,6 +105,12 @@ def _setup_project(tmp_path: Path) -> tuple[Path, Path, Path]:
     screener.write_text(
         json.dumps(_screener_payload(), ensure_ascii=False), encoding="utf-8"
     )
+    db = tmp_path / "panfeng.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        "CREATE TABLE position_lots (symbol VARCHAR, remaining_quantity BIGINT, status VARCHAR)"
+    )
+    con.close()
     return watchlist, automation, screener
 
 
@@ -144,6 +150,8 @@ def test_dry_run_does_not_touch_configs(tmp_path: Path) -> None:
             str(tmp_path / "diff.json"),
             "--out-md",
             str(tmp_path / "diff.md"),
+            "--db",
+            str(tmp_path / "panfeng.duckdb"),
         ]
     )
     assert rc == 0
@@ -186,6 +194,8 @@ def test_apply_writes_backup_metadata_and_sector_mapping(tmp_path: Path) -> None
             str(tmp_path / "backups"),
             "--rule-snapshot",
             "data/reports/factors/2026-12-28/pool-screener.json",
+            "--db",
+            str(tmp_path / "panfeng.duckdb"),
         ]
     )
     assert rc == 0
@@ -237,6 +247,8 @@ def test_second_apply_increments_version(tmp_path: Path) -> None:
         "--confirm",
         "--backup-dir",
         str(tmp_path / "backups"),
+        "--db",
+        str(tmp_path / "panfeng.duckdb"),
     ]
     assert main(args) == 0
     assert main(args) == 0
@@ -244,7 +256,7 @@ def test_second_apply_increments_version(tmp_path: Path) -> None:
     assert len(load_watchlist_change_log(watchlist)) == 2
 
 
-def test_held_symbol_is_marked_and_blocks_apply(tmp_path: Path) -> None:
+def test_held_symbol_is_locked_and_apply_keeps_it(tmp_path: Path) -> None:
     watchlist, automation, _ = _setup_project(tmp_path)
     diff = build_diff(
         _screener_payload(),
@@ -252,10 +264,67 @@ def test_held_symbol_is_marked_and_blocks_apply(tmp_path: Path) -> None:
         automation,
         held_symbols=frozenset({"000729.SZ"}),
     )
-    assert diff.entries_out[0]["in_positions"] is True
-    assert "持仓票，不得自动淘汰" in render_diff_markdown(diff)
-    with pytest.raises(RotationBlockedError):
-        apply_rotation(diff, watchlist, automation, backup_dir=tmp_path / "backups")
+    assert diff.entries_out == []
+    assert [row["symbol"] for row in diff.entries_held_locked] == ["000729.SZ"]
+    assert diff.entries_held_locked[0]["sector"] == "881133.TI"
+    text = render_diff_markdown(diff)
+    assert "持仓锁定保留" in text
+    drop_section = text.split("## 建议淘汰")[1].split("## 持仓锁定保留")[0]
+    assert "000729.SZ" not in drop_section
+    apply_rotation(diff, watchlist, automation, backup_dir=tmp_path / "backups")
+    assert "000729.SZ" in load_watchlist(watchlist)["881133.TI"]
+    assert yaml.safe_load(automation.read_text())["sector_by_symbol"]["000729.SZ"] == (
+        "881133.TI"
+    )
+    assert load_watchlist_change_log(watchlist)[0]["entries_held_locked"] == [
+        "000729.SZ"
+    ]
+
+
+def test_held_locked_does_not_displace_sector_quota(tmp_path: Path) -> None:
+    watchlist, automation, _ = _setup_project(tmp_path)
+    payload = _screener_payload()
+    payload["picked"] = [
+        _picked("600887.SH", "881133.TI", in_current=True),
+        _picked("600809.SH", "881273.TI"),
+        _picked("000538.SZ", "881141.TI"),
+        _picked("600000.SH", "881133.TI", r60_excess=0.20),
+        _picked("601288.SH", "881133.TI", r60_excess=0.18),
+        _picked("601328.SH", "881133.TI", r60_excess=0.15),
+    ]
+    diff = build_diff(
+        payload, watchlist, automation, held_symbols=frozenset({"000729.SZ"})
+    )
+    assert "000729.SZ" not in {row["symbol"] for row in diff.entries_kept}
+    apply_rotation(diff, watchlist, automation, backup_dir=tmp_path / "backups")
+    assert len(load_watchlist(watchlist)["881133.TI"]) == 5
+
+
+def test_cli_reads_held_from_db_and_fails_closed_without_source(tmp_path: Path) -> None:
+    watchlist, automation, screener = _setup_project(tmp_path)
+    db = tmp_path / "panfeng.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute(
+        "INSERT INTO position_lots VALUES "
+        "('000729.SZ', 100, 'open'), ('600887.SH', 0, 'closed')"
+    )
+    con.close()
+    base_args = [
+        "--screener",
+        str(screener),
+        "--watchlist",
+        str(watchlist),
+        "--automation",
+        str(automation),
+        "--out-diff",
+        str(tmp_path / "diff.json"),
+    ]
+    assert main([*base_args, "--db", str(db)]) == 0
+    diff_json = json.loads((tmp_path / "diff.json").read_text())
+    assert diff_json["entries_out"] == []
+    assert [row["symbol"] for row in diff_json["entries_held_locked"]] == ["000729.SZ"]
+    with pytest.raises(RuntimeError, match="--held"):
+        main([*base_args, "--db", str(tmp_path / "missing.duckdb")])
 
 
 @pytest.mark.parametrize("missing", ["as_of", "picked", "dropped_from_watchlist"])

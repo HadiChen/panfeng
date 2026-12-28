@@ -1,0 +1,2196 @@
+{
+  "as_of": "2026-12-28",
+  "rules": {
+    "min_turnover": 200000000.0,
+    "min_bars": 120,
+    "max_ext20": 0.25,
+    "per_sector": 4
+  },
+  "picked": [
+    {
+      "symbol": "601225.SH",
+      "name": "",
+      "sector": "881105.TI",
+      "sector_name": "煤炭开采加工",
+      "r60_excess": 0.284105,
+      "r20": 0.072218,
+      "avg_turnover_60d": 957403119.1,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "601088.SH",
+      "name": "",
+      "sector": "881105.TI",
+      "sector_name": "煤炭开采加工",
+      "r60_excess": 0.268082,
+      "r20": 0.027408,
+      "avg_turnover_60d": 1617717147.36,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "601898.SH",
+      "name": "",
+      "sector": "881105.TI",
+      "sector_name": "煤炭开采加工",
+      "r60_excess": 0.153285,
+      "r20": 0.06865,
+      "avg_turnover_60d": 455419644.96,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "000983.SZ",
+      "name": "",
+      "sector": "881105.TI",
+      "sector_name": "煤炭开采加工",
+      "r60_excess": 0.106843,
+      "r20": -0.017405,
+      "avg_turnover_60d": 322033362.62,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "600887.SH",
+      "name": "",
+      "sector": "881133.TI",
+      "sector_name": "饮料制造",
+      "r60_excess": 0.357293,
+      "r20": 0.049014,
+      "avg_turnover_60d": 1996295446.5,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600600.SH",
+      "name": "",
+      "sector": "881133.TI",
+      "sector_name": "饮料制造",
+      "r60_excess": 0.275669,
+      "r20": 0.048387,
+      "avg_turnover_60d": 376829284.18,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "000729.SZ",
+      "name": "",
+      "sector": "881133.TI",
+      "sector_name": "饮料制造",
+      "r60_excess": 0.262383,
+      "r20": 0.098579,
+      "avg_turnover_60d": 303156026.87,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600189.SH",
+      "name": "",
+      "sector": "881133.TI",
+      "sector_name": "饮料制造",
+      "r60_excess": 0.209276,
+      "r20": 0.045924,
+      "avg_turnover_60d": 377773322.93,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "600285.SH",
+      "name": "",
+      "sector": "881141.TI",
+      "sector_name": "中药",
+      "r60_excess": 0.518278,
+      "r20": 0.105977,
+      "avg_turnover_60d": 293877697.62,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600566.SH",
+      "name": "",
+      "sector": "881141.TI",
+      "sector_name": "中药",
+      "r60_excess": 0.411382,
+      "r20": 0.079215,
+      "avg_turnover_60d": 258495529.34,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600436.SH",
+      "name": "",
+      "sector": "881141.TI",
+      "sector_name": "中药",
+      "r60_excess": 0.335833,
+      "r20": 0.099219,
+      "avg_turnover_60d": 441661623.99,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "000423.SZ",
+      "name": "",
+      "sector": "881141.TI",
+      "sector_name": "中药",
+      "r60_excess": 0.330117,
+      "r20": 0.059462,
+      "avg_turnover_60d": 345430744.73,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "601000.SH",
+      "name": "",
+      "sector": "881148.TI",
+      "sector_name": "港口航运",
+      "r60_excess": 0.222018,
+      "r20": 0.064961,
+      "avg_turnover_60d": 232686001.02,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "601018.SH",
+      "name": "",
+      "sector": "881148.TI",
+      "sector_name": "港口航运",
+      "r60_excess": 0.217535,
+      "r20": 0.139276,
+      "avg_turnover_60d": 214601018.3,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600018.SH",
+      "name": "",
+      "sector": "881148.TI",
+      "sector_name": "港口航运",
+      "r60_excess": 0.214608,
+      "r20": 0.083761,
+      "avg_turnover_60d": 322382781.29,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600428.SH",
+      "name": "",
+      "sector": "881148.TI",
+      "sector_name": "港口航运",
+      "r60_excess": 0.205009,
+      "r20": 0.236599,
+      "avg_turnover_60d": 366496179.29,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "600000.SH",
+      "name": "",
+      "sector": "881155.TI",
+      "sector_name": "银行",
+      "r60_excess": 0.132925,
+      "r20": 0.020619,
+      "avg_turnover_60d": 716808828.58,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "601328.SH",
+      "name": "",
+      "sector": "881155.TI",
+      "sector_name": "银行",
+      "r60_excess": 0.126069,
+      "r20": 0.033481,
+      "avg_turnover_60d": 1815667486.1,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "601825.SH",
+      "name": "",
+      "sector": "881155.TI",
+      "sector_name": "银行",
+      "r60_excess": 0.101334,
+      "r20": 0.066526,
+      "avg_turnover_60d": 247858029.5,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "601288.SH",
+      "name": "",
+      "sector": "881155.TI",
+      "sector_name": "银行",
+      "r60_excess": 0.061958,
+      "r20": -0.007802,
+      "avg_turnover_60d": 2687670145.34,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "601728.SH",
+      "name": "",
+      "sector": "881162.TI",
+      "sector_name": "通信服务",
+      "r60_excess": 0.305787,
+      "r20": 0.056934,
+      "avg_turnover_60d": 772136170.82,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600941.SH",
+      "name": "",
+      "sector": "881162.TI",
+      "sector_name": "通信服务",
+      "r60_excess": 0.294133,
+      "r20": 0.035575,
+      "avg_turnover_60d": 1339449526.33,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "002148.SZ",
+      "name": "",
+      "sector": "881162.TI",
+      "sector_name": "通信服务",
+      "r60_excess": 0.192696,
+      "r20": -0.433757,
+      "avg_turnover_60d": 694330303.13,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600050.SH",
+      "name": "",
+      "sector": "881162.TI",
+      "sector_name": "通信服务",
+      "r60_excess": 0.182812,
+      "r20": -0.057906,
+      "avg_turnover_60d": 710178327.8,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "600862.SH",
+      "name": "",
+      "sector": "881166.TI",
+      "sector_name": "军工装备",
+      "r60_excess": 0.242266,
+      "r20": 0.05467,
+      "avg_turnover_60d": 213968421.01,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600760.SH",
+      "name": "",
+      "sector": "881166.TI",
+      "sector_name": "军工装备",
+      "r60_excess": 0.203018,
+      "r20": -0.046244,
+      "avg_turnover_60d": 620109736.18,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600150.SH",
+      "name": "",
+      "sector": "881166.TI",
+      "sector_name": "军工装备",
+      "r60_excess": 0.173088,
+      "r20": 0.026786,
+      "avg_turnover_60d": 2482314243.21,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "688543.SH",
+      "name": "",
+      "sector": "881166.TI",
+      "sector_name": "军工装备",
+      "r60_excess": 0.158951,
+      "r20": 0.142703,
+      "avg_turnover_60d": 348231827.46,
+      "in_current_watchlist": false
+    },
+    {
+      "symbol": "600809.SH",
+      "name": "",
+      "sector": "881273.TI",
+      "sector_name": "白酒",
+      "r60_excess": 0.250437,
+      "r20": 0.151994,
+      "avg_turnover_60d": 1137014863.28,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "000568.SZ",
+      "name": "",
+      "sector": "881273.TI",
+      "sector_name": "白酒",
+      "r60_excess": 0.218745,
+      "r20": 0.149873,
+      "avg_turnover_60d": 1196146541.52,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "000995.SZ",
+      "name": "",
+      "sector": "881273.TI",
+      "sector_name": "白酒",
+      "r60_excess": 0.160359,
+      "r20": -0.044867,
+      "avg_turnover_60d": 621221128.25,
+      "in_current_watchlist": true
+    },
+    {
+      "symbol": "600519.SH",
+      "name": "",
+      "sector": "881273.TI",
+      "sector_name": "白酒",
+      "r60_excess": 0.136129,
+      "r20": 0.033617,
+      "avg_turnover_60d": 5510098617.01,
+      "in_current_watchlist": false
+    }
+  ],
+  "kept_from_watchlist": [
+    "601225.SH",
+    "601088.SH",
+    "600887.SH",
+    "600600.SH",
+    "000729.SZ",
+    "600285.SH",
+    "600566.SH",
+    "600436.SH",
+    "601000.SH",
+    "601018.SH",
+    "600018.SH",
+    "601328.SH",
+    "601825.SH",
+    "601288.SH",
+    "601728.SH",
+    "600941.SH",
+    "002148.SZ",
+    "600862.SH",
+    "600760.SH",
+    "600150.SH",
+    "600809.SH",
+    "000568.SZ",
+    "000995.SZ"
+  ],
+  "dropped_from_watchlist": [
+    {
+      "symbol": "600408.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "601918.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "001318.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000538.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "601919.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "601398.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "002467.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "R20超额 +57.3% > 25% 防延展"
+    },
+    {
+      "symbol": "002265.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000596.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    }
+  ],
+  "rejected_watchlist_rows": [
+    {
+      "symbol": "000552.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "000571.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "000723.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "000937.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "600121.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -23.0% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600123.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600256.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R20超额 +38.4% > 25% 防延展"
+    },
+    {
+      "symbol": "600348.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 2.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "600395.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "600403.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -33.7% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600508.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "600546.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -19.1% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600726.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -27.6% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600740.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600758.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "600792.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -44.3% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600925.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600971.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "600985.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -16.7% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600997.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "601011.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "601015.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "601101.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "601666.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -18.3% < 板块 -15.6%"
+    },
+    {
+      "symbol": "601699.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -20.1% < 板块 -15.6%"
+    },
+    {
+      "symbol": "600408.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "601918.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000523.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -24.0% < 板块 -11.2%"
+    },
+    {
+      "symbol": "000752.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "000848.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "000869.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "000929.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "002329.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "002461.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "002568.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R20超额 +25.6% > 25% 防延展"
+    },
+    {
+      "symbol": "002570.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "002732.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "002910.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "002946.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "300106.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "300892.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "300898.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "300915.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "300997.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600059.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -23.4% < 板块 -11.2%"
+    },
+    {
+      "symbol": "600084.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "600132.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600238.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "600300.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600358.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "600419.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600429.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "600543.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "600573.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "600597.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600616.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600882.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "601579.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -37.9% < 板块 -11.2%"
+    },
+    {
+      "symbol": "603156.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -29.3% < 板块 -11.2%"
+    },
+    {
+      "symbol": "603711.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "603779.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "605179.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -12.1% < 板块 -11.2%"
+    },
+    {
+      "symbol": "605198.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "605300.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "605337.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "605388.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "920196.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 49 < 120"
+    },
+    {
+      "symbol": "920786.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "001318.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000590.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "000623.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "000650.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "000790.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "000989.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "002082.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "002107.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "002198.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "002287.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "002349.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -26.0% < 板块 -11.9%"
+    },
+    {
+      "symbol": "002390.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "002412.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "002424.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "002566.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "002644.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "002728.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -17.5% < 板块 -11.9%"
+    },
+    {
+      "symbol": "002737.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "002864.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "002873.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "002907.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "300026.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "300039.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "300147.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "300158.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "300181.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "300519.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "300534.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -44.1% < 板块 -11.9%"
+    },
+    {
+      "symbol": "300878.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "301111.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "301331.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600080.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "600129.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "600222.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600252.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600329.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600332.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600351.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600422.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600479.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -16.3% < 板块 -11.9%"
+    },
+    {
+      "symbol": "600518.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600535.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600557.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600572.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600594.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600671.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "600750.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "600771.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600976.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "600993.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "603139.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "603439.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "603567.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "603858.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "603896.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "603998.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "605199.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "920266.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "920433.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "000538.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000088.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "000507.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "000520.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "000582.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -13.9% < 板块 -2.5%"
+    },
+    {
+      "symbol": "000905.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "001205.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "001872.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "002040.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "002320.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "600017.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600026.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -22.1% < 板块 -2.5%"
+    },
+    {
+      "symbol": "600179.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600279.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "600717.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "600751.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600798.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "601008.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "601022.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "601083.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "601228.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "601298.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "601326.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "601866.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "601872.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -28.4% < 板块 -2.5%"
+    },
+    {
+      "symbol": "601880.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "601975.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -25.1% < 板块 -2.5%"
+    },
+    {
+      "symbol": "603162.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -28.7% < 板块 -2.5%"
+    },
+    {
+      "symbol": "603167.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "603209.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "920571.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "601919.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000001.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +6.7% < 板块 +7.2%"
+    },
+    {
+      "symbol": "001227.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "002142.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +2.2% < 板块 +7.2%"
+    },
+    {
+      "symbol": "002807.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +5.9% < 板块 +7.2%"
+    },
+    {
+      "symbol": "002839.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "002936.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "002958.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +2.8% < 板块 +7.2%"
+    },
+    {
+      "symbol": "002966.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +4.5% < 板块 +7.2%"
+    },
+    {
+      "symbol": "600016.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +0.3% < 板块 +7.2%"
+    },
+    {
+      "symbol": "600036.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +6.9% < 板块 +7.2%"
+    },
+    {
+      "symbol": "600908.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600928.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "601128.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -0.3% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601187.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "601229.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -9.0% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601528.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "601665.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +3.7% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601818.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +6.6% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601860.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "601916.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +3.1% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601939.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +6.6% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601963.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "601988.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +2.9% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601997.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +6.5% < 板块 +7.2%"
+    },
+    {
+      "symbol": "601998.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +6.3% < 板块 +7.2%"
+    },
+    {
+      "symbol": "603323.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 2.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "601398.SH",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000839.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "002093.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -18.3% < 板块 -17.8%"
+    },
+    {
+      "symbol": "002115.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -24.0% < 板块 -17.8%"
+    },
+    {
+      "symbol": "002123.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "002289.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "002467.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "R20超额 +57.3% > 25% 防延展"
+    },
+    {
+      "symbol": "002544.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "300025.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "300050.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "300081.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "300113.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -18.8% < 板块 -17.8%"
+    },
+    {
+      "symbol": "300292.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "300310.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "300383.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -21.4% < 板块 -17.8%"
+    },
+    {
+      "symbol": "300442.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -34.0% < 板块 -17.8%"
+    },
+    {
+      "symbol": "300513.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "300560.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "300571.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "300578.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "300597.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "300603.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "300738.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -29.7% < 板块 -17.8%"
+    },
+    {
+      "symbol": "300846.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -26.4% < 板块 -17.8%"
+    },
+    {
+      "symbol": "300895.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -34.2% < 板块 -17.8%"
+    },
+    {
+      "symbol": "300921.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "300959.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "301380.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "301382.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -33.8% < 板块 -17.8%"
+    },
+    {
+      "symbol": "600289.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "603206.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "603220.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -24.2% < 板块 -17.8%"
+    },
+    {
+      "symbol": "603559.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "603881.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -28.3% < 板块 -17.8%"
+    },
+    {
+      "symbol": "603887.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -22.0% < 板块 -17.8%"
+    },
+    {
+      "symbol": "920924.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "000561.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "000576.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "000697.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "000738.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -21.1% < 板块 -19.5%"
+    },
+    {
+      "symbol": "002023.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "002111.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "002297.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -47.1% < 板块 -19.5%"
+    },
+    {
+      "symbol": "002625.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -36.1% < 板块 -19.5%"
+    },
+    {
+      "symbol": "002651.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "002829.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "002933.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "002985.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "003009.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "300008.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "300034.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "300065.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -27.6% < 板块 -19.5%"
+    },
+    {
+      "symbol": "300395.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -40.2% < 板块 -19.5%"
+    },
+    {
+      "symbol": "300424.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "300527.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "300581.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -20.6% < 板块 -19.5%"
+    },
+    {
+      "symbol": "300589.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -27.0% < 板块 -19.5%"
+    },
+    {
+      "symbol": "300600.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "300696.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "300719.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "300722.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "300775.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "300777.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "300810.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "300875.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "300900.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -28.7% < 板块 -19.5%"
+    },
+    {
+      "symbol": "300922.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "300965.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "301357.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -31.8% < 板块 -19.5%"
+    },
+    {
+      "symbol": "301586.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "301696.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600038.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "600118.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -19.7% < 板块 -19.5%"
+    },
+    {
+      "symbol": "600184.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.9 亿 < 2 亿"
+    },
+    {
+      "symbol": "600435.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -22.9% < 板块 -19.5%"
+    },
+    {
+      "symbol": "600685.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -23.3% < 板块 -19.5%"
+    },
+    {
+      "symbol": "600764.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600765.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "600879.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -23.9% < 板块 -19.5%"
+    },
+    {
+      "symbol": "601890.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "603261.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "603268.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -20.3% < 板块 -19.5%"
+    },
+    {
+      "symbol": "605123.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "688066.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "在库 0 < 120"
+    },
+    {
+      "symbol": "688070.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "688122.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R20超额 +29.0% > 25% 防延展"
+    },
+    {
+      "symbol": "688231.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "688237.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "688239.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -34.5% < 板块 -19.5%"
+    },
+    {
+      "symbol": "688281.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "688282.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "688297.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -23.8% < 板块 -19.5%"
+    },
+    {
+      "symbol": "688510.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.1 亿 < 2 亿"
+    },
+    {
+      "symbol": "688523.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "688563.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.0 亿 < 2 亿"
+    },
+    {
+      "symbol": "688586.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "688685.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "688708.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "920006.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.8 亿 < 2 亿"
+    },
+    {
+      "symbol": "920642.BJ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.2 亿 < 2 亿"
+    },
+    {
+      "symbol": "002265.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    },
+    {
+      "symbol": "000799.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -15.4% < 板块 +8.0%"
+    },
+    {
+      "symbol": "002304.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +3.8% < 板块 +8.0%"
+    },
+    {
+      "symbol": "002646.SZ",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.6 亿 < 2 亿"
+    },
+    {
+      "symbol": "600197.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 0.5 亿 < 2 亿"
+    },
+    {
+      "symbol": "600199.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -10.6% < 板块 +8.0%"
+    },
+    {
+      "symbol": "600559.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.7 亿 < 2 亿"
+    },
+    {
+      "symbol": "600702.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 -6.5% < 板块 +8.0%"
+    },
+    {
+      "symbol": "600779.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.3 亿 < 2 亿"
+    },
+    {
+      "symbol": "603589.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "60日均额 1.4 亿 < 2 亿"
+    },
+    {
+      "symbol": "603919.SH",
+      "name": "",
+      "in_current_watchlist": false,
+      "reason": "R60 +1.5% < 板块 +8.0%"
+    },
+    {
+      "symbol": "000596.SZ",
+      "name": "",
+      "in_current_watchlist": true,
+      "reason": "达标但排名未进前N"
+    }
+  ]
+}

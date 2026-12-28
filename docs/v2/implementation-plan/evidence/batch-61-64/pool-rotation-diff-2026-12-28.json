@@ -83,48 +83,35 @@
   "entries_out": [
     {
       "symbol": "000538.SZ",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
+      "reason": "达标但排名未进前N"
     },
     {
       "symbol": "000596.SZ",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
+      "reason": "达标但排名未进前N"
     },
     {
       "symbol": "001318.SZ",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
+      "reason": "达标但排名未进前N"
     },
     {
       "symbol": "002265.SZ",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
+      "reason": "达标但排名未进前N"
     },
     {
       "symbol": "002467.SZ",
-      "reason": "R20超额 +57.3% > 25% 防延展",
-      "in_positions": false
+      "reason": "R20超额 +57.3% > 25% 防延展"
     },
     {
       "symbol": "600408.SH",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
+      "reason": "达标但排名未进前N"
     },
     {
       "symbol": "601398.SH",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
+      "reason": "达标但排名未进前N"
     },
     {
       "symbol": "601918.SH",
-      "reason": "达标但排名未进前N",
-      "in_positions": false
-    },
-    {
-      "symbol": "601919.SH",
-      "reason": "达标但排名未进前N",
-      "in_positions": true
+      "reason": "达标但排名未进前N"
     }
   ],
   "entries_kept": [
@@ -311,6 +298,14 @@
       "r20": 0.066526,
       "avg_turnover_60d": 247858029.5,
       "reason": "三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）"
+    }
+  ],
+  "entries_held_locked": [
+    {
+      "symbol": "601919.SH",
+      "sector": "881148.TI",
+      "reason": "达标但排名未进前N",
+      "in_positions": true
     }
   ],
   "new_industry_unlabelled": [

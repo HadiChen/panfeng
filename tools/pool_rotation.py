@@ -9,6 +9,9 @@ Boundaries (fail-closed):
   ``sector_code``; ``industry_by_symbol`` and ``core_symbols_by_sector`` are
   left untouched (前者是策展内容不猜默认，后者由 automation.local.yaml 权威覆盖).
 - On apply, original configs are copied to ``--backup-dir`` first.
+- Held positions hitting the rule cut are locked in the pool as extra rows
+  (they do not consume the per-sector quota); held symbols come from
+  ``--held`` or the read-only ``position_lots`` table, fail-closed otherwise.
 """
 
 from __future__ import annotations
@@ -42,8 +45,8 @@ class RotationConfirmationError(RuntimeError):
     """Raised when --apply is requested without explicit --confirm."""
 
 
-class RotationBlockedError(RuntimeError):
-    """Raised when a rotation would drop a held position (fail-closed)."""
+class HeldSymbolsUnavailableError(RuntimeError):
+    """Raised when held positions cannot be determined (fail-closed)."""
 
 
 @dataclass(frozen=True)
@@ -53,6 +56,7 @@ class RotationDiff:
     entries_in: list[dict[str, Any]]
     entries_out: list[dict[str, Any]]
     entries_kept: list[dict[str, Any]]
+    entries_held_locked: list[dict[str, Any]]
     new_industry_unlabelled: list[str]
 
 
@@ -108,6 +112,9 @@ def build_diff(
     industry_labels = automation.get("industry_by_symbol", {})
     if not isinstance(industry_labels, dict):
         industry_labels = {}
+    sector_by_symbol = automation.get("sector_by_symbol", {})
+    if not isinstance(sector_by_symbol, dict):
+        sector_by_symbol = {}
 
     entries_in: list[dict[str, Any]] = []
     entries_kept: list[dict[str, Any]] = []
@@ -127,14 +134,26 @@ def build_diff(
         else:
             entries_in.append(row)
 
-    entries_out: list[dict[str, Any]] = [
-        {
-            "symbol": symbol,
-            "reason": dropped_reasons.get(symbol, "not_in_new_pool"),
-            "in_positions": symbol in held_symbols,
-        }
-        for symbol in sorted(set(current) - set(picked_by_symbol))
-    ]
+    entries_out: list[dict[str, Any]] = []
+    entries_held_locked: list[dict[str, Any]] = []
+    for symbol in sorted(set(current) - set(picked_by_symbol)):
+        reason = dropped_reasons.get(symbol, "not_in_new_pool")
+        if symbol in held_symbols:
+            sector = current[symbol].sector or sector_by_symbol.get(symbol)
+            if not isinstance(sector, str) or not sector:
+                raise ValueError(
+                    f"held symbol {symbol} has no sector mapping; fail-closed"
+                )
+            entries_held_locked.append(
+                {
+                    "symbol": symbol,
+                    "sector": sector,
+                    "reason": reason,
+                    "in_positions": True,
+                }
+            )
+        else:
+            entries_out.append({"symbol": symbol, "reason": reason})
     unlabelled = [
         row["symbol"] for row in entries_in if row["symbol"] not in industry_labels
     ]
@@ -144,6 +163,7 @@ def build_diff(
         entries_in=entries_in,
         entries_out=entries_out,
         entries_kept=entries_kept,
+        entries_held_locked=entries_held_locked,
         new_industry_unlabelled=unlabelled,
     )
 
@@ -168,12 +188,23 @@ def render_diff_markdown(diff: RotationDiff) -> str:
         "",
         f"## 建议淘汰（{len(diff.entries_out)}）",
         "",
-        "| 代码 | 依据 | 持仓 |",
-        "|---|---|---|",
+        "| 代码 | 依据 |",
+        "|---|---|",
     ]
     for row in diff.entries_out:
-        flag = "**持仓票，不得自动淘汰**" if row.get("in_positions") else ""
-        lines.append(f"| {row['symbol']} | {row['reason']} | {flag} |")
+        lines.append(f"| {row['symbol']} | {row['reason']} |")
+    if diff.entries_held_locked:
+        lines += [
+            "",
+            f"## 持仓锁定保留（{len(diff.entries_held_locked)}）",
+            "",
+            "命中规则淘汰但当前持仓，额外保留、不占板块前4名额。",
+            "",
+            "| 代码 | 板块 | 规则淘汰依据 |",
+            "|---|---|---|",
+        ]
+        for row in diff.entries_held_locked:
+            lines.append(f"| {row['symbol']} | {row['sector']} | {row['reason']} |")
     lines += [
         "",
         f"## 保留（{len(diff.entries_kept)}）",
@@ -224,11 +255,6 @@ def apply_rotation(
     backup_dir: Path,
     rule_snapshot: str | None = None,
 ) -> None:
-    held_drops = [row["symbol"] for row in diff.entries_out if row.get("in_positions")]
-    if held_drops:
-        raise RotationBlockedError(
-            f"rotation would drop held positions: {sorted(held_drops)}"
-        )
     stamp = diff.as_of
     backup_root = backup_dir / f"pool-rotation-{stamp}"
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -243,7 +269,7 @@ def apply_rotation(
             new_groups[group] = list(old_watchlist[group])
 
     picked = sorted(
-        diff.entries_kept + diff.entries_in,
+        diff.entries_kept + diff.entries_in + diff.entries_held_locked,
         key=lambda row: (row["sector"], row["symbol"]),
     )
     for row in picked:
@@ -275,6 +301,7 @@ def apply_rotation(
             "rule_snapshot": rule_snapshot,
             "entries_in": [row["symbol"] for row in diff.entries_in],
             "entries_out": [row["symbol"] for row in diff.entries_out],
+            "entries_held_locked": [row["symbol"] for row in diff.entries_held_locked],
         },
     ]
     header = (
@@ -299,6 +326,34 @@ def apply_rotation(
     )
 
 
+def _resolve_held_symbols(held_arg: str, db_path: Path) -> frozenset[str]:
+    """Resolve current held positions; fail-closed when the source is unknown."""
+    explicit = frozenset(code.strip() for code in held_arg.split(",") if code.strip())
+    if explicit:
+        return explicit
+    if not db_path.is_file():
+        raise HeldSymbolsUnavailableError(
+            f"cannot determine held positions: db missing at {db_path}; "
+            "pass explicit --held"
+        )
+    import duckdb
+
+    try:
+        con = duckdb.connect(str(db_path), read_only=True)
+        try:
+            rows = con.execute(
+                "SELECT DISTINCT symbol FROM position_lots "
+                "WHERE remaining_quantity > 0 AND status = 'open'"
+            ).fetchall()
+        finally:
+            con.close()
+    except Exception as exc:
+        raise HeldSymbolsUnavailableError(
+            f"cannot read held positions from {db_path}: {exc}; pass explicit --held"
+        ) from exc
+    return frozenset(str(row[0]) for row in rows if row[0])
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--screener", required=True, type=Path)
@@ -311,9 +366,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--backup-dir", type=Path, default=Path("data/backups"))
     parser.add_argument("--rule-snapshot", default=None)
     parser.add_argument(
+        "--db",
+        type=Path,
+        default=Path("data/panfeng.duckdb"),
+        help="持仓来源库（只读 position_lots）；--held 显式传入时优先",
+    )
+    parser.add_argument(
         "--held",
         default="",
-        help="逗号分隔的当前持仓代码；建议淘汰命中持仓时阻断 apply",
+        help="逗号分隔的当前持仓代码；省略时从 --db 的 position_lots 读取，"
+        "两者都不可用则 fail-closed",
     )
     return parser.parse_args(argv)
 
@@ -323,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply and not args.confirm:
         raise RotationConfirmationError("--apply requires --confirm")
     payload = json.loads(args.screener.read_text(encoding="utf-8"))
-    held = frozenset(code.strip() for code in args.held.split(",") if code.strip())
+    held = _resolve_held_symbols(args.held, args.db)
     diff = build_diff(payload, args.watchlist, args.automation, held_symbols=held)
     if args.out_diff:
         args.out_diff.parent.mkdir(parents=True, exist_ok=True)
@@ -335,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
                     "entries_in": diff.entries_in,
                     "entries_out": diff.entries_out,
                     "entries_kept": diff.entries_kept,
+                    "entries_held_locked": diff.entries_held_locked,
                     "new_industry_unlabelled": diff.new_industry_unlabelled,
                 },
                 ensure_ascii=False,
@@ -356,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"rotation diff {diff.as_of}: in={len(diff.entries_in)} "
         f"out={len(diff.entries_out)} kept={len(diff.entries_kept)} "
-        f"applied={args.apply}"
+        f"held_locked={len(diff.entries_held_locked)} applied={args.apply}"
     )
     return 0
 
