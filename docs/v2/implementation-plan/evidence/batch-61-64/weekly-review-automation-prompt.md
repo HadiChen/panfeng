@@ -20,16 +20,15 @@ Python 解释器固定用 /Users/huadi/opt/anaconda3/envs/panfeng/bin/python，�
 2. 跑规则重评（只读，输出冻结工件）：
 `cd /Users/huadi/Desktop/panfeng && caffeinate -i /Users/huadi/opt/anaconda3/envs/panfeng/bin/python tools/pool_screener.py --out data/reports/factors/<当天>/pool-screener.json`
 
-3. 只读查询当前模拟盘持仓代码：
-`/Users/huadi/opt/anaconda3/envs/panfeng/bin/python -c "import duckdb; c=duckdb.connect('data/panfeng.duckdb', read_only=True); print(','.join(r[0] for r in c.execute(\"SELECT DISTINCT symbol FROM position_lots WHERE account_id='paper-account-001' AND status='open' AND remaining_quantity>0\").fetchall())); c.close()"`
+3. 生成 diff 报告（默认 dry-run，禁止传 --apply / --confirm）：
+`/Users/huadi/opt/anaconda3/envs/panfeng/bin/python tools/pool_rotation.py --screener data/reports/factors/<当天>/pool-screener.json --watchlist configs/watchlist.yaml --automation configs/automation.yaml --db data/panfeng.duckdb --out-diff data/reports/factors/<当天>/pool-rotation-diff.json --out-md data/reports/factors/<当天>/pool-rotation-diff.md`
+（持仓代码从只读 `position_lots` 获取；若库不可读会 fail-closed，届时显式传 `--held` 或如实报告放弃本轮。）
 
-4. 生成 diff 报告（默认 dry-run，禁止传 --apply / --confirm）：
-`/Users/huadi/opt/anaconda3/envs/panfeng/bin/python tools/pool_rotation.py --screener data/reports/factors/<当天>/pool-screener.json --watchlist configs/watchlist.yaml --automation configs/automation.yaml --held '<第3步持仓代码逗号分隔>' --out-diff data/reports/factors/<当天>/pool-rotation-diff.json --out-md data/reports/factors/<当天>/pool-rotation-diff.md`
-
-5. 向老大简报：建议入池 / 建议淘汰 / 保留的计数与代码清单、
-   是否命中持仓票（命中则明确标注「持仓票，不得自动淘汰」）、待人工补粗行业标注清单。
+4. 向老大简报：建议入池 / 建议淘汰 / 保留 / 持仓锁定保留的计数与代码清单
+   （命中持仓的规则淘汰票标注「持仓锁定保留，额外保留、不占板块前4名额」）、
+   待人工补粗行业标注清单。
    **明确说明本轮只提名、未改任何配置**；如需换血，由老大对 diff 点头后另行执行
-   `tools/pool_rotation.py --apply --confirm --held ... --rule-snapshot ...`。
+   `tools/pool_rotation.py --apply --confirm --db data/panfeng.duckdb --rule-snapshot ...`。
 
 纪律：不改 configs/automation.yaml 与 configs/watchlist.yaml；不传 --apply / --confirm；
 不跑 hithink-finance data sync / init；测试/休市判定失败如实报告，不伪造 diff。

@@ -46,26 +46,32 @@
 - [x] 61.1 `watchlist.yaml` 结构升级：每票支持元数据
       （`added_on` 入池日期、`reason` 入池理由、`rule_snapshot` 规则快照引用、`sector` 板块归属）。
       向后兼容：无元数据的裸列表仍可解析（旧格式不炸）。提交 `b04b4ec`。
-- [ ] 61.2 分组对齐：三组遗留分组名废弃，个股按 8 个 881 板块重新分组；
+- [x] 61.2 分组对齐与首批换血：老大 2026-12-28 22:25 点头后执行；
+      三组遗留分组名废弃，33 只个股按 8 个 881 板块重新分组（881148.TI 含持仓锁定票共 5 只）；
       `indices` / `etfs` / `sector_indices` 三段保持不变（ETF 代理债不属本批）。
-      **待老大对 2026-12-28 真实 diff 点头后执行首批换血**（牵动冻结验收证据 hash）。
+      提交 `634ac74`，原配置备份于 `data/backups/pool-rotation-2026-12-28/`。
 - [x] 61.3 换血工具 `tools/pool_rotation.py`：输入 = pool_screener 重评结果，
       `--apply --confirm` 才写盘；输出 = 按 8 板块分组 + 元数据的新版 `watchlist.yaml` +
       权威 `sector_by_symbol` 同步 + 旧版备份到 `data/backups/pool-rotation-<date>/`。
       口径收窄说明：`industry_by_symbol` 属策展内容不猜默认（新票列为待人工标注）；
-      `core_symbols_by_sector` 由 `automation.local.yaml` 权威覆盖，工具不擅改。
-      持仓票命中淘汰一律阻断 apply（fail-closed）。提交 `ca77b5a`。
+      `core_symbols_by_sector` 由 `automation.local.yaml` 权威覆盖且是板块取证代表股，
+      不要求在池内，工具不擅改。
+      **持仓锁定口径（老大 12-28 要求，提交 `c01b4f6`）**：命中规则淘汰的持仓票
+      不再阻断整批换血，改为额外保留、不占板块前 4 名额，在 diff 与 change_log 中显式记录；
+      持仓来源优先 `--held`，否则只读 `position_lots`（`symbol` + `remaining_quantity>0` + `status='open'`），
+      两者都不可用则 fail-closed。
 - [x] 61.4 diff 报告工具：对比当前池与重评结果，产出
-      「建议入池 / 建议淘汰 / 保留」三列表、逐票规则依据、持仓票禁淘汰标记、
-      待人工补粗行业标注清单。真实 dry-run 证据见 `evidence/batch-61-64/pool-rotation-diff-2026-12-28.md`。
+      「建议入池 / 建议淘汰 / 持仓锁定保留 / 保留」四列表、逐票规则依据、
+      待人工补粗行业标注清单。真实证据见 `evidence/batch-61-64/pool-rotation-diff-2026-12-28.md`
+      与 `pool-screener-2026-12-28.json`（入 9 / 出 8 / 留 23 / 锁定 1）。
 - [x] 61.5 版本化：`watchlist.version` 递增 + `change_log` 变更日志段
-      （as_of、规则快照、入/出名单）。提交 `0611d89`。
+      （as_of、规则快照、入/出/持仓锁定名单）。提交 `0611d89`。
 - [ ] 61.6 每周重评 automation：**周五 19:00**（必须晚于 18:30 全市场日线增量补数，
       否则 screener 用到不完整全市场日线；原估 16:20 已修正），跑 pool_screener 重评 +
       diff 报告，推送摘要；**只提名，不改池**。prompt 草案见
       `evidence/batch-61-64/weekly-review-automation-prompt.md`，待批次合并 main 后创建。
-- [x] 61.7 测试：旧格式兼容、元数据校验、映射一致性、持仓阻断、备份与回滚、版本递增
-      共 21 个新单测全绿；ruff / mypy 改动文件干净。
+- [x] 61.7 测试：旧格式兼容、元数据校验、映射一致性、持仓锁定豁免、不挤占板块名额、
+      DB 持仓读取 fail-closed、备份与回滚、版本递增共 23 个新单测全绿；ruff / mypy 改动文件干净。
       worktree 全量（arm64 git 包装器前置 PATH）：3751 passed、
       14 failed + 4 errors，全为 worktree 环境差异（生产 duckdb 与 data/reports 工件不进版本库、
       git 审计路径绑定），主仓库对照 4/5 直接绿、余 1 例主仓库同样失败属既有环境问题，
