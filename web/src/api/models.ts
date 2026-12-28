@@ -72,6 +72,18 @@ export type ReportFilters = {
   cursor?: string;
 };
 
+// 批次 62.1 / 63.1 / 64.2：只读池生命周期、盈亏日历与今日运行。
+export type PoolEntry = components["schemas"]["PoolEntry"];
+export type PoolVersion = components["schemas"]["PoolVersion"];
+export type PoolCurrentResponse = components["schemas"]["PoolCurrentResponse"];
+export type PoolDiffResponse = components["schemas"]["PoolDiffResponse"];
+export type PoolVersionsResponse =
+  components["schemas"]["PoolVersionsResponse"];
+export type PnlCalendarDay = components["schemas"]["PnlCalendarDay"];
+export type PnlCalendarResponse = components["schemas"]["PnlCalendarResponse"];
+export type TodayRun = components["schemas"]["TodayRun"];
+export type TodayRunsResponse = components["schemas"]["TodayRunsResponse"];
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

@@ -21,6 +21,10 @@ import type {
   MfeMaeResponse,
   MlReadinessResponse,
   PaperRoundResponse,
+  PnlCalendarResponse,
+  PoolCurrentResponse,
+  PoolDiffResponse,
+  PoolVersionsResponse,
   ReportDetail,
   ReportFilters,
   ReportListResponse,
@@ -30,6 +34,7 @@ import type {
   SourceStatusResponse,
   StopBaselineReplayResponse,
   SymbolDirectoryResponse,
+  TodayRunsResponse,
   TransactionsResponse,
   WalkForwardResponse,
 } from "./models";
@@ -624,6 +629,70 @@ export const dashboardApi = {
         isArrayOf(
           body.bars,
           (row) => isRecord(row) && isString(row.trade_date),
+        ),
+    ),
+  poolCurrent: (signal?: AbortSignal) =>
+    getJson<PoolCurrentResponse>("/api/v2/pool/current", signal, (body) =>
+      Boolean(
+        isRecord(body) &&
+          isRecord(body.groups) &&
+          isArrayOf(
+            body.entries,
+            (row) =>
+              isRecord(row) && isString(row.symbol) && isString(row.group),
+          ) &&
+          isRecord(body.sector_by_symbol) &&
+          isArrayOf(body.unlabelled_symbols, isString),
+      ),
+    ),
+  poolDiff: (signal?: AbortSignal) =>
+    getJson<PoolDiffResponse>("/api/v2/pool/diff", signal, (body) =>
+      Boolean(
+        isRecord(body) &&
+          isString(body.status) &&
+          isArrayOf(body.entries_in, isRecord) &&
+          isArrayOf(body.entries_out, isRecord) &&
+          isArrayOf(body.entries_kept, isRecord) &&
+          isArrayOf(body.entries_held_locked, isRecord),
+      ),
+    ),
+  poolVersions: (signal?: AbortSignal) =>
+    getJson<PoolVersionsResponse>("/api/v2/pool/versions", signal, (body) =>
+      Boolean(
+        isRecord(body) &&
+          isArrayOf(
+            body.versions,
+            (row) => isRecord(row) && isNumber(row.version),
+          ),
+      ),
+    ),
+  pnlCalendar: (month: string, signal?: AbortSignal) =>
+    getJson<PnlCalendarResponse>(
+      `/api/v2/account/pnl-calendar?month=${encodeURIComponent(month)}`,
+      signal,
+      (body) =>
+        Boolean(
+          isRecord(body) &&
+            isString(body.month) &&
+            isArrayOf(body.days, (row) => isRecord(row) && isString(row.date)),
+        ),
+    ),
+  todayRuns: (date: string, signal?: AbortSignal) =>
+    getJson<TodayRunsResponse>(
+      `/api/v2/ops/today-runs?date=${encodeURIComponent(date)}`,
+      signal,
+      (body) =>
+        Boolean(
+          isRecord(body) &&
+            isString(body.date) &&
+            isArrayOf(
+              body.runs,
+              (row) =>
+                isRecord(row) &&
+                isString(row.run_id) &&
+                isString(row.kind) &&
+                isString(row.status),
+            ),
         ),
     ),
 };

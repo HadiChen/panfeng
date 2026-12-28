@@ -216,4 +216,36 @@ export const dashboardQueries = {
       staleTime: 5 * 60 * 1000,
       ...manualRefreshOptions,
     }),
+  poolCurrent: () =>
+    queryOptions({
+      queryKey: ["dashboard", "pool-current"],
+      queryFn: ({ signal }) => dashboardApi.poolCurrent(signal),
+      ...manualRefreshOptions,
+    }),
+  poolDiff: () =>
+    queryOptions({
+      queryKey: ["dashboard", "pool-diff"],
+      queryFn: ({ signal }) => dashboardApi.poolDiff(signal),
+      ...manualRefreshOptions,
+    }),
+  poolVersions: () =>
+    queryOptions({
+      queryKey: ["dashboard", "pool-versions"],
+      queryFn: ({ signal }) => dashboardApi.poolVersions(signal),
+      ...manualRefreshOptions,
+    }),
+  pnlCalendar: (month: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "pnl-calendar", month],
+      queryFn: ({ signal }) => dashboardApi.pnlCalendar(month, signal),
+      enabled: /^\d{4}-\d{2}$/.test(month),
+      ...manualRefreshOptions,
+    }),
+  todayRuns: (date: string) =>
+    queryOptions({
+      queryKey: ["dashboard", "today-runs", date],
+      queryFn: ({ signal }) => dashboardApi.todayRuns(date, signal),
+      enabled: /^\d{4}-\d{2}-\d{2}$/.test(date),
+      ...manualRefreshOptions,
+    }),
 };
