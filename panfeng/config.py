@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+import re
 from typing import Any
 
 import yaml
@@ -94,19 +96,116 @@ def load_config(root: str | Path | None = None) -> AppConfig:
     )
 
 
-def load_watchlist(
-    path: str | Path | None = None, root: str | Path | None = None
-) -> dict[str, list[str]]:
+WATCHLIST_METADATA_KEYS = frozenset({"added_on", "reason", "rule_snapshot", "sector"})
+
+
+@dataclass(frozen=True)
+class WatchlistEntry:
+    """One watchlist symbol plus its lifecycle metadata (batch 61.1)."""
+
+    symbol: str
+    group: str
+    added_on: str | None = None
+    reason: str | None = None
+    rule_snapshot: str | None = None
+    sector: str | None = None
+
+
+def _resolve_watchlist_path(path: str | Path | None, root: str | Path | None) -> Path:
     project_root = Path(root or Path(__file__).resolve().parents[1]).resolve()
     watchlist_path = Path(path or project_root / "configs" / "watchlist.yaml")
     if not watchlist_path.is_absolute():
         watchlist_path = project_root / watchlist_path
-    data = _read_yaml(watchlist_path)
-    result: dict[str, list[str]] = {}
+    return watchlist_path
+
+
+def _read_watchlist_entries(
+    path: str | Path | None, root: str | Path | None
+) -> tuple[dict[str, list[str]], dict[str, WatchlistEntry]]:
+    """Parse bare symbols and symbol+metadata mappings into two views.
+
+    The legacy ``dict[str, list[str]]`` view is preserved verbatim so all
+    existing consumers (signal_input, flatten_watchlist, snapshot, ...) keep
+    their contract; metadata is validated fail-closed and served separately.
+    """
+    data = _read_yaml(_resolve_watchlist_path(path, root))
+    groups: dict[str, list[str]] = {}
+    entries: dict[str, WatchlistEntry] = {}
     for group, values in data.items():
-        if not isinstance(values, list) or not all(
-            isinstance(item, str) for item in values
-        ):
+        if not isinstance(values, list):
             raise ValueError(f"watchlist group must be a list of strings: {group}")
-        result[group] = values
-    return result
+        codes: list[str] = []
+        for raw in values:
+            metadata: dict[str, str] = {}
+            if isinstance(raw, str):
+                symbol = raw
+            elif isinstance(raw, dict):
+                unknown = set(raw) - {"symbol", *WATCHLIST_METADATA_KEYS}
+                if unknown:
+                    raise ValueError(
+                        f"watchlist entry has unsupported keys: {sorted(unknown)}"
+                    )
+                raw_symbol = raw.get("symbol")
+                if not isinstance(raw_symbol, str) or not raw_symbol.strip():
+                    raise ValueError(
+                        f"watchlist entry must declare a non-empty symbol: {group}"
+                    )
+                symbol = raw_symbol
+                for key, value in raw.items():
+                    if key == "symbol":
+                        continue
+                    if not isinstance(value, str):
+                        raise ValueError(
+                            f"watchlist entry {key} must be a string: {symbol}"
+                        )
+                    metadata[key] = value
+                if "added_on" in metadata:
+                    try:
+                        date.fromisoformat(metadata["added_on"])
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"watchlist entry added_on must be ISO date: {symbol}"
+                        ) from exc
+                if "sector" in metadata and not re.fullmatch(
+                    r"\d{6}\.TI", metadata["sector"]
+                ):
+                    raise ValueError(
+                        f"watchlist entry sector must be <6 digits>.TI: {symbol}"
+                    )
+            else:
+                raise ValueError(f"watchlist group must be a list of strings: {group}")
+            codes.append(symbol)
+            entry = WatchlistEntry(
+                symbol=symbol,
+                group=group,
+                added_on=metadata.get("added_on"),
+                reason=metadata.get("reason"),
+                rule_snapshot=metadata.get("rule_snapshot"),
+                sector=metadata.get("sector"),
+            )
+            existing = entries.get(symbol)
+            if existing is not None:
+                same_meta = (
+                    existing.added_on == entry.added_on
+                    and existing.reason == entry.reason
+                    and existing.rule_snapshot == entry.rule_snapshot
+                    and existing.sector == entry.sector
+                )
+                if not same_meta:
+                    raise ValueError(f"conflicting watchlist metadata for {symbol}")
+                continue
+            entries[symbol] = entry
+        groups[group] = codes
+    return groups, entries
+
+
+def load_watchlist(
+    path: str | Path | None = None, root: str | Path | None = None
+) -> dict[str, list[str]]:
+    return _read_watchlist_entries(path, root)[0]
+
+
+def load_watchlist_entries(
+    path: str | Path | None = None, root: str | Path | None = None
+) -> dict[str, WatchlistEntry]:
+    return _read_watchlist_entries(path, root)[1]

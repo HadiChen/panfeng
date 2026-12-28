@@ -51,6 +51,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from panfeng.config import load_watchlist  # noqa: E402
 from panfeng.symbols import normalize_thscode  # noqa: E402
 
 STOCK_GROUPS_EXCLUDED = {"indices", "sector_indices", "etfs"}
@@ -58,16 +59,12 @@ STOCK_GROUPS_EXCLUDED = {"indices", "sector_indices", "etfs"}
 
 def _load_watchlist_stocks(path: Path) -> set[str]:
     """Read configs/watchlist.yaml and return its individual stock codes."""
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"watchlist must be a mapping: {path}")
     stocks: set[str] = set()
-    for group, values in data.items():
-        if group in STOCK_GROUPS_EXCLUDED or not isinstance(values, list):
+    for group, values in load_watchlist(path).items():
+        if group in STOCK_GROUPS_EXCLUDED:
             continue
         for raw in values:
-            symbol = normalize_thscode(raw, "stock")
-            stocks.add(symbol.thscode)
+            stocks.add(normalize_thscode(raw, "stock").thscode)
     return stocks
 
 
