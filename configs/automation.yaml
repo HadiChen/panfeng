@@ -50,36 +50,28 @@ industry_by_symbol:
   # consumer（消费）
   600887.SH: consumer
   000729.SZ: consumer
-  001318.SZ: consumer
   600600.SH: consumer
   000995.SZ: consumer
   600809.SH: consumer
-  000596.SZ: consumer
   000568.SZ: consumer
   # pharma（医药）
   600285.SH: pharma
   600566.SH: pharma
   600436.SH: pharma
-  000538.SZ: pharma
   # technology（科技/军工装备，跟随 600760 既有标注风格）
   002148.SZ: technology
-  002467.SZ: technology
   600760.SH: technology
-  002265.SZ: technology
   600862.SH: technology
   # cyclical（周期：港口航运/煤炭/银行/运营商/船舶）
   601000.SH: cyclical
   601919.SH: cyclical
   600018.SH: cyclical
   601018.SH: cyclical
-  600408.SH: cyclical
-  601918.SH: cyclical
   601088.SH: cyclical
   601225.SH: cyclical
   600941.SH: cyclical
   601728.SH: cyclical
   601328.SH: cyclical
-  601398.SH: cyclical
   601288.SH: cyclical
   601825.SH: cyclical
   600150.SH: cyclical

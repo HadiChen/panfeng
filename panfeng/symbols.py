@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from panfeng.config import WATCHLIST_RESERVED_KEYS
+
 
 # 六位裸代码的市场推断规则。**两位前缀优先**，命中即用；未命中才落到首字符兜底。
 #
@@ -158,6 +160,10 @@ def flatten_watchlist(watchlist: dict[str, list[str]]) -> list[Symbol]:
     seen: dict[str, Symbol] = {}
     result: list[Symbol] = []
     for group, values in watchlist.items():
+        if group in WATCHLIST_RESERVED_KEYS:
+            # 顶层 version / change_log 不是分组；直接传 raw yaml dict 的调用方
+            # （含测试）不应因此把整数当可迭代对象。
+            continue
         for raw in values:
             symbol = classify_watchlist_group(group, raw)
             previous = seen.get(symbol.thscode)

@@ -19,6 +19,7 @@ from panfeng.automation.signal_input import (
     load_automation_config,
 )
 from panfeng.automation.v2_pipeline import build_v2_candidates_from_signal_input
+from panfeng.config import load_watchlist
 from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -79,7 +80,7 @@ def test_resolution_merges_global_then_board_overrides():
 
 
 def test_shipped_config_runs_on_defaults_and_local_override_applies(tmp_path):
-    watchlist = yaml.safe_load((REPO_ROOT / "configs" / "watchlist.yaml").read_text())
+    watchlist = load_watchlist(root=REPO_ROOT)
 
     shipped = load_automation_config(
         REPO_ROOT / "configs" / "automation.yaml", watchlist=watchlist

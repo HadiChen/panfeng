@@ -94,7 +94,10 @@ def _setup_project(tmp_path: Path) -> tuple[Path, Path, Path]:
                     "600887.SH": "881133.TI",
                     "000729.SZ": "881133.TI",
                 },
-                "industry_by_symbol": {"600887.SH": "consumer"},
+                "industry_by_symbol": {
+                    "600887.SH": "consumer",
+                    "000729.SZ": "consumer",
+                },
                 "core_symbols_by_sector": {"881133.TI": [{"symbol": "600887.SH"}]},
             },
             allow_unicode=True,
@@ -224,6 +227,8 @@ def test_apply_writes_backup_metadata_and_sector_mapping(tmp_path: Path) -> None
         "600809.SH": "881273.TI",
         "000538.SZ": "881141.TI",
     }
+    # 淘汰票的行业标注随换血清理（否则配置加载器会因悬空标注 fail-closed），
+    # 保留/新入票的标注不猜默认，core_symbols_by_sector 原样保留。
     assert mapping["industry_by_symbol"] == {"600887.SH": "consumer"}
     assert mapping["core_symbols_by_sector"] == {"881133.TI": [{"symbol": "600887.SH"}]}
     assert load_watchlist_version(watchlist) == 1

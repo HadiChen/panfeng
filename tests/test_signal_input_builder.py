@@ -716,7 +716,7 @@ def test_load_automation_config_reads_industry_labels():
     )
 
     assert config.industry_by_symbol["600887.SH"] == "consumer"
-    assert config.industry_by_symbol["000538.SZ"] == "pharma"
+    assert config.industry_by_symbol["600285.SH"] == "pharma"
     assert config.industry_by_symbol["601088.SH"] == "cyclical"
     assert set(config.industry_by_symbol.values()) <= {
         "technology",

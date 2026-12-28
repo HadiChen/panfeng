@@ -6,8 +6,10 @@ reviewable diff before touching any config.  Applying a rotation requires
 
 Boundaries (fail-closed):
 - ``sector_by_symbol`` is regenerated from the screener's authoritative
-  ``sector_code``; ``industry_by_symbol`` and ``core_symbols_by_sector`` are
-  left untouched (前者是策展内容不猜默认，后者由 automation.local.yaml 权威覆盖).
+  ``sector_code``; ``industry_by_symbol`` only loses rows for symbols that
+  left the pool (the config loader rejects labels for non-watchlist symbols;
+  labels of remaining/new symbols are curated content and never guessed);
+  ``core_symbols_by_sector`` is left untouched (automation.local.yaml owns it).
 - On apply, original configs are copied to ``--backup-dir`` first.
 - Held positions hitting the rule cut are locked in the pool as extra rows
   (they do not consume the per-sector quota); held symbols come from
@@ -320,10 +322,45 @@ def apply_rotation(
 
     sector_mapping = {row["symbol"]: row["sector"] for row in picked}
     automation_text = automation_path.read_text(encoding="utf-8")
+    automation_text = _prune_yaml_mapping_entries(
+        automation_text, "industry_by_symbol", set(sector_mapping)
+    )
     automation_path.write_text(
         _replace_yaml_section(automation_text, "sector_by_symbol", sector_mapping),
         encoding="utf-8",
     )
+
+
+def _prune_yaml_mapping_entries(text: str, key: str, keep: set[str]) -> str:
+    """Drop symbol rows absent from ``keep`` from one top-level YAML mapping.
+
+    Only symbol-keyed entry lines are removed; comments and every other row
+    stay byte-identical. Used for ``industry_by_symbol`` because the config
+    loader fails closed when a label points to a symbol that left watchlist.
+    """
+    lines = text.splitlines(keepends=True)
+    start: int | None = None
+    end = len(lines)
+    for idx, line in enumerate(lines):
+        if re.match(rf"^{re.escape(key)}:", line):
+            start = idx
+            for following in range(idx + 1, len(lines)):
+                candidate = lines[following]
+                if candidate.strip() and not candidate[0].isspace():
+                    end = following
+                    break
+            break
+    if start is None:
+        return text
+    entry = re.compile(r"^\s+([0-9]{6}\.(?:SH|SZ|BJ)):")
+    kept: list[str] = list(lines[: start + 1])
+    for line in lines[start + 1 : end]:
+        match = entry.match(line)
+        if match and match.group(1) not in keep:
+            continue
+        kept.append(line)
+    kept.extend(lines[end:])
+    return "".join(kept)
 
 
 def _resolve_held_symbols(held_arg: str, db_path: Path) -> frozenset[str]:
