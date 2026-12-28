@@ -58,6 +58,10 @@ describe("PoolPage", () => {
             },
           ],
           new_industry_unlabelled: ["600519.SH"],
+          applied: false,
+          applied_version: null,
+          apply_command:
+            "python -m tools.pool_rotation --screener docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json --watchlist configs/watchlist.yaml --automation configs/automation.yaml --rule-snapshot docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json --apply --confirm",
         }),
       ),
       http.get("*/api/v2/pool/versions", () =>
@@ -84,6 +88,11 @@ describe("PoolPage", () => {
     fireEvent.click(screen.getByText("重评 diff"));
     expect(await screen.findByText("建议入池")).toBeInTheDocument();
     expect(screen.getByText("600519.SH")).toBeInTheDocument();
+    expect(screen.getByText("人工确认命令")).toBeInTheDocument();
+    expect(
+      screen.getByText(/--screener .*pool-screener-2026-12-28\.json/),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("pool-apply-applied")).toBeNull();
 
     fireEvent.click(screen.getByText("版本历史"));
     expect((await screen.findAllByText("v2")).length).toBeGreaterThanOrEqual(2);
@@ -96,5 +105,31 @@ describe("PoolPage", () => {
     renderPage({ route: "/pool", path: "/pool", element: <PoolPage /> });
     fireEvent.click(await screen.findByText("重评 diff"));
     expect(await screen.findByText("no diff artifact")).toBeInTheDocument();
+  });
+
+  it("shows applied rotation without an apply command", async () => {
+    server.use(
+      http.get("*/api/v2/pool/diff", () =>
+        HttpResponse.json({
+          status: "available",
+          as_of: "2026-12-28",
+          source:
+            "docs/v2/implementation-plan/evidence/batch-61-64/pool-rotation-diff-2026-12-28.json",
+          entries_in: [],
+          entries_out: [],
+          entries_kept: [],
+          entries_held_locked: [],
+          applied: true,
+          applied_version: 1,
+          apply_command: null,
+        }),
+      ),
+    );
+    renderPage({ route: "/pool", path: "/pool", element: <PoolPage /> });
+    fireEvent.click(await screen.findByText("重评 diff"));
+    expect(await screen.findByTestId("pool-apply-applied")).toHaveTextContent(
+      "已应用（v1）",
+    );
+    expect(screen.queryByText("人工确认命令")).toBeNull();
   });
 });

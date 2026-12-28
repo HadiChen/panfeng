@@ -56,6 +56,11 @@ test("pool page shows current pool, rotation diff and version history", async ({
   await expect(
     page.getByRole("region", { name: "持仓锁定保留" }),
   ).toContainText("601919.SH");
+  const applyBlock = page.getByRole("region", { name: "人工确认命令" });
+  await expect(applyBlock).toContainText("--apply --confirm");
+  await expect(applyBlock).toContainText(
+    "--screener docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-09-11.json",
+  );
 
   await page.getByRole("tab", { name: "版本历史" }).click();
   const activePane = page.getByRole("tabpanel", { name: "版本历史" });

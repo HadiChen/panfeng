@@ -1898,3 +1898,18 @@ body {
 .pool-version-row > span {
   color: var(--muted);
 }
+
+.pool-apply-command {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.pool-apply-command-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -197,6 +197,7 @@ export const Typography = {
     strong?: boolean;
     code?: boolean;
     style?: CSSProperties;
+    copyable?: boolean | { text?: string };
   }) => (
     <AntTypography.Text
       {...rest}

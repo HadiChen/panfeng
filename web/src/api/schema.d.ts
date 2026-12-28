@@ -515,6 +515,9 @@ export interface components {
       version?: number | null;
     };
     PoolDiffResponse: {
+      applied?: boolean;
+      applied_version?: number | null;
+      apply_command?: string | null;
       as_of?: string | null;
       entries_held_locked?: Array<{ [key: string]: unknown }>;
       entries_in?: Array<{ [key: string]: unknown }>;

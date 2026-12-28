@@ -54,6 +54,18 @@ def _json(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _apply_command(screener: str) -> str:
+    """Human-run confirmation command; the dashboard itself never mutates configs."""
+    return (
+        "python -m tools.pool_rotation"
+        f" --screener {screener}"
+        " --watchlist configs/watchlist.yaml"
+        " --automation configs/automation.yaml"
+        f" --rule-snapshot {screener}"
+        " --apply --confirm"
+    )
+
+
 def _yaml(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
@@ -166,6 +178,24 @@ class PoolLifecycleService:
             return None
         return max(candidates, key=lambda item: item[0])[1]
 
+    def _applied_version(self, as_of: str, screener: str | None) -> int | None:
+        """Version whose change_log entry records this rotation as applied.
+
+        Artifacts written before ``screener`` was recorded fall back to matching
+        ``as_of``; once a screener path is present it must match the logged
+        ``rule_snapshot`` so a same-day rerun is never mistaken for applied.
+        """
+        rows = load_watchlist_change_log(self.configs_root / "watchlist.yaml")
+        for row in reversed(rows):
+            if not isinstance(row, dict) or row.get("as_of") != as_of:
+                continue
+            snapshot = row.get("rule_snapshot")
+            if screener and isinstance(snapshot, str) and snapshot != screener:
+                continue
+            version = row.get("version")
+            return version if isinstance(version, int) else 0
+        return None
+
     def diff(self) -> PoolDiffResponse:
         path = self._latest_diff_path()
         if path is None:
@@ -177,16 +207,28 @@ class PoolLifecycleService:
             return PoolDiffResponse(
                 status="unavailable", reason="rotation diff artifact is invalid"
             )
+        as_of = str(payload["as_of"])
+        raw_screener = payload.get("screener")
+        screener = (
+            raw_screener if isinstance(raw_screener, str) and raw_screener else None
+        )
+        applied_version = self._applied_version(as_of, screener)
+        applied = applied_version is not None
         return PoolDiffResponse(
             status="available",
             source=str(path.relative_to(self.project_root)),
-            as_of=payload.get("as_of"),
+            as_of=as_of,
             rules=dict(payload.get("rules") or {}),
             entries_in=list(payload.get("entries_in") or []),
             entries_out=list(payload.get("entries_out") or []),
             entries_kept=list(payload.get("entries_kept") or []),
             entries_held_locked=list(payload.get("entries_held_locked") or []),
             new_industry_unlabelled=list(payload.get("new_industry_unlabelled") or []),
+            applied=applied,
+            applied_version=applied_version,
+            apply_command=(
+                None if applied or screener is None else _apply_command(screener)
+            ),
         )
 
 

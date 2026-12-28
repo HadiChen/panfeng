@@ -393,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(
                 {
                     "as_of": diff.as_of,
+                    "screener": str(args.screener),
                     "rules": diff.rules,
                     "entries_in": diff.entries_in,
                     "entries_out": diff.entries_out,

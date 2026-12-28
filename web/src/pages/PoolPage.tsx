@@ -142,6 +142,22 @@ export function PoolPage() {
             <strong>{diffQuery.data.as_of}</strong>
             <Typography.Text code>{diffQuery.data.source}</Typography.Text>
           </div>
+          {diffQuery.data.applied ? (
+            <Typography.Text type="secondary" data-testid="pool-apply-applied">
+              已应用（v{diffQuery.data.applied_version ?? MISSING}）
+            </Typography.Text>
+          ) : diffQuery.data.apply_command ? (
+            <section className="pool-apply-command" aria-label="人工确认命令">
+              <Typography.Text strong>人工确认命令</Typography.Text>
+              <Typography.Text
+                code
+                copyable={{ text: diffQuery.data.apply_command }}
+                className="pool-apply-command-text"
+              >
+                {diffQuery.data.apply_command}
+              </Typography.Text>
+            </section>
+          ) : null}
           {diffSection("建议入池", diffQuery.data.entries_in ?? [])}
           {diffSection("建议淘汰", diffQuery.data.entries_out ?? [])}
           {diffSection(

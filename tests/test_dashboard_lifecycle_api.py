@@ -137,6 +137,75 @@ def test_pool_diff_reads_evidence_artifact(tmp_path: Path) -> None:
     assert diff["status"] == "available"
     assert diff["as_of"] == "2026-12-28"
     assert diff["entries_held_locked"][0]["symbol"] == "601919.SH"
+    assert diff["applied"] is True
+    assert diff["applied_version"] == 2
+    assert diff["apply_command"] is None
+
+
+def test_pool_diff_pending_rotation_exposes_apply_command(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    evidence = (
+        tmp_path / "docs" / "v2" / "implementation-plan" / "evidence" / "batch-61-64"
+    )
+    evidence.mkdir(parents=True)
+    screener = (
+        "docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2027-01-02.json"
+    )
+    (evidence / "pool-rotation-diff-2027-01-02.json").write_text(
+        json.dumps(
+            {
+                "as_of": "2027-01-02",
+                "screener": screener,
+                "rules": {"per_sector": 4},
+                "entries_in": [{"symbol": "600519.SH", "sector": "881273.TI"}],
+                "entries_out": [],
+                "entries_kept": [],
+                "entries_held_locked": [],
+                "new_industry_unlabelled": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    client = TestClient(create_dashboard_app(config))
+    diff = client.get("/api/v2/pool/diff").json()
+    assert diff["applied"] is False
+    assert diff["applied_version"] is None
+    assert diff["apply_command"] == (
+        "python -m tools.pool_rotation"
+        f" --screener {screener}"
+        " --watchlist configs/watchlist.yaml"
+        " --automation configs/automation.yaml"
+        f" --rule-snapshot {screener}"
+        " --apply --confirm"
+    )
+
+
+def test_pool_diff_same_day_rerun_with_new_screener_is_not_applied(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    evidence = (
+        tmp_path / "docs" / "v2" / "implementation-plan" / "evidence" / "batch-61-64"
+    )
+    evidence.mkdir(parents=True)
+    (evidence / "pool-rotation-diff-2026-12-28.json").write_text(
+        json.dumps(
+            {
+                "as_of": "2026-12-28",
+                "screener": "pool-screener-2026-12-28-rerun.json",
+                "entries_in": [],
+                "entries_out": [],
+                "entries_kept": [],
+                "entries_held_locked": [],
+                "new_industry_unlabelled": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    client = TestClient(create_dashboard_app(config))
+    diff = client.get("/api/v2/pool/diff").json()
+    assert diff["applied"] is False
+    assert "pool-screener-2026-12-28-rerun.json" in diff["apply_command"]
 
 
 def test_pnl_calendar_gap_and_daily_delta(tmp_path: Path) -> None:

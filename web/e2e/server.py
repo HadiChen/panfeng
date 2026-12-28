@@ -589,9 +589,10 @@ core_symbols_by_sector: {}
         / "v2"
         / "implementation-plan"
         / "evidence"
-        / "pool-rotation-diff-2026-09-04.json",
+        / "pool-rotation-diff-2026-09-11.json",
         {
-            "as_of": "2026-09-04",
+            "as_of": "2026-09-11",
+            "screener": "docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-09-11.json",
             "rules": {"min_turnover": 200000000.0, "per_sector": 4},
             "entries_in": [
                 {

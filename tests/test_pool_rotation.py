@@ -157,6 +157,7 @@ def test_dry_run_does_not_touch_configs(tmp_path: Path) -> None:
     assert rc == 0
     assert (watchlist.read_text(), automation.read_text()) == before
     assert (tmp_path / "diff.json").is_file()
+    assert json.loads((tmp_path / "diff.json").read_text())["screener"] == str(screener)
     assert (tmp_path / "diff.md").is_file()
 
 

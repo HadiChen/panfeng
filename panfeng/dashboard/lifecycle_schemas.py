@@ -45,6 +45,9 @@ class PoolDiffResponse(BaseModel):
     entries_kept: list[dict[str, Any]] = Field(default_factory=list)
     entries_held_locked: list[dict[str, Any]] = Field(default_factory=list)
     new_industry_unlabelled: list[str] = Field(default_factory=list)
+    applied: bool = False
+    applied_version: int | None = None
+    apply_command: str | None = None
 
 
 class PoolVersionsResponse(BaseModel):
