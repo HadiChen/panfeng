@@ -26,7 +26,11 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from panfeng.config import load_watchlist_entries  # noqa: E402
+from panfeng.config import (  # noqa: E402
+    load_watchlist_change_log,
+    load_watchlist_entries,
+    load_watchlist_version,
+)
 
 RESERVED_GROUPS = frozenset({"indices", "etfs", "sector_indices"})
 REQUIRED_SCREENER_KEYS = frozenset(
@@ -262,12 +266,28 @@ def apply_rotation(
             item["rule_snapshot"] = snapshot
         new_groups.setdefault(row["sector"], []).append(item)
 
+    new_version = (load_watchlist_version(watchlist_path) or 0) + 1
+    change_log = [
+        *load_watchlist_change_log(watchlist_path),
+        {
+            "version": new_version,
+            "as_of": diff.as_of,
+            "rule_snapshot": rule_snapshot,
+            "entries_in": [row["symbol"] for row in diff.entries_in],
+            "entries_out": [row["symbol"] for row in diff.entries_out],
+        },
+    ]
     header = (
         f"# 由 tools/pool_rotation.py 生成（as-of {diff.as_of}）；"
         f"原配置备份于 {backup_root}\n"
     )
     watchlist_path.write_text(
-        header + yaml.safe_dump(new_groups, allow_unicode=True, sort_keys=False),
+        header
+        + yaml.safe_dump(
+            {"version": new_version, "change_log": change_log, **new_groups},
+            allow_unicode=True,
+            sort_keys=False,
+        ),
         encoding="utf-8",
     )
 

@@ -97,6 +97,7 @@ def load_config(root: str | Path | None = None) -> AppConfig:
 
 
 WATCHLIST_METADATA_KEYS = frozenset({"added_on", "reason", "rule_snapshot", "sector"})
+WATCHLIST_RESERVED_KEYS = frozenset({"version", "change_log"})
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,8 @@ def _read_watchlist_entries(
     groups: dict[str, list[str]] = {}
     entries: dict[str, WatchlistEntry] = {}
     for group, values in data.items():
+        if group in WATCHLIST_RESERVED_KEYS:
+            continue
         if not isinstance(values, list):
             raise ValueError(f"watchlist group must be a list of strings: {group}")
         codes: list[str] = []
@@ -209,3 +212,23 @@ def load_watchlist_entries(
     path: str | Path | None = None, root: str | Path | None = None
 ) -> dict[str, WatchlistEntry]:
     return _read_watchlist_entries(path, root)[1]
+
+
+def load_watchlist_version(
+    path: str | Path | None = None, root: str | Path | None = None
+) -> int | None:
+    value = _read_yaml(_resolve_watchlist_path(path, root)).get("version")
+    if value is None:
+        return None
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ValueError("watchlist version must be a positive integer")
+    return value
+
+
+def load_watchlist_change_log(
+    path: str | Path | None = None, root: str | Path | None = None
+) -> list[dict[str, Any]]:
+    value = _read_yaml(_resolve_watchlist_path(path, root)).get("change_log") or []
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise ValueError("watchlist change_log must be a list of mappings")
+    return list(value)

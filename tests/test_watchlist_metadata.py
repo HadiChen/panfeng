@@ -8,7 +8,12 @@ from typing import Any
 import pytest
 import yaml
 
-from panfeng.config import load_watchlist, load_watchlist_entries
+from panfeng.config import (
+    load_watchlist,
+    load_watchlist_change_log,
+    load_watchlist_entries,
+    load_watchlist_version,
+)
 from tools.pool_screener import _load_watchlist_stocks
 
 
@@ -38,6 +43,29 @@ def test_legacy_bare_list_is_preserved(tmp_path: Path) -> None:
     assert entry.reason is None
     assert entry.rule_snapshot is None
     assert entry.sector is None
+
+
+def test_reserved_version_and_change_log_are_ignored_by_symbol_views(
+    tmp_path: Path,
+) -> None:
+    path = _write_watchlist(
+        tmp_path,
+        {
+            "version": 3,
+            "change_log": [{"version": 3, "as_of": "2026-12-28"}],
+            "consumer_staples": ["600887.SH"],
+        },
+    )
+    assert load_watchlist(path) == {"consumer_staples": ["600887.SH"]}
+    assert set(load_watchlist_entries(path)) == {"600887.SH"}
+    assert load_watchlist_version(path) == 3
+    assert load_watchlist_change_log(path) == [{"version": 3, "as_of": "2026-12-28"}]
+
+
+def test_invalid_version_fails_closed(tmp_path: Path) -> None:
+    path = _write_watchlist(tmp_path, {"version": "three", "consumer_staples": []})
+    with pytest.raises(ValueError):
+        load_watchlist_version(path)
 
 
 def test_mapping_entry_carries_metadata(tmp_path: Path) -> None:

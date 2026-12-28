@@ -9,7 +9,12 @@ from typing import Any
 import pytest
 import yaml
 
-from panfeng.config import load_watchlist, load_watchlist_entries
+from panfeng.config import (
+    load_watchlist,
+    load_watchlist_change_log,
+    load_watchlist_entries,
+    load_watchlist_version,
+)
 from tools.pool_rotation import (
     RotationBlockedError,
     RotationConfirmationError,
@@ -210,6 +215,33 @@ def test_apply_writes_backup_metadata_and_sector_mapping(tmp_path: Path) -> None
     }
     assert mapping["industry_by_symbol"] == {"600887.SH": "consumer"}
     assert mapping["core_symbols_by_sector"] == {"881133.TI": [{"symbol": "600887.SH"}]}
+    assert load_watchlist_version(watchlist) == 1
+    log = load_watchlist_change_log(watchlist)
+    assert len(log) == 1
+    assert log[0]["version"] == 1
+    assert log[0]["as_of"] == "2026-12-28"
+    assert log[0]["entries_in"] == ["000538.SZ", "600809.SH"]
+    assert log[0]["entries_out"] == ["000729.SZ"]
+
+
+def test_second_apply_increments_version(tmp_path: Path) -> None:
+    watchlist, automation, screener = _setup_project(tmp_path)
+    args = [
+        "--screener",
+        str(screener),
+        "--watchlist",
+        str(watchlist),
+        "--automation",
+        str(automation),
+        "--apply",
+        "--confirm",
+        "--backup-dir",
+        str(tmp_path / "backups"),
+    ]
+    assert main(args) == 0
+    assert main(args) == 0
+    assert load_watchlist_version(watchlist) == 2
+    assert len(load_watchlist_change_log(watchlist)) == 2
 
 
 def test_held_symbol_is_marked_and_blocks_apply(tmp_path: Path) -> None:
