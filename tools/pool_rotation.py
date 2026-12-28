@@ -38,6 +38,10 @@ class RotationConfirmationError(RuntimeError):
     """Raised when --apply is requested without explicit --confirm."""
 
 
+class RotationBlockedError(RuntimeError):
+    """Raised when a rotation would drop a held position (fail-closed)."""
+
+
 @dataclass(frozen=True)
 class RotationDiff:
     as_of: str
@@ -55,7 +59,11 @@ def _require_mapping(value: Any, name: str) -> dict[str, Any]:
 
 
 def build_diff(
-    screener: dict[str, Any], watchlist_path: Path, automation_path: Path
+    screener: dict[str, Any],
+    watchlist_path: Path,
+    automation_path: Path,
+    *,
+    held_symbols: frozenset[str] = frozenset(),
 ) -> RotationDiff:
     missing = REQUIRED_SCREENER_KEYS - set(screener)
     if missing:
@@ -73,10 +81,10 @@ def build_diff(
     for row in picked_raw:
         item = _require_mapping(row, "picked row")
         symbol = item.get("symbol")
-        sector = item.get("sector_code")
+        sector = item.get("sector") or item.get("sector_code")
         if not isinstance(symbol, str) or not isinstance(sector, str):
-            raise ValueError("picked row must carry symbol and sector_code strings")
-        picked_by_symbol[symbol] = item
+            raise ValueError("picked row must carry symbol and sector strings")
+        picked_by_symbol[symbol] = {**item, "sector": sector}
 
     dropped_reasons = {
         row["symbol"]: row.get("reason", "not_in_new_pool")
@@ -103,11 +111,12 @@ def build_diff(
         item = picked_by_symbol[symbol]
         row = {
             "symbol": symbol,
-            "sector": item["sector_code"],
+            "sector": item["sector"],
             "r60_excess": item.get("r60_excess"),
             "r20": item.get("r20"),
             "avg_turnover_60d": item.get("avg_turnover_60d"),
-            "reason": item.get("reason"),
+            "reason": item.get("reason")
+            or "三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）",
         }
         if symbol in current:
             entries_kept.append(row)
@@ -115,7 +124,11 @@ def build_diff(
             entries_in.append(row)
 
     entries_out: list[dict[str, Any]] = [
-        {"symbol": symbol, "reason": dropped_reasons.get(symbol, "not_in_new_pool")}
+        {
+            "symbol": symbol,
+            "reason": dropped_reasons.get(symbol, "not_in_new_pool"),
+            "in_positions": symbol in held_symbols,
+        }
         for symbol in sorted(set(current) - set(picked_by_symbol))
     ]
     unlabelled = [
@@ -151,11 +164,12 @@ def render_diff_markdown(diff: RotationDiff) -> str:
         "",
         f"## 建议淘汰（{len(diff.entries_out)}）",
         "",
-        "| 代码 | 依据 |",
-        "|---|---|",
+        "| 代码 | 依据 | 持仓 |",
+        "|---|---|---|",
     ]
     for row in diff.entries_out:
-        lines.append(f"| {row['symbol']} | {row['reason']} |")
+        flag = "**持仓票，不得自动淘汰**" if row.get("in_positions") else ""
+        lines.append(f"| {row['symbol']} | {row['reason']} | {flag} |")
     lines += [
         "",
         f"## 保留（{len(diff.entries_kept)}）",
@@ -206,6 +220,11 @@ def apply_rotation(
     backup_dir: Path,
     rule_snapshot: str | None = None,
 ) -> None:
+    held_drops = [row["symbol"] for row in diff.entries_out if row.get("in_positions")]
+    if held_drops:
+        raise RotationBlockedError(
+            f"rotation would drop held positions: {sorted(held_drops)}"
+        )
     stamp = diff.as_of
     backup_root = backup_dir / f"pool-rotation-{stamp}"
     backup_root.mkdir(parents=True, exist_ok=True)
@@ -271,6 +290,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--confirm", action="store_true")
     parser.add_argument("--backup-dir", type=Path, default=Path("data/backups"))
     parser.add_argument("--rule-snapshot", default=None)
+    parser.add_argument(
+        "--held",
+        default="",
+        help="逗号分隔的当前持仓代码；建议淘汰命中持仓时阻断 apply",
+    )
     return parser.parse_args(argv)
 
 
@@ -279,7 +303,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply and not args.confirm:
         raise RotationConfirmationError("--apply requires --confirm")
     payload = json.loads(args.screener.read_text(encoding="utf-8"))
-    diff = build_diff(payload, args.watchlist, args.automation)
+    held = frozenset(code.strip() for code in args.held.split(",") if code.strip())
+    diff = build_diff(payload, args.watchlist, args.automation, held_symbols=held)
     if args.out_diff:
         args.out_diff.parent.mkdir(parents=True, exist_ok=True)
         args.out_diff.write_text(

@@ -11,7 +11,9 @@ import yaml
 
 from panfeng.config import load_watchlist, load_watchlist_entries
 from tools.pool_rotation import (
+    RotationBlockedError,
     RotationConfirmationError,
+    apply_rotation,
     build_diff,
     main,
     render_diff_markdown,
@@ -29,7 +31,7 @@ def _picked(
     return {
         "symbol": symbol,
         "name": symbol,
-        "sector_code": sector_code,
+        "sector": sector_code,
         "sector_name": sector_code,
         "in_current_watchlist": in_current,
         "r60_excess": r60_excess,
@@ -208,6 +210,20 @@ def test_apply_writes_backup_metadata_and_sector_mapping(tmp_path: Path) -> None
     }
     assert mapping["industry_by_symbol"] == {"600887.SH": "consumer"}
     assert mapping["core_symbols_by_sector"] == {"881133.TI": [{"symbol": "600887.SH"}]}
+
+
+def test_held_symbol_is_marked_and_blocks_apply(tmp_path: Path) -> None:
+    watchlist, automation, _ = _setup_project(tmp_path)
+    diff = build_diff(
+        _screener_payload(),
+        watchlist,
+        automation,
+        held_symbols=frozenset({"000729.SZ"}),
+    )
+    assert diff.entries_out[0]["in_positions"] is True
+    assert "持仓票，不得自动淘汰" in render_diff_markdown(diff)
+    with pytest.raises(RotationBlockedError):
+        apply_rotation(diff, watchlist, automation, backup_dir=tmp_path / "backups")
 
 
 @pytest.mark.parametrize("missing", ["as_of", "picked", "dropped_from_watchlist"])
