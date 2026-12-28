@@ -54,16 +54,32 @@ class PoolVersionsResponse(BaseModel):
     versions: list[PoolVersion] = Field(default_factory=list)
 
 
+class PnlCalendarFill(BaseModel):
+    symbol: str
+    side: str
+    quantity: int
+    price: float | None = None
+    fee: float | None = None
+    fill_basis: str | None = None
+    executed_at: str | None = None
+
+
 class PnlCalendarDay(BaseModel):
     date: str
     trading_day: bool | None = None
     equity: float | None = None
     pnl: float | None = None
     gap: bool = False
+    has_snapshot: bool = True
     fills: int = 0
     realized_pnl: float | None = None
+    daily_realized_pnl: float | None = None
+    daily_unrealized_pnl: float | None = None
+    fees: float | None = None
+    fill_items: list[PnlCalendarFill] = Field(default_factory=list)
     violations: list[Any] = Field(default_factory=list)
     artifact: str | None = None
+    markdown_artifact: str | None = None
 
 
 class PnlCalendarResponse(BaseModel):
@@ -71,6 +87,7 @@ class PnlCalendarResponse(BaseModel):
     account_id: str | None = None
     calendar_available: bool = True
     days: list[PnlCalendarDay] = Field(default_factory=list)
+    non_trading_days: list[str] = Field(default_factory=list)
     month_total: float | None = None
     max_drawdown: float | None = None
     gap_days: int = 0

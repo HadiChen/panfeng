@@ -258,7 +258,15 @@ def apply_rotation(
     rule_snapshot: str | None = None,
 ) -> None:
     stamp = diff.as_of
+    new_version = (load_watchlist_version(watchlist_path) or 0) + 1
     backup_root = backup_dir / f"pool-rotation-{stamp}"
+    if backup_root.exists() and any(backup_root.iterdir()):
+        candidate = backup_dir / f"pool-rotation-{stamp}-v{new_version}"
+        counter = 2
+        while candidate.exists() and any(candidate.iterdir()):
+            candidate = backup_dir / f"pool-rotation-{stamp}-v{new_version}-{counter}"
+            counter += 1
+        backup_root = candidate
     backup_root.mkdir(parents=True, exist_ok=True)
     shutil.copy2(watchlist_path, backup_root / watchlist_path.name)
     shutil.copy2(automation_path, backup_root / automation_path.name)
@@ -270,6 +278,7 @@ def apply_rotation(
         if group in old_watchlist:
             new_groups[group] = list(old_watchlist[group])
 
+    held_locked_symbols = {row["symbol"] for row in diff.entries_held_locked}
     picked = sorted(
         diff.entries_kept + diff.entries_in + diff.entries_held_locked,
         key=lambda row: (row["sector"], row["symbol"]),
@@ -277,16 +286,20 @@ def apply_rotation(
     for row in picked:
         symbol = row["symbol"]
         previous = old_entries.get(symbol)
+        if symbol in held_locked_symbols:
+            reason = f"持仓锁定保留（原淘汰依据：{row.get('reason') or '未进新池'}）"
+        else:
+            reason = (
+                previous.reason
+                if previous and previous.reason
+                else str(row.get("reason") or "规则入选")
+            )
         item: dict[str, str] = {
             "symbol": symbol,
             "added_on": (
                 previous.added_on if previous and previous.added_on else diff.as_of
             ),
-            "reason": (
-                previous.reason
-                if previous and previous.reason
-                else str(row.get("reason") or "规则入选")
-            ),
+            "reason": reason,
             "sector": row["sector"],
         }
         snapshot = rule_snapshot or (previous.rule_snapshot if previous else None)
@@ -294,7 +307,6 @@ def apply_rotation(
             item["rule_snapshot"] = snapshot
         new_groups.setdefault(row["sector"], []).append(item)
 
-    new_version = (load_watchlist_version(watchlist_path) or 0) + 1
     change_log = [
         *load_watchlist_change_log(watchlist_path),
         {
@@ -352,7 +364,7 @@ def _prune_yaml_mapping_entries(text: str, key: str, keep: set[str]) -> str:
             break
     if start is None:
         return text
-    entry = re.compile(r"^\s+([0-9]{6}\.(?:SH|SZ|BJ)):")
+    entry = re.compile(r"""^\s+['"]?([0-9]{6}\.(?:SH|SZ|BJ))['"]?:""")
     kept: list[str] = list(lines[: start + 1])
     for line in lines[start + 1 : end]:
         match = entry.match(line)

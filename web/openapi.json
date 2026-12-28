@@ -1113,7 +1113,7 @@
       },
       "DecisionMarketContextResponse": {
         "additionalProperties": true,
-        "description": "决策包涉及的所有基准的市场明细，按基准代码排序。\n\n``status`` 与冻结工件的 ``market_state.status`` 同源判据；数字由\n``index_daily_bars`` 现算。任一基准不可得时该基准 ``status=unavailable``\n且数字为 None，前端不拿它冒充 weak。",
+        "description": "\u51b3\u7b56\u5305\u6d89\u53ca\u7684\u6240\u6709\u57fa\u51c6\u7684\u5e02\u573a\u660e\u7ec6\uff0c\u6309\u57fa\u51c6\u4ee3\u7801\u6392\u5e8f\u3002\n\n``status`` \u4e0e\u51bb\u7ed3\u5de5\u4ef6\u7684 ``market_state.status`` \u540c\u6e90\u5224\u636e\uff1b\u6570\u5b57\u7531\n``index_daily_bars`` \u73b0\u7b97\u3002\u4efb\u4e00\u57fa\u51c6\u4e0d\u53ef\u5f97\u65f6\u8be5\u57fa\u51c6 ``status=unavailable``\n\u4e14\u6570\u5b57\u4e3a None\uff0c\u524d\u7aef\u4e0d\u62ff\u5b83\u5192\u5145 weak\u3002",
         "properties": {
           "benchmarks": {
             "items": {
@@ -2216,7 +2216,7 @@
       },
       "MarketBenchmarkContext": {
         "additionalProperties": true,
-        "description": "一个基准指数截至决策交易日的可复核数字（R-4）。",
+        "description": "\u4e00\u4e2a\u57fa\u51c6\u6307\u6570\u622a\u81f3\u51b3\u7b56\u4ea4\u6613\u65e5\u7684\u53ef\u590d\u6838\u6570\u5b57\uff08R-4\uff09\u3002",
         "properties": {
           "bar_count": {
             "title": "Bar Count",
@@ -3204,6 +3204,28 @@
             ],
             "title": "Artifact"
           },
+          "daily_realized_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Realized Pnl"
+          },
+          "daily_unrealized_pnl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Unrealized Pnl"
+          },
           "date": {
             "title": "Date",
             "type": "string"
@@ -3219,6 +3241,24 @@
             ],
             "title": "Equity"
           },
+          "fees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fees"
+          },
+          "fill_items": {
+            "items": {
+              "$ref": "#/components/schemas/PnlCalendarFill"
+            },
+            "title": "Fill Items",
+            "type": "array"
+          },
           "fills": {
             "default": 0,
             "title": "Fills",
@@ -3228,6 +3268,22 @@
             "default": false,
             "title": "Gap",
             "type": "boolean"
+          },
+          "has_snapshot": {
+            "default": true,
+            "title": "Has Snapshot",
+            "type": "boolean"
+          },
+          "markdown_artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown Artifact"
           },
           "pnl": {
             "anyOf": [
@@ -3270,6 +3326,69 @@
         },
         "required": ["date"],
         "title": "PnlCalendarDay",
+        "type": "object"
+      },
+      "PnlCalendarFill": {
+        "properties": {
+          "executed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee"
+          },
+          "fill_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Basis"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "side": {
+            "title": "Side",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": ["symbol", "side", "quantity"],
+        "title": "PnlCalendarFill",
         "type": "object"
       },
       "PnlCalendarResponse": {
@@ -3327,6 +3446,13 @@
               }
             ],
             "title": "Month Total"
+          },
+          "non_trading_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Non Trading Days",
+            "type": "array"
           }
         },
         "required": ["month"],
@@ -5326,7 +5452,7 @@
       },
       "SummaryCandidate": {
         "additionalProperties": true,
-        "description": "Ten-field read-only candidate row (R-5 / 7.4).\n\nFull fields stay on the existing detail endpoint.  Missing values are\n``None`` — never 0 / \"\" — so the UI cannot mistake a gap for a measurement.",
+        "description": "Ten-field read-only candidate row (R-5 / 7.4).\n\nFull fields stay on the existing detail endpoint.  Missing values are\n``None`` \u2014 never 0 / \"\" \u2014 so the UI cannot mistake a gap for a measurement.",
         "properties": {
           "blockers": {
             "items": {
@@ -5433,7 +5559,7 @@
         "type": "object"
       },
       "SymbolDirectoryResponse": {
-        "description": "``code → 名称`` 目录；界面用它给代码配上中文名。",
+        "description": "``code \u2192 \u540d\u79f0`` \u76ee\u5f55\uff1b\u754c\u9762\u7528\u5b83\u7ed9\u4ee3\u7801\u914d\u4e0a\u4e2d\u6587\u540d\u3002",
         "properties": {
           "count": {
             "title": "Count",
@@ -6688,12 +6814,12 @@
             }
           },
           {
-            "description": "交易日 YYYY-MM-DD",
+            "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
             "in": "query",
             "name": "trade_date",
             "required": true,
             "schema": {
-              "description": "交易日 YYYY-MM-DD",
+              "description": "\u4ea4\u6613\u65e5 YYYY-MM-DD",
               "format": "date",
               "title": "Trade Date",
               "type": "string"

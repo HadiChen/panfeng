@@ -430,10 +430,27 @@ describe("PaperPage", () => {
               equity: 101495.617,
               pnl: null,
               gap: true,
-              fills: 4,
-              realized_pnl: "0.00",
+              has_snapshot: true,
+              fills: 1,
+              realized_pnl: 0,
+              daily_realized_pnl: null,
+              daily_unrealized_pnl: null,
+              fees: 5,
+              fill_items: [
+                {
+                  symbol: "600018.SH",
+                  side: "buy",
+                  quantity: 2800,
+                  price: 5.89589,
+                  fee: 5,
+                  fill_basis: "close",
+                  executed_at: "2026-12-24T14:57:00+08:00",
+                },
+              ],
               violations: [],
               artifact: "data/reports/v2/2026-12-24-paper/paper_round.json",
+              markdown_artifact:
+                "data/reports/v2/2026-12-24-paper/paper_round.md",
             },
             {
               date: "2026-12-25",
@@ -441,12 +458,19 @@ describe("PaperPage", () => {
               equity: 101804.617,
               pnl: 309,
               gap: false,
+              has_snapshot: true,
               fills: 0,
-              realized_pnl: "0.00",
+              realized_pnl: 0,
+              daily_realized_pnl: 0,
+              daily_unrealized_pnl: 309,
+              fees: 0,
+              fill_items: [],
               violations: ["v1"],
               artifact: "data/reports/v2/2026-12-25-paper/paper_round.json",
+              markdown_artifact: null,
             },
           ],
+          non_trading_days: ["2026-12-26"],
           month_total: 309,
           max_drawdown: 0,
           gap_days: 1,
@@ -460,10 +484,18 @@ describe("PaperPage", () => {
       2,
     );
     expect(screen.getByText("缺口日")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("pnl-calendar-nontrading-2026-12-26"),
+    ).toHaveTextContent("休市");
     fireEvent.click(screen.getByTestId("pnl-calendar-day-2026-12-24"));
     expect(await screen.findByText("权益缺口")).toBeInTheDocument();
+    expect(screen.getByText("当日成交明细")).toBeInTheDocument();
+    expect(screen.getByText("今日收盘")).toBeInTheDocument();
     expect(
       screen.getByText("data/reports/v2/2026-12-24-paper/paper_round.json"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("data/reports/v2/2026-12-24-paper/paper_round.md"),
     ).toBeInTheDocument();
   });
 });

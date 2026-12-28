@@ -239,6 +239,134 @@ def test_pnl_calendar_gap_and_daily_delta(tmp_path: Path) -> None:
     assert client.get("/api/v2/account/pnl-calendar?month=202612").status_code == 422
 
 
+def test_pnl_calendar_fills_unsettled_and_non_trading_days(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    v2 = tmp_path / "data" / "reports" / "v2"
+    unsettled_dir = v2 / "2026-12-23-paper"
+    unsettled_dir.mkdir(parents=True)
+    (unsettled_dir / "paper_round.json").write_text(
+        json.dumps(
+            {"settlement": None, "pnl": None, "reconciliation": {"violations": []}}
+        ),
+        encoding="utf-8",
+    )
+    day24_dir = v2 / "2026-12-24-paper"
+    day24_dir.mkdir(parents=True)
+    (day24_dir / "paper_round.json").write_text(
+        json.dumps(
+            {
+                "settlement": {
+                    "account_id": "paper-account-001",
+                    "total_equity": "101495.617",
+                    "fills": 1,
+                },
+                "pnl": {"realized_pnl": "100.00"},
+                "fill_batches": [
+                    {
+                        "trade_date": "2026-12-24",
+                        "fills": [
+                            {
+                                "symbol": "600018.SH",
+                                "side": "buy",
+                                "quantity": 2800,
+                                "price": "5.89589",
+                                "fee": "5",
+                                "fill_basis": "close",
+                                "executed_at": "2026-12-24T14:57:00+08:00",
+                            }
+                        ],
+                    }
+                ],
+                "reconciliation": {"violations": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (day24_dir / "paper_round.md").write_text("# 2026-12-24\n", encoding="utf-8")
+    day25_dir = v2 / "2026-12-25-paper"
+    day25_dir.mkdir(parents=True)
+    (day25_dir / "paper_round.json").write_text(
+        json.dumps(
+            {
+                "settlement": {
+                    "account_id": "paper-account-001",
+                    "total_equity": "101804.617",
+                    "fills": 0,
+                },
+                "pnl": {"realized_pnl": "150.00"},
+                "fill_batches": [],
+                "reconciliation": {"violations": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    calendar = PaperCalendarService(
+        tmp_path,
+        trading_day_set=frozenset(
+            {date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 25)}
+        ),
+    )
+    client = TestClient(create_dashboard_app(config, calendar_service=calendar))
+    body = client.get("/api/v2/account/pnl-calendar?month=2026-12").json()
+    assert "2026-12-26" in body["non_trading_days"]
+    assert "2026-12-24" not in body["non_trading_days"]
+    by_date = {row["date"]: row for row in body["days"]}
+    assert by_date["2026-12-23"]["gap"] is True
+    assert by_date["2026-12-23"]["has_snapshot"] is False
+    assert by_date["2026-12-24"]["fees"] == 5.0
+    assert by_date["2026-12-24"]["fill_items"][0]["fill_basis"] == "close"
+    assert (
+        by_date["2026-12-24"]["markdown_artifact"]
+        == "data/reports/v2/2026-12-24-paper/paper_round.md"
+    )
+    assert abs(by_date["2026-12-25"]["daily_realized_pnl"] - 50.0) < 1e-6
+    assert abs(by_date["2026-12-25"]["daily_unrealized_pnl"] - 259.0) < 1e-6
+
+
+def test_pool_current_supports_legacy_bare_strings_and_ignores_non_date_diff(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    (tmp_path / "configs" / "watchlist.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "indices": ["000001.SH"],
+                "etfs": ["159652.SZ"],
+                "sector_indices": ["881133.TI"],
+                "consumer_staples": ["600887.SH"],
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "configs" / "automation.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "sector_by_symbol": {"600887.SH": "881133.TI"},
+                "industry_by_symbol": {"600887.SH": "consumer"},
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    bad_diff = (
+        tmp_path
+        / "data"
+        / "reports"
+        / "factors"
+        / "scratch"
+        / "pool-rotation-diff.json"
+    )
+    bad_diff.parent.mkdir(parents=True)
+    bad_diff.write_text(json.dumps({"as_of": "2099-01-01"}), encoding="utf-8")
+    client = TestClient(create_dashboard_app(config))
+    current = client.get("/api/v2/pool/current").json()
+    assert current["groups"] == {"consumer_staples": ["600887.SH"]}
+    assert current["entries"][0]["symbol"] == "600887.SH"
+    assert current["config_inconsistent"] is False
+    assert client.get("/api/v2/pool/diff").json()["status"] == "unavailable"
+
+
 def test_today_runs_and_get_only(tmp_path: Path) -> None:
     config = _project(tmp_path)
     run_dir = (
@@ -256,7 +384,29 @@ def test_today_runs_and_get_only(tmp_path: Path) -> None:
                 "payload": {
                     "run_id": run_dir.name,
                     "mode": "preopen",
-                    "final_actions": [{"symbol": "600887.SH"}],
+                    "execution_plans": [
+                        {"symbol": "600887.SH", "plan": {"action_type": "open"}},
+                        {"symbol": "600519.SH", "plan": {"action_type": "no_action"}},
+                    ],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    noact_dir = (
+        tmp_path / "data" / "reports" / "v2" / "2026-12-28-close-20261228T073729000000Z"
+    )
+    noact_dir.mkdir(parents=True)
+    (noact_dir / "report.json").write_text(
+        json.dumps(
+            {
+                "status": "ready",
+                "payload": {
+                    "run_id": noact_dir.name,
+                    "mode": "close",
+                    "execution_plans": [
+                        {"symbol": "600887.SH", "plan": {"action_type": "no_action"}}
+                    ],
                 },
             }
         ),
@@ -282,10 +432,11 @@ def test_today_runs_and_get_only(tmp_path: Path) -> None:
     )
     client = TestClient(create_dashboard_app(config))
     runs = client.get("/api/v2/ops/today-runs?date=2026-12-28").json()
-    assert len(runs["runs"]) == 2
+    assert len(runs["runs"]) == 3
     by_kind = {row["kind"]: row for row in runs["runs"]}
     assert by_kind["preopen"]["status"] == "ready"
     assert by_kind["preopen"]["final_actions"] == 1
+    assert by_kind["close"]["final_actions"] == 0
     assert by_kind["paper_round"]["fills"] == 0
     for method in ("post", "put", "patch", "delete"):
         response = getattr(client, method)("/api/v2/pool/current")

@@ -6,7 +6,7 @@ import dayjs from "dayjs";
 import { useMemo, useState } from "react";
 import type { PnlCalendarDay } from "../api/models";
 import { dashboardQueries } from "../api/queries";
-import { displayCell, MISSING } from "../display";
+import { displayCell, labelOf, MISSING } from "../display";
 import { Button, Card, SideSheet, Tag, Typography } from "../ui";
 import { ErrorState, LoadingState } from "./shared";
 
@@ -25,6 +25,13 @@ function pnlClass(value: number | null | undefined): string {
   return rounded > 0 ? "paper-pnl-up" : "paper-pnl-down";
 }
 
+function fillBasisLabel(basis: string | null | undefined): string {
+  if (basis === "open") return "今日开盘";
+  if (basis === "close") return "今日收盘";
+  if (basis === "next_open") return "次日开盘";
+  return displayCell(basis);
+}
+
 export function PaperCalendar() {
   const [month, setMonth] = useState(() => dayjs().format("YYYY-MM"));
   const [selected, setSelected] = useState<PnlCalendarDay | null>(null);
@@ -33,6 +40,10 @@ export function PaperCalendar() {
   const byIso = useMemo(
     () => new Map(days.map((day) => [day.date, day])),
     [days],
+  );
+  const nonTradingSet = useMemo(
+    () => new Set(query.data?.non_trading_days ?? []),
+    [query.data],
   );
 
   return (
@@ -99,8 +110,21 @@ export function PaperCalendar() {
               }}
               cellRender={(value: Dayjs, info) => {
                 if (info.type !== "date") return null;
-                const day = byIso.get(value.format("YYYY-MM-DD"));
-                if (!day) return null;
+                const iso = value.format("YYYY-MM-DD");
+                const day = byIso.get(iso);
+                if (!day) {
+                  if (nonTradingSet.has(iso)) {
+                    return (
+                      <span
+                        className="paper-cal-cell paper-cal-nontrading"
+                        data-testid={`pnl-calendar-nontrading-${iso}`}
+                      >
+                        休市
+                      </span>
+                    );
+                  }
+                  return null;
+                }
                 if (day.gap) {
                   return (
                     <button
@@ -137,7 +161,11 @@ export function PaperCalendar() {
                 <div className="page-stack">
                   <div className="paper-round-head">
                     <Tag color={selected.gap ? "orange" : "blue"}>
-                      {selected.gap ? "权益缺口" : "已结算"}
+                      {selected.has_snapshot === false
+                        ? "无结算快照"
+                        : selected.gap
+                          ? "权益缺口"
+                          : "已结算"}
                     </Tag>
                     {(selected.fills ?? 0) > 0 && (
                       <span className="paper-round-count">
@@ -157,15 +185,67 @@ export function PaperCalendar() {
                     <strong>{displayCell(selected.equity)}</strong>
                   </div>
                   <div className="paper-round-count">
-                    <span>已实现盈亏</span>
-                    <strong>{displayCell(selected.realized_pnl)}</strong>
+                    <span>当日已实现</span>
+                    <strong className={pnlClass(selected.daily_realized_pnl)}>
+                      {signedAmount(selected.daily_realized_pnl)}
+                    </strong>
                   </div>
                   <div className="paper-round-count">
-                    <span>工件</span>
-                    <Typography.Text code>
+                    <span>当日未实现</span>
+                    <strong className={pnlClass(selected.daily_unrealized_pnl)}>
+                      {signedAmount(selected.daily_unrealized_pnl)}
+                    </strong>
+                  </div>
+                  <div className="paper-round-count">
+                    <span>当日费用</span>
+                    <strong>{displayCell(selected.fees)}</strong>
+                  </div>
+                  <div className="paper-round-count">
+                    <span>累计已实现</span>
+                    <strong>{displayCell(selected.realized_pnl)}</strong>
+                  </div>
+                  {(selected.fill_items ?? []).length > 0 && (
+                    <section aria-label="当日成交明细">
+                      <Typography.Text strong>当日成交明细</Typography.Text>
+                      <div className="pool-diff-list">
+                        {(selected.fill_items ?? []).map((fill) => (
+                          <div
+                            className="pool-diff-row"
+                            key={`${fill.symbol}-${fill.side}-${fill.quantity}-${fill.price ?? ""}-${fill.fee ?? ""}-${fill.executed_at ?? ""}`}
+                          >
+                            <strong>{fill.symbol}</strong>
+                            <span>{labelOf(fill.side)}</span>
+                            <span>{fill.quantity} 股</span>
+                            <span>{displayCell(fill.price)}</span>
+                            <span>费 {displayCell(fill.fee)}</span>
+                            <span>{fillBasisLabel(fill.fill_basis)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                  <div className="paper-round-count">
+                    <span>paper_round.json</span>
+                    <Typography.Text
+                      code
+                      copyable={
+                        selected.artifact ? { text: selected.artifact } : false
+                      }
+                    >
                       {selected.artifact ?? MISSING}
                     </Typography.Text>
                   </div>
+                  {selected.markdown_artifact && (
+                    <div className="paper-round-count">
+                      <span>paper_round.md</span>
+                      <Typography.Text
+                        code
+                        copyable={{ text: selected.markdown_artifact }}
+                      >
+                        {selected.markdown_artifact}
+                      </Typography.Text>
+                    </div>
+                  )}
                   {(selected.violations ?? []).length > 0 && (
                     <section aria-label="对账违规">
                       <Typography.Text strong>violations</Typography.Text>

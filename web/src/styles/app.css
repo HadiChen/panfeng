@@ -393,6 +393,15 @@ body {
   font-size: 11px;
 }
 
+.paper-cal-nontrading {
+  color: var(--muted);
+  background: var(--paper);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 11px;
+  cursor: default;
+}
+
 .paper-cal-header {
   display: flex;
   align-items: center;

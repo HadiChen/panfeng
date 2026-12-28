@@ -83,7 +83,12 @@
 
 ### 验收门
 
-- [ ] 用 12-14 的扩池作为回放用例：工具重跑能复现当时名单（或给出当时数据下的差异说明）。
+- [x] 用 12-14 的扩池作为回放用例：冻结工件实测存在（`data/reports/factors/2026-12-14/pool-screener.json`，
+      as-of `2026-12-11`），前序备份 `data/backups/watchlist.yaml.bak-20261214-pool-expansion`
+      与 `automation.yaml.bak-20261214-pool-expansion` 均在；新增回放单测
+      `tests/test_pool_rotation.py::test_replay_2026_12_14_pool_expansion`（入 25 / 留 7 / 出 `601166.SH`），
+      8 板块 × 4 只共 32 只与当时 `picked` **32/32 完全一致、零差异**，`sector_by_symbol` 全量对齐且
+      `601166.SH` 行业标注已清理。
 - [x] diff 报告可读：每票一行的入/出/留 + 依据，老大不用查数据库就能拍板。
 - [x] 全量测试绿：2026-12-28 合并 main 后主仓库全量 pytest **3781 passed**（arm64 git 包装器
       前置 PATH、basetemp 在 `$TMPDIR`；`/private/tmp/.git` 为本地环境垃圾会导致
@@ -135,10 +140,12 @@
 - [x] 62.3 前端池管理页（只读）：`PoolPage.tsx`（当前池按板块分组含元数据、
       diff 四表含持仓锁定保留、版本历史 + 人工确认命令块含一键复制 / 已应用态），
       挂 `/pool` 导航。提交 `887f8db`。
-- [ ] 62.4 `pool_auto_apply` 开关（`automation.local.yaml`，默认 off）：待 61.6 automation
-      合并 main 后创建时落地；持仓票已由 61.3 锁定豁免，不会自动踢出。
-- [ ] 62.5 测试：API GET-only 与 fail-closed 已落单测；最大变更票数上限、UI 一致性横审
-      待 62.2 方向确定后补齐。
+- [ ] 62.4 `pool_auto_apply` 开关（`automation.local.yaml`，默认 off）：**按 §零 #4 延后 4 周评估**——
+      每周重评首跑在 `2027-01-01`，人工确认流程跑顺至少 4 周后再评估是否引入自动确认开关；
+      当前不提前添加不会开启的死开关。持仓票已由 61.3 锁定豁免，不会自动踢出。
+- [ ] 62.5 测试：API GET-only、fail-closed、旧格式兼容、非日期 diff 过滤、同日备份防覆盖、
+      持仓锁定理由显式化、带引号键清理与 12-14 扩池回放均已落单测；
+      最大变更票数上限护栏随 62.4（4 周后自动确认评估）一并补齐。
 
 ### 验收门
 
@@ -267,3 +274,29 @@
      881141→000538.SZ、881155→601166.SH/601398.SH 已不在池（core 为 probe 取证对象，
      加载器不要求入池），按「不猜默认」未改；如需按原口径（每板块池内 60 日均成交额最大者）
      重选，由老大点头后在 local 更新。
+
+## 九、批次 61–64 Review 修复收口（2026-12-29）
+
+- **P0 `TodayRunsService` v2 工件口径修复**：原代码读取停产的 v1 字段 `payload.final_actions`，
+  导致真实 v2 报告动作数恒为 `None`/`0`。改为解析 `payload.execution_plans`（统计
+  `plan.action_type != "no_action"`），并同步修正单测与 e2e fixture；真实数据实测
+  `2026-12-17` 由 `None` 恢复为 `5`，`2026-12-28` 为 `0`。
+- **P1 `PaperCalendar` 规格补齐**：
+  - 新增 `PnlCalendarFill` schema，从 `paper_round.json` 的 `fill_batches` 提取逐笔成交
+    （含 `symbol`/`side`/`quantity`/`price`/`fee`/`fill_basis`/`executed_at`）与当日费用合计；
+  - 新增 `daily_realized_pnl` / `daily_unrealized_pnl`（相对前一交易日累计 `realized_pnl` 增量拆分）；
+  - 保留 `settlement=null` 的无结算快照交易日（`has_snapshot=False, gap=True`）及区间内缺失交易日，
+    不再静默丢弃（如 `2026-12-22`/`2026-12-23` 及更早未结算日）；
+  - 返回 `non_trading_days` 并在月历格显示「休市」灰格；抽屉补齐逐笔成交明细（含成交时点口径）、
+    `paper_round.json` / `paper_round.md` 路径与复制按钮。
+- **中/低优先级收敛**：
+  - `PoolLifecycleService.current()` 复用 `load_watchlist()` / `load_watchlist_entries()`，
+    恢复对 61.1 旧格式裸字符串列表的兼容；`_latest_diff_path()` 限制 `factors` 下仅识别 `YYYY-MM-DD` 目录；
+  - `PoolPage.tsx` 板块卡片与 diff 行改为中文板块名 + 代码（`sectorLabel`）；
+  - `tools/pool_rotation.py`：同日重复 `--apply` 追加 `-v{new_version}` 备份目录防覆盖；
+    持仓锁定票入池理由显式标注「持仓锁定保留（原淘汰依据：…）」；`_prune_yaml_mapping_entries` 兼容带引号代码键；
+  - `configs/automation.local.yaml` 仅清理两处过时 `（watchlist）` 注释，不改取证代表股。
+- **12-14 扩池回放验收闭环**：新增 `test_replay_2026_12_14_pool_expansion`，验证冻结工件
+  `data/reports/factors/2026-12-14/pool-screener.json` 32/32 零差异复现。
+- **留待现场验收**：启动本地仪表盘按「现场验收三问」人工实看；62.4 `pool_auto_apply` 延后 4 周评估，
+  64.3 总览与决策页合并保持后置。

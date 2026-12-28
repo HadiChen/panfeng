@@ -340,3 +340,113 @@ def test_fail_closed_on_incomplete_screener(tmp_path: Path, missing: str) -> Non
     watchlist, automation, _ = _setup_project(tmp_path)
     with pytest.raises(ValueError):
         build_diff(payload, watchlist, automation)
+
+
+def test_same_day_second_apply_preserves_first_backup(tmp_path: Path) -> None:
+    watchlist, automation, screener = _setup_project(tmp_path)
+    original = watchlist.read_text(encoding="utf-8")
+    args = [
+        "--screener",
+        str(screener),
+        "--watchlist",
+        str(watchlist),
+        "--automation",
+        str(automation),
+        "--apply",
+        "--confirm",
+        "--backup-dir",
+        str(tmp_path / "backups"),
+        "--db",
+        str(tmp_path / "panfeng.duckdb"),
+    ]
+    assert main(args) == 0
+    first_backup = tmp_path / "backups" / "pool-rotation-2026-12-28" / "watchlist.yaml"
+    assert first_backup.read_text(encoding="utf-8") == original
+
+    assert main(args) == 0
+    assert first_backup.read_text(encoding="utf-8") == original
+    second_backup = (
+        tmp_path / "backups" / "pool-rotation-2026-12-28-v2" / "watchlist.yaml"
+    )
+    assert second_backup.is_file()
+    assert load_watchlist_version(second_backup) == 1
+
+
+def test_held_locked_reason_is_explicit_in_watchlist(tmp_path: Path) -> None:
+    watchlist, automation, _ = _setup_project(tmp_path)
+    diff = build_diff(
+        _screener_payload(),
+        watchlist,
+        automation,
+        held_symbols=frozenset({"000729.SZ"}),
+    )
+    apply_rotation(diff, watchlist, automation, backup_dir=tmp_path / "backups")
+    entry = load_watchlist_entries(watchlist)["000729.SZ"]
+    assert entry.reason is not None
+    assert entry.reason.startswith("持仓锁定保留")
+    assert "R60 低于板块" in entry.reason
+
+
+def test_apply_prunes_quoted_industry_label_keys(tmp_path: Path) -> None:
+    watchlist, automation, _ = _setup_project(tmp_path)
+    automation.write_text(
+        "sector_by_symbol:\n"
+        "  600887.SH: 881133.TI\n"
+        "  000729.SZ: 881133.TI\n"
+        "industry_by_symbol:\n"
+        '  "600887.SH": consumer\n'
+        '  "000729.SZ": consumer\n',
+        encoding="utf-8",
+    )
+    diff = build_diff(_screener_payload(), watchlist, automation)
+    apply_rotation(diff, watchlist, automation, backup_dir=tmp_path / "backups")
+    updated = yaml.safe_load(automation.read_text(encoding="utf-8"))
+    assert updated["industry_by_symbol"] == {"600887.SH": "consumer"}
+
+
+def test_replay_2026_12_14_pool_expansion(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    screener_path = (
+        root / "data" / "reports" / "factors" / "2026-12-14" / "pool-screener.json"
+    )
+    wl_backup = root / "data" / "backups" / "watchlist.yaml.bak-20261214-pool-expansion"
+    auto_backup = (
+        root / "data" / "backups" / "automation.yaml.bak-20261214-pool-expansion"
+    )
+    if not (screener_path.is_file() and wl_backup.is_file() and auto_backup.is_file()):
+        pytest.skip("2026-12-14 frozen screener or backup configs not present")
+
+    watchlist = tmp_path / "watchlist.yaml"
+    automation = tmp_path / "automation.yaml"
+    watchlist.write_text(wl_backup.read_text(encoding="utf-8"), encoding="utf-8")
+    automation.write_text(auto_backup.read_text(encoding="utf-8"), encoding="utf-8")
+    screener = json.loads(screener_path.read_text(encoding="utf-8"))
+
+    diff = build_diff(screener, watchlist, automation, held_symbols=frozenset())
+    assert len(diff.entries_in) == 25
+    assert len(diff.entries_kept) == 7
+    assert [row["symbol"] for row in diff.entries_out] == ["601166.SH"]
+
+    apply_rotation(
+        diff,
+        watchlist,
+        automation,
+        backup_dir=tmp_path / "backups",
+        rule_snapshot=str(screener_path.relative_to(root)),
+    )
+    groups = load_watchlist(watchlist)
+    sector_groups = {
+        k: v
+        for k, v in groups.items()
+        if k not in {"indices", "etfs", "sector_indices"}
+    }
+    assert len(sector_groups) == 8
+    assert all(len(symbols) == 4 for symbols in sector_groups.values())
+    replayed_symbols = sorted(s for symbols in sector_groups.values() for s in symbols)
+    expected_symbols = sorted(row["symbol"] for row in screener["picked"])
+    assert len(replayed_symbols) == 32
+    assert replayed_symbols == expected_symbols
+
+    updated_auto = yaml.safe_load(automation.read_text(encoding="utf-8"))
+    assert sorted(updated_auto["sector_by_symbol"]) == expected_symbols
+    assert "601166.SH" not in updated_auto.get("industry_by_symbol", {})

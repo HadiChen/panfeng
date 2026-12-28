@@ -488,14 +488,29 @@ export interface components {
     };
     PnlCalendarDay: {
       artifact?: string | null;
+      daily_realized_pnl?: number | null;
+      daily_unrealized_pnl?: number | null;
       date: string;
       equity?: number | null;
+      fees?: number | null;
+      fill_items?: Array<components["schemas"]["PnlCalendarFill"]>;
       fills?: number;
       gap?: boolean;
+      has_snapshot?: boolean;
+      markdown_artifact?: string | null;
       pnl?: number | null;
       realized_pnl?: number | null;
       trading_day?: boolean | null;
       violations?: Array<unknown>;
+    };
+    PnlCalendarFill: {
+      executed_at?: string | null;
+      fee?: number | null;
+      fill_basis?: string | null;
+      price?: number | null;
+      quantity: number;
+      side: string;
+      symbol: string;
     };
     PnlCalendarResponse: {
       account_id?: string | null;
@@ -505,6 +520,7 @@ export interface components {
       max_drawdown?: number | null;
       month: string;
       month_total?: number | null;
+      non_trading_days?: Array<string>;
     };
     PoolCurrentResponse: {
       config_inconsistent?: boolean;

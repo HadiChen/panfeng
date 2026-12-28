@@ -647,8 +647,27 @@ core_symbols_by_sector: {}
                 "account_id": "paper-account-001",
             },
             "pnl": {"realized_pnl": 1000},
+            "fill_batches": [
+                {
+                    "trade_date": "2026-09-04",
+                    "fills": [
+                        {
+                            "symbol": "600460.SH",
+                            "side": "buy",
+                            "quantity": 100,
+                            "price": "10.0",
+                            "fee": "5",
+                            "fill_basis": "close",
+                            "executed_at": "2026-09-04T14:57:00+08:00",
+                        }
+                    ],
+                }
+            ],
             "reconciliation": {"violations": []},
         },
+    )
+    (v2 / "2026-09-04-paper" / "paper_round.md").write_text(
+        "# 2026-09-04 paper round\n", encoding="utf-8"
     )
     _write_json(
         v2 / "2026-09-04-preopen-20260904T010000000000Z" / "report.json",
@@ -657,7 +676,16 @@ core_symbols_by_sector: {}
             "payload": {
                 "mode": "preopen",
                 "run_id": "2026-09-04-preopen-20260904T010000000000Z",
-                "final_actions": ["action-600460"],
+                "execution_plans": [
+                    {
+                        "symbol": "600460.SH",
+                        "plan": {"action_type": "open", "executable": True},
+                    },
+                    {
+                        "symbol": "600519.SH",
+                        "plan": {"action_type": "no_action", "executable": False},
+                    },
+                ],
             },
         },
     )
@@ -668,7 +696,16 @@ core_symbols_by_sector: {}
             "payload": {
                 "mode": "preopen",
                 "run_id": f"{today}-preopen-20260904T010000000000Z",
-                "final_actions": ["action-600460"],
+                "execution_plans": [
+                    {
+                        "symbol": "600460.SH",
+                        "plan": {"action_type": "open", "executable": True},
+                    },
+                    {
+                        "symbol": "600519.SH",
+                        "plan": {"action_type": "no_action", "executable": False},
+                    },
+                ],
             },
         },
     )

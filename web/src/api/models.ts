@@ -79,6 +79,7 @@ export type PoolCurrentResponse = components["schemas"]["PoolCurrentResponse"];
 export type PoolDiffResponse = components["schemas"]["PoolDiffResponse"];
 export type PoolVersionsResponse =
   components["schemas"]["PoolVersionsResponse"];
+export type PnlCalendarFill = components["schemas"]["PnlCalendarFill"];
 export type PnlCalendarDay = components["schemas"]["PnlCalendarDay"];
 export type PnlCalendarResponse = components["schemas"]["PnlCalendarResponse"];
 export type TodayRun = components["schemas"]["TodayRun"];

@@ -2,11 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { PoolEntry, PoolVersion } from "../api/models";
 import { dashboardQueries } from "../api/queries";
-import { displayCell, MISSING } from "../display";
+import { displayCell, MISSING, sectorLabel } from "../display";
 import { Button, Card, Empty, Tabs, Tag, Typography } from "../ui";
 import { ErrorState, LoadingState, PageFrame } from "./shared";
 
 const RESERVED_GROUPS = new Set(["indices", "etfs", "sector_indices"]);
+
+function formatSector(code: unknown): string {
+  if (typeof code !== "string" || !code.trim()) return MISSING;
+  const name = sectorLabel(code);
+  return name !== code ? `${name}（${code}）` : code;
+}
 
 function versionSummary(version: PoolVersion) {
   return (
@@ -32,7 +38,7 @@ function diffSection(title: string, rows: Array<Record<string, unknown>>) {
           {rows.map((row, index) => (
             <div className="pool-diff-row" key={String(row.symbol ?? index)}>
               <strong>{String(row.symbol ?? MISSING)}</strong>
-              <span>{displayCell(row.sector)}</span>
+              <span>{formatSector(row.sector)}</span>
               <span>{displayCell(row.reason)}</span>
             </div>
           ))}
@@ -103,7 +109,11 @@ export function PoolPage() {
             {current?.config_inconsistent && <Tag color="red">映射不一致</Tag>}
           </div>
           {groups.map(([group, symbols]) => (
-            <Card className="terminal-card" key={group} title={group}>
+            <Card
+              className="terminal-card"
+              key={group}
+              title={formatSector(group)}
+            >
               <section aria-label={`板块 ${group}`} className="pool-diff-list">
                 {symbols.map((symbol) => {
                   const entry = entriesBySymbol.get(symbol);

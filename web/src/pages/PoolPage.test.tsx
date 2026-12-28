@@ -82,6 +82,7 @@ describe("PoolPage", () => {
     renderPage({ route: "/pool", path: "/pool", element: <PoolPage /> });
 
     expect(await screen.findByText("候选池")).toBeInTheDocument();
+    expect(screen.getByText("饮料制造（881133.TI）")).toBeInTheDocument();
     expect(screen.getByText("600887.SH")).toBeInTheDocument();
     expect(screen.getByText("持仓锁定保留")).toBeInTheDocument();
 

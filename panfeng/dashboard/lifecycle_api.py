@@ -7,6 +7,7 @@ never substituted with fabricated zeros or defaults.
 
 from __future__ import annotations
 
+import calendar as std_calendar
 from datetime import date
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ from typing import Any
 import yaml
 
 from panfeng.config import (
-    WATCHLIST_RESERVED_KEYS,
+    load_watchlist,
     load_watchlist_change_log,
     load_watchlist_entries,
     load_watchlist_version,
@@ -32,16 +33,45 @@ from panfeng.dashboard.lifecycle_schemas import (
     PoolVersion,
     PoolVersionsResponse,
     PnlCalendarDay,
+    PnlCalendarFill,
     PnlCalendarResponse,
     TodayRun,
     TodayRunsResponse,
 )
 
+_RESERVED_WATCHLIST_GROUPS = frozenset({"indices", "etfs", "sector_indices"})
 _DIFF_NAME = re.compile(r"^pool-rotation-diff-(\d{4}-\d{2}-\d{2})\.json$")
 _MONTH = re.compile(r"^\d{4}-\d{2}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _V2_DIR = re.compile(r"^(\d{4}-\d{2}-\d{2})-(preopen|intraday|close)-(.+)$")
 _PAPER_DIR = re.compile(r"^(\d{4}-\d{2}-\d{2})-paper$")
+
+
+def _float_or_none(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _count_v2_actions(payload: dict[str, Any]) -> int | None:
+    """Count actionable (non-no_action) execution plans in a v2 decision payload."""
+    plans = payload.get("execution_plans")
+    if not isinstance(plans, list):
+        return None
+    count = 0
+    for item in plans:
+        if not isinstance(item, dict):
+            continue
+        plan = item.get("plan")
+        if not isinstance(plan, dict):
+            continue
+        action = plan.get("action_type")
+        if isinstance(action, str) and action not in ("", "no_action"):
+            count += 1
+    return count
 
 
 def _json(path: Path) -> dict[str, Any] | None:
@@ -88,53 +118,64 @@ class PoolLifecycleService:
     def current(self) -> PoolCurrentResponse:
         watchlist_path = self.configs_root / "watchlist.yaml"
         automation_path = self.configs_root / "automation.yaml"
-        raw_watchlist = _yaml(watchlist_path)
-        groups = {
-            group: [entry["symbol"] for entry in entries]
-            for group, entries in raw_watchlist.items()
-            if group not in WATCHLIST_RESERVED_KEYS
-            and isinstance(entries, list)
-            and all(
-                isinstance(row, dict) and isinstance(row.get("symbol"), str)
-                for row in entries
+        if not watchlist_path.is_file():
+            return PoolCurrentResponse(
+                version=None,
+                groups={},
+                entries=[],
+                sector_by_symbol={},
+                unlabelled_symbols=[],
+                config_inconsistent=False,
             )
-        }
+        raw_groups = load_watchlist(watchlist_path)
         entries_by_symbol = load_watchlist_entries(watchlist_path)
+        groups = {
+            group: list(symbols)
+            for group, symbols in raw_groups.items()
+            if group not in _RESERVED_WATCHLIST_GROUPS
+        }
         entries = [
             PoolEntry(
-                symbol=row["symbol"],
+                symbol=symbol,
                 group=group,
-                sector=row.get("sector"),
-                added_on=row.get("added_on"),
-                reason=row.get("reason"),
-                rule_snapshot=row.get("rule_snapshot"),
+                sector=entries_by_symbol[symbol].sector
+                if symbol in entries_by_symbol
+                else None,
+                added_on=entries_by_symbol[symbol].added_on
+                if symbol in entries_by_symbol
+                else None,
+                reason=entries_by_symbol[symbol].reason
+                if symbol in entries_by_symbol
+                else None,
+                rule_snapshot=entries_by_symbol[symbol].rule_snapshot
+                if symbol in entries_by_symbol
+                else None,
             )
-            for group, rows in groups.items()
-            for row in raw_watchlist[group]
+            for group, symbols in groups.items()
+            for symbol in symbols
         ]
-        sector_by_symbol = _yaml(automation_path).get("sector_by_symbol", {})
+        automation = _yaml(automation_path)
+        sector_by_symbol = automation.get("sector_by_symbol", {})
         if not isinstance(sector_by_symbol, dict):
             sector_by_symbol = {}
-        stock_symbols = {
-            row["symbol"]
-            for group, rows in raw_watchlist.items()
-            if group not in WATCHLIST_RESERVED_KEYS and isinstance(rows, list)
-            for row in rows
-            if isinstance(row, dict) and isinstance(row.get("symbol"), str)
-        }
+        industry_by_symbol = automation.get("industry_by_symbol", {})
+        if not isinstance(industry_by_symbol, dict):
+            industry_by_symbol = {}
+        stock_symbols = {symbol for symbols in groups.values() for symbol in symbols}
         unlabelled = [
             symbol
             for symbol in sorted(stock_symbols)
-            if symbol not in _yaml(automation_path).get("industry_by_symbol", {})
+            if symbol not in industry_by_symbol
         ]
         mapping = {
             str(symbol): str(sector) for symbol, sector in sector_by_symbol.items()
         }
         inconsistent = (
             any(
-                entries_by_symbol[symbol].sector != mapping.get(symbol)
+                entries_by_symbol[symbol].sector is not None
+                and entries_by_symbol[symbol].sector != mapping.get(symbol)
                 for symbol in stock_symbols
-                if symbol in entries_by_symbol and symbol in mapping
+                if symbol in entries_by_symbol
             )
             or set(mapping) != stock_symbols
         )
@@ -173,7 +214,8 @@ class PoolLifecycleService:
         factors_root = self.project_root / "data" / "reports" / "factors"
         if factors_root.is_dir():
             for path in factors_root.rglob("pool-rotation-diff.json"):
-                candidates.append((path.parent.name, path))
+                if _DATE.match(path.parent.name):
+                    candidates.append((path.parent.name, path))
         if not candidates:
             return None
         return max(candidates, key=lambda item: item[0])[1]
@@ -253,45 +295,147 @@ class PaperCalendarService:
         except TradingCalendarUnavailable:
             return None, False
 
-    def _snapshots(self) -> dict[date, dict[str, Any]]:
-        snapshots: dict[date, dict[str, Any]] = {}
+    def _extract_fills(
+        self, payload: dict[str, Any]
+    ) -> tuple[list[PnlCalendarFill], float | None]:
+        raw_batches = payload.get("fill_batches")
+        if not isinstance(raw_batches, list):
+            return [], None
+        items: list[PnlCalendarFill] = []
+        fee_sum = 0.0
+        for batch in raw_batches:
+            if not isinstance(batch, dict):
+                continue
+            raw_fills = batch.get("fills")
+            if not isinstance(raw_fills, list):
+                continue
+            for raw in raw_fills:
+                if not isinstance(raw, dict):
+                    continue
+                symbol = raw.get("symbol")
+                side = raw.get("side")
+                quantity = raw.get("quantity")
+                if (
+                    not isinstance(symbol, str)
+                    or not isinstance(side, str)
+                    or isinstance(quantity, bool)
+                    or not isinstance(quantity, (int, float))
+                ):
+                    continue
+                fee = _float_or_none(raw.get("fee"))
+                if fee is not None:
+                    fee_sum += fee
+                fill_basis = raw.get("fill_basis")
+                executed_at = raw.get("executed_at")
+                items.append(
+                    PnlCalendarFill(
+                        symbol=symbol,
+                        side=side,
+                        quantity=int(quantity),
+                        price=_float_or_none(raw.get("price")),
+                        fee=fee,
+                        fill_basis=fill_basis if isinstance(fill_basis, str) else None,
+                        executed_at=(
+                            executed_at if isinstance(executed_at, str) else None
+                        ),
+                    )
+                )
+        return items, round(fee_sum, 6)
+
+    def _snapshots(
+        self,
+    ) -> tuple[dict[date, dict[str, Any]], dict[date, dict[str, Any]]]:
+        settled: dict[date, dict[str, Any]] = {}
+        unsettled: dict[date, dict[str, Any]] = {}
         if not self.v2_root.is_dir():
-            return snapshots
+            return settled, unsettled
         for child in sorted(self.v2_root.iterdir()):
             match = _PAPER_DIR.match(child.name)
             if not match or not child.is_dir():
                 continue
-            payload = _json(child / "paper_round.json")
+            artifact_path = child / "paper_round.json"
+            payload = _json(artifact_path)
             if payload is None:
                 continue
-            settlement = payload.get("settlement")
-            if not isinstance(settlement, dict):
+            try:
+                day = date.fromisoformat(match.group(1))
+            except ValueError:
                 continue
-            equity = settlement.get("total_equity")
-            if equity is None:
+            md_path = child / "paper_round.md"
+            markdown_artifact = (
+                str(md_path.relative_to(self.project_root))
+                if md_path.is_file()
+                else None
+            )
+            artifact_rel = str(artifact_path.relative_to(self.project_root))
+            violations = list(
+                (payload.get("reconciliation") or {}).get("violations") or []
+            )
+            settlement = payload.get("settlement")
+            equity = (
+                settlement.get("total_equity") if isinstance(settlement, dict) else None
+            )
+            if not isinstance(settlement, dict) or equity is None:
+                unsettled[day] = {
+                    "violations": violations,
+                    "artifact": artifact_rel,
+                    "markdown_artifact": markdown_artifact,
+                }
                 continue
             try:
-                snapshots[date.fromisoformat(match.group(1))] = {
-                    "equity": float(equity),
-                    "fills": int(settlement.get("fills") or 0),
-                    "realized_pnl": (payload.get("pnl") or {}).get("realized_pnl"),
-                    "violations": list(
-                        (payload.get("reconciliation") or {}).get("violations") or []
-                    ),
-                    "account_id": settlement.get("account_id"),
-                    "artifact": str(
-                        (child / "paper_round.json").relative_to(self.project_root)
-                    ),
-                }
+                equity_val = float(equity)
+                fills_val = int(settlement.get("fills") or 0)
             except (TypeError, ValueError):
+                unsettled[day] = {
+                    "violations": violations,
+                    "artifact": artifact_rel,
+                    "markdown_artifact": markdown_artifact,
+                }
                 continue
-        return snapshots
+            fill_items, fees = self._extract_fills(payload)
+            settled[day] = {
+                "equity": equity_val,
+                "fills": fills_val,
+                "realized_pnl": _float_or_none(
+                    (payload.get("pnl") or {}).get("realized_pnl")
+                ),
+                "fees": fees,
+                "fill_items": fill_items,
+                "violations": violations,
+                "account_id": settlement.get("account_id"),
+                "artifact": artifact_rel,
+                "markdown_artifact": markdown_artifact,
+            }
+        return settled, unsettled
 
     def month(self, month: str) -> PnlCalendarResponse:
         if not _MONTH.match(month):
             raise ValueError("month must be YYYY-MM")
+        year_str, mon_str = month.split("-")
+        year, mon = int(year_str), int(mon_str)
+        if not (1 <= mon <= 12):
+            raise ValueError("month must be YYYY-MM")
         calendar, available = self._calendar()
-        snapshots = self._snapshots()
+        settled, unsettled = self._snapshots()
+        non_trading_days: list[str] = []
+        if available and calendar is not None:
+            last_day = std_calendar.monthrange(year, mon)[1]
+            for day_num in range(1, last_day + 1):
+                cur = date(year, mon, day_num)
+                if cur not in calendar:
+                    non_trading_days.append(cur.isoformat())
+
+        ordered_settled = sorted(settled)
+        emitted_dates: set[date] = {
+            d for d in set(settled) | set(unsettled) if d.isoformat().startswith(month)
+        }
+        if available and calendar is not None and ordered_settled:
+            min_settled = ordered_settled[0]
+            max_settled = ordered_settled[-1]
+            for d in calendar:
+                if min_settled < d < max_settled and d.isoformat().startswith(month):
+                    emitted_dates.add(d)
+
         days: list[PnlCalendarDay] = []
         total_pnl = 0.0
         has_pnl = False
@@ -299,11 +443,30 @@ class PaperCalendarService:
         max_drawdown = 0.0
         account_id: str | None = None
         # 权益曲线按全库已落快照有序计算，跨月边界也能拿到前一交易日权益。
-        ordered_dates = sorted(snapshots)
-        for day in ordered_dates:
-            if not day.isoformat().startswith(month):
+        for day in sorted(emitted_dates):
+            if day not in settled:
+                raw_unsettled = unsettled.get(day) or {}
+                days.append(
+                    PnlCalendarDay(
+                        date=day.isoformat(),
+                        trading_day=(day in calendar if calendar is not None else None),
+                        equity=None,
+                        pnl=None,
+                        gap=True,
+                        has_snapshot=False,
+                        fills=0,
+                        realized_pnl=None,
+                        daily_realized_pnl=None,
+                        daily_unrealized_pnl=None,
+                        fees=None,
+                        fill_items=[],
+                        violations=list(raw_unsettled.get("violations") or []),
+                        artifact=raw_unsettled.get("artifact"),
+                        markdown_artifact=raw_unsettled.get("markdown_artifact"),
+                    )
+                )
                 continue
-            snap = snapshots[day]
+            snap = settled[day]
             equity = snap["equity"]
             account_id = account_id or snap["account_id"]
             prev = None
@@ -312,15 +475,25 @@ class PaperCalendarService:
                 if candidates:
                     prev = max(candidates)
             else:
-                earlier = [d for d in ordered_dates if d < day]
+                earlier = [d for d in ordered_settled if d < day]
                 prev = max(earlier) if earlier else None
-            prev_snap = snapshots.get(prev) if prev is not None else None
+            prev_snap = settled.get(prev) if prev is not None else None
             gap = prev_snap is None
             pnl: float | None = None
+            daily_realized_pnl: float | None = None
+            daily_unrealized_pnl: float | None = None
             if prev_snap is not None:
                 pnl = equity - prev_snap["equity"]
                 total_pnl += pnl
                 has_pnl = True
+                if (
+                    snap["realized_pnl"] is not None
+                    and prev_snap["realized_pnl"] is not None
+                ):
+                    daily_realized_pnl = round(
+                        snap["realized_pnl"] - prev_snap["realized_pnl"], 6
+                    )
+                    daily_unrealized_pnl = round(pnl - daily_realized_pnl, 6)
             if peak is None or equity > peak:
                 peak = equity
             if peak:
@@ -334,10 +507,16 @@ class PaperCalendarService:
                     equity=equity,
                     pnl=pnl,
                     gap=gap,
+                    has_snapshot=True,
                     fills=snap["fills"],
                     realized_pnl=snap["realized_pnl"],
+                    daily_realized_pnl=daily_realized_pnl,
+                    daily_unrealized_pnl=daily_unrealized_pnl,
+                    fees=snap["fees"],
+                    fill_items=snap["fill_items"],
                     violations=snap["violations"],
                     artifact=snap["artifact"],
+                    markdown_artifact=snap["markdown_artifact"],
                 )
             )
         return PnlCalendarResponse(
@@ -345,6 +524,7 @@ class PaperCalendarService:
             account_id=account_id,
             calendar_available=available,
             days=days,
+            non_trading_days=non_trading_days,
             month_total=total_pnl if has_pnl else None,
             max_drawdown=round(max_drawdown, 4) if has_pnl else None,
             gap_days=sum(1 for row in days if row.gap),
@@ -373,7 +553,6 @@ class TodayRunsService:
                     if not isinstance(payload, dict):
                         payload = {}
                     kind = str(payload.get("mode") or match.group(2))
-                    final_actions = payload.get("final_actions")
                     runs.append(
                         TodayRun(
                             run_id=str(
@@ -383,11 +562,7 @@ class TodayRunsService:
                             ),
                             kind=kind,
                             status=str(report.get("status") or "unknown"),
-                            final_actions=(
-                                len(final_actions)
-                                if isinstance(final_actions, list)
-                                else None
-                            ),
+                            final_actions=_count_v2_actions(payload),
                             artifact=str(
                                 (child / "report.json").relative_to(self.project_root)
                             ),

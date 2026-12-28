@@ -101,6 +101,9 @@ test("paper daily P&L calendar shows gap days, monthly total and day detail", as
   await expect(page.getByTestId("pnl-calendar-day-2026-09-04")).toHaveText(
     "+1,000",
   );
+  await expect(
+    page.getByTestId("pnl-calendar-nontrading-2026-09-05"),
+  ).toHaveText("休市");
 
   await page.getByTestId("pnl-calendar-day-2026-09-04").click();
   const detail = page.getByRole("dialog", { name: "2026-09-04" });
@@ -108,6 +111,8 @@ test("paper daily P&L calendar shows gap days, monthly total and day detail", as
   await expect(detail).toContainText("+1,000");
   await expect(detail).toContainText("101000");
   await expect(detail).toContainText("成交");
+  await expect(detail).toContainText("今日收盘");
+  await expect(detail).toContainText("paper_round.md");
 
   await expectAccessible(page);
   await assertNoMutations();
