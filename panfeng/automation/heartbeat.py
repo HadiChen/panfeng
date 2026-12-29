@@ -2156,6 +2156,8 @@ def _stop_ruling_for_symbol(
         "stop_policy_id": policy.stop_policy_id,
         "add_allowed": worst_ruling.add_allowed,
         "t_allowed": worst_ruling.t_allowed,
+        "positive_t_allowed": worst_ruling.positive_t_allowed,
+        "reverse_t_allowed": worst_ruling.reverse_t_allowed,
         "role": exit_role or worst_ruling.role,
         "strategy_id": exit_strategy,
         "executable_quantity": executable_quantity,

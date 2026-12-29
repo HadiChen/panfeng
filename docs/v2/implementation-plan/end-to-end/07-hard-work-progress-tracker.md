@@ -483,6 +483,19 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] 真实数据回放（临时副本，未动生产库）：`600018.SH` 观察模式不下单；放开模式按
   `symbol_cap` 限幅至 `2100`，并被真实账户总风险帽（剩余 `-406.07`）正确拒单
 
+### 批次 69：持仓动作策略 Phase 5（G3 波段正反 T 与探针离散撮合）✅（2026-12-29）
+
+批次文档：`end-to-end/35-batch-69-swing-t.md`。
+
+- [x] `panfeng/portfolio/t1.py`：`BuybackCommitment` 与 `TActionPlan.buyback_commitment`
+- [x] 新增 `panfeng/automation/swing_t.py` 与 `panfeng/execution/swing_t_review.py`
+  （不改动 `ANOMALY_RULES` 8 规则契约）
+- [x] `broker.py` 新增 `FILL_BASIS_PROBE` / `probe@HH:MM`（探针缺席 `probe_bar_missing` 作废）；
+  `orders.py` 新增可选 `expand_t_legs=False`（保持旧契约兼容）；`v2_pipeline.py`
+  跳过 T 腿的买入定仓覆写，默认 `allow_swing_t_execution=False` 观察计数
+- [x] **v2.1 持仓动作策略五个 Phase 全部落地**（65 G1 / 66 G2a / 67 G2b / 68 G4 / 69 G3）；
+  G4 与 G3 默认观察计数模式，放开实跑需拍板
+
 ---
 
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）

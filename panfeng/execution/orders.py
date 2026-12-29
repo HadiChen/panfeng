@@ -486,6 +486,7 @@ class PaperOrder:
     role: str = "trading_position"
     strategy_id: str = "unassigned"
     holding_horizon: str = "swing_position"
+    buyback_commitment: Mapping[str, Any] | None = None
     schema_version: int = SCHEMA_VERSION
     research_only: bool = True
 
@@ -502,8 +503,15 @@ class PaperOrder:
             object.__setattr__(self, name, _text(getattr(self, name), name))
         if self.side not in {"buy", "sell"}:
             raise ValueError("side must be buy or sell")
-        expected_side = "buy" if self.intent in _BUY_ACTIONS else "sell"
-        if self.intent not in _CLAIM_ACTIONS or expected_side != self.side:
+        if self.intent == "t_buy":
+            expected_side = "buy"
+        elif self.intent == "t_sell":
+            expected_side = "sell"
+        elif self.intent in _CLAIM_ACTIONS:
+            expected_side = "buy" if self.intent in _BUY_ACTIONS else "sell"
+        else:
+            raise ValueError("intent must agree with side")
+        if expected_side != self.side:
             raise ValueError("intent must agree with side")
         if isinstance(self.quantity, bool) or not isinstance(self.quantity, int):
             raise ValueError("quantity must be an integer")
@@ -550,6 +558,11 @@ class PaperOrder:
                 "role": self.role,
                 "strategy_id": self.strategy_id,
                 "holding_horizon": self.holding_horizon,
+                **(
+                    {"buyback_commitment": self.buyback_commitment}
+                    if self.buyback_commitment is not None
+                    else {}
+                ),
                 "research_only": True,
             }
         )
@@ -716,6 +729,7 @@ def build_paper_orders(
     default_role: str = "trading_position",
     default_holding_horizon: str = "swing_position",
     lot_size: int = LOT_SIZE,
+    expand_t_legs: bool = False,
 ) -> PaperOrderBatch:
     """Turn one decision report into orders and recorded refusals.
 
@@ -814,16 +828,153 @@ def build_paper_orders(
         claimed.add(symbol)
 
         if not side:
-            reject(
-                REASON_T_LEG,
-                detail={
-                    "note": (
-                        "a T action is two legs; one order cannot express it. "
-                        "Expand the legs before projecting."
-                    )
-                },
-                propagated=_codes(plan.get("reason_codes")),
+            if not expand_t_legs:
+                reject(
+                    REASON_T_LEG,
+                    detail={
+                        "note": (
+                            "a T action is two legs; one order cannot express it. "
+                            "Expand the legs before projecting."
+                        )
+                    },
+                    propagated=_codes(plan.get("reason_codes")),
+                )
+                continue
+            if not plan_is_fillable(plan):
+                reject(
+                    REASON_NOT_EXECUTABLE,
+                    propagated=_codes(plan.get("reason_codes")),
+                )
+                continue
+            if account.buy_halted:
+                reject(REASON_DRAWDOWN_HALT, detail={"drawdown_halt": True})
+                continue
+            budget = budget_by_symbol.get(symbol)
+            if budget is None:
+                reject(REASON_BUDGET_MISSING)
+                continue
+            if _opt_text(budget.get("status")) != _BUDGET_APPROVED:
+                reject(
+                    REASON_BUDGET_REJECTED,
+                    detail={
+                        "budget_status": _opt_text(budget.get("status")) or "unknown"
+                    },
+                    propagated=_codes(budget.get("reason_codes")),
+                )
+                continue
+            candidate = candidate_by_symbol.get(symbol, {})
+            t_legs = candidate.get("t_legs")
+            if not isinstance(t_legs, Sequence) or len(t_legs) != 2:
+                reject(REASON_T_LEG, detail={"note": "t_legs missing"})
+                continue
+            qty_a = (
+                _opt_int(t_legs[0].get("quantity"))
+                if isinstance(t_legs[0], Mapping)
+                else None
             )
+            qty_b = (
+                _opt_int(t_legs[1].get("quantity"))
+                if isinstance(t_legs[1], Mapping)
+                else None
+            )
+            if (
+                qty_a is None
+                or qty_b is None
+                or qty_a != qty_b
+                or qty_a <= 0
+                or qty_a % lot_size != 0
+            ):
+                reject(REASON_LOT_ZERO, detail={"t_legs": t_legs})
+                continue
+            state = account.positions.get(symbol)
+            sellable = (
+                _opt_int(plan.get("sellable_quantity"))
+                if _opt_int(plan.get("sellable_quantity")) is not None
+                else (None if state is None else state.sellable_quantity)
+            )
+            if sellable is None or sellable < qty_a:
+                reject(
+                    REASON_NOTHING_SELLABLE,
+                    detail={"sellable_quantity": sellable or 0},
+                    requested=qty_a,
+                )
+                continue
+            band = _band(plan.get("entry_band"))
+            ref_price = _opt_decimal(plan.get("trigger_price")) or (
+                band[1] if band is not None else None
+            )
+            if ref_price is None or ref_price <= 0:
+                reject(REASON_PRICE_MISSING, requested=qty_a)
+                continue
+            buy_leg_cost = buy_cost(qty_a, ref_price, policy)
+            if buy_leg_cost > cash_left:
+                reject(
+                    REASON_CASH_SHORT,
+                    detail={
+                        "estimated_cost": buy_leg_cost,
+                        "cash_remaining": cash_left,
+                    },
+                    requested=qty_a,
+                )
+                continue
+            commitment = candidate.get("buyback_commitment")
+            commitment_dict = (
+                dict(commitment)
+                if (action == "inverse_t" and isinstance(commitment, Mapping))
+                else None
+            )
+            leg_role = _opt_text(candidate.get("role")) or default_role
+            leg_strategy = _opt_text(candidate.get("strategy_id")) or "unassigned"
+            leg_horizon = (
+                _opt_text(candidate.get("holding_horizon")) or default_holding_horizon
+            )
+            leg_cand_id = _opt_text(candidate.get("candidate_id"))
+            leg_inv = _opt_decimal(plan.get("invalidation"))
+            for leg_spec in t_legs:
+                leg_side = str(leg_spec.get("side"))
+                leg_intent = "t_buy" if leg_side == "buy" else "t_sell"
+                leg_cash = (
+                    -buy_leg_cost
+                    if leg_side == "buy"
+                    else sell_proceeds(qty_a, ref_price, policy)
+                )
+                orders.append(
+                    PaperOrder(
+                        order_id=_order_id(
+                            schema_version=SCHEMA_VERSION,
+                            account_id=account.account_id,
+                            report_id=report_id,
+                            trade_date=trade_date,
+                            session=session,
+                            symbol=symbol,
+                            side=leg_side,
+                            intent=leg_intent,
+                            quantity=qty_a,
+                        ),
+                        account_id=account.account_id,
+                        symbol=symbol,
+                        side=leg_side,
+                        intent=leg_intent,
+                        quantity=qty_a,
+                        trade_date=trade_date,
+                        session=session,
+                        created_at=created_at,
+                        report_id=report_id,
+                        limit_low=None if band is None else band[0],
+                        limit_high=None if band is None else band[1],
+                        reference_price=ref_price,
+                        invalidation=leg_inv,
+                        risk_amount=Decimal("0"),
+                        cash_impact=leg_cash,
+                        candidate_id=leg_cand_id,
+                        role=leg_role,
+                        strategy_id=leg_strategy,
+                        holding_horizon=leg_horizon,
+                        buyback_commitment=(
+                            commitment_dict if leg_side == "sell" else None
+                        ),
+                    )
+                )
             continue
 
         if not plan_is_fillable(plan):

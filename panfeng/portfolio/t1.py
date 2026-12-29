@@ -1,6 +1,8 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
+from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from panfeng.contracts import ActionType, Side
 
 
@@ -353,6 +355,32 @@ class TExecutionState:
 
 
 @dataclass(frozen=True)
+class BuybackCommitment:
+    """Mandatory buyback commitment attached to an ``inverse_t`` plan."""
+
+    symbol: str
+    quantity: int
+    buyback_band: tuple[Decimal, Decimal] | None
+    deadline: str
+    committed_at: str
+    reason: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "symbol": self.symbol,
+            "quantity": self.quantity,
+            "buyback_band": (
+                [format(self.buyback_band[0], "f"), format(self.buyback_band[1], "f")]
+                if self.buyback_band is not None
+                else None
+            ),
+            "deadline": self.deadline,
+            "committed_at": self.committed_at,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True)
 class TActionPlan:
     kind: str
     first_leg: TLeg
@@ -362,6 +390,33 @@ class TActionPlan:
     executable: bool
     next_day: NextDayScenarios | None = None
     research_only: bool = True
+    buyback_commitment: BuybackCommitment | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "kind": self.kind,
+            "first_leg": {
+                "side": self.first_leg.side,
+                "quantity": self.first_leg.quantity,
+                "cash_impact": str(self.first_leg.cash_impact),
+                "exposure_impact": str(self.first_leg.exposure_impact),
+                "status": self.first_leg.status,
+            },
+            "second_leg": {
+                "side": self.second_leg.side,
+                "quantity": self.second_leg.quantity,
+                "cash_impact": str(self.second_leg.cash_impact),
+                "exposure_impact": str(self.second_leg.exposure_impact),
+                "status": self.second_leg.status,
+            },
+            "second_leg_risk": list(self.second_leg_risk),
+            "reason_codes": list(self.reason_codes),
+            "executable": self.executable,
+            "research_only": self.research_only,
+        }
+        if self.buyback_commitment is not None:
+            payload["buyback_commitment"] = self.buyback_commitment.to_dict()
+        return payload
 
 
 @dataclass(frozen=True)
@@ -508,9 +563,25 @@ def build_t_action_plan(
     if kind == POSITIVE_T:
         first_leg = leg("buy", buy_leg_qty)
         second_leg = leg("sell", sellable_leg_qty)
+        commitment: BuybackCommitment | None = None
     else:
         first_leg = leg("sell", sellable_leg_qty)
         second_leg = leg("buy", buy_leg_qty)
+        as_of_val = market.as_of
+        if isinstance(as_of_val, datetime):
+            committed_at = as_of_val.isoformat()
+            trade_day = as_of_val.date().isoformat()
+        else:
+            committed_at = str(as_of_val)
+            trade_day = committed_at[:10]
+        commitment = BuybackCommitment(
+            symbol=state.symbol,
+            quantity=buy_leg_qty,
+            buyback_band=entry_band,
+            deadline=f"{trade_day}T14:57:00+08:00",
+            committed_at=committed_at,
+            reason="inverse_t_same_day_buyback",
+        )
 
     if next_day_scenarios is None:
         reasons.append("next_day_scenarios_missing")
@@ -523,6 +594,7 @@ def build_t_action_plan(
         reason_codes=tuple(dict.fromkeys(reasons)),
         executable=next_day_scenarios is not None,
         next_day=next_day_scenarios,
+        buyback_commitment=commitment,
     )
 
 

@@ -111,7 +111,14 @@
 
 **验收**：用 12-17 以来真实持仓回放，至少覆盖一次「浮盈 → 线上移 → 回落触发自动卖出」与一次「高位走弱 → REDUCE」的完整链路；dashboard 能看到线的历史轨迹。
 
-### 目标 G3：做波段（正 T / 反 T）
+### 目标 G3：做波段（正 T / 反 T）—— ✅ 批次 69 已落地（2026-12-29，默认观察计数模式）
+
+> **落地说明（批次 69）**：按「探针节奏离散撮合」落地——新增 `panfeng/automation/swing_t.py`、
+> `panfeng/execution/swing_t_review.py`；`t1.py` 增补 `BuybackCommitment`；`broker.py` 支持
+> `FILL_BASIS_PROBE`（`probe@HH:MM`，缺席 fail-closed `probe_bar_missing`）；`orders.py` 新增
+> 可选 `expand_t_legs=False`（默认保持旧拒单契约）；`v2_pipeline.py` 默认
+> `allow_swing_t_execution=False` 观察计数。详见
+> `docs/v2/implementation-plan/end-to-end/35-batch-69-swing-t.md`。
 
 > **定调（2026-12-28 老大拍板）**：A 股交易均为 T+1，唯有持有底仓（昨日或更早批次）才可做「T+0」——当日卖腿只能动 `sellable_quantity`（昨日及以前批次），当日买入的新仓位锁定、不可用于当日卖腿。这与既有账本语义完全一致（lot `is_sellable_at` / `RoleHolding.sellable_quantity` / `t1_locked`），无新增约束，写死为本目标前提。
 >

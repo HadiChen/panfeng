@@ -53,6 +53,7 @@ from panfeng.automation.review_lifecycle import (
 from panfeng.automation.position_add import build_position_add_items
 from panfeng.automation.profit_reduce import build_profit_reduce_items
 from panfeng.automation.stop_exit import build_stop_exit_items, build_stop_reduce_items
+from panfeng.automation.swing_t import build_swing_t_items
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
 from panfeng.strategies.setup_evaluator import SETUP_SPECS
@@ -1054,6 +1055,7 @@ def run_frozen_v2_pipeline(
     sector_state: Mapping[str, object] | None = None,
     stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
     allow_position_add_execution: bool = False,
+    allow_swing_t_execution: bool = False,
 ) -> MinimalV2PipelineResult:
     """Run the existing v2 slice using only a validated frozen fact input."""
 
@@ -1272,6 +1274,7 @@ def run_minimal_v2_pipeline(
     sector_state: Mapping[str, object] | None = None,
     stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
     allow_position_add_execution: bool = False,
+    allow_swing_t_execution: bool = False,
 ) -> MinimalV2PipelineResult:
     identity = _identifier(run_id, "run_id")
     data_date = _iso_date(trade_date)
@@ -1365,6 +1368,7 @@ def run_minimal_v2_pipeline(
                         tradability=tradability,
                         stop_rulings=stop_rulings,
                         allow_position_add_execution=allow_position_add_execution,
+                        allow_swing_t_execution=allow_swing_t_execution,
                     )
                 except Exception:
                     # TODO.md:77: a stage failure must keep the failure
@@ -1766,6 +1770,7 @@ def _cover_and_resolve_candidates(
     tradability: Mapping[str, TradabilityEvidence] | None = None,
     stop_rulings: Mapping[str, Mapping[str, Any]] | None = None,
     allow_position_add_execution: bool = False,
+    allow_swing_t_execution: bool = False,
 ) -> tuple[
     list[dict[str, Any]],
     list[dict[str, object]],
@@ -2308,6 +2313,30 @@ def _cover_and_resolve_candidates(
                 item for item in processed if _candidate_symbol(item) not in add_symbols
             ] + add_candidates
 
+    # 波段正 T / 反 T（2026-12-29，G3）：默认仅观察计数（allow_swing_t_execution=False），
+    # 优先级低于 EXIT/REDUCE/ADD；仅动单一机动仓可卖底仓，反 T 强制携带 buyback_commitment。
+    if portfolio_snapshot is not None:
+        swing_t_items, swing_t_candidates = build_swing_t_items(
+            resolved_items=resolved_items,
+            portfolio_snapshot=portfolio_snapshot,
+            source_gate=source_gate,
+            generated_at=generated_at,
+            run_id=run_id,
+            trade_date=trade_date,
+            budget_policy=budget_policy,
+            stop_rulings=stop_rulings,
+            tradability=tradability,
+            allow_live_execution=allow_swing_t_execution,
+        )
+        if swing_t_items:
+            t_symbols = {str(item["symbol"]) for item in swing_t_items}
+            resolved_items = [
+                item for item in resolved_items if str(item["symbol"]) not in t_symbols
+            ] + swing_t_items
+            processed = [
+                item for item in processed if _candidate_symbol(item) not in t_symbols
+            ] + swing_t_candidates
+
     decisions_by_index: dict[int, BudgetDecision] = {}
     allocatable: list[tuple[int, BudgetRequest]] = []
     if (
@@ -2320,7 +2349,13 @@ def _cover_and_resolve_candidates(
             # sizing 对它是死数字——挪到 setup 语义之后，只给真正可能下单的
             # 候选定仓。REDUCE/EXIT 由持仓/止损层定仓，绝不被买入定仓覆写。
             if (
-                item["action"] not in {ActionType.REDUCE, ActionType.EXIT}
+                item["action"]
+                not in {
+                    ActionType.REDUCE,
+                    ActionType.EXIT,
+                    ActionType.POSITIVE_T,
+                    ActionType.INVERSE_T,
+                }
                 and _setup_type(item["candidate"]) is not SetupType.WATCH_OR_REJECT
             ):
                 _size_candidate(
@@ -2444,6 +2479,7 @@ def _cover_and_resolve_candidates(
         action_source = _optional_text(cand.get("action_source"))
         raw_sizing = cand.get("reduce_sizing")
         raw_add_detail = cand.get("add_detail")
+        raw_t_detail = cand.get("t_detail")
         trailing_raised = bool(cand.get("trailing_stop_raised"))
         action_source_detail: dict[str, Any] | None = None
         if isinstance(raw_sizing, Mapping):
@@ -2452,6 +2488,8 @@ def _cover_and_resolve_candidates(
                 action_source_detail["trailing_stop_raised"] = True
         elif isinstance(raw_add_detail, Mapping):
             action_source_detail = dict(raw_add_detail)
+        elif isinstance(raw_t_detail, Mapping):
+            action_source_detail = dict(raw_t_detail)
         elif action_source == "position_stop_exit":
             action_source_detail = {"stop_state": cand.get("position_stop_state")}
             if trailing_raised:

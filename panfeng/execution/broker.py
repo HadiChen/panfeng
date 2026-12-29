@@ -70,7 +70,18 @@ from .orders import (
 
 FILL_BASIS_CLOSE = "close"
 FILL_BASIS_NEXT_OPEN = "next_open"
-_FILL_BASES = frozenset({FILL_BASIS_CLOSE, FILL_BASIS_NEXT_OPEN})
+FILL_BASIS_PROBE = "probe"
+_FILL_BASES = frozenset({FILL_BASIS_CLOSE, FILL_BASIS_NEXT_OPEN, FILL_BASIS_PROBE})
+
+
+def _is_valid_fill_basis(value: str) -> bool:
+    if value in _FILL_BASES:
+        return True
+    if value.startswith("probe@") and len(value) == 11 and value[8] == ":":
+        hh, mm = value[6:8], value[9:11]
+        return hh.isdigit() and mm.isdigit() and 0 <= int(hh) < 24 and 0 <= int(mm) < 60
+    return False
+
 
 #: Sessions whose decision exists while the market is still open.  Only these
 #: may be filled at that session's own close.
@@ -80,6 +91,7 @@ REASON_ORDER_NOT_FOR_SESSION = "order_not_for_session"
 REASON_DECISION_AFTER_CLOSE = "decision_after_close"
 REASON_ALREADY_FILLED = "already_filled"
 REASON_BAR_MISSING = "session_bar_missing"
+REASON_PROBE_MISSING = "probe_bar_missing"
 REASON_PRICE_ABOVE_BAND = "price_above_entry_band"
 REASON_PRICE_BELOW_BAND = "price_below_exit_band"
 REASON_T1_NOT_SELLABLE = "t1_not_sellable"
@@ -90,6 +102,8 @@ _INTENT_TO_ACTION = {
     "add": ActionType.ADD,
     "reduce": ActionType.REDUCE,
     "exit": ActionType.EXIT,
+    "t_buy": ActionType.POSITIVE_T,
+    "t_sell": ActionType.INVERSE_T,
 }
 
 _CENT = Decimal("0.01")
@@ -123,13 +137,15 @@ class SessionBar:
     high: Decimal | None = None
     low: Decimal | None = None
     prev_close: Decimal | None = None
+    probe_price: Decimal | None = None
+    probe_at: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "symbol", _text(self.symbol, "symbol"))
         object.__setattr__(self, "trade_date", _iso_date(self.trade_date, "trade_date"))
         if not isinstance(self.close, Decimal) or self.close <= 0:
             raise ValueError("close must be a positive Decimal")
-        for name in ("open", "high", "low", "prev_close"):
+        for name in ("open", "high", "low", "prev_close", "probe_price"):
             value = getattr(self, name)
             if value is None:
                 continue
@@ -139,6 +155,8 @@ class SessionBar:
     def price_for(self, fill_basis: str) -> Decimal | None:
         if fill_basis == FILL_BASIS_CLOSE:
             return self.close
+        if fill_basis == FILL_BASIS_PROBE or fill_basis.startswith("probe@"):
+            return self.probe_price
         return self.open
 
     def to_dict(self) -> dict[str, Any]:
@@ -204,8 +222,8 @@ class Fill:
             object.__setattr__(self, name, _text(getattr(self, name), name))
         if self.side not in frozenset(Side):
             raise ValueError("side must be buy or sell")
-        if self.fill_basis not in _FILL_BASES:
-            raise ValueError("fill_basis must be close or next_open")
+        if not _is_valid_fill_basis(self.fill_basis):
+            raise ValueError("fill_basis must be close, next_open, or probe")
         if isinstance(self.quantity, bool) or not isinstance(self.quantity, int):
             raise ValueError("quantity must be an integer")
         if self.quantity <= 0 or self.quantity % LOT_SIZE != 0:
@@ -391,8 +409,9 @@ def match_orders(
         raise ValueError("account must be a PaperAccountState")
     if not isinstance(policy, BudgetPolicy):
         raise ValueError("policy must be a BudgetPolicy")
-    if fill_basis not in _FILL_BASES:
-        raise ValueError("fill_basis must be close or next_open")
+    if not _is_valid_fill_basis(fill_basis):
+        raise ValueError("fill_basis must be close, next_open, or probe")
+    is_probe = fill_basis == FILL_BASIS_PROBE or fill_basis.startswith("probe@")
     trade_date = _iso_date(trade_date, "trade_date")
     executed_at = _executed_at(trade_date, fill_basis)
     evidence = tradability or {}
@@ -431,7 +450,17 @@ def match_orders(
             continue
         seen.add(order.order_id)
 
-        if fill_basis == FILL_BASIS_CLOSE:
+        if is_probe:
+            if order.trade_date != trade_date or order.session != Session.INTRADAY:
+                reject(
+                    REASON_ORDER_NOT_FOR_SESSION,
+                    detail={
+                        "order_trade_date": order.trade_date,
+                        "session": order.session,
+                    },
+                )
+                continue
+        elif fill_basis == FILL_BASIS_CLOSE:
             if order.trade_date != trade_date:
                 reject(
                     REASON_ORDER_NOT_FOR_SESSION,
@@ -460,22 +489,33 @@ def match_orders(
 
         bar = bars.get(order.symbol)
         if bar is None:
-            reject(REASON_BAR_MISSING)
+            reject(REASON_PROBE_MISSING if is_probe else REASON_BAR_MISSING)
             continue
         if bar.trade_date != trade_date:
             reject(
-                REASON_BAR_MISSING,
+                REASON_PROBE_MISSING if is_probe else REASON_BAR_MISSING,
                 detail={"bar_trade_date": bar.trade_date},
             )
             continue
         market_price = bar.price_for(fill_basis)
         if market_price is None or market_price <= 0:
-            reject(REASON_BAR_MISSING, detail={"missing_field": fill_basis})
+            reject(
+                REASON_PROBE_MISSING if is_probe else REASON_BAR_MISSING,
+                detail={"missing_field": fill_basis},
+            )
             continue
+        fill_executed_at = (
+            bar.probe_at or f"{trade_date}T10:30:00+08:00" if is_probe else executed_at
+        )
+        recorded_basis = (
+            f"probe@{bar.probe_at[11:16]}"
+            if (is_probe and bar.probe_at and len(bar.probe_at) >= 16)
+            else fill_basis
+        )
 
-        # The band is a "do not chase" constraint, not a "refuse a better
-        # price" one: a buy below the band is fine, above it is not.
-        if order.side == "buy":
+        # Skip limit band refusal on matched T sell legs when the probe price
+        # itself is the execution observation point; keep band checks for open/add/reduce/exit.
+        if order.side == "buy" and order.intent != "t_buy":
             if order.limit_high is not None and market_price > order.limit_high:
                 reject(
                     REASON_PRICE_ABOVE_BAND,
@@ -485,12 +525,13 @@ def match_orders(
                     },
                 )
                 continue
-        elif order.limit_low is not None and market_price < order.limit_low:
-            reject(
-                REASON_PRICE_BELOW_BAND,
-                detail={"market_price": market_price, "limit_low": order.limit_low},
-            )
-            continue
+        elif order.side == "sell" and order.intent != "t_sell":
+            if order.limit_low is not None and market_price < order.limit_low:
+                reject(
+                    REASON_PRICE_BELOW_BAND,
+                    detail={"market_price": market_price, "limit_low": order.limit_low},
+                )
+                continue
 
         if order.side == "sell":
             state = account.positions.get(order.symbol)
@@ -531,7 +572,7 @@ def match_orders(
                     schema_version=SCHEMA_VERSION,
                     order_id=order.order_id,
                     trade_date=trade_date,
-                    fill_basis=fill_basis,
+                    fill_basis=recorded_basis,
                     quantity=order.quantity,
                     price=_money(price),
                 ),
@@ -547,8 +588,8 @@ def match_orders(
                 fee=fee,
                 cash_impact=cash_impact,
                 trade_date=trade_date,
-                executed_at=executed_at,
-                fill_basis=fill_basis,
+                executed_at=fill_executed_at,
+                fill_basis=recorded_basis,
                 session=order.session,
                 report_id=order.report_id,
                 candidate_id=order.candidate_id,
