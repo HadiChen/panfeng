@@ -911,6 +911,12 @@ export function DecisionPage() {
                             {typeof plan.order_side === "string" ? (
                               <Tag color="blue">{labelOf(plan.order_side)}</Tag>
                             ) : null}
+                            {typeof plan.action_source === "string" &&
+                            plan.action_source ? (
+                              <Tag color="orange">
+                                {labelOf(plan.action_source)}
+                              </Tag>
+                            ) : null}
                           </div>
                           <dl className="decision-plan-fields">
                             <div>

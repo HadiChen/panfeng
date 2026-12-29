@@ -50,7 +50,7 @@ from panfeng.automation.review_lifecycle import (
     build_review_lifecycle,
     review_hook_object,
 )
-from panfeng.automation.stop_exit import build_stop_exit_items
+from panfeng.automation.stop_exit import build_stop_exit_items, build_stop_reduce_items
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
 from panfeng.strategies.setup_evaluator import SETUP_SPECS
@@ -77,6 +77,7 @@ from panfeng.portfolio.ledger import (
     canonical_position_role,
 )
 from panfeng.portfolio.position_gate import gate_position_action
+from panfeng.portfolio.position_state import TEMPORARY_EXIT
 from panfeng.portfolio.regime_gate import apply_regime_cap_to_candidate
 from panfeng.portfolio.tradability import (
     TradabilityEvidence,
@@ -1879,6 +1880,8 @@ def _cover_and_resolve_candidates(
         # its own, and can only tighten what setup/risk/conflict decided.  The
         # gate owns the evidence mapping; see panfeng/portfolio/position_gate.py.
         position_state: str | None = None
+        plan_source = "v2_risk_conflict_pipeline"
+        plan_candidate_classification = winner_candidate.get("candidate_classification")
         if position is not None:
             # The previous state is whatever the last run recorded, when the
             # caller supplied any history.  Without it the machine starts from
@@ -1920,9 +1923,82 @@ def _cover_and_resolve_candidates(
                     "lot_references": list(gated.transition.lot_references),
                 }
             )
-            base_blocking_reasons = tuple(
-                dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
-            )
+            if gated.state == TEMPORARY_EXIT and action is ActionType.REDUCE:
+                trading_lots = [
+                    lot for lot in position.lots if lot.role == "trading_position"
+                ]
+                trading_groups = sorted(
+                    {(lot.role, lot.strategy_id) for lot in trading_lots}
+                )
+                if len(trading_groups) == 1:
+                    t_role, t_strategy = trading_groups[0]
+                    t_sellable = position.sellable_quantity_for(
+                        role=t_role, strategy_id=t_strategy
+                    )
+                    t_locked = position.locked_quantity_for(
+                        role=t_role, strategy_id=t_strategy
+                    )
+                    reduce_qty = (t_sellable // 100) * 100
+                    if reduce_qty >= 100:
+                        role = t_role
+                        strategy_id = t_strategy
+                        sellable_quantity = t_sellable
+                        locked_quantity = t_locked
+                        winner_candidate["role"] = t_role
+                        winner_candidate["strategy_id"] = t_strategy
+                        winner_candidate["desired_quantity"] = reduce_qty
+                        winner_candidate["action_source"] = (
+                            "position_state_temporary_exit"
+                        )
+                        winner_candidate["reduce_sizing"] = {
+                            "mode": "temporary_exit_full_trading",
+                            "sellable_quantity": t_sellable,
+                            "quantity": reduce_qty,
+                        }
+                        existing_reasons = winner_candidate.get("reason_codes")
+                        reason_list = (
+                            list(existing_reasons)
+                            if isinstance(existing_reasons, (list, tuple))
+                            else []
+                        )
+                        for code in (
+                            *base_blocking_reasons,
+                            "position_state_temporary_exit",
+                        ):
+                            if code not in reason_list:
+                                reason_list.append(code)
+                        winner_candidate["reason_codes"] = reason_list
+                        plan_source = "position_state_temporary_exit"
+                        if source_gate.status is EvidenceStatus.AVAILABLE:
+                            plan_candidate_classification = (
+                                CandidateClassification.TODAY_ACTIONABLE.value
+                            )
+                            # 风险叠加原因（如 ma20_reclaim_failure）正是触发暂离减仓的依据，
+                            # 已保留在 candidate.reason_codes 中供审计，不得反过来阻断卖出。
+                            base_blocking_reasons = ()
+                    else:
+                        base_blocking_reasons = tuple(
+                            dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
+                        )
+                elif len(trading_groups) > 1:
+                    base_blocking_reasons = tuple(
+                        dict.fromkeys(
+                            (*base_blocking_reasons, "mixed_role_strategy_position")
+                        )
+                    )
+                else:
+                    base_blocking_reasons = tuple(
+                        dict.fromkeys(
+                            (
+                                *base_blocking_reasons,
+                                "temporary_exit_core_only_no_auto_reduce",
+                            )
+                        )
+                    )
+            else:
+                base_blocking_reasons = tuple(
+                    dict.fromkeys((*base_blocking_reasons, *gated.reason_codes))
+                )
         # Tradability is a prior question to both gates: a halted name or one
         # sealed at the limit cannot be filled, so no risk verdict downstream
         # can rescue it.  Unknown evidence refuses nothing and is recorded, not
@@ -2063,15 +2139,13 @@ def _cover_and_resolve_candidates(
             "evidence_status": source_gate.status,
             "generated_at": generated_at,
             "as_of": generated_at,
-            "source": "v2_risk_conflict_pipeline",
+            "source": plan_source,
             "data_date": trade_date,
             # Time-validity rides into the action plan so the executable gate can
             # refuse a "today" action the mode does not permit (preopen / offline
             # / review).  Absent on the legacy no-action path, which is already
             # non-executable.
-            "candidate_classification": winner_candidate.get(
-                "candidate_classification"
-            ),
+            "candidate_classification": plan_candidate_classification,
             "confidence": 1.0,
             "is_hard_constraint": assessment.hard_veto,
             "entry_band": _entry_band(winner_candidate.get("entry_band")),
@@ -2145,9 +2219,26 @@ def _cover_and_resolve_candidates(
             run_id=run_id,
             trade_date=trade_date,
         )
-        if stop_items:
-            stop_symbols = {str(item["symbol"]) for item in stop_items}
-            resolved_items = stop_items + [
+        exit_symbols = {str(item["symbol"]) for item in stop_items}
+        remaining_rulings = {
+            sym: ruling
+            for sym, ruling in stop_rulings.items()
+            if sym not in exit_symbols
+        }
+        reduce_items, reduce_candidates = build_stop_reduce_items(
+            stop_rulings=remaining_rulings,
+            portfolio_snapshot=portfolio_snapshot,
+            source_gate=source_gate,
+            generated_at=generated_at,
+            run_id=run_id,
+            trade_date=trade_date,
+            risk_budget=risk_budget,
+        )
+        combined_stop_items = stop_items + reduce_items
+        combined_stop_candidates = stop_candidates + reduce_candidates
+        if combined_stop_items:
+            stop_symbols = {str(item["symbol"]) for item in combined_stop_items}
+            resolved_items = combined_stop_items + [
                 item
                 for item in resolved_items
                 if str(item["symbol"]) not in stop_symbols
@@ -2155,7 +2246,7 @@ def _cover_and_resolve_candidates(
             # 订单层按 strategy_candidates 首个同代码候选取 role/strategy_id/
             # holding_horizon；合成候选必须替换原候选并排在前面，否则卖单会
             # 落到错误 (role, strategy_id) 组导致账本无法减仓。
-            processed = stop_candidates + [
+            processed = combined_stop_candidates + [
                 item
                 for item in processed
                 if _candidate_symbol(item) not in stop_symbols
@@ -2171,8 +2262,11 @@ def _cover_and_resolve_candidates(
         for index, item in enumerate(resolved_items):
             # watch_or_reject 只可能产出 no_action（预算层也拒绝无预算腿）：
             # sizing 对它是死数字——挪到 setup 语义之后，只给真正可能下单的
-            # 候选定仓。
-            if _setup_type(item["candidate"]) is not SetupType.WATCH_OR_REJECT:
+            # 候选定仓。REDUCE/EXIT 由持仓/止损层定仓，绝不被买入定仓覆写。
+            if (
+                item["action"] not in {ActionType.REDUCE, ActionType.EXIT}
+                and _setup_type(item["candidate"]) is not SetupType.WATCH_OR_REJECT
+            ):
                 _size_candidate(
                     item["candidate"],
                     risk_budget=risk_budget,
@@ -2290,6 +2384,14 @@ def _cover_and_resolve_candidates(
         # three regardless.  Executability never depends on this label.
         sized_budget = decisions_by_index.get(index)
         size = 0 if sized_budget is None else sized_budget.proposed_quantity
+        cand = item["candidate"]
+        action_source = _optional_text(cand.get("action_source"))
+        raw_sizing = cand.get("reduce_sizing")
+        action_source_detail: Mapping[str, Any] | None = None
+        if isinstance(raw_sizing, Mapping):
+            action_source_detail = raw_sizing
+        elif action_source == "position_stop_exit":
+            action_source_detail = {"stop_state": cand.get("position_stop_state")}
         execution = project_execution_plan(
             plan,
             portfolio_snapshot,
@@ -2307,7 +2409,9 @@ def _cover_and_resolve_candidates(
             # ExecutionRisk report.  An unknown setup yields None, which the
             # projection turns into a blocking reason for open/add.
             strategy_conditions=_strategy_conditions_for(plan),
-            execution_constraints=_execution_constraints_for(item["candidate"]),
+            execution_constraints=_execution_constraints_for(cand),
+            action_source=action_source,
+            action_source_detail=action_source_detail,
         )
         execution_plans.append({"symbol": item["symbol"], "plan": execution})
         conflict_resolutions.append(_conflict_payload(item["symbol"], item["decision"]))

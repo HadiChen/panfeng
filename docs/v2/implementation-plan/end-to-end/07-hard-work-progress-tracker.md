@@ -422,6 +422,22 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [ ] 划出项（已在批次文档声明，非遗漏）：行业指数行情图、退潮段色带、
   paper 净值时间轴——等 paper 攒出真实净值样本后按需立项
 
+### 批次 65：持仓动作策略 Phase 1（G1 减仓自动通道）✅（2026-12-29）
+
+批次文档：`end-to-end/31-batch-65-position-reduce-channel.md`。
+
+- [x] 动态减仓公式 `compute_dynamic_reduce_quantity`（`panfeng/stop/actions.py`）：
+  破位深度（`structural_stop → disaster_stop`，天然适配 ATR 宽度）+ 残余 `risk_budget`
+  安全带兜底；A 股整手 `[100, sellable]`，单手（100 股）直接出清不归零
+- [x] 双通道接线：`suspected_breakdown` → `build_stop_reduce_items`（动态减机动仓）；
+  `TEMPORARY_EXIT` → 单组 `trading_position` 全量整手减仓（修复原风险原因码反阻断自身卖单
+  缺陷）；核心仓单独持有或混组 fail-closed；`EXIT` 严格优先于 `REDUCE`
+- [x] `heartbeat.py` 透传 `risk_budget` / `structural_stop` / `disaster_stop` / `reduce_sizing`；
+  `execution_plan.py` 增补可选 `action_source` / `action_source_detail`（向后兼容）
+- [x] 看板决策页标注减仓/清仓来源与止损状态中文标签（`DecisionPage.tsx` + `labels.ts`）
+- [x] 真实数据回放（临时副本，未动生产库）：`600018.SH` 2800→2200（减 6 手），
+  `601225.SH` 100→0（单手出清），对账差额 `-0.004` 零违规
+
 ---
 
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）

@@ -1,7 +1,7 @@
 # 持仓动作策略方案：减仓 / 止盈 / 波段 / 加仓
 
-**状态：设计已定稿，未排期、未实现、未占用批次号。**
-**性质：v2.1 专项增强。不宣称 v2 生产代码已具备本文所述能力；全部能力落地前，虚拟仓只存在「新开买入」与「止损自动清仓」两条自动动作。**
+**状态：设计已定稿。Phase 1（G1 减仓自动通道）已于批次 65（2026-12-29）落地，见 `docs/v2/implementation-plan/end-to-end/31-batch-65-position-reduce-channel.md`；Phase 2–5（G2a / G2b / G4 / G3）仍未排期、未实现。**
+**性质：v2.1 专项增强。不宣称 Phase 2–5 能力已进入生产代码。**
 
 ## 一、背景与现状基线（2026-12-28 实测）
 
@@ -54,7 +54,12 @@
 
 ## 三、目标与执行动作
 
-### 目标 G1：减仓自动通道（REDUCE）
+### 目标 G1：减仓自动通道（REDUCE）—— ✅ 批次 65 已落地（2026-12-29）
+
+> **落地说明（批次 65）**：按 2026-12-29 拍板收敛为动态整手减仓口径——`suspected_breakdown`
+> 按「破位深度（`structural_stop → disaster_stop`）+ 残余 `risk_budget` 安全带兜底」计算
+> 100 股整数倍减仓量（单手直接出清）；`TEMPORARY_EXIT` 清出单组全部可卖机动仓；
+> 核心仓单独持有或混组 fail-closed。详见 `docs/v2/implementation-plan/end-to-end/31-batch-65-position-reduce-channel.md`。
 
 **目标陈述**：把止损状态机已有的 `prepare_reduce_trading`（疑似破位）与 `temporary_exit_watch`（暂离观察）裁决接成自动卖单，使账户在「确认破位清仓」之前先有一档「减机动仓」的梯度动作。这是四个目标中离现有架构最近的一个，先做。
 

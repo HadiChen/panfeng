@@ -73,13 +73,15 @@ class ExecutionPlan:
     position_ratio: dict[str, Any] | None = None
     strategy_conditions: dict[str, tuple[str, ...]] | None = None
     execution_constraints: Mapping[str, Any] | None = None
+    action_source: str | None = None
+    action_source_detail: Mapping[str, Any] | None = None
 
     @property
     def order_side(self) -> str:
         return _order_side(self.action_type)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "action_type": self.action_type,
             "order_side": self.order_side,
             "trigger_price": self.trigger_price,
@@ -116,6 +118,11 @@ class ExecutionPlan:
             "reason_codes": list(self.reason_codes),
             "research_only": True,
         }
+        if self.action_source is not None:
+            payload["action_source"] = self.action_source
+        if self.action_source_detail is not None:
+            payload["action_source_detail"] = dict(self.action_source_detail)
+        return payload
 
 
 def project_execution_plan(
@@ -131,6 +138,8 @@ def project_execution_plan(
     t_action: TActionPlan | None = None,
     strategy_conditions: Mapping[str, Sequence[str]] | None = None,
     execution_constraints: Mapping[str, Any] | None = None,
+    action_source: str | None = None,
+    action_source_detail: Mapping[str, Any] | None = None,
 ) -> ExecutionPlan:
     if not isinstance(action_plan, ActionPlan):
         raise ValueError("action_plan must be the canonical ActionPlan")
@@ -237,6 +246,8 @@ def project_execution_plan(
         position_ratio=ratio,
         strategy_conditions=conditions,
         execution_constraints=constraints,
+        action_source=action_source,
+        action_source_detail=action_source_detail,
     )
 
 

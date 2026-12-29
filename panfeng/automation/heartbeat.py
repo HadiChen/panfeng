@@ -27,6 +27,7 @@ from panfeng.stop.state_machine import SessionSnapshot, StopStateMachine
 from panfeng.stop.actions import (
     HoldingContext,
     RoleHolding,
+    compute_dynamic_reduce_quantity,
     decide_position_actions,
 )
 from panfeng.stop.persistence import latest_record, record_transition
@@ -1104,6 +1105,7 @@ def run_heartbeat(
                 signal_input_rows=_stop_rows,
                 profiles=_stop_profiles,
                 now=decision_generated_at,
+                risk_budget=risk_budget,
             )
         except Exception as exc:
             # §14 fail-closed: a problem in the stop module must never break
@@ -1391,6 +1393,7 @@ def _compute_stop_rulings(
     signal_input_rows: Mapping[str, Mapping[str, Any]],
     profiles: Mapping[str, Mapping[str, Any]] | None,
     now: datetime,
+    risk_budget: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """Run the v2.1 position stop state machine for every held position.
 
@@ -1436,6 +1439,7 @@ def _compute_stop_rulings(
                 profile=(profiles or {}).get(symbol),
                 now=now,
                 has_stop_table=has_stop_table,
+                risk_budget=risk_budget,
             )
             rulings[symbol] = ruling
         except Exception:
@@ -1468,6 +1472,7 @@ def _stop_ruling_for_symbol(
     profile: Mapping[str, Any] | None,
     now: datetime,
     has_stop_table: bool,
+    risk_budget: Any = None,
 ) -> dict[str, Any]:
     """Compute the stop ruling for one held symbol.
 
@@ -1787,10 +1792,20 @@ def _stop_ruling_for_symbol(
     state = machine.state
 
     # --- Decide actions per role ------------------------------------
+    account_risk_budget = None
+    if risk_budget is not None:
+        try:
+            candidate_budget = _Dec(str(risk_budget))
+            if candidate_budget > 0:
+                account_risk_budget = candidate_budget
+        except Exception:
+            account_risk_budget = None
     rulings_list = decide_position_actions(
         state=state,
         holding=holding,
         now=now,
+        current_price=current_price,
+        risk_budget=account_risk_budget,
     )
 
     # Pick the most severe ruling as the per-symbol reporting value.
@@ -1829,6 +1844,12 @@ def _stop_ruling_for_symbol(
     exit_rulings = [
         ruling for ruling in rulings_list if ruling.position_action == "exit_available"
     ]
+    reduce_rulings = [
+        ruling
+        for ruling in rulings_list
+        if ruling.position_action == "prepare_reduce_trading"
+        and ruling.role == "trading_position"
+    ]
     exit_role: str | None = None
     exit_strategy: str | None = None
     executable_quantity = 0
@@ -1836,6 +1857,7 @@ def _stop_ruling_for_symbol(
     blocked_quantity = 0
     blocked_reason: str | None = None
     ledger_conflict = False
+    reduce_sizing_dict: dict[str, Any] | None = None
     if exit_rulings:
         requested_exit_quantity = sum(
             ruling.requested_exit_quantity or 0 for ruling in exit_rulings
@@ -1866,6 +1888,46 @@ def _stop_ruling_for_symbol(
             blocked_reason = "mixed_role_strategy_position"
             if blocked_quantity == 0:
                 blocked_quantity = sum(lot.quantity for lot in exit_lots)
+    elif reduce_rulings:
+        blocked_quantity = sum(
+            ruling.blocked_quantity or 0 for ruling in reduce_rulings
+        )
+        blocked_reason = next(
+            (
+                ruling.blocked_reason
+                for ruling in reduce_rulings
+                if ruling.blocked_reason is not None
+            ),
+            None,
+        )
+        ledger_conflict = any(ruling.ledger_conflict for ruling in reduce_rulings)
+        reduce_lots = [lot for lot in position.lots if lot.role == "trading_position"]
+        groups = sorted({(lot.role, lot.strategy_id) for lot in reduce_lots})
+        if ledger_conflict:
+            blocked_reason = blocked_reason or "ledger_conflict"
+        elif (
+            len(groups) == 1
+            and current_price is not None
+            and current_price > 0
+            and blocked_reason is None
+        ):
+            exit_role, exit_strategy = groups[0]
+            live_sellable = position.sellable_quantity_for(
+                role=exit_role, strategy_id=exit_strategy
+            )
+            sizing = compute_dynamic_reduce_quantity(
+                sellable_quantity=live_sellable,
+                current_price=current_price,
+                structural_stop=policy.structural_stop,
+                disaster_stop=policy.disaster_stop,
+                risk_budget=account_risk_budget,
+            )
+            executable_quantity = sizing.quantity
+            requested_exit_quantity = sizing.quantity
+            reduce_sizing_dict = sizing.to_dict()
+        elif len(groups) > 1:
+            blocked_reason = "mixed_role_strategy_position"
+            executable_quantity = 0
 
     # --- Persist the transition (append-only) -----------------------
     if has_stop_table and previous_state != state:
@@ -1908,6 +1970,9 @@ def _stop_ruling_for_symbol(
         "blocked_reason": blocked_reason,
         "ledger_conflict": ledger_conflict,
         "current_price": (float(current_price) if current_price is not None else None),
+        "structural_stop": float(policy.structural_stop),
+        "disaster_stop": float(policy.disaster_stop),
+        "reduce_sizing": reduce_sizing_dict,
     }
 
 

@@ -28,9 +28,146 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+from typing import Any
 
 from panfeng.portfolio.t1 import NextDayScenarios, build_next_day_scenarios
+
+LOT_SIZE = 100
+
+
+@dataclass(frozen=True)
+class DynamicReduceSizing:
+    """Dynamic reduce quantity derived from breach depth and residual risk cap."""
+
+    quantity: int
+    sellable_quantity: int
+    breach_depth: Decimal
+    depth_quantity: int
+    risk_cap_quantity: int
+    risk_cap_triggered: bool
+    single_lot_exit: bool
+    structural_stop: Decimal
+    disaster_stop: Decimal
+    current_price: Decimal
+    risk_budget: Decimal | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "mode": "dynamic_breach_depth",
+            "quantity": self.quantity,
+            "sellable_quantity": self.sellable_quantity,
+            "breach_depth": float(round(self.breach_depth, 6)),
+            "depth_quantity": self.depth_quantity,
+            "risk_cap_quantity": self.risk_cap_quantity,
+            "risk_cap_triggered": self.risk_cap_triggered,
+            "single_lot_exit": self.single_lot_exit,
+            "structural_stop": float(self.structural_stop),
+            "disaster_stop": float(self.disaster_stop),
+            "current_price": float(self.current_price),
+            "risk_budget": (
+                None if self.risk_budget is None else float(self.risk_budget)
+            ),
+        }
+
+
+def compute_dynamic_reduce_quantity(
+    *,
+    sellable_quantity: int,
+    current_price: Decimal,
+    structural_stop: Decimal,
+    disaster_stop: Decimal,
+    risk_budget: Decimal | None = None,
+    lot_size: int = LOT_SIZE,
+) -> DynamicReduceSizing:
+    """Compute a whole-lot dynamic reduce size in ``[lot_size, sellable]``.
+
+    - Breach depth scales linearly from ``structural_stop`` (0) to
+      ``disaster_stop`` (1) — automatically adapting to ATR-derived stop width.
+    - Residual risk guardrail raises the cut if remaining exposure down to
+      ``disaster_stop`` would still breach ``risk_budget``.
+    - A single sellable lot (e.g. 100 shares) clears in full so A-share lot
+      rounding never turns a reduce ruling into a zero-share no-op.
+    """
+    if lot_size <= 0:
+        raise ValueError("lot_size must be positive")
+    if current_price <= 0:
+        raise ValueError(f"current_price must be positive: {current_price!r}")
+    if structural_stop <= disaster_stop or disaster_stop <= 0:
+        raise ValueError(
+            "stop geometry must satisfy structural_stop > disaster_stop > 0: "
+            f"{structural_stop!r} / {disaster_stop!r}"
+        )
+
+    span = structural_stop - disaster_stop
+    raw_depth = (structural_stop - current_price) / span
+    breach_depth = min(max(raw_depth, Decimal("0")), Decimal("1"))
+    sellable_lots = max(0, sellable_quantity) // lot_size
+    if sellable_lots == 0:
+        return DynamicReduceSizing(
+            quantity=0,
+            sellable_quantity=max(0, sellable_quantity),
+            breach_depth=breach_depth,
+            depth_quantity=0,
+            risk_cap_quantity=0,
+            risk_cap_triggered=False,
+            single_lot_exit=False,
+            structural_stop=structural_stop,
+            disaster_stop=disaster_stop,
+            current_price=current_price,
+            risk_budget=risk_budget,
+        )
+
+    if sellable_lots == 1:
+        return DynamicReduceSizing(
+            quantity=lot_size,
+            sellable_quantity=sellable_quantity,
+            breach_depth=breach_depth,
+            depth_quantity=lot_size,
+            risk_cap_quantity=0,
+            risk_cap_triggered=False,
+            single_lot_exit=True,
+            structural_stop=structural_stop,
+            disaster_stop=disaster_stop,
+            current_price=current_price,
+            risk_budget=risk_budget,
+        )
+
+    depth_lots = int(
+        (Decimal(sellable_lots) * breach_depth).to_integral_value(
+            rounding=ROUND_CEILING
+        )
+    )
+    depth_lots = max(1, min(sellable_lots, depth_lots))
+
+    risk_cut_lots = 0
+    if risk_budget is not None and risk_budget > 0:
+        per_share_risk = max(current_price - disaster_stop, Decimal("0"))
+        if per_share_risk > 0:
+            max_keep_lots = int(
+                (risk_budget / (per_share_risk * Decimal(lot_size))).to_integral_value(
+                    rounding=ROUND_FLOOR
+                )
+            )
+            risk_cut_lots = max(0, sellable_lots - max_keep_lots)
+        else:
+            risk_cut_lots = sellable_lots
+
+    capped_risk_cut_lots = min(sellable_lots, risk_cut_lots)
+    final_lots = max(depth_lots, capped_risk_cut_lots)
+    return DynamicReduceSizing(
+        quantity=final_lots * lot_size,
+        sellable_quantity=sellable_quantity,
+        breach_depth=breach_depth,
+        depth_quantity=depth_lots * lot_size,
+        risk_cap_quantity=capped_risk_cut_lots * lot_size,
+        risk_cap_triggered=final_lots > depth_lots,
+        single_lot_exit=False,
+        structural_stop=structural_stop,
+        disaster_stop=disaster_stop,
+        current_price=current_price,
+        risk_budget=risk_budget,
+    )
 
 
 @dataclass(frozen=True)
@@ -108,6 +245,8 @@ def decide_position_actions(
     state_by_role: dict[str, str] | None = None,
     market_blocked_reason: str | None = None,
     ledger_conflict: bool = False,
+    current_price: Decimal | None = None,
+    risk_budget: Decimal | None = None,
 ) -> list[PositionRuling]:
     """Map a stop state onto one ruling per holding role (§9.2/§9.3).
 
@@ -166,6 +305,36 @@ def decide_position_actions(
                 blocked = (blocked or 0) + role.locked_quantity
                 blocked_reason = blocked_reason or "locked_today_buy"
                 exited = False
+        elif role_state == "suspected_breakdown" and role.role == "trading_position":
+            if ledger_conflict:
+                executable = "unknown"
+                blocked = None
+                blocked_reason = "ledger_conflict"
+            elif market_blocked_reason is not None:
+                executable = 0
+                blocked = role.sellable_quantity
+                blocked_reason = market_blocked_reason
+            elif current_price is not None and current_price > 0:
+                sizing = compute_dynamic_reduce_quantity(
+                    sellable_quantity=role.sellable_quantity,
+                    current_price=current_price,
+                    structural_stop=role.structural_stop,
+                    disaster_stop=role.disaster_stop,
+                    risk_budget=risk_budget,
+                )
+                requested = sizing.quantity
+                executable = sizing.quantity
+                blocked = 0
+                blocked_reason = None
+                residual = (
+                    f"{role.role} 疑似破位动态减仓 {sizing.quantity} 股"
+                    f"（破位深度 {sizing.breach_depth:.2%}）"
+                )
+                window = "continuous_auction"
+            if role.locked_quantity > 0:
+                scenarios = _next_day_scenarios(role)
+                blocked = (blocked or 0) + role.locked_quantity
+                blocked_reason = blocked_reason or "locked_today_buy"
 
         rulings.append(
             PositionRuling(

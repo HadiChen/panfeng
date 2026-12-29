@@ -279,4 +279,36 @@ describe("DecisionPage R-2 一屏可览", () => {
     expect(screen.getByText("形态条件清单")).toBeVisible();
     expect(screen.getAllByLabelText(/^候选 /).length).toBeGreaterThan(0);
   });
+
+  it("shows action_source tag on per-symbol execution plans", async () => {
+    server.use(
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json({
+          ...decisionDetail,
+          execution_plans: [
+            {
+              symbol: "600018.SH",
+              plan: {
+                action_type: "reduce",
+                order_side: "sell",
+                size: 200,
+                executable: false,
+                action_source: "position_stop_reduce",
+                reason_codes: ["execution_plan_pending"],
+              },
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage({
+      route: "/decisions",
+      path: "/decisions",
+      element: <DecisionPage />,
+    });
+
+    await screen.findByLabelText("决策状态 部分可用");
+    fireEvent.click(screen.getByRole("tab", { name: "执行与 T+1" }));
+    expect(await screen.findByText("止损状态机减仓")).toBeVisible();
+  });
 });

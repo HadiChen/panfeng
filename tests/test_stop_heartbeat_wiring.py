@@ -351,3 +351,74 @@ def test_exit_available_stop_ruling_reaches_v2_exit_plan(
 
     holdings = json.loads((run_dir / "holdings.json").read_text(encoding="utf-8"))
     assert holdings["holdings"][0]["position_action"] == "exit_available"
+
+
+def test_heartbeat_emits_dynamic_reduce_fields_for_suspected_breakdown(
+    tmp_path: Path,
+) -> None:
+    """When a trading position is in suspected_breakdown, heartbeat emits sizing."""
+    from datetime import datetime, timezone
+    from panfeng.automation.heartbeat import _compute_stop_rulings
+    from panfeng.portfolio.resolution import resolve_portfolio
+
+    db_path = _make_db(tmp_path, role="trading_position")
+    with DuckDBStore(db_path) as store:
+        store.connection.execute(
+            """INSERT OR REPLACE INTO position_profiles
+               (account_id, symbol, thesis_id, planned_invalidation,
+                last_action, last_action_date)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            [ACCOUNT_ID, HELD_SYMBOL, "thesis-1", "10.00", "entered", TRADE_DATE],
+        )
+        store.connection.execute(
+            """INSERT INTO stop_state_history
+               (record_id, account_id, symbol, position_role, stop_policy_id,
+                state, previous_state, confidence, first_triggered_at,
+                trigger_evidence, human_review_required, recorded_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                "rec-1",
+                ACCOUNT_ID,
+                HELD_SYMBOL,
+                "trading_position",
+                f"heartbeat:{TRADE_DATE}:{HELD_SYMBOL}",
+                "suspected_breakdown",
+                "warning",
+                "medium",
+                datetime(2026, 9, 16, 5, 0, tzinfo=timezone.utc),
+                "break_structural",
+                False,
+                datetime(2026, 9, 16, 5, 5, tzinfo=timezone.utc),
+            ],
+        )
+    from datetime import date
+
+    with DuckDBStore(db_path, read_only=True) as store:
+        resolution = resolve_portfolio(
+            connection=store.connection,
+            binding=_binding(),
+            trade_date=date.fromisoformat(TRADE_DATE),
+            as_of=GENERATED_AT,
+        )
+    rulings = _compute_stop_rulings(
+        portfolio_snapshot=resolution.snapshot,
+        database=db_path,
+        account_id=ACCOUNT_ID,
+        trade_date=TRADE_DATE,
+        signal_input_rows={
+            HELD_SYMBOL: {"code": HELD_SYMBOL, "close": 9.94, "atr": 0.3}
+        },
+        profiles={HELD_SYMBOL: {"planned_invalidation": "10.00"}},
+        now=GENERATED_AT,
+        risk_budget=Decimal("2000"),
+    )
+    ruling = rulings[HELD_SYMBOL]
+    assert ruling["position_stop_state"] == "suspected_breakdown"
+    assert ruling["position_action"] == "prepare_reduce_trading"
+    assert ruling["role"] == "trading_position"
+    assert isinstance(ruling["strategy_id"], str) and ruling["strategy_id"]
+    assert ruling["executable_quantity"] >= 100
+    assert ruling["executable_quantity"] % 100 == 0
+    assert ruling["structural_stop"] == 10.0
+    assert ruling["disaster_stop"] < 10.0
+    assert ruling["reduce_sizing"] is not None
