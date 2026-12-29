@@ -218,6 +218,96 @@ def load_probe_marks(
     return marks
 
 
+def load_raw_session_closes(
+    connection: Any,
+    *,
+    trade_date: str,
+    symbols: Sequence[str],
+) -> tuple[dict[str, Decimal], dict[str, str]]:
+    """Load same-caliber raw closing prices for probe-drift disclosure.
+
+    Priority:
+    1. ``minute_raw_close``: latest minute close within ``14:57..15:00`` in
+       ``minute_bars`` (same raw source/caliber as probe-slot prices; ties
+       broken deterministically by lexicographically first ``source``).
+    2. ``daily_raw_close``: ``daily_bars`` row with ``adjust = 'none'`` for
+       any symbol missing a closing minute bar (latest ``ingested_at`` wins).
+    """
+    if not symbols:
+        return {}, {}
+    closes: dict[str, Decimal] = {}
+    calibers: dict[str, str] = {}
+    codes = ", ".join("?" for _ in symbols)
+    minute_rows = connection.execute(
+        f"""
+        SELECT thscode, close
+        FROM minute_bars
+        WHERE CAST(timestamp AS DATE) = CAST(? AS DATE)
+          AND strftime(timestamp, '%H:%M') BETWEEN '14:57' AND '15:00'
+          AND close IS NOT NULL
+          AND thscode IN ({codes})
+        QUALIFY ROW_NUMBER() OVER (
+            PARTITION BY thscode ORDER BY timestamp DESC, source ASC
+        ) = 1
+        """,
+        [trade_date, *symbols],
+    ).fetchall()
+    for symbol, close in minute_rows:
+        sym = str(symbol)
+        closes[sym] = _bar_price(close)
+        calibers[sym] = "minute_raw_close"
+
+    remaining = [str(symbol) for symbol in symbols if str(symbol) not in closes]
+    if remaining:
+        rem_codes = ", ".join("?" for _ in remaining)
+        daily_rows = connection.execute(
+            f"""
+            SELECT thscode, close
+            FROM daily_bars
+            WHERE trade_date = ?
+              AND adjust = 'none'
+              AND close IS NOT NULL
+              AND thscode IN ({rem_codes})
+            ORDER BY thscode, ingested_at
+            """,
+            [trade_date, *remaining],
+        ).fetchall()
+        for symbol, close in daily_rows:
+            sym = str(symbol)
+            closes[sym] = _bar_price(close)
+            calibers[sym] = "daily_raw_close"
+    return closes, calibers
+
+
+def _has_newer_daily_bars(
+    connection: Any,
+    *,
+    trade_date: str,
+    adjust: str,
+    symbols: Sequence[str],
+) -> frozenset[str]:
+    """Identify symbols where ``trade_date`` is historical under ``adjust``.
+
+    When newer forward-adjusted rows exist, a past ``forward`` close may have
+    been rescaled by subsequent dividends/splits and cannot safely be compared
+    against raw ``minute_bars`` prices.
+    """
+    if not symbols or adjust == "none":
+        return frozenset()
+    codes = ", ".join("?" for _ in symbols)
+    rows = connection.execute(
+        f"""
+        SELECT DISTINCT thscode
+        FROM daily_bars
+        WHERE adjust = ?
+          AND trade_date > CAST(? AS DATE)
+          AND thscode IN ({codes})
+        """,
+        [adjust, trade_date, *symbols],
+    ).fetchall()
+    return frozenset(str(row[0]) for row in rows)
+
+
 def _paper_state_from_ledger(
     snapshot: Any,
     *,
@@ -423,6 +513,10 @@ def _swing_t_review_section(
     trade_date: str,
     probe_marks: Mapping[str, Mapping[str, Decimal]],
     held_symbols: frozenset[str],
+    raw_closes: Mapping[str, Decimal] | None = None,
+    raw_close_calibers: Mapping[str, str] | None = None,
+    historical_forward_symbols: frozenset[str] = frozenset(),
+    adjust: str = "forward",
 ) -> tuple[dict[str, Any], list[str]]:
     """Post-trade review of swing T commitments, probe fills and probe drift.
 
@@ -487,7 +581,36 @@ def _swing_t_review_section(
                 f"probe drift incomplete for {', '.join(incomplete)}: "
                 f"some probe slots missing from minute_bars"
             )
-    drift_rows = disclose_probe_drift(drift_marks, marks_by_date.get(trade_date, {}))
+    drift_close_bars: dict[str, Decimal] = {}
+    drift_close_calibers: dict[str, str] = {}
+    caliber_skipped: list[str] = []
+    session_marks = marks_by_date.get(trade_date, {})
+    for symbol in sorted(drift_marks):
+        if raw_closes is not None and symbol in raw_closes:
+            drift_close_bars[symbol] = raw_closes[symbol]
+            drift_close_calibers[symbol] = (
+                raw_close_calibers[symbol]
+                if raw_close_calibers and symbol in raw_close_calibers
+                else "minute_raw_close"
+            )
+        elif symbol in historical_forward_symbols and adjust != "none":
+            caliber_skipped.append(symbol)
+        elif symbol in session_marks:
+            drift_close_bars[symbol] = session_marks[symbol]
+            drift_close_calibers[symbol] = (
+                "daily_raw_close" if adjust == "none" else "daily_forward_same_day"
+            )
+    if caliber_skipped:
+        warnings.append(
+            f"probe drift skipped for {', '.join(caliber_skipped)} on {trade_date}: "
+            f"historical {adjust}-adjusted close cannot be compared with raw minute "
+            f"bars without a raw close"
+        )
+    drift_rows = disclose_probe_drift(
+        drift_marks,
+        drift_close_bars,
+        close_calibers=drift_close_calibers,
+    )
     return {
         "buyback_anomalies": anomalies,
         "probe_slippage_disclosures": disclosures,
@@ -510,8 +633,14 @@ def run_paper_round(
     paper_account_ids: frozenset[str] = frozenset({PAPER_ACCOUNT_ID}),
     carryover: Sequence[tuple[str, str, Mapping[str, Any]]] | None = None,
     drawdown_circuit_breaker: bool = False,
+    expand_t_legs: bool = False,
 ) -> PaperRoundResult:
     """Run one paper execution round for ``trade_date``.
+
+    ``expand_t_legs`` defaults to ``False`` as a second safety fuse because
+    ``run_paper_round`` currently matches only at ``close`` / ``next_open``
+    (no ``probe@HH:MM`` matching branch yet): expanding T legs prematurely
+    would fill both legs at the same close price (zero spread, double fees).
 
     ``reports`` maps same-day session name to the frozen decision report of
     that session (``preopen``/``intraday``).  A same-day ``close`` report is
@@ -600,7 +729,7 @@ def run_paper_round(
             trade_date=entry_date,
             session=entry_session,
             created_at=created_at,
-            expand_t_legs=True,
+            expand_t_legs=expand_t_legs,
         )
         carryover_batches.append(batch)
         if batch.orders:
@@ -623,7 +752,7 @@ def run_paper_round(
             trade_date=previous_trade_date,
             session="close",
             created_at=created_at,
-            expand_t_legs=True,
+            expand_t_legs=expand_t_legs,
         )
         previous_orders.append(batch)
         rolling = _state_after_reservations(rolling, batch.orders)
@@ -647,7 +776,7 @@ def run_paper_round(
             trade_date=trade_date,
             session=session,
             created_at=created_at,
-            expand_t_legs=True,
+            expand_t_legs=expand_t_legs,
         )
         order_batches.append(batch)
         rolling = _state_after_reservations(rolling, batch.orders)
@@ -807,10 +936,22 @@ def run_paper_round(
     # Probe-slot marks feed the observation-mode drift disclosure: held
     # symbols are G3's only legitimate trading surface, so only they are read.
     held_for_review = frozenset(state.held_symbols)
+    held_symbols_sorted = sorted(held_for_review)
     probe_marks = load_probe_marks(
         store.connection,
         trade_date=trade_date,
-        symbols=sorted(held_for_review),
+        symbols=held_symbols_sorted,
+    )
+    raw_closes, raw_close_calibers = load_raw_session_closes(
+        store.connection,
+        trade_date=trade_date,
+        symbols=held_symbols_sorted,
+    )
+    historical_forward_symbols = _has_newer_daily_bars(
+        store.connection,
+        trade_date=trade_date,
+        adjust=adjust,
+        symbols=held_symbols_sorted,
     )
     swing_t_review, review_warnings = _swing_t_review_section(
         round_orders,
@@ -819,6 +960,10 @@ def run_paper_round(
         trade_date=trade_date,
         probe_marks=probe_marks,
         held_symbols=held_for_review,
+        raw_closes=raw_closes,
+        raw_close_calibers=raw_close_calibers,
+        historical_forward_symbols=historical_forward_symbols,
+        adjust=adjust,
     )
     warnings.extend(review_warnings)
     receipt = None

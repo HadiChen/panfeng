@@ -1118,6 +1118,7 @@ def _run_inverse_t_round(
     tmp_path,
     *,
     cash_available: str,
+    expand_t_legs: bool = True,
 ) -> Any:
     store_path = tmp_path / "paper.duckdb"
     with DuckDBStore(store_path) as store:
@@ -1145,6 +1146,7 @@ def _run_inverse_t_round(
             max_positions=6,
             now=datetime(2026, 10, 20, 15, 40, tzinfo=BEIJING),
             position_profiles={SYMBOL: {"planned_invalidation": "9.50"}},
+            expand_t_legs=expand_t_legs,
         )
 
 
@@ -1288,5 +1290,118 @@ def test_probe_drift_absent_minute_bars_are_visible_not_silent(tmp_path):
     assert result.swing_t_review["probe_drift_disclosures"] == []
     assert any(
         "probe drift unavailable" in warning and SYMBOL in warning
+        for warning in result.warnings
+    )
+
+
+def test_round_refuses_t_legs_by_default_until_probe_matching_enabled(tmp_path):
+    """默认安全阀：round 未接探针撮合前默认拒绝展开 T 腿，避免同收盘价零价差白亏手续费。"""
+    result = _run_inverse_t_round(tmp_path, cash_available="33000", expand_t_legs=False)
+
+    assert result.fills == []
+    assert not result.reconciliation.violations
+    reasons = [
+        rejection.reason_code
+        for batch in result.order_batches
+        for rejection in batch.rejections
+    ]
+    assert reasons == ["t_legs_require_leg_expansion"]
+
+
+def test_probe_drift_prefers_raw_minute_close_over_forward_daily_close(tmp_path):
+    """有分钟线原始收盘价时优先同口径比价，不被除权后的历史 forward 收盘价扭曲。"""
+    store_path = tmp_path / "paper.duckdb"
+    with DuckDBStore(store_path) as store:
+        _bootstrap_with_lot(store, cash_available="33000")
+        # 模拟后续除权导致历史 forward 收盘价下移到 10.00，而分钟线仍是原始价 ~12 元。
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.00",
+            close="10.00",
+            ingested_at="2026-10-20T15:40:00+08:00",
+        )
+        _insert_bars(
+            store,
+            trade_date="2026-10-21",
+            open_="10.10",
+            close="10.10",
+            ingested_at="2026-10-21T15:40:00+08:00",
+        )
+        _insert_minute_bars(
+            store,
+            trade_date=DAY,
+            prices={
+                "09:35": "11.90",
+                "10:30": "12.10",
+                "13:30": "12.00",
+                "14:30": "11.80",
+                "15:00": "12.20",
+            },
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=6,
+            now=datetime(2026, 10, 20, 15, 40, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.50"}},
+        )
+
+    drift = result.swing_t_review["probe_drift_disclosures"]
+    assert len(drift) == 4
+    assert all(row["close_caliber"] == "minute_raw_close" for row in drift)
+    assert all(Decimal(row["close_price"]) == Decimal("12.20") for row in drift)
+    assert Decimal(drift[0]["diff"]) == Decimal("-0.30")
+
+
+def test_probe_drift_skips_historical_forward_close_without_raw_close(tmp_path):
+    """回放历史日期且缺原始收盘价时 fail-closed 跳过披露，拒绝跨口径误比 forward 价。"""
+    store_path = tmp_path / "paper.duckdb"
+    with DuckDBStore(store_path) as store:
+        _bootstrap_with_lot(store, cash_available="33000")
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.00",
+            close="10.00",
+            ingested_at="2026-10-20T15:40:00+08:00",
+        )
+        _insert_bars(
+            store,
+            trade_date="2026-10-21",
+            open_="10.10",
+            close="10.10",
+            ingested_at="2026-10-21T15:40:00+08:00",
+        )
+        # 无 14:57-15:00 原始收盘分钟 bar，也无 adjust='none' 日线。
+        _insert_minute_bars(
+            store,
+            trade_date=DAY,
+            prices={
+                "09:35": "11.90",
+                "10:30": "12.10",
+                "13:30": "12.00",
+                "14:30": "11.80",
+            },
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=6,
+            now=datetime(2026, 10, 20, 15, 40, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.50"}},
+        )
+
+    assert result.swing_t_review["probe_drift_disclosures"] == []
+    assert any(
+        "probe drift skipped" in warning and SYMBOL in warning
         for warning in result.warnings
     )

@@ -69,3 +69,23 @@
   601919.SH 全天 |漂移| ≤0.16%。探针在轨率由缺席 warning 日度可见。
 - 测试：`test_paper_round.py` 新增 2 例（卖腿成交买腿被拒 → 异常入报告+warnings+
   violations 为空；双腿自配对 → 无异常），定向面 203 passed。
+
+## 六、安全阀加固与三年回测归档（2026-12-29 补）
+
+针对 `4801285` 与 `27dfc96` 复审发现的两处隐患进行加固，并归档当日两份三年期只读回测证据：
+
+- **恢复 `run_paper_round` 默认安全阀（`expand_t_legs: bool = False`）**：
+  `run_paper_round` 当前仍只有 `close`/`next_open` 撮合分支、尚无 `probe@HH:MM` 撮合。
+  三处 `build_paper_orders` 改为透传 `expand_t_legs`（默认 `False`），防止将来只打开
+  `allow_swing_t_execution=True` 时买卖双腿在同一收盘价零价差成交、白亏双边手续费；
+  现有 T 腿复盘单测改为显式传 `expand_t_legs=True`。
+- **加固探针漂移披露同口径原始收盘校验（`load_raw_session_closes`）**：
+  `panfeng/execution/round.py` 新增 `load_raw_session_closes`（优先取 `minute_bars`
+  `14:57..15:00` 原始收盘 `minute_raw_close`，缺席时回退 `daily_bars` `adjust='none'`
+  `daily_raw_close`）及 `_has_newer_daily_bars`（识别已存在更新日期的 `forward` 日线）。
+  当回放历史日期且缺乏原始收盘价时 fail-closed 跳过该标的披露并发 warning，避免除权后
+  `forward` 收盘价与原始分钟价跨口径误比；`disclose_probe_drift` 输出可选 `close_caliber`
+  溯源字段。
+- **三年回测证据归档**：
+  - `docs/v2/implementation-plan/evidence/position-action-3y-backtest-2026-12-29/position-action-3y-validation.md`（内置 Phase-5 基线、V0→V5 消融、G3 38 天真实 1 分钟线探针回放）
+  - `docs/v2/implementation-plan/evidence/position-action-3y-backtest-2026-12-29/integrated-pool-action-3y.md`（批次 61 三层选股漏斗 + 90 行业动态轮动与 V0/V3/V4/V5 联合回测）

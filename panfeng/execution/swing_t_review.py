@@ -104,6 +104,8 @@ def probe_slippage_disclosure(
 def disclose_probe_drift(
     probe_marks: Mapping[str, Mapping[str, Decimal]],
     close_bars: Mapping[str, Decimal],
+    *,
+    close_calibers: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Disclose held symbols' probe-slot prices against the session close.
 
@@ -114,30 +116,34 @@ def disclose_probe_drift(
     floor.  Sign convention matches :func:`probe_slippage_disclosure`:
     ``diff = probe - close`` (positive = the slot price sat above the close).
 
-    Caliber note: minute bars are raw prices; the fresh daily bar of the
-    trade date carries the forward-adjusted close whose factor is 1 on the
-    latest trade date, so same-day comparisons stay in one caliber.  A symbol
-    without a close mark is skipped — no drift is invented for it.
+    Caliber note: minute bars are raw prices; callers should supply raw closes
+    (``minute_raw_close`` or ``adjust='none'`` ``daily_raw_close``) whenever
+    available and avoid historical forward-adjusted closes.  When
+    ``close_calibers`` is provided, each emitted row records its
+    ``close_caliber`` provenance.  A symbol without a close mark is skipped —
+    no drift is invented for it.
     """
     rows: list[dict[str, Any]] = []
     for symbol in sorted(probe_marks):
         close_price = close_bars.get(symbol)
         if close_price is None or close_price <= 0:
             continue
+        caliber = close_calibers.get(symbol) if close_calibers is not None else None
         for probe_at in PROBE_SESSION_TIMES:
             probe_price = probe_marks[symbol].get(probe_at)
             if probe_price is None or probe_price <= 0:
                 continue
             diff = probe_price - close_price
             diff_pct = (diff / close_price) * Decimal("100")
-            rows.append(
-                {
-                    "symbol": symbol,
-                    "probe_at": probe_at,
-                    "probe_price": format(probe_price, "f"),
-                    "close_price": format(close_price, "f"),
-                    "diff": format(diff, "f"),
-                    "diff_pct": f"{diff_pct:.4f}",
-                }
-            )
+            row: dict[str, Any] = {
+                "symbol": symbol,
+                "probe_at": probe_at,
+                "probe_price": format(probe_price, "f"),
+                "close_price": format(close_price, "f"),
+                "diff": format(diff, "f"),
+                "diff_pct": f"{diff_pct:.4f}",
+            }
+            if caliber is not None:
+                row["close_caliber"] = caliber
+            rows.append(row)
     return rows
