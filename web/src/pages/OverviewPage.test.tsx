@@ -193,5 +193,67 @@ describe("OverviewPage", () => {
     expect(await screen.findByText("运行轮次")).toBeInTheDocument();
     expect(screen.getByText("preopen")).toBeInTheDocument();
     expect(screen.getByText("885430.TI")).toBeInTheDocument();
+    expect(screen.getByText("查看快照 →")).toBeInTheDocument();
+    expect(screen.getByText("查看模拟盘 →")).toBeInTheDocument();
+    expect(
+      screen.queryByText("…/2026-12-28-paper/paper_round.json"),
+    ).toBeNull();
+  });
+
+  it("shows Beijing run clock and gate trustworthiness metrics", async () => {
+    server.use(
+      http.get("*/api/v1/decisions/latest", () =>
+        HttpResponse.json({
+          ...decisionDetail,
+          data_integrity: {
+            source_gates: {
+              "v2-point-in-time-source:2026-12-29:intraday": {
+                status: "available",
+                allowed: true,
+                data_date: "2026-12-29",
+                last_success_at: "2026-12-29T06:46:05.290666+00:00",
+                evidence_refs: ["ev-1", "ev-2"],
+                error_refs: [],
+                source_identity: [
+                  "hithink:hithink-finance:forward",
+                  "hithink:hithink-finance:none",
+                ],
+                reason:
+                  "point-in-time source observations and facts are available",
+              },
+            },
+          },
+        }),
+      ),
+      http.get("*/api/v2/ops/today-runs", () =>
+        HttpResponse.json({
+          date: "2026-12-29",
+          runs: [
+            {
+              run_id: "2026-12-29-intraday-20261229T064822000000Z",
+              kind: "intraday",
+              status: "ready",
+              final_actions: 0,
+              artifact:
+                "data/reports/v2/2026-12-29-intraday-20261229T064822000000Z/report.json",
+            },
+          ],
+        }),
+      ),
+    );
+    renderPage({ route: "/", path: "/", element: <OverviewPage /> });
+
+    expect(await screen.findByText("截日 2026-12-29")).toBeInTheDocument();
+    expect(screen.getByText("更新 14:46")).toBeInTheDocument();
+    expect(screen.getByText("证据 2 条")).toBeInTheDocument();
+    expect(screen.getByText("0 报错")).toBeInTheDocument();
+    expect(
+      screen.getByText("来源：同花顺（前复权） / 同花顺（不复权）"),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("14:48")).toBeInTheDocument();
+    expect(screen.getByText("查看快照 →")).toBeInTheDocument();
+    expect(
+      screen.getByText("时点数据源与行情事实校验通过"),
+    ).toBeInTheDocument();
   });
 });

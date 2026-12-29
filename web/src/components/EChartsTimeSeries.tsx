@@ -37,20 +37,21 @@ echarts.use([
 export type TimeSeriesView = "candlestick" | "intraday";
 
 const SERIES = [
-  { key: "price", label: "收盘", color: "#e3523f" },
-  { key: "vwap", label: "VWAP", color: "#e3a329" },
-  { key: "ma5", label: "MA5", color: "#2d7568" },
-  { key: "ma20", label: "MA20", color: "#8a78a8" },
+  { key: "price", label: "收盘", color: "#dc2626" },
+  { key: "vwap", label: "VWAP", color: "#d97706" },
+  { key: "ma5", label: "MA5", color: "#2563eb" },
+  { key: "ma20", label: "MA20", color: "#7c3aed" },
 ] as const;
 
 const PALETTE = {
-  up: "#d95842",
-  upText: "#b93f2c",
-  down: "#2d7568",
-  ink: "#17252a",
-  muted: "#566059",
-  line: "#dfe4e0",
-  grid: "#ecece7",
+  up: "#dc2626",
+  upText: "#b91c1c",
+  down: "#15803d",
+  ink: "#0f172a",
+  muted: "#475569",
+  line: "#cbd5e1",
+  grid: "#edf2f7",
+  brand: "#1d4ed8",
 };
 
 function numberOrNull(value: unknown): number | null {
@@ -125,10 +126,10 @@ function buildOption(
         ? {
             silent: true,
             symbol: "none",
-            lineStyle: { color: PALETTE.down, type: "dashed" as const },
+            lineStyle: { color: "#64748b", type: "dashed" as const },
             label: {
               color: PALETTE.upText,
-              backgroundColor: "#f4f3ef",
+              backgroundColor: "#f8fafc",
               padding: [2, 4],
               formatter: "{b}",
             },
@@ -172,9 +173,9 @@ function buildOption(
     tooltip: {
       trigger: "axis",
       axisPointer: { type: "cross" },
-      backgroundColor: "rgba(23, 37, 42, 0.96)",
+      backgroundColor: "rgba(15, 23, 42, 0.96)",
       borderWidth: 0,
-      textStyle: { color: "#f8f6ef", fontSize: 11 },
+      textStyle: { color: "#f8fafc", fontSize: 11 },
       formatter: (params: unknown) => {
         const items = Array.isArray(params) ? params : [params];
         const first = items[0] as { dataIndex?: number } | undefined;
@@ -262,9 +263,9 @@ function buildOption(
         bottom: 0,
         height: 14,
         borderColor: "transparent",
-        backgroundColor: "#f0f1ed",
-        fillerColor: "rgba(45, 117, 104, 0.12)",
-        handleStyle: { color: PALETTE.down },
+        backgroundColor: "#f1f5f9",
+        fillerColor: "rgba(29, 78, 216, 0.12)",
+        handleStyle: { color: PALETTE.brand },
         textStyle: { fontSize: 8, color: PALETTE.muted },
       },
     ],

@@ -31,21 +31,32 @@ export function EChartsLine({
       grid: { left: 56, right: 16, top: 16, bottom: 40 },
       tooltip: {
         trigger: "axis",
+        backgroundColor: "rgba(15, 23, 42, 0.96)",
+        borderWidth: 0,
+        textStyle: { color: "#f8fafc", fontSize: 12 },
         valueFormatter: (value: unknown) =>
           typeof value === "number" ? value.toFixed(2) : "—",
       },
       xAxis: {
         type: "category",
         data: points.map(([label]) => formatDate(label)),
-        axisLabel: { fontSize: 10 },
+        axisLine: { lineStyle: { color: "#cbd5e1" } },
+        axisLabel: { color: "#475569", fontSize: 10 },
       },
-      yAxis: { type: "value", scale: true },
+      yAxis: {
+        type: "value",
+        scale: true,
+        axisLabel: { color: "#475569", fontSize: 10 },
+        splitLine: { lineStyle: { color: "#edf2f7" } },
+      },
       series: [
         {
           type: "line",
           showSymbol: false,
           data: points.map(([, value]) => value),
-          lineStyle: { width: 1.5 },
+          lineStyle: { width: 2, color: "#1d4ed8" },
+          itemStyle: { color: "#1d4ed8" },
+          areaStyle: { color: "rgba(29, 78, 216, 0.08)" },
         },
       ],
     });

@@ -53,6 +53,7 @@ export const VALUE_LABELS: Record<string, string> = {
   trend: "趋势",
   range: "震荡",
   weak: "弱势",
+  mixed: "基准分叉",
   risk_on: "风险偏好",
   risk_off: "风险规避",
   neutral: "中性",
@@ -243,6 +244,17 @@ export const VALUE_LABELS: Record<string, string> = {
   required_action_levels_missing: "缺动作价格位",
   confirmation_bias: "确认偏误",
   recency_bias: "近因偏差",
+  fomo_risk: "追高风险",
+  suspected: "疑似",
+  price_extended_no_chase: "涨幅偏大禁追",
+  sector_not_retreat: "板块未退潮",
+  execution_plan_pending: "执行计划待确认",
+  "point-in-time source observations and facts are available":
+    "时点数据源与行情事实校验通过",
+  "chasing an extended price has asymmetric downside":
+    "价格已大幅偏离支撑位，此时追高盈亏比明显不利。",
+  "recent acceleration is mean-reverting evidence, not continuation proof":
+    "短期急涨更可能是脉冲透支，不等同于趋势延续的确认信号。",
   conflicting_evidence_present: "证据冲突",
   missing_core_evidence: "缺核心证据",
   unknown_no_rule_matched: "无匹配规则",
@@ -299,8 +311,28 @@ export const VALUE_LABELS: Record<string, string> = {
   stage_low_reversal: "阶段低点反转",
   ma20_reclaim_shrink: "MA20 收复缩量",
   pullback_volume_ok: "回踩量能正常",
+  pullback_volume_shrinking: "缩量回踩",
   reclaim_volume_ok: "收复量能正常",
   reclaim_volume_normal: "平量收复",
+  reclaim_volume_heavy: "放量收复",
+  reclaim_volume_light: "缩量收复",
+  breakout: "突破起算",
+  squeeze: "缩口挤压",
+  expanding: "开口扩张",
+  synchronized: "同步共振",
+  above: "位于上方",
+  below: "位于下方",
+  inside: "位于区间内",
+  testing: "测试中",
+  broken: "已跌破",
+  main: "主板",
+  chinext: "创业板",
+  star: "科创板",
+  bse: "北交所",
+  volume: "量能",
+  stop_inside_a_limit_move: "止损位于单日跌停幅度内",
+  t1_locked_blocks_same_day_stop: "T+1 锁仓阻断当日止损",
+  limit_run_consumes_budget: "连续跌停将耗尽风险预算",
   dense_zone: "筹码密集区",
   ma5_ma20: "MA5/MA20",
   platform_prior_high: "平台前高",
@@ -588,6 +620,13 @@ export function labelOf(value: string): string {
     const matched = pattern.exec(value);
     if (matched) return format(matched);
   }
+  const kvMatched = /^([a-z0-9_]+)=([a-z0-9_]+)$/.exec(value);
+  if (kvMatched) {
+    const [, rawKey, rawVal] = kvMatched;
+    if (VALUE_LABELS[rawKey] || VALUE_LABELS[rawVal]) {
+      return `${labelOf(rawKey)}：${labelOf(rawVal)}`;
+    }
+  }
   return value;
 }
 
@@ -613,234 +652,282 @@ export function keyOf(value: string): string {
 }
 
 /**
- * 阶段标签的中文说明（鼠标悬停 Tooltip 文案）。
+ * 阶段标签的简明中文说明（鼠标悬停 Tooltip 文案）。
  *
- * 文案对齐判定口径（`panfeng/regime/sector_stage.py` 的 `classify_sector_stage`、
- * `panfeng/regime/structure.py`）：只描述「系统为何贴这个标签」，不夸大、不暗示
- * 买卖建议。未命中的 stage 返回 undefined，调用方据此决定不显示 Tooltip。
+ * 只用交易者能直接理解的语言解释“系统为什么贴这个标签”，
+ * 不暴露内部文件名、行号或开发变更日志，也不暗示买卖建议。
  */
 export const STAGE_EXPLANATIONS: Record<string, string> = {
-  // ── 板块层（判据：panfeng/regime/sector_stage.py:34-42，只看 close/ma5/ma20/RS(+RSI14)）──
+  // ── 大盘风险状态 ──
+  risk_on:
+    "风险偏好：整体环境偏暖，允许按规则寻找形态清晰的候选；仍须逐只核对盘中证据与止损位置。",
+  risk_off:
+    "风险规避：整体环境偏冷，系统收紧开仓条件，优先控制回撤和已有持仓风险。",
+  neutral: "中性：多空力量均衡，没有明显的整体顺风或逆风，以观察和精选为主。",
+
+  // ── 板块阶段 ──
   retreat:
-    "退潮（均线口径）：收盘价 < MA20 且 MA5 ≤ MA20，或无任何规则命中时的兜底（sector_stage.py:36,42）。⚠️ 滞后指标：板块当天放量上涨、只要收盘仍在 MA20 下方就仍判退潮；它说的是「还没修复到均线上方」，不是「今天在跌」。",
-  breakdown:
-    "破位：跌破失效位 / 关键支撑，或结构被破坏（regime/structure.py 结构规则顺位 1）。",
+    "退潮（均线口径）：板块收盘价低于 MA20 且 MA5 ≤ MA20，或暂无更强信号。属于滞后指标：即使板块当天放量反弹，只要收盘还没回到 MA20 上方，仍会显示退潮。",
+  breakdown: "破位：跌破关键支撑位或失效位，原有上涨/震荡结构遭到破坏。",
   pre_launch:
-    "启动前：MA5 > MA20 且相对强度 ≥ 0（且收盘价尚未站上 MA20），sector_stage.py:40。确定性弱于右侧确认。",
+    "启动前：短期均线 MA5 已上穿 MA20 且相对强度不弱，但收盘价尚未站稳 MA20，确定性弱于右侧确认。",
   right_side_confirmed:
-    "右侧确认：收盘价 > MA20 且 MA5 > MA20 且相对强度 > 0（sector_stage.py:38）。⚠️ 不看成交量、不看 MA60、相对强度门槛只是 >0；可能是下跌途中的反弹修复，不等于主升浪。",
+    "右侧确认：收盘价与 MA5 均在 MA20 上方，且相对强度为正。该判据不看成交量和 MA60，有时可能是下跌途中的反弹修复，不一定等于主升浪。",
   acceleration_climax:
-    "加速高潮：较 MA20 偏离 ≥ 10% 或 RSI14 ≥ 80（sector_stage.py:34）。最先判定、优先级最高。过热 ≠ 见顶，只是追进去性价比差。",
-  rotation: "轮动：市场风格切换，资金在板块间流动，没有单一主线持续主导。",
-  repair_watch: "修复观察：板块经历下跌后尝试修复，形态尚未确认，列入观察。",
+    "加速高潮：板块偏离 MA20 过大或 RSI14 进入高位过热区间。过热不代表立刻见顶，但此时追高的性价比明显下降。",
+  rotation: "轮动：市场风格在板块间快速切换，没有单一主线持续领涨。",
+  repair_watch:
+    "修复观察：板块经历回调后开始企稳修复，但形态尚未完全确认，先保持观察。",
   unclassified:
-    "未分类：无任何板块阶段信号落入此桶（内部兜底，正常不应出现）。",
+    "未分类：当前信号未落入既定板块阶段分类，建议查看数据详情确认。",
   unavailable:
-    "不可用：板块数据缺失或不足，无法判定阶段（sector_stage.py:12-24 fail-closed 兜底）。",
+    "不可用：板块行情数据缺失或样本不足，系统按保守原则不做阶段判定。",
 
-  // ── 市场层（判据：panfeng/regime/market_regime.py:20-24、automation/v2_decision.py:138-190）──
+  // ── 市场均线状态 ──
   trend:
-    "趋势（均线排列）：收盘价 > MA20 且 MA20 > MA60（market_regime.py:20-24）。⚠️ 不是涨跌判断；另外「收盘 > MA20 但 MA20 < MA60」会落到震荡而不是趋势。",
+    "趋势（均线排列）：基准指数收盘价 > MA20 且 MA20 > MA60。描述中期均线结构，不是当天涨跌；收盘站上 MA20 但 MA20 仍在 MA60 下方时判为震荡。",
   range:
-    "震荡（均线排列）：不满足趋势也不满足弱势的中间档（market_regime.py:20-24），例如收盘 > MA20 但 MA20 < MA60。",
-  weak: "弱势（均线排列）：收盘价 < MA20 且 MA20 < MA60（market_regime.py:20-24）。指数当天上涨仍可能是弱势 —— 它描述均线排列，不是当日涨跌。",
+    "震荡（均线排列）：既不满足多头趋势也不满足弱势空头排列的中间状态，例如指数站上 MA20 但 MA20 仍在 MA60 下方。",
+  weak: "弱势（均线排列）：基准指数收盘价 < MA20 且 MA20 < MA60。它描述均线排列，不是当日涨跌——大盘当天上涨时仍可能显示弱势。",
   mixed:
-    "基准分叉：同一决策包内不同基准（沪指/深指/创业板/科创）给出不同状态，v2_decision.py:138-190 汇总为 mixed 并给出 by_benchmark。属正常世界状态，不是数据故障。",
+    "基准分叉：沪指、深指、创业板或科创等不同基准指数处于不同状态，属于正常的市场分化现象，并非数据故障。",
   conflict:
-    "冲突：同一基准出现多个不同 regime，才报 conflict（v2_decision.py:138-190）；与跨基准的 mixed 不同。",
+    "冲突：同一基准指数出现了彼此矛盾的状态判定，需要进一步核对原始数据。",
 
-  // ── 个股结构层（判据：panfeng/regime/structure.py:102-155，先命中先返回，与板块无关）──
+  // ── 个股结构阶段 ──
   trend_extension:
-    "趋势延伸：MA5 > MA20 > MA60 且收盘 > MA5、三线斜率全向上（structure.py）。",
+    "趋势延伸：MA5 > MA20 > MA60 多头排列，收盘价在 MA5 上方且三线同步向上。",
   trend_pullback:
-    "趋势内回踩：MA5 > MA20 > MA60、MA20 < 收盘 ≤ MA5、三线斜率全向上（structure.py，2026-11-11 补的规则空洞）。",
+    "趋势内回踩：均线多头排列且三线向上，股价回落到 MA20 与 MA5 之间进行蓄势整理。",
   trend_reclaim:
-    "趋势收复：价格从下方上穿均线，但 MA60 仍走平 / 向下（structure.py）。",
+    "趋势收复：股价从下方重新站回短期均线，但 MA60 仍走平或略向下。",
   prelaunch_turn:
-    "启动前转向：短期均线转角向上，价格仍在 MA20 / MA60 下方（structure.py）。",
-  compression_turn:
-    "压缩转向：均线收敛后再度转向，MA60 斜率减速（structure.py）。",
+    "启动前转向：短期均线开始拐头向上，但股价仍位于 MA20 / MA60 下方。",
+  compression_turn: "压缩转向：均线高度收敛后出现向上拐点，MA60 下行斜率趋缓。",
   base_building:
-    "底部构筑：价格守住走平的 MA20，但长均线仍向下（structure.py）。",
-  downtrend: "下降趋势：MA5/MA20/MA60 空头排列、三线向下（structure.py）。",
-  unknown:
-    "未分类（个股结构）：没有规则命中；正常不应出现，出现即规则缺口（structure.py 兜底）。",
+    "底部构筑：股价守住走平的 MA20 附近反复震荡，但长期均线尚未走平。",
+  downtrend: "下降趋势：MA5 / MA20 / MA60 呈现空头排列且三线同步向下。",
+  unknown: "未分类：当前未命中任何已知结构规则，系统保持保守处理。",
 
-  // ── 形态层（判据：panfeng/strategies/setup_evaluator.py:173-189 SETUP_STRUCTURE_MAP）──
+  // ── 入场形态分类 ──
   reversal_starter:
-    "反转试仓：压缩 / 启动前转向对应的入场检查（setup_evaluator.py SETUP_SPECS）。",
-  ma_pullback_confirm:
-    "MA 回踩确认：多头回踩的入场检查；trend_pullback 于 2026-11-11 路由到此（setup_evaluator.py:173-189）。",
+    "反转试仓：针对底部转向或启动前标的的小仓位观察与试错检查。",
+  ma_pullback_confirm: "MA 回踩确认：多头趋势回踩均线支撑后的企稳入场检查。",
   ma20_support_reclaim:
-    "MA20 支撑收复：底部构筑对应的入场检查（setup_evaluator.py SETUP_STRUCTURE_MAP）。",
+    "MA20 支撑收复：底部构筑阶段重新站稳 MA20 后的入场检查。",
   trend_reclaim_vwap:
-    "趋势收复 VWAP：趋势收复对应的入场检查（setup_evaluator.py SETUP_STRUCTURE_MAP）。",
-  breakout_follow:
-    "突破跟随：趋势延伸对应的入场检查（setup_evaluator.py SETUP_STRUCTURE_MAP）。",
+    "趋势收复 VWAP：趋势收复阶段结合分时均价站稳情况的入场检查。",
+  breakout_follow: "突破跟随：趋势延伸阶段对突破有效性及量能的确认检查。",
   watch_or_reject:
-    "观察或剔除：下跌 / 破位的默认出口；必选与辅助条件皆空，只保留两条否决规则（setup_evaluator.py:164-166）。",
-  temporary_exit_watch:
-    "临时离场观察：临时离场后的观察出口（setup_evaluator.py）。",
+    "观察或剔除：处于下跌或破位阶段的默认出口，暂不评估主动买入条件。",
+  temporary_exit_watch: "临时离场观察：触发阶段性避险减仓后进入观察跟踪状态。",
 
-  // ── 结论层 ──
-  watch_only: "仅观察：未达到进场确认，今天不产生可执行动作（候选最终分类）。",
-  confirmed_entry:
-    "确认进场：核心形态条件通过、可进入执行计划（候选最终分类）。",
-  starter_only: "仅试仓：只允许小仓试探，不等同于完整建仓。",
+  // ── 候选结论 ──
+  watch_only: "仅观察：尚未满足全部进场条件，今天不生成可执行买入动作。",
+  confirmed_entry: "确认进场：核心形态与必选条件已通过，可进入执行计划评估。",
+  starter_only: "仅试仓：只允许极小仓位试探，不等同于完整建仓。",
 };
 
 /**
- * 账户字段的中文说明（鼠标悬停 Tooltip 文案）。
+ * 字段与指标的简明中文说明（鼠标悬停 Tooltip 文案）。
  *
- * 口径对齐 `panfeng/portfolio/account.py`、`execution/orders.py`、`automation/v2_pipeline.py`
- * 里对 `risk_budget` 的定义与用法：`risk_budget` 是「单笔最大可承受亏损额（元）」，
- * 系统按「价格到失效位的距离」反推单笔可买股数
- * （可买手数 = floor(risk_budget ÷ 每股最大亏损 ÷ 每手股数)）；
- * `used_risk_budget` 是已承担的风险敞口，剩余可动用 = risk_budget − used_risk_budget。
+ * 保持专业口径准确，去掉内部代码路径、行号与开发备注。
  */
 export const FIELD_EXPLANATIONS: Record<string, string> = {
-  // ── A 市场层 ──
+  // ── 市场与板块 ──
   market_state:
-    "市场状态：大盘中期均线排列的三档分类（regime/market_regime.py:20-24），不是当日涨跌判断。当前工件只有 status + trade_date，无收盘价 / MA20 / MA60，因此只能复核标签、不能复核数字。",
+    "市场状态：基于大盘中期均线排列（收盘 / MA20 / MA60）的三档分类，反映趋势环境而非当天涨跌。",
   market_regime:
-    "市场环境：同 market_state。trend = 收盘 > MA20 且 MA20 > MA60；weak = 收盘 < MA20 且 MA20 < MA60；其余 range（market_regime.py:20-24）。",
+    "市场环境：趋势 = 收盘 > MA20 > MA60；弱势 = 收盘 < MA20 < MA60；其余为震荡。",
   market_benchmark:
-    "判定市场状态所用的基准指数（automation/signal_input.py 的 market_benchmark_for()）：创业板→399006.SZ、科创→000688.SH、深市→399001.SZ、其余→000001.SH。同一决策包内不同票可能挂不同基准。",
+    "判定大盘状态时所参考的对应指数（创业板指 / 科创50 / 深证成指 / 上证指数）。",
   by_benchmark:
-    "各基准各自的市场状态（automation/v2_decision.py:138-190）。沪指 weak + 创业板 range 是正常世界状态；只有同基准出现多个 regime 才报 conflict。",
-
-  // ── B 板块层 ──
+    "各主要基准指数各自所处的状态。不同指数出现分化属于正常现象，仅同指数自相矛盾时才报冲突。",
   sector_state:
-    "板块状态：{板块代码: 阶段词} 的字典。阶段词只描述均线排列，不含当日涨幅 / 量能；要看修复进度需配合 sector_day_change_pct 等量（automation/v2_decision.py 的 _aggregate_sector_state）。",
+    "板块状态：反映各所属板块的均线阶段；建议结合当日涨跌幅和量比一起判断是否正在反攻修复。",
   sector_stage:
-    "板块阶段：见悬停说明。只看 close / MA5 / MA20 / 相对强度(+RSI14)（regime/sector_stage.py:34-42），滞后于当日涨跌。",
+    "板块阶段：只依据收盘价、MA5、MA20 和相对强度计算，相比当日盘面涨跌会有一定滞后。",
   sector_day_change_pct:
-    "板块当日涨跌幅（%）：板块指数相对上一交易日收盘的变化。与 retreat 并排看才能识别「跌了很久、今天反攻」（signal_input.py 的 _sector_strength_observation，2026-11-28 新增观测字段，不参与任何 gate）。",
+    "板块当日涨跌幅（%）：配合滞后的阶段标签一起看，可以识别「前期退潮、今天开始反攻」的情况。",
   sector_volume_ratio_5:
-    "板块量比：今日成交量 ÷ 近 5 日均量。>1 放量、<1 缩量；反攻要带量才算数。观测字段，不单独否决。",
+    "板块量比：当日成交量 ÷ 近 5 日均量。大于 1 为放量，小于 1 为缩量。",
   sector_above_ma5:
-    "板块是否站上 MA5：短期均线修复进度，配合 retreat 一起读。观测字段，不参与 gate。",
+    "板块指数收盘价是否站上 MA5 短期均线，用于观察短期修复进度。",
   sector_distance_ma5_pct:
-    "板块现价距 MA5 的百分比偏离；正值在均线上方。观测字段，不参与 gate。",
+    "板块收盘价偏离 MA5 的百分比；正值表示在均线上方，负值表示在均线下方。",
   sector_sync_status:
-    "板块同步状态：个股与板块方向是否一致（evaluate_sector_sync）。unknown = 没抓到探针的证据缺口，不是「不同步」；两种含义已于 2026-11-28 拆开到 sync_evidence.status。",
+    "板块同步状态：个股与所属板块方向是否一致。若显示「未判定」，通常是因为没抓到盘中探针数据，不等于不同步。",
   sync_evidence:
-    "板块同步取证可得性（v2_decision.py 的 _aggregate_sector_state）：available / partial / unavailable。partial 会列出具体缺哪个板块的探针代码。",
+    "板块同步校验所需盘中数据的获取完整度（可用 / 部分可用 / 不可用）。",
 
-  // ── C 个股结构层 ──
+  // ── 结构、形态与条件 ──
   structure_stage:
-    "个股结构阶段：回答「这只票自己长什么样」，与板块无关（regime/structure.py:102-155，先命中先返回）。所以「结构 trend_pullback（还行）+ 板块 retreat（不行）」不是矛盾，是漏斗的两层。",
-  structure_rule: "命中的具体结构规则名（见 structure.py 判定顺位）。",
-  structure_transition:
-    "结构迁移：上一阶段 → 当前阶段，按 transition_history 顺序记录。",
-
-  // ── D 形态与结论层 ──
-  setup_type:
-    "形态类型：走哪套入场条件检查，由结构路由而来（strategies/setup_evaluator.py:173-189 的 SETUP_STRUCTURE_MAP，唯一真源）。",
+    "个股结构阶段：只看个股自身均线排列与斜率，与所属板块强弱互不影响。",
+  structure_rule: "命中的具体结构分类规则。",
+  structure_transition: "结构阶段从上一状态切换到当前状态的记录。",
+  setup_type: "形态类型：决定该标的走哪一套入场条件检查标准。",
   setup_evaluation:
-    "形态评估结果：包含必选 / 辅助 / 否决规则清单，以及每条条件的实际状态。规则清单 ≠ 已触发事件。",
+    "形态评估结果：同时展示该形态声明的规则清单以及每条条件的实际检查结果。",
   required:
-    "必选条件清单：必须具备的条件名。这是声明清单，不是执行结果；实际通过 / 失败看 conditions[].state。",
-  supporting:
-    "辅助条件清单：加分项、不单独否决。同一条件在不同形态里 required 不同（如 volume_confirms 在 MA_PULLBACK_CONFIRM 是辅助、在 BREAKOUT_FOLLOW 是必选）。",
-  veto: "否决规则清单（触发即拦）：这是声明的规则清单，不代表已触发。只有 features[field] is True 才写入 reason_codes 的 veto:*（setup_evaluator.py:289-291）。",
+    "必选条件清单：这是规则要求具备的条件列表，具体是否通过请看上方每条条件的状态。",
+  supporting: "辅助条件清单：属于加分项，不单独否决候选。",
+  veto: "否决规则清单（声明）：列出该形态下一旦触发就会拦截进场的规则，不代表已经触发；真正触发的会列在「已触发否决」中。",
   conditions:
-    "条件明细：每条条件的实际状态，state ∈ passed / failed / unknown / missing，required 标必选 / 可选，reason_code 形如 condition_failed:<name> 或 condition_unknown:<name>。",
-  classification:
-    "最终分类：watch_only / confirmed_entry 等。resolved_classification 与 classification 实测恒等，界面不并列显示（P4 字段只出现一次）。",
+    "条件检查明细：状态分为「通过 / 失败 / 未取证 / 缺失」，其中「未取证」代表缺乏数据，不等同于条件失败。",
+  classification: "该候选的最终分类结论（如仅观察 / 确认进场）。",
   reason_codes:
-    "判定理由码：condition_failed:* = 条件确实没过（正常结果）；condition_unknown:* = 条件的输入证据缺失、无法判定（setup_evaluator.py:283-284，不是否决）；missing_required:* = 必选字段没取到值（setup_evaluator.py:286-288）；veto:* = 否决规则已触发。",
+    "判定理由码：条件未满足代表实际未通过；条件未取证（condition_unknown）代表缺少输入数据，不能直接当成否定结论；已触发否决代表命中拦截规则。",
 
-  // 分时探针字段：fail-closed 时整组为字符串 "unknown"
-  // （signal_input.py:2509-2517），下面四字段与两条未知条件因此同时出现。
+  // ── 盘中探针相关 ──
   intraday_vwap:
-    "分时均价（当日 VWAP）：双源盘中探针都抓到且差异 ≤0.15% 才落值；抓不到就填 unknown（signal_input.py:2509-2517、2547-2555），此时形态评估按缺必需字段处理。",
+    "分时均价（当日 VWAP）：需双源盘中探针校验一致才落值；未取到时标记为 unknown，不猜数值。",
   last_above_intraday_vwap:
-    "现价是否在分时均价上方：双源盘中探针必须都给出同一个布尔值；unknown = 没抓到探针，不是「在均价下方」（signal_input.py:2556-2564）。",
+    "现价是否在分时均价上方：探针缺失时会标记为 unknown，不能读成「在均价下方」。",
   new_low_15m:
-    "15 分钟新低：近 15 分钟是否创出低点。unknown = 分时探针没抓到（signal_input.py:2557、2563），不能当成「没有新低」。",
+    "近 15 分钟是否创出盘中新低：探针缺失时标记为 unknown，不能读成「没有新低」。",
   new_low_30m:
-    "30 分钟新低：近 30 分钟是否创出低点。unknown = 分时探针没抓到（signal_input.py:2558、2563），不能当成「没有新低」。",
+    "近 30 分钟是否创出盘中新低：探针缺失时标记为 unknown，不能读成「没有新低」。",
   intraday_not_making_new_low:
-    "条件「盘中未创新低」：仅当 15m 与 30m 新低两个值都取到时才能判定（setup_evaluator.py:731-737）。两者皆 unknown → 条件状态 unknown，不是失败、也不是通过。",
+    "盘中未创新低：需同时取得 15 分钟与 30 分钟探针结果才能判定；数据缺失时显示未取证。",
   reclaimed_vwap:
-    "条件「收复分时均价」：需要现价在分时均价上方的布尔值（setup_evaluator.py:738-742、914-917）。探针缺失时该布尔为 unknown → 条件未取证，不能读成「没站上」。",
+    "收复分时均价：需要现价在分时均价上方的探针结果。数据缺失时显示未取证，不能读成「没有站上」。",
   sector_sync:
-    "板块同步：个股与板块指数、以及至少一只核心股方向一致才为 true（evaluate_sector_sync）。unknown = 探针没抓到，不是「不同步」。",
+    "板块同步：个股与板块指数方向一致。若探针数据缺失，会显示未取证而非不同步。",
   market_tailwind:
-    "市场顺风：基准指数的市场方向为 tailwind（market_benchmark_for 按板块分派基准）。weak / range 下这条必选条件会 failed；MA_PULLBACK_CONFIRM 不检查它。",
+    "市场顺风：对应基准指数处于顺风趋势环境。在震荡或弱势市场下，依赖顺风的形态可能无法通过。",
 
-  // ── E 价位层 ──
-  current_price: "现价：决策生成时的价格快照，盘中轮是盘中价，不是收盘价。",
+  // ── 价格与风控 ──
+  current_price: "现价：决策生成时刻采集到的价格快照，盘中轮次为盘中价。",
   entry_band:
-    "进场带：允许进场的价格区间（low ~ high）。现价落在带内才算位置合适。",
-  trigger_price:
-    "触发价：越过这条才激活入场，常等于 MA5 或平台位（setup_evaluation.trigger_price）。",
-  pressure: "压力位：上方阻力，来自 platform_prior_high 等。",
+    "进场带：允许考虑进场的合理价格区间，现价落入区间内才符合位置要求。",
+  trigger_price: "触发价：股价有效突破或站上该价位时才满足触发条件。",
+  pressure: "压力位：上方主要阻力参考位置（如平台前高）。",
   invalidation:
-    "失效位（与 invalidation_price 同义，界面只显示一次）：跌破即逻辑失效。它是风控基准——按「买入价到失效位的距离」反推单笔可买股数。",
-  invalidation_price: "失效位：同 invalidation，恒等字段，见其说明。",
-  chase_forbidden_above:
-    "禁追线：高于此价不许追，防追高；超延展时的小仓试错同样受此限。",
-  atr: "ATR：平均真实波幅（金额）。",
-  atr_pct: "ATR 占价比：2% ≈ 日均波动 2 元/百元。止损宽度要与此匹配。",
-
-  // ── F 风险层 ──
+    "失效位：跌破即代表买入逻辑失效的风控参考线，系统按买入价到失效位的距离反推可买股数。",
+  invalidation_price: "失效位：跌破即代表买入逻辑失效的风控参考线。",
+  chase_forbidden_above: "禁追上限：高于该价位禁止追高，以控制入场盈亏比。",
+  atr: "ATR（平均真实波幅）：衡量近期日均波动金额，用于参考止损宽度。",
+  atr_pct: "ATR 占股价百分比：例如 2% 表示日均价格波动约占股价的 2%。",
   risk_overlay:
-    "风险覆盖：风险层给动作打的补丁（risk_overlay.overlay）。hard_veto=true 才是一票否决；overlay 值如 divergence_warning 只是告警。",
-  overlay: "风险覆盖类型：见 risk_overlay。",
-  hard_veto:
-    "硬否决标记：为 true 才是真正的一票否决；false 时上方列的规则只是告警。",
+    "风险覆盖：风控层对原动作进行的降级或拦截提示；仅硬否决为强制拦截。",
+  overlay: "风险覆盖类别：如背离预警、高量滞涨或加速风险等。",
+  hard_veto: "硬否决：为「是」时表示强制一票否决；为「否」时仅作为降级或提示。",
   action_before:
-    "风险层处理前的动作。与 action_after 不同 = 风险层降级了动作，这个变化比结论本身重要。",
-  action_after: "风险层处理后的动作。见 action_before。",
-  top_structure: "顶部结构：是否出现顶部形态（布尔）。",
-  high_volume_stalling:
-    "高量滞涨：放量却不涨（布尔），量能来自 volume_ma5 对比。",
-  bearish_divergence: "顶背离：价格创新高但指标未创新高（布尔）。",
-  divergence_grade: "背离级别：early_warning 是预警级，不是确认。",
-  acceleration_risk: "加速风险：涨速过快。suspected = 疑似，不等于成立。",
-  no_chase: "禁追：本次不许追价（布尔）。",
+    "风险层处理前的原始动作；若与处理后不同，说明动作已被风控降级。",
+  action_after: "风险层处理后的最终动作。",
+  top_structure: "顶部结构：K 线是否出现明显的顶部反转形态。",
+  high_volume_stalling: "高量滞涨：成交量显著放大但股价滞涨，需警惕派发风险。",
+  bearish_divergence: "顶背离：股价创出新高但动量指标未能同步新高。",
+  divergence_grade: "背离级别：预警级仅作提示，不等同于趋势确认见顶。",
+  acceleration_risk: "加速风险：短期上涨斜率过快；疑似状态不等同于已经见顶。",
+  no_chase: "禁追：标记本次决策不允许追高买入。",
   missed_low_risk_entry:
-    "错失低风险入场：曾经有过好位置没进，用于复盘归因，不是批评。",
+    "错失低风险入场：记录历史上曾出现低风险买点但未参与，用于复盘归因。",
 
-  // ── G 资金层 ──
-  cash_available:
-    "可用现金：当前可用来下单的现金余额（模拟账户实测 100,000）。",
-  cash_reserved: "冻结现金：预留、不参与交易的现金（模拟账户实测 10,000）。",
+  // ── 账户与资金 ──
+  cash_available: "可用现金：当前可用于开仓或加仓的资金余额。",
+  cash_reserved: "冻结现金：已预留或被挂单占用的资金，暂不参与新交易。",
   risk_budget:
-    "单笔风险预算（元）：账户允许某一笔交易最多亏损的上限，结算时按最新权益 × 1% 重定。系统按「买入价到失效位的距离」反推可买股数。这不是仓位上限，是亏损上限。",
+    "单笔风险预算（元）：单笔交易允许承担的最大亏损上限（按权益比例计算）。系统按「买入价到失效位的距离」反推可买股数，这是亏损上限而非仓位上限。",
   total_risk_budget:
-    "总风险预算（元）：所有在场持仓合计风险敞口的上限（权益 × 3%），独立于单笔风险预算；结算时随权益重定。",
+    "总风险预算（元）：全部在场持仓合计允许承担的总风险上限，独立于单笔风险预算。",
   used_risk_budget:
-    "已用风险预算（元）：全部持仓按成本到止损距离合计承担的风险敞口；剩余 = 总风险预算 − 已用风险预算。",
+    "已用风险预算（元）：当前所有持仓按成本到止损位距离合计占用的风险敞口。",
   peak_equity:
-    "峰值权益：结算滚动记录的权益高点（只升不降）；当前权益自峰值回撤 10% 会触发可选的回撤熔断。",
-  drawdown_pct: "回撤：当前总权益相对峰值权益的下降百分比。",
+    "峰值权益：模拟盘结算以来记录的最高总权益（只升不降），用于计算当前回撤幅度。",
+  drawdown_pct: "回撤：当前总权益相对于历史峰值权益下降的百分比。",
   sellable_quantity:
-    "可卖数量：A 股 T+1，当日买入不可卖。sellable=0 时做 T 无意义。",
-  locked_quantity: "锁定数量：当日买入、次日才能卖的持仓。",
+    "可卖数量：受 A 股 T+1 规则限制，当日买入的股份次日才可卖出。",
+  locked_quantity: "锁定数量：当日新买入、需等到下一交易日才能卖出的股份。",
   budget_decisions:
-    "预算裁定清单：status=rejected 且 reason_codes=[action_has_no_budget_leg] 表示「本次动作本来就没有资金腿」，不是资金不够。",
-  total_equity: "总权益：账户总资产 = 可用现金 + 持仓市值。",
-  starting_cash: "起始现金：账户初始投入的本金。",
-  snapshot_at: "快照时间：该账户状态快照的采集时间。",
+    "预算裁定清单：若理由为「动作缺预算腿」，表示该动作本身无需动用资金，并非资金不足。",
+  total_equity: "总权益：账户总资产 = 可用现金 + 冻结现金 + 持仓最新市值。",
+  starting_cash: "起始现金：账户初始投入本金。",
+  snapshot_at: "快照时间：该条账户数据落盘的时间。",
   reconciliation_status:
-    "对账状态：账户账本与交易记录核对的结果（已对账 / 异常）。",
+    "对账状态：账户账本与成交明细核对后的结果（已对账或存在差异）。",
 
-  // ── H 数据质量层 ──
+  // ── 数据质量与研究指标 ──
   source_gates:
-    "数据门：每类数据源能不能用。status=available 才放行；conflict = 多源打架；其余一律阻断（fail-closed）。",
-  data_integrity: "完整性状态：ready 才出可执行结论；其余不出。",
-  evidence:
-    "证据条目：每条结论背后的证据。confidence 实测有 0.0 的（结构类），不是所有证据等权。",
-  confidence: "置信度：这条证据的可信程度，0.0 表示该证据不提供判别力。",
-  is_hard_constraint: "硬约束标记：为 true 表示这条证据不可协商。",
-  observations: "时点事实：每根 bar 的来源链，工程审计口径，不上主界面。",
-  reconciliation:
-    "对账：paper 账本与账本对得上（consistent=true）；不一致要人看。",
-  consistent: "一致标记：对账结果是否一致。",
+    "数据门：校验每类行情数据是否完整可靠。仅当状态为「可用」时才允许作为动作依据；冲突、过期或单源都会保守拦截。",
+  data_integrity:
+    "数据完整性：全部核心数据门通过时才为「就绪」，否则不出可执行动作。",
+  evidence: "证据条目：支撑结论的底层数据记录，不同类型证据的置信度权重不同。",
+  confidence:
+    "置信度：衡量该条证据的可信度；0 表示该条目不直接提供方向判别力。",
+  is_hard_constraint: "硬约束：为「是」表示不可跳过或妥协的条件。",
+  observations:
+    "时点事实：记录每根 K 线或报价的采集来源与复权方式，用于审计溯源。",
+  reconciliation: "对账结果：核验模拟盘账本资金与逐笔成交记录是否完全一致。",
+  consistent: "一致标记：账本与成交核对是否完全吻合。",
+  strategy_candidates:
+    "策略候选：当前冻结决策包中纳入评估并完成条件打标的标的列表。",
+  executable_actions:
+    "可执行动作：通过全部数据门、形态确认及风控校验后，真正允许执行的动作条数。",
+  conflict_gates:
+    "冲突数据门：不同数据源对同一标的给出明显不一致行情而被拦截的数据门数量。",
+  source_health: "数据源健康度：近期检查状态正常的数据源标的占总检查数的比例。",
+  paper_round: "最近模拟盘撮合：最近一次落盘的模拟盘交易轮次及账本对账结果。",
+  mfe_mean: "MFE（最大有利波动均值）：信号出现后观察窗口内平均最高浮盈幅度。",
+  mae_mean: "MAE（最大不利波动均值）：信号出现后观察窗口内平均最大浮亏幅度。",
+  win_rate_pct: "胜率：已完结样本中取得正收益的比例。",
+  wrong_exit_fraction: "错误退出率：触发止损离场后股价反而重新走强的比例。",
+  sold_too_early_fraction: "过早卖出率：离场后观察期内错失明显后续涨幅的比例。",
+  profit_factor: "盈亏比：总盈利金额除以总亏损金额，大于 1 表示总体正期望。",
+  auc_mean:
+    "AUC 均值：衡量模型对正负样本排序区分能力的指标，0.5 相当于随机猜测，越高越好。",
+  top_quantile_lift:
+    "头部分位提升：模型打分最高分组相对整体基准的超额收益提升。",
+  gap_days: "缺口日：应交易但缺失完整结算快照、无法计算日盈亏的交易日数量。",
 };
+
+/** 常见数据门键 → 简明中文名称（原 gate key 仍保留供审计对照）。 */
+const GATE_TITLES: Record<string, string> = {
+  intraday: "盘中行情数据门",
+  daily_history: "日线历史数据门",
+  daily: "日线行情数据门",
+  sector_intraday: "板块盘中数据门",
+  sector_daily: "板块日线数据门",
+  fundamentals: "基本面数据门",
+  quote: "实时快照数据门",
+};
+
+export function gateDisplayName(gateKey: string): string | null {
+  if (!gateKey) return null;
+  if (GATE_TITLES[gateKey]) return GATE_TITLES[gateKey];
+  if (gateKey.startsWith("v2-point-in-time-source:")) {
+    return "时点行情综合校验门";
+  }
+  return null;
+}
+
+/** 运行轮次类型 → 简明中文标题（原英文标识可并行展示）。 */
+const RUN_KIND_LABELS: Record<string, string> = {
+  preopen: "盘前决策",
+  intraday: "盘中决策",
+  close: "收盘决策",
+  paper_round: "模拟盘撮合",
+  pool_rotation: "候选池重评",
+  review: "复盘扫描",
+};
+
+export function runKindLabel(kind: string): string {
+  return RUN_KIND_LABELS[kind] ?? labelOf(kind);
+}
+
+/** 把 `!= sector_retreat` 这类程序表达式转成自然中文。 */
+export function humanizeRequirement(requirement: string): string {
+  const trimmed = requirement.trim();
+  const notEqual = /^!=\s*(.+)$/.exec(trimmed);
+  if (notEqual) {
+    return `需不触发「${labelOf(notEqual[1].trim())}」`;
+  }
+  const equal = /^==\s*(.+)$/.exec(trimmed);
+  if (equal) {
+    return `需满足「${labelOf(equal[1].trim())}」`;
+  }
+  return labelOf(trimmed);
+}
 
 /** 阶段值 → 中文说明；未命中的 stage 返回 undefined。 */
 export function stageExplanation(stage: string): string | undefined {
@@ -868,4 +955,52 @@ const SECTOR_NAMES: Record<string, string> = {
 export function sectorLabel(code: unknown): string {
   if (typeof code !== "string" || !code.trim()) return "—";
   return SECTOR_NAMES[code] ?? code;
+}
+
+const SOURCE_PROVIDERS: Record<string, string> = {
+  hithink: "同花顺",
+  tencent: "腾讯行情",
+  akshare: "AkShare",
+  tushare: "Tushare",
+};
+
+const SOURCE_ADJ_LABELS: Record<string, string> = {
+  forward: "前复权",
+  backward: "后复权",
+  back: "后复权",
+  none: "不复权",
+};
+
+/** 单个数据源标识（如 `hithink` / `tencent`）→ 中文名。 */
+export function sourceProviderLabel(source: string): string {
+  const trimmed = source.trim();
+  if (!trimmed) return "—";
+  return SOURCE_PROVIDERS[trimmed] ?? labelOf(trimmed);
+}
+
+/** 把 `hithink:hithink-finance:forward` 这类数据源标识转成可读中文。 */
+export function sourceIdentityLabel(identity: string): string {
+  const trimmed = identity.trim();
+  if (!trimmed) return "";
+  const parts = trimmed.split(":");
+  if (parts.length >= 2) {
+    const provider = SOURCE_PROVIDERS[parts[0]] ?? parts[0];
+    const adjRaw = parts[parts.length - 1];
+    const adj = SOURCE_ADJ_LABELS[adjRaw];
+    if (adj) return `${provider}（${adj}）`;
+  }
+  return labelOf(trimmed);
+}
+
+const ML_MODEL_STATUS_LABELS: Record<string, string> = {
+  "enabled but insufficient signal: research-only": "信号不足 · 仅研究",
+  "enabled: sufficient signal": "信号达标 · 仅研究",
+  disabled: "已停用",
+};
+
+/** ML 就绪度模型状态英文串 → 简明中文标签。 */
+export function mlModelStatusLabel(status: string): string {
+  const trimmed = status.trim();
+  if (!trimmed) return "—";
+  return ML_MODEL_STATUS_LABELS[trimmed] ?? labelOf(trimmed);
 }

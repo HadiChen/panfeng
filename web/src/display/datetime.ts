@@ -99,3 +99,33 @@ export function formatClock(value: unknown): string {
       ? value
       : "";
 }
+
+const COMPACT_UTC_STAMP =
+  /(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(?:\d+)?Z/i;
+
+/** 从紧凑 UTC 时间戳（如 `2026-12-29-intraday-20261229T064822000000Z`）提取北京时间 HH:mm。 */
+export function parseCompactUtcClock(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const matched = COMPACT_UTC_STAMP.exec(value);
+  if (!matched) return null;
+  const [, year, month, day, hour, minute, second] = matched;
+  const clock = formatClock(
+    `${year}-${month}-${day}T${hour}:${minute}:${second}Z`,
+  );
+  return /^\d{2}:\d{2}$/.test(clock) ? clock : null;
+}
+
+/** 从运行记录的 run_id 或 artifact 路径提取可跳转的决策包 report_id。 */
+export function extractReportIdFromRun(
+  runId: string,
+  artifact?: string | null,
+): string | null {
+  if (typeof artifact === "string" && artifact.trim()) {
+    const matched = /(?:^|\/)([^/]+)\/report\.json$/.exec(artifact.trim());
+    if (matched) return matched[1];
+  }
+  if (/^\d{4}-\d{2}-\d{2}-(preopen|intraday|close)/.test(runId)) {
+    return runId;
+  }
+  return null;
+}

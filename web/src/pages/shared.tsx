@@ -7,17 +7,26 @@ import { Banner, Button, Empty, Spin, Typography } from "../ui";
 
 export function PageFrame({
   title,
+  subtitle,
   children,
   action,
 }: {
   title: string;
+  subtitle?: ReactNode;
   children: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="dashboard-page">
       <div className="page-heading">
-        <Typography.Title heading={2}>{title}</Typography.Title>
+        <div className="page-heading-block">
+          <Typography.Title heading={2} className="page-heading-title">
+            {title}
+          </Typography.Title>
+          {subtitle ? (
+            <div className="page-heading-subtitle">{subtitle}</div>
+          ) : null}
+        </div>
         {action}
       </div>
       {children}

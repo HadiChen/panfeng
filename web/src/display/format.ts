@@ -47,3 +47,32 @@ export function formatSignedPercent(value: number | null | undefined): string {
   if (!finite(value)) return MISSING;
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
+
+/**
+ * 整洁数值显示：整数保持原样（如 100000 / 3000），小数四舍五入至 2 位并加千分位
+ * （如 "58595.617000" → "58,595.62"）。缺失返回 fallback。
+ */
+export function formatCleanNumber(value: unknown, fallback = MISSING): string {
+  let num: number;
+  if (typeof value === "number") {
+    num = value;
+  } else if (typeof value === "string" && value.trim() !== "") {
+    num = Number(value);
+  } else {
+    return fallback;
+  }
+  if (!Number.isFinite(num)) return fallback;
+  if (Number.isInteger(num)) return String(num);
+  return num.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/** 长路径精简展示（保留末尾文件名或两段路径）；完整路径交给 title / 悬停提示。 */
+export function shortPathLabel(value: unknown, segments = 2): string {
+  if (typeof value !== "string" || !value.trim()) return MISSING;
+  const parts = value.split("/").filter(Boolean);
+  if (parts.length <= segments) return value;
+  return `…/${parts.slice(-segments).join("/")}`;
+}

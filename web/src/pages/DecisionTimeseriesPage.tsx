@@ -1,6 +1,7 @@
+import { ArrowLeftOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import {
   EChartsTimeSeries,
@@ -88,6 +89,16 @@ export function DecisionTimeseriesPage() {
       }
     >
       <div className="market-workspace">
+        {reportId ? (
+          <div>
+            <Link
+              className="page-back-link"
+              to={`/decisions/${encodeURIComponent(reportId)}`}
+            >
+              <ArrowLeftOutlined /> 返回决策工作台
+            </Link>
+          </div>
+        ) : null}
         <section className="market-tape" aria-label="行情摘要">
           <div className="tape-lead">
             <span className="eyebrow">冻结分钟证据</span>
@@ -225,7 +236,7 @@ export function DecisionTimeseriesPage() {
           <section className="terminal-card">
             <header className="card-heading">
               <div>
-                <span className="section-kicker">缺口台账</span>
+                <span className="section-kicker">跳空与断层</span>
                 <h2>缺口台账</h2>
               </div>
               <span className="card-count">{gaps.length}</span>

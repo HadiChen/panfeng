@@ -3,13 +3,23 @@ import {
   displayCell,
   displayList,
   displayText,
+  extractReportIdFromRun,
   fieldLabel,
+  formatCleanNumber,
   formatClock,
   formatDate,
   formatDateTime,
+  gateDisplayName,
+  humanizeRequirement,
   keyOf,
   labelOf,
+  mlModelStatusLabel,
+  parseCompactUtcClock,
   resolveSymbolName,
+  runKindLabel,
+  shortPathLabel,
+  sourceIdentityLabel,
+  sourceProviderLabel,
 } from "./index";
 import { fieldExplanation, stageExplanation } from "./labels";
 
@@ -291,5 +301,79 @@ describe("resolveSymbolName — name === code 视为缺失", () => {
   it("name 缺失或目录查不到时返回空串，由调用方兜底", () => {
     expect(resolveSymbolName("", "600809.SH", () => null)).toBe("");
     expect(resolveSymbolName("999999.SZ", "999999.SZ", lookup)).toBe("");
+  });
+});
+
+describe("gateDisplayName / runKindLabel / humanizeRequirement", () => {
+  it("provides plain-Chinese names for gate keys, run kinds and requirements", () => {
+    expect(gateDisplayName("intraday")).toBe("盘中行情数据门");
+    expect(gateDisplayName("v2-point-in-time-source:2026-09-04:close")).toBe(
+      "时点行情综合校验门",
+    );
+    expect(gateDisplayName("unknown_custom_gate")).toBeNull();
+    expect(runKindLabel("preopen")).toBe("盘前决策");
+    expect(runKindLabel("paper_round")).toBe("模拟盘撮合");
+    expect(humanizeRequirement("!= sector_retreat")).toBe(
+      "需不触发「板块退潮」",
+    );
+  });
+
+  it("translates real-data mixed, no-chase, reminder and key=value terms", () => {
+    expect(labelOf("mixed")).toBe("基准分叉");
+    expect(labelOf("price_extended_no_chase")).toBe("涨幅偏大禁追");
+    expect(labelOf("condition_failed:sector_not_retreat")).toBe(
+      "条件未满足：板块未退潮",
+    );
+    expect(labelOf("fomo_risk")).toBe("追高风险");
+    expect(labelOf("acceleration_risk=suspected")).toBe("加速风险：疑似");
+    expect(formatCleanNumber(100500)).toBe("100500");
+    expect(formatCleanNumber("58595.617000")).toBe("58,595.62");
+    expect(formatCleanNumber("1026.976170")).toBe("1,026.98");
+    expect(formatCleanNumber(null)).toBe("—");
+    expect(
+      shortPathLabel("data/reports/v2/2026-12-29-paper/paper_round.json"),
+    ).toBe("…/2026-12-29-paper/paper_round.json");
+  });
+
+  it("parses compact UTC clocks, report IDs, source labels and insight terms", () => {
+    expect(
+      parseCompactUtcClock("2026-12-29-intraday-20261229T064822000000Z"),
+    ).toBe("14:48");
+    expect(parseCompactUtcClock("2026-12-29-paper")).toBeNull();
+    expect(
+      extractReportIdFromRun(
+        "run-1",
+        "data/reports/v2/2026-12-29-intraday-20261229T064822000000Z/report.json",
+      ),
+    ).toBe("2026-12-29-intraday-20261229T064822000000Z");
+    expect(extractReportIdFromRun("2026-12-28-preopen", null)).toBe(
+      "2026-12-28-preopen",
+    );
+    expect(
+      extractReportIdFromRun(
+        "2026-12-29-paper",
+        "data/reports/v2/2026-12-29-paper/paper_round.json",
+      ),
+    ).toBeNull();
+    expect(sourceIdentityLabel("hithink:hithink-finance:forward")).toBe(
+      "同花顺（前复权）",
+    );
+    expect(sourceIdentityLabel("hithink:hithink-finance:none")).toBe(
+      "同花顺（不复权）",
+    );
+    expect(sourceProviderLabel("hithink")).toBe("同花顺");
+    expect(sourceProviderLabel("tencent")).toBe("腾讯行情");
+    expect(
+      mlModelStatusLabel("enabled but insufficient signal: research-only"),
+    ).toBe("信号不足 · 仅研究");
+    expect(mlModelStatusLabel("enabled: sufficient signal")).toBe(
+      "信号达标 · 仅研究",
+    );
+    expect(labelOf("squeeze")).toBe("缩口挤压");
+    expect(labelOf("stop_inside_a_limit_move")).toBe("止损位于单日跌停幅度内");
+    expect(labelOf("t1_locked_blocks_same_day_stop")).toBe(
+      "T+1 锁仓阻断当日止损",
+    );
+    expect(labelOf("main")).toBe("主板");
   });
 });

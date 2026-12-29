@@ -15,8 +15,25 @@ import type {
 import { dashboardQueries } from "../api/queries";
 import { EChartsLine } from "../components/EChartsLine";
 import { SymbolCode } from "../components/SymbolCode";
-import { displayCell, displayList, formatDate, labelOf } from "../display";
-import { Alert, Card, Select, Space, Tabs, Tag, Typography } from "../ui";
+import {
+  displayCell,
+  displayList,
+  formatDate,
+  labelOf,
+  mlModelStatusLabel,
+} from "../display";
+import { fieldExplanation } from "../display/labels";
+import {
+  Alert,
+  Card,
+  HelpTip,
+  Select,
+  Space,
+  Tabs,
+  Tag,
+  Typography,
+} from "../ui";
+import { PageFrame } from "./shared";
 
 // 批次 59（UI 优化批次 C）：策略族研究可视化。
 // 纪律：全部数值直显后端透传的冻结工件/聚合值，前端零计算、缺失显 "—"、
@@ -59,7 +76,7 @@ const STATUS_TAG_COLOR: Record<string, string> = {
   unknown: "grey",
   lead: "red",
   middle: "orange",
-  lag: "green",
+  lag: "grey",
 };
 
 function StatusTag({ value }: { value: string | null | undefined }) {
@@ -117,47 +134,50 @@ function FactorRankingPane() {
   ];
 
   return (
-    <section aria-label="因子截面" data-testid="research-factor-pane">
-      <Space className="research-gap-12" wrap>
-        <Select
-          aria-label="排序因子"
-          value={sortFactor}
-          className="research-select-wide"
-          onChange={setSortFactor}
-          options={factorNames.map((name) => ({
-            value: name,
-            label: labelOf(name),
-          }))}
+    <Card className="terminal-card">
+      <section aria-label="因子截面" data-testid="research-factor-pane">
+        <Space className="research-gap-12" wrap>
+          <Select
+            aria-label="排序因子"
+            value={sortFactor}
+            className="research-select-wide"
+            onChange={setSortFactor}
+            options={factorNames.map((name) => ({
+              value: name,
+              label: labelOf(name),
+            }))}
+          />
+          <Select
+            aria-label="排序方向"
+            value={sortDirection}
+            className="research-select-narrow"
+            onChange={(value) =>
+              setSortDirection(value === "asc" ? "asc" : "desc")
+            }
+            options={[
+              { value: "desc", label: "降序" },
+              { value: "asc", label: "升序" },
+            ]}
+          />
+        </Space>
+        <Typography.Paragraph type="secondary" className="research-gap-8">
+          共 {data.total_rows ?? 0} 行，返回 {data.returned_rows ?? 0} 行
+          {data.truncated ? "（已截断）" : ""}
+          {data.rejected_counts && Object.keys(data.rejected_counts).length > 0
+            ? `；剔除：${Object.entries(data.rejected_counts)
+                .map(([reason, count]) => `${labelOf(reason)} ${count}`)
+                .join("、")}`
+            : ""}
+        </Typography.Paragraph>
+        <Table
+          size="small"
+          scroll={{ x: "max-content" }}
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 20, hideOnSinglePage: true }}
         />
-        <Select
-          aria-label="排序方向"
-          value={sortDirection}
-          className="research-select-narrow"
-          onChange={(value) =>
-            setSortDirection(value === "asc" ? "asc" : "desc")
-          }
-          options={[
-            { value: "desc", label: "降序" },
-            { value: "asc", label: "升序" },
-          ]}
-        />
-      </Space>
-      <Typography.Paragraph type="secondary" className="research-gap-8">
-        共 {data.total_rows ?? 0} 行，返回 {data.returned_rows ?? 0} 行
-        {data.truncated ? "（已截断）" : ""}
-        {data.rejected_counts && Object.keys(data.rejected_counts).length > 0
-          ? `；剔除：${Object.entries(data.rejected_counts)
-              .map(([reason, count]) => `${labelOf(reason)} ${count}`)
-              .join("、")}`
-          : ""}
-      </Typography.Paragraph>
-      <Table
-        size="small"
-        columns={columns}
-        dataSource={rows}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-      />
-    </section>
+      </section>
+    </Card>
   );
 }
 
@@ -214,63 +234,95 @@ function RotationPane() {
   ];
 
   return (
-    <section aria-label="行业轮动" data-testid="research-rotation-pane">
-      {data.scope_note ? (
-        <Alert
-          type="info"
-          showIcon
-          message="研究锚声明（原文）"
-          description={data.scope_note}
-          className="research-gap-8"
-        />
-      ) : null}
-      {data.composite_score === null || data.composite_score === undefined ? (
-        <Typography.Paragraph type="secondary" className="research-gap-8">
-          composite_score = None（设计上不设综合评分）
-        </Typography.Paragraph>
-      ) : null}
-      <Space className="research-gap-12" wrap>
-        {Object.entries(tierCounts).map(([tier, count]) => (
-          <Tag key={tier} color={STATUS_TAG_COLOR[tier] ?? "default"}>
-            {labelOf(tier)} × {count}
-          </Tag>
-        ))}
-      </Space>
-      {replay && curve.length > 1 ? (
-        <>
-          <Typography.Title level={5}>轮动回放资金曲线</Typography.Title>
-          <Typography.Paragraph type="secondary">
-            累计收益{" "}
-            {fmt(
-              replay.total_return == null ? null : replay.total_return * 100,
-              "%",
-            )}
-            　最大回撤{" "}
-            {fmt(
-              replay.max_drawdown == null ? null : replay.max_drawdown * 100,
-              "%",
-            )}
-            　调仓 {replay.rebalance_count ?? "—"} 次　换手{" "}
-            {fmt(replay.turnover)}
-            　成交 {replay.trade_count ?? "—"} 笔
-            {replay.equity_curve_sampled
-              ? `（曲线已由服务端抽样：${replay.equity_curve_total_points ?? "—"} 点 → ${curve.length} 点）`
-              : ""}
-          </Typography.Paragraph>
-          <EChartsLine
-            points={curve}
-            ariaLabel="轮动回放资金曲线（冻结回放数值透传）"
+    <Card className="terminal-card">
+      <section aria-label="行业轮动" data-testid="research-rotation-pane">
+        {data.scope_note ? (
+          <Alert
+            type="info"
+            showIcon
+            message="研究定位说明（行业指数仅作观测锚点，不可直接交易）"
+            description={data.scope_note}
+            className="research-gap-12"
           />
-        </>
-      ) : null}
-      <Table
-        size="small"
-        className="research-gap-top-12"
-        columns={columns}
-        dataSource={rows}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-      />
-    </section>
+        ) : null}
+        {data.composite_score === null || data.composite_score === undefined ? (
+          <Typography.Paragraph type="secondary" className="research-gap-8">
+            composite_score = None（设计上不合成单一总分，避免掩盖分维度差异）
+          </Typography.Paragraph>
+        ) : null}
+        <Space className="research-gap-12" wrap>
+          {Object.entries(tierCounts).map(([tier, count]) => (
+            <Tag key={tier} color={STATUS_TAG_COLOR[tier] ?? "grey"}>
+              {labelOf(tier)} × {count}
+            </Tag>
+          ))}
+        </Space>
+        {replay && curve.length > 1 ? (
+          <>
+            <Typography.Title level={5} className="research-gap-8">
+              轮动回放资金曲线
+            </Typography.Title>
+            <div className="research-metric-strip research-gap-12">
+              <div className="research-metric-item">
+                <span>累计收益</span>
+                <strong>
+                  {fmt(
+                    replay.total_return == null
+                      ? null
+                      : replay.total_return * 100,
+                    "%",
+                  )}
+                </strong>
+              </div>
+              <div className="research-metric-item">
+                <span>最大回撤</span>
+                <strong>
+                  {fmt(
+                    replay.max_drawdown == null
+                      ? null
+                      : replay.max_drawdown * 100,
+                    "%",
+                  )}
+                </strong>
+              </div>
+              <div className="research-metric-item">
+                <span>调仓次数</span>
+                <strong>{replay.rebalance_count ?? "—"} 次</strong>
+              </div>
+              <div className="research-metric-item">
+                <span>换手</span>
+                <strong>{fmt(replay.turnover)}</strong>
+              </div>
+              <div className="research-metric-item">
+                <span>成交笔数</span>
+                <strong>{replay.trade_count ?? "—"} 笔</strong>
+              </div>
+              {replay.equity_curve_sampled ? (
+                <div className="research-metric-item">
+                  <span>采样</span>
+                  <strong>
+                    {replay.equity_curve_total_points ?? "—"} 点 →{" "}
+                    {curve.length} 点
+                  </strong>
+                </div>
+              ) : null}
+            </div>
+            <EChartsLine
+              points={curve}
+              ariaLabel="轮动回放资金曲线（冻结回放数值透传）"
+            />
+          </>
+        ) : null}
+        <Table
+          size="small"
+          className="research-gap-top-12"
+          scroll={{ x: "max-content" }}
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        />
+      </section>
+    </Card>
   );
 }
 
@@ -301,13 +353,23 @@ function StopBaselineBlock() {
       render: (value: number | null | undefined) => fmt(value),
     },
     {
-      title: "错误退出率",
+      title: (
+        <HelpTip
+          label="错误退出率"
+          title={fieldExplanation("wrong_exit_fraction")}
+        />
+      ),
       dataIndex: "wrong_exit_fraction",
       render: (value: number | null | undefined) =>
         value === null || value === undefined ? "—" : fmt(value * 100, "%"),
     },
     {
-      title: "过早卖出率",
+      title: (
+        <HelpTip
+          label="过早卖出率"
+          title={fieldExplanation("sold_too_early_fraction")}
+        />
+      ),
       dataIndex: "sold_too_early_fraction",
       render: (value: number | null | undefined) =>
         value === null || value === undefined ? "—" : fmt(value * 100, "%"),
@@ -369,7 +431,9 @@ function WalkForwardBlock() {
       render: (value: number | null | undefined) => fmt(value),
     },
     {
-      title: "盈亏比",
+      title: (
+        <HelpTip label="盈亏比" title={fieldExplanation("profit_factor")} />
+      ),
       dataIndex: "profit_factor",
       render: (value: number | null | undefined) => fmt(value),
     },
@@ -407,12 +471,12 @@ function MfeMaeBlock() {
       render: (value) => displayCell(value),
     },
     {
-      title: "MFE 均值",
+      title: <HelpTip label="MFE 均值" title={fieldExplanation("mfe_mean")} />,
       dataIndex: "mfe_mean",
       render: (value: number | null | undefined) => fmt(value, "%"),
     },
     {
-      title: "MAE 均值",
+      title: <HelpTip label="MAE 均值" title={fieldExplanation("mae_mean")} />,
       dataIndex: "mae_mean",
       render: (value: number | null | undefined) => fmt(value, "%"),
     },
@@ -473,7 +537,11 @@ function AnomaliesBlock() {
   };
   const anomalyCount = artifact?.anomaly?.anomalies?.length ?? 0;
   return (
-    <Card size="small" title={`P2-7 状态抖动扫描（${formatDate(data.date)}）`}>
+    <Card
+      className="terminal-card"
+      size="small"
+      title={`状态异常波动扫描（P2-7，${formatDate(data.date)}）`}
+    >
       <Typography.Paragraph type="secondary">
         扫描报告 {artifact?.reports_scanned ?? "—"} 份，异常 {anomalyCount} 条
       </Typography.Paragraph>
@@ -538,37 +606,48 @@ function EventGatesPane() {
     },
   ];
   return (
-    <section aria-label="事件日内门状态" data-testid="research-event-pane">
-      <Alert
-        type="warning"
-        showIcon
-        message="事件日内族没有日更工件落盘"
-        description={data.note ?? undefined}
-        className="research-gap-12"
-      />
-      <Card
-        size="small"
-        title="任务门状态（fail-closed：全部未判定，不推断已开/未开）"
-      >
-        <Typography.Paragraph className="research-gap-4">
-          <Tag color="grey">{labelOf(gateStatus?.status ?? "unknown")}</Tag>
-          <strong>任务 0 硬门 + 任务 1-6 时间门</strong>
-          {gateStatus?.missing_artifact_note
-            ? `　${gateStatus.missing_artifact_note}`
-            : ""}
-          {gateTaskCount === null ? "" : `　已登记任务：${gateTaskCount} 条`}
-        </Typography.Paragraph>
-      </Card>
-      <Typography.Title level={5} className="research-gap-top-12">
-        数据源能力清单（{data.capability_count ?? rows.length} 条）
-      </Typography.Title>
-      <Table
-        size="small"
-        columns={columns}
-        dataSource={rows}
-        pagination={{ pageSize: 20, hideOnSinglePage: true }}
-      />
-    </section>
+    <Card className="terminal-card" size="small">
+      <section aria-label="事件日内门状态" data-testid="research-event-pane">
+        <Alert
+          type="warning"
+          showIcon
+          message="事件日内族没有日更工件落盘"
+          description={data.note ?? undefined}
+          className="research-gap-12"
+        />
+        <div className="research-metric-strip research-gap-12">
+          <div className="research-metric-item">
+            <span>任务门状态</span>
+            <Tag color="grey">{labelOf(gateStatus?.status ?? "unknown")}</Tag>
+          </div>
+          <div className="research-metric-item">
+            <span>门控范围</span>
+            <strong>任务 0 硬门 + 任务 1-6 时间门</strong>
+          </div>
+          {gateTaskCount !== null ? (
+            <div className="research-metric-item">
+              <span>已登记任务</span>
+              <strong>{gateTaskCount} 条</strong>
+            </div>
+          ) : null}
+        </div>
+        {gateStatus?.missing_artifact_note ? (
+          <Typography.Paragraph type="secondary" className="research-gap-12">
+            {gateStatus.missing_artifact_note}
+          </Typography.Paragraph>
+        ) : null}
+        <Typography.Title level={5} className="research-gap-8">
+          数据源能力清单（{data.capability_count ?? rows.length} 条）
+        </Typography.Title>
+        <Table
+          size="small"
+          scroll={{ x: "max-content" }}
+          columns={columns}
+          dataSource={rows}
+          pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        />
+      </section>
+    </Card>
   );
 }
 
@@ -628,6 +707,28 @@ function mlReadinessAlert(data: MlReadinessResponse): MlAlertState {
   };
 }
 
+function describeMlTarget(
+  labelDef: Record<string, unknown> | undefined,
+): string | null {
+  if (!labelDef) return null;
+  const horizon =
+    typeof labelDef.horizon_days === "number" ? labelDef.horizon_days : null;
+  const threshold =
+    typeof labelDef.threshold === "number" ? labelDef.threshold : null;
+  if (horizon !== null && threshold !== null) {
+    return `预测股票未来 ${horizon} 个交易日涨幅能否超过 ${(threshold * 100).toFixed(2)}%`;
+  }
+  if (typeof labelDef.target === "string" && labelDef.target.trim()) {
+    return labelDef.target.trim();
+  }
+  return null;
+}
+
+function formatSignedRaw(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  return value > 0 ? `+${value}` : String(value);
+}
+
 function MlReadinessPane() {
   const query = useQuery(dashboardQueries.researchMlReadiness());
   if (query.isPending) return <Loading />;
@@ -635,6 +736,20 @@ function MlReadinessPane() {
   const data: MlReadinessResponse = query.data;
   const alert = mlReadinessAlert(data);
   const discrimination = data.discrimination ?? null;
+  const failedChecks = new Set(discrimination?.failed_checks ?? []);
+  const targetText = describeMlTarget(data.label_definition);
+  const aucPassed =
+    discrimination?.auc_mean != null &&
+    !failedChecks.has("auc_mean") &&
+    !failedChecks.has("auc");
+  const liftPassed =
+    discrimination?.lift_mean != null && !failedChecks.has("top_quantile_lift");
+  const plainHeadline =
+    data.ready !== true || discrimination?.passed === false
+      ? "这不是系统报错或程序故障，而是防盲信安全锁：当前日常看盘与决策完全由规则策略驱动，未启用该机器学习模型。"
+      : discrimination?.passed === true
+        ? "离线判别力考核已达标，但模型仍处于纯研究隔离状态，当前日常看盘与决策由规则策略独立运行。"
+        : "当前工件缺少判别力考核字段，系统按保守原则保持隔离，未介入日常看盘与决策。";
   const folds = (data.folds ?? []).map((row, index) => ({
     ...row,
     key: `fold-${row.fold ?? index}`,
@@ -663,45 +778,146 @@ function MlReadinessPane() {
     },
   ];
   return (
-    <section aria-label="ML 就绪度" data-testid="research-ml-pane">
-      <Alert
-        type={alert.type}
-        showIcon
-        message={alert.message}
-        description={alert.description}
-        data-testid="research-ml-alert"
-        className="research-gap-12"
-      />
-      <Card
-        size="small"
-        title={`就绪度评估（${data.as_of_date ? formatDate(data.as_of_date) : "—"}）`}
-      >
-        <Typography.Paragraph>
-          模型状态：
-          <Tag color="grey">
-            {data.model_status ? labelOf(data.model_status) : "—"}
-          </Tag>
-          　就绪：<strong>{displayCell(data.ready)}</strong>
-          {data.failed_gates && data.failed_gates.length > 0
-            ? `　未过门：${displayList(data.failed_gates)}`
-            : ""}
-        </Typography.Paragraph>
-        <Typography.Paragraph>
-          AUC 均值 {fmt(discrimination?.auc_mean ?? null)}　AUC 最小{" "}
-          {fmt(discrimination?.auc_min ?? null)}　判定{" "}
-          {discrimination?.verdict ? labelOf(discrimination.verdict) : "—"}
-        </Typography.Paragraph>
-      </Card>
-      <Typography.Title level={5} className="research-gap-top-12">
-        时间折叠（purge/embargo）
-      </Typography.Title>
-      <Table
-        size="small"
-        columns={foldColumns}
-        dataSource={folds}
-        pagination={false}
-      />
-    </section>
+    <Card className="terminal-card" size="small">
+      <section aria-label="ML 就绪度" data-testid="research-ml-pane">
+        <Alert
+          type={alert.type}
+          showIcon
+          message={alert.message}
+          description={alert.description}
+          data-testid="research-ml-alert"
+          className="research-gap-12"
+        />
+        <section
+          className="ml-plain-summary research-gap-12"
+          aria-label="白话体检结论"
+        >
+          <div className="ml-plain-summary-head">
+            <strong>白话解读</strong>
+            {targetText ? (
+              <span className="ml-plain-target">实验目标：{targetText}</span>
+            ) : null}
+          </div>
+          <p className="ml-plain-lead">{plainHeadline}</p>
+          {discrimination ? (
+            <div className="ml-check-grid">
+              <div className="ml-check-card">
+                <div className="ml-check-card-head">
+                  <span>整体排序能力（AUC 均值）</span>
+                  <Tag color={aucPassed ? "green" : "red"}>
+                    {aucPassed ? "已通过" : "未通过"}
+                  </Tag>
+                </div>
+                <div className="ml-check-card-value">
+                  <strong>{shown(discrimination.auc_mean)}</strong>
+                  <span>
+                    门限 ≥ {shown(discrimination.auc_min)}（0.50 为随机猜）
+                  </span>
+                </div>
+                {discrimination.aucs?.length ? (
+                  <small>
+                    各测试期：{discrimination.aucs.map(String).join(" / ")}
+                  </small>
+                ) : null}
+              </div>
+              <div className="ml-check-card">
+                <div className="ml-check-card-head">
+                  <span>头部分位超额收益（尖子生提升）</span>
+                  <Tag color={liftPassed ? "green" : "red"}>
+                    {liftPassed ? "已通过" : "未通过"}
+                  </Tag>
+                </div>
+                <div className="ml-check-card-value">
+                  <strong>{shown(discrimination.lift_mean)}</strong>
+                  <span>门限 &gt; {shown(discrimination.lift_min)}</span>
+                </div>
+                <small>
+                  {discrimination.top_quantile_lift?.length
+                    ? `各测试期：${discrimination.top_quantile_lift.map(formatSignedRaw).join(" / ")} · `
+                    : ""}
+                  {liftPassed
+                    ? "打分最高的前排标的整体跑赢平均水平。"
+                    : "打分最高的前排标的未能稳定跑赢市场均值，因此锁在研究态。"}
+                </small>
+              </div>
+            </div>
+          ) : null}
+        </section>
+        <div className="research-metric-strip research-gap-12">
+          <div className="research-metric-item">
+            <span>评估截至</span>
+            <strong>
+              {data.as_of_date ? formatDate(data.as_of_date) : "—"}
+            </strong>
+          </div>
+          <div className="research-metric-item">
+            <span>模型状态</span>
+            <div className="ml-status-stack">
+              <Tag color="grey">
+                {data.model_status
+                  ? mlModelStatusLabel(data.model_status)
+                  : "—"}
+              </Tag>
+              {data.model_status ? (
+                <details className="tech-meta-details tech-meta-inline">
+                  <summary>原文</summary>
+                  <code>{data.model_status}</code>
+                </details>
+              ) : null}
+            </div>
+          </div>
+          <div className="research-metric-item">
+            <span>就绪</span>
+            <strong>{displayCell(data.ready)}</strong>
+          </div>
+          <div className="research-metric-item">
+            <span>
+              <HelpTip label="AUC 均值" title={fieldExplanation("auc_mean")} />
+            </span>
+            <strong>{fmt(discrimination?.auc_mean ?? null)}</strong>
+          </div>
+          <div className="research-metric-item">
+            <span>
+              <HelpTip
+                label="AUC 门限"
+                title="判别力考核要求达到的最低 AUC 线；0.50 相当于随机抛硬币。"
+              />
+            </span>
+            <strong>{fmt(discrimination?.auc_min ?? null)}</strong>
+          </div>
+          <div className="research-metric-item">
+            <span>
+              <HelpTip
+                label="头部分位提升"
+                title={fieldExplanation("top_quantile_lift")}
+              />
+            </span>
+            <strong>{shown(discrimination?.lift_mean)}</strong>
+          </div>
+          <div className="research-metric-item">
+            <span>判定</span>
+            <strong>
+              {discrimination?.verdict ? labelOf(discrimination.verdict) : "—"}
+            </strong>
+          </div>
+        </div>
+        {data.failed_gates && data.failed_gates.length > 0 ? (
+          <Typography.Paragraph type="secondary" className="research-gap-12">
+            未过门：{displayList(data.failed_gates)}
+          </Typography.Paragraph>
+        ) : null}
+        <Typography.Title level={5} className="research-gap-8">
+          交叉验证时间窗口（隔离防泄露）
+        </Typography.Title>
+        <Table
+          size="small"
+          scroll={{ x: "max-content" }}
+          columns={foldColumns}
+          dataSource={folds}
+          pagination={false}
+        />
+      </section>
+    </Card>
   );
 }
 
@@ -710,13 +926,10 @@ function MlReadinessPane() {
 export function ResearchPage() {
   const [activeKey, setActiveKey] = useState("factors");
   return (
-    <div className="page-stack research-page">
-      <Typography.Title level={3} className="research-title">
-        策略族研究
-      </Typography.Title>
-      <Typography.Text type="secondary">
-        全部数值来自冻结工件/只读端点，缺失即缺失，不预测、不插值、不重算。
-      </Typography.Text>
+    <PageFrame
+      title="策略族研究"
+      subtitle="展示因子截面、行业轮动、回放复盘与模型评估的历史冻结结果；数据缺失时如实留空，不做插值或重算。"
+    >
       <Tabs
         activeKey={activeKey}
         onChange={setActiveKey}
@@ -737,6 +950,6 @@ export function ResearchPage() {
         ]}
         destroyOnHidden
       />
-    </div>
+    </PageFrame>
   );
 }

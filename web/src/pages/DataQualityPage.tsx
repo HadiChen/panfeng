@@ -5,15 +5,21 @@ import { dashboardQueries } from "../api/queries";
 import { SourceGateBadge } from "../components/SourceGateBadge";
 import { SymbolCode } from "../components/SymbolCode";
 import {
+  gateDisplayName,
+  sourceIdentityLabel,
+  sourceProviderLabel,
+} from "../display";
+import {
   Button,
   Card,
   Empty,
+  HelpTip,
   Input,
   Select,
   Space,
   Table,
   Tag,
-  Typography,
+  Tooltip,
 } from "../ui";
 import {
   displayCell,
@@ -25,7 +31,6 @@ import {
   isNotFound,
   LoadingState,
   PageFrame,
-  QueryPanel,
   rawTextValue,
   stringList,
   textValue,
@@ -158,267 +163,307 @@ export function DataQualityPage() {
         </Button>
       }
     >
-      <Card>
-        <Space wrap>
-          <span>仅展示选中决策包的冻结证据</span>
-          <Tag color="blue">只读</Tag>
-          <Link to={`/decisions/${encodeURIComponent(reportId)}`}>
-            {reportId}
-          </Link>
-        </Space>
-        <p>仅筛选当前决策包的冻结行，不查询可变状态。</p>
-      </Card>
-      <QueryPanel
-        ariaLabel="冻结数据质量筛选"
-        actions={
-          <>
-            <Button type="primary" theme="solid" onClick={applyFilters}>
-              应用筛选
-            </Button>
-            <Button
-              type="tertiary"
-              onClick={() => {
-                setDraft({
-                  gate: "",
-                  symbol: "",
-                  kind: "",
-                  source: "",
-                  status: "",
-                });
-                const next = new URLSearchParams();
-                next.set("report_id", reportId);
-                setParams(next);
-              }}
-            >
-              清除筛选
-            </Button>
-          </>
-        }
-      >
-        {(
-          [
-            ["gate", "闸门键"],
-            ["symbol", "标的代码"],
-            ["kind", "数据类型"],
-            ["source", "来源"],
-          ] as const
-        ).map(([key, label]) => (
-          <label
-            className="query-field"
-            htmlFor={`quality-filter-${key}`}
-            key={key}
-          >
-            <span className="query-field-label">{label}</span>
-            <Input
-              aria-label={label}
-              className="query-control"
-              id={`quality-filter-${key}`}
-              style={{ width: "100%" }}
-              value={draft[key]}
-              onChange={(value) =>
-                setDraft((current) => ({ ...current, [key]: value }))
-              }
-            />
-          </label>
-        ))}
-        <label className="query-field" htmlFor="quality-filter-status">
-          <span className="query-field-label" id="quality-filter-status-label">
-            闸门状态
-          </span>
-          <Select
-            aria-labelledby="quality-filter-status-label"
-            className="query-control"
-            id="quality-filter-status"
-            style={{ width: "100%" }}
-            value={draft.status || undefined}
-            placeholder="全部状态"
-            showClear
-            optionList={STATUS_OPTIONS}
-            onChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                status: typeof value === "string" ? value : "",
-              }))
-            }
-          />
-        </label>
-      </QueryPanel>
+      <div className="page-stack">
+        <Card className="terminal-card" size="small">
+          <div className="dq-meta-bar">
+            <Space wrap>
+              <span>仅展示选中决策包的冻结证据</span>
+              <Tag color="blue">只读</Tag>
+              <Link to={`/decisions/${encodeURIComponent(reportId)}`}>
+                {reportId}
+              </Link>
+            </Space>
+            <span className="dq-meta-note">
+              仅筛选当前决策包的冻结行，不查询可变状态。
+            </span>
+          </div>
+          <div className="dq-filter-divider">
+            <section className="dq-filter-grid" aria-label="冻结数据质量筛选">
+              {(
+                [
+                  ["gate", "闸门键"],
+                  ["symbol", "标的代码"],
+                  ["kind", "数据类型"],
+                  ["source", "来源"],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  className="query-field"
+                  htmlFor={`quality-filter-${key}`}
+                  key={key}
+                >
+                  <span className="query-field-label">{label}</span>
+                  <Input
+                    aria-label={label}
+                    className="query-control"
+                    id={`quality-filter-${key}`}
+                    style={{ width: "100%" }}
+                    value={draft[key]}
+                    onChange={(value) =>
+                      setDraft((current) => ({ ...current, [key]: value }))
+                    }
+                  />
+                </label>
+              ))}
+              <label className="query-field" htmlFor="quality-filter-status">
+                <span
+                  className="query-field-label"
+                  id="quality-filter-status-label"
+                >
+                  闸门状态
+                </span>
+                <Select
+                  aria-labelledby="quality-filter-status-label"
+                  className="query-control"
+                  id="quality-filter-status"
+                  style={{ width: "100%" }}
+                  value={draft.status || undefined}
+                  placeholder="全部状态"
+                  showClear
+                  optionList={STATUS_OPTIONS}
+                  onChange={(value) =>
+                    setDraft((current) => ({
+                      ...current,
+                      status: typeof value === "string" ? value : "",
+                    }))
+                  }
+                />
+              </label>
+              <div className="dq-filter-actions">
+                <Button type="primary" theme="solid" onClick={applyFilters}>
+                  应用筛选
+                </Button>
+                <Button
+                  type="tertiary"
+                  onClick={() => {
+                    setDraft({
+                      gate: "",
+                      symbol: "",
+                      kind: "",
+                      source: "",
+                      status: "",
+                    });
+                    const next = new URLSearchParams();
+                    next.set("report_id", reportId);
+                    setParams(next);
+                  }}
+                >
+                  清除筛选
+                </Button>
+              </div>
+            </section>
+          </div>
+        </Card>
 
-      <Card title="数据门">
-        {visibleRows.length ? (
-          <Table
-            rowKey="gate_key"
-            dataSource={visibleRows}
-            pagination={false}
-            scroll={{ x: "max-content" }}
-            columns={[
-              {
-                title: "闸门",
-                dataIndex: "gate_key",
-                // gate_key 是证据标识符（intraday / daily_history），上游可原样
-                // 核对，不参与中文映射。
-                render: (value: unknown) => <code>{rawTextValue(value)}</code>,
-              },
-              {
-                title: "状态",
-                dataIndex: "status",
-                width: 96,
-                render: (value: string) => <SourceGateBadge value={value} />,
-              },
-              {
-                title: "允许",
-                dataIndex: "allowed",
-                width: 96,
-                render: (value: boolean) => (
-                  <Tag color={value ? "green" : "grey"}>
-                    {value ? "允许" : "不允许"}
-                  </Tag>
-                ),
-              },
-              {
-                title: "说明",
-                dataIndex: "reason",
-                width: 180,
-                render: (value: unknown) => displayCell(value),
-              },
-              {
-                title: "来源标识",
-                dataIndex: "source_identity",
-                width: 220,
-                render: (value: unknown) =>
-                  stringList(value).length ? (
-                    <Space vertical align="start">
-                      {stringList(value).map((item) => (
-                        <Typography.Text key={item}>
-                          {displayCell(item)}
-                        </Typography.Text>
-                      ))}
-                    </Space>
-                  ) : (
-                    "-"
+        <Card title="数据门" size="small" className="terminal-card">
+          {visibleRows.length ? (
+            <Table
+              size="small"
+              rowKey="gate_key"
+              dataSource={visibleRows}
+              pagination={{ pageSize: 20, hideOnSinglePage: true }}
+              scroll={{ x: "max-content" }}
+              columns={[
+                {
+                  title: "闸门",
+                  dataIndex: "gate_key",
+                  // gate_key 是证据标识符（intraday / daily_history），保留原文供核对，旁配简明中文名。
+                  render: (value: unknown) => {
+                    const key = rawTextValue(value);
+                    const title = gateDisplayName(key);
+                    return (
+                      <div className="blocker-rule-cell">
+                        {title ? (
+                          <span className="blocker-rule-title">{title}</span>
+                        ) : null}
+                        <code>{key}</code>
+                      </div>
+                    );
+                  },
+                },
+                {
+                  title: "状态",
+                  dataIndex: "status",
+                  width: 96,
+                  render: (value: string) => <SourceGateBadge value={value} />,
+                },
+                {
+                  title: "允许",
+                  dataIndex: "allowed",
+                  width: 96,
+                  render: (value: boolean) => (
+                    <Tag color={value ? "green" : "grey"}>
+                      {value ? "允许" : "不允许"}
+                    </Tag>
                   ),
-              },
-              {
-                title: "数据日期",
-                dataIndex: "data_date",
-                width: 110,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{formatDate(value)}</span>
-                ),
-              },
-              {
-                title: "最后成功",
-                dataIndex: "last_success_at",
-                width: 170,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{formatDateTime(value)}</span>
-                ),
-              },
-              {
-                title: "证据 / 错误",
-                dataIndex: "evidence_count",
-                width: 100,
-                render: (_value: unknown, row: Record<string, unknown>) =>
-                  `${textValue(row.evidence_count, "0")} / ${textValue(row.error_count, "0")}`,
-              },
-              {
-                title: "原因",
-                dataIndex: "reason_codes",
-                width: 180,
-                render: (value: unknown) => displayList(value, " · ") || "-",
-              },
-            ]}
-          />
-        ) : (
-          <Empty
-            title="暂无匹配闸门"
-            description="该决策包没有符合当前筛选条件的冻结闸门。"
-          />
-        )}
-      </Card>
+                },
+                {
+                  title: "说明",
+                  dataIndex: "reason",
+                  width: 180,
+                  render: (value: unknown) => displayCell(value),
+                },
+                {
+                  title: "来源标识",
+                  dataIndex: "source_identity",
+                  width: 220,
+                  render: (value: unknown) =>
+                    stringList(value).length ? (
+                      <div className="dq-source-tags">
+                        {stringList(value).map((item) => (
+                          <Tooltip key={item} title={item}>
+                            <Tag color="grey">{sourceIdentityLabel(item)}</Tag>
+                          </Tooltip>
+                        ))}
+                      </div>
+                    ) : (
+                      "-"
+                    ),
+                },
+                {
+                  title: "数据日期",
+                  dataIndex: "data_date",
+                  width: 110,
+                  render: (value: unknown) => (
+                    <span className="table-nowrap">{formatDate(value)}</span>
+                  ),
+                },
+                {
+                  title: "最后成功",
+                  dataIndex: "last_success_at",
+                  width: 170,
+                  render: (value: unknown) => (
+                    <span className="table-nowrap">
+                      {formatDateTime(value)}
+                    </span>
+                  ),
+                },
+                {
+                  title: "证据 / 错误",
+                  dataIndex: "evidence_count",
+                  width: 100,
+                  render: (_value: unknown, row: Record<string, unknown>) =>
+                    `${textValue(row.evidence_count, "0")} / ${textValue(row.error_count, "0")}`,
+                },
+                {
+                  title: "原因",
+                  dataIndex: "reason_codes",
+                  width: 180,
+                  render: (value: unknown) => displayList(value, " · ") || "-",
+                },
+              ]}
+            />
+          ) : (
+            <Empty
+              title="暂无匹配闸门"
+              description="该决策包没有符合当前筛选条件的冻结闸门。"
+            />
+          )}
+        </Card>
 
-      <Card title="时点事实">
-        {visibleObservations.length ? (
-          <Table
-            rowKey={(row) =>
-              `${String(row?.fact_key ?? "")}-${String(row?.source ?? "")}`
-            }
-            dataSource={visibleObservations}
-            pagination={false}
-            scroll={{ x: "max-content" }}
-            columns={[
-              {
-                title: "来源",
-                dataIndex: "source",
-                width: 90,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{displayCell(value)}</span>
-                ),
-              },
-              {
-                title: "标的",
-                dataIndex: "thscode",
-                width: 170,
-                render: (value: unknown) => (
-                  <SymbolCode code={textValue(value, "")} />
-                ),
-              },
-              {
-                title: "数据类型",
-                dataIndex: "data_kind",
-                width: 100,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{displayCell(value)}</span>
-                ),
-              },
-              {
-                title: "数据日期",
-                dataIndex: "data_date",
-                width: 110,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{formatDate(value)}</span>
-                ),
-              },
-              {
-                title: "检查时间",
-                dataIndex: "checked_at",
-                width: 170,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{formatDateTime(value)}</span>
-                ),
-              },
-              {
-                title: "复权",
-                dataIndex: "adjustment",
-                width: 90,
-                render: (value: unknown) => (
-                  <span className="table-nowrap">{displayCell(value)}</span>
-                ),
-              },
-              {
-                title: "事实键",
-                dataIndex: "fact_key",
-                // fact_key 同样属于证据标识符，原样展示；等宽小字、允许断词，
-                // 作为该行剩余列（来源/标的/类型/日期/复权）的核对底稿。
-                render: (value: unknown) => (
-                  <code className="fact-key-cell">{rawTextValue(value)}</code>
-                ),
-              },
-              {
-                title: "原因",
-                dataIndex: "reason_codes",
-                width: 150,
-                render: (value: unknown) => displayList(value, " · ") || "-",
-              },
-            ]}
-          />
-        ) : (
-          <Empty
-            title="暂无匹配事实"
-            description="该决策包没有符合当前筛选条件的时点事实。"
-          />
-        )}
-      </Card>
+        <Card title="时点事实" size="small" className="terminal-card">
+          {visibleObservations.length ? (
+            <Table
+              size="small"
+              rowKey={(row) =>
+                `${String(row?.fact_key ?? "")}-${String(row?.source ?? "")}`
+              }
+              dataSource={visibleObservations}
+              pagination={{ pageSize: 20, hideOnSinglePage: true }}
+              scroll={{ x: "max-content" }}
+              columns={[
+                {
+                  title: "来源",
+                  dataIndex: "source",
+                  width: 96,
+                  render: (value: unknown) => {
+                    const raw = rawTextValue(value, "");
+                    return (
+                      <span className="table-nowrap" title={raw || undefined}>
+                        {raw ? sourceProviderLabel(raw) : "—"}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  title: "标的",
+                  dataIndex: "thscode",
+                  width: 170,
+                  render: (value: unknown) => (
+                    <SymbolCode code={textValue(value, "")} />
+                  ),
+                },
+                {
+                  title: "数据类型",
+                  dataIndex: "data_kind",
+                  width: 100,
+                  render: (value: unknown) => (
+                    <span className="table-nowrap">{displayCell(value)}</span>
+                  ),
+                },
+                {
+                  title: "数据日期",
+                  dataIndex: "data_date",
+                  width: 110,
+                  render: (value: unknown) => (
+                    <span className="table-nowrap">{formatDate(value)}</span>
+                  ),
+                },
+                {
+                  title: "检查时间",
+                  dataIndex: "checked_at",
+                  width: 170,
+                  render: (value: unknown) => (
+                    <span className="table-nowrap">
+                      {formatDateTime(value)}
+                    </span>
+                  ),
+                },
+                {
+                  title: "复权",
+                  dataIndex: "adjustment",
+                  width: 90,
+                  render: (value: unknown) => (
+                    <span className="table-nowrap">{displayCell(value)}</span>
+                  ),
+                },
+                {
+                  title: (
+                    <HelpTip
+                      label="溯源键"
+                      title="由标的、来源、类型、日期与复权方式拼接而成的唯一审计编号，用于核对原始底稿；点开即可查看原文。"
+                    />
+                  ),
+                  dataIndex: "fact_key",
+                  // fact_key 属于底稿审计编号，默认折叠避免与前 5 列重复刷屏，展开可核对原文。
+                  render: (value: unknown) => {
+                    const raw = rawTextValue(value, "");
+                    return raw ? (
+                      <details className="tech-meta-details">
+                        <summary>查看溯源键</summary>
+                        <code className="fact-key-cell">{raw}</code>
+                      </details>
+                    ) : (
+                      "—"
+                    );
+                  },
+                },
+                {
+                  title: "原因",
+                  dataIndex: "reason_codes",
+                  width: 150,
+                  render: (value: unknown) => displayList(value, " · ") || "-",
+                },
+              ]}
+            />
+          ) : (
+            <Empty
+              title="暂无匹配事实"
+              description="该决策包没有符合当前筛选条件的时点事实。"
+            />
+          )}
+        </Card>
+      </div>
     </PageFrame>
   );
 }

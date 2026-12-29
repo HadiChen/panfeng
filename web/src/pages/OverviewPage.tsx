@@ -1,16 +1,28 @@
 import { ArrowRightOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { dashboardQueries } from "../api/queries";
 import { DecisionStatusTag } from "../components/DecisionStatusTag";
 import { EvidencePanel } from "../components/EvidencePanel";
 import { useSymbolNames } from "../components/SymbolCode";
 import {
+  formatCleanNumber,
   formatPercent,
   sectorLabel as resolveSectorLabel,
   resolveSymbolName,
 } from "../display";
-import { Banner, Button, Card, Empty, Tag, Typography } from "../ui";
+import { fieldExplanation, stageExplanation } from "../display/labels";
+import {
+  Banner,
+  Button,
+  Card,
+  Empty,
+  HelpTip,
+  Tag,
+  Tooltip,
+  Typography,
+} from "../ui";
 import {
   asRecord,
   displayList,
@@ -25,18 +37,50 @@ import {
 } from "./shared";
 import { TodayRunsCard } from "./TodayRunsCard";
 
-// 批次 D：研究族 KPI 区块。数字全部来自端点透传（前端零计算），
-// 端点失败时区块级降级，不阻塞 Overview 主内容。
+type GateView = {
+  status?: string;
+  reason?: unknown;
+  allowed?: boolean;
+  dataDate?: string;
+  lastSuccessAt?: string;
+  evidenceCount?: number;
+  errorCount?: number;
+  sources?: string[];
+};
+type CandidateFilter = "all" | "actionable" | "structured";
 
 function kpiText(value: number | null | undefined, fallback = "—"): string {
-  return typeof value === "number" && Number.isFinite(value)
-    ? String(value)
-    : fallback;
+  return formatCleanNumber(value, fallback);
 }
 
 const pctText = formatPercent;
 
-function ResearchKpiSection() {
+function stateLabel(value: unknown, fallback: string): string {
+  return textValue(value, fallback);
+}
+
+function hasStructureSignal(row: Record<string, unknown>): boolean {
+  const stage =
+    typeof row.structure_stage === "string" ? row.structure_stage : "";
+  return Boolean(
+    stage &&
+      stage !== "unknown" &&
+      stage !== "breakdown" &&
+      stage !== "downtrend",
+  );
+}
+
+function OverviewKpiStrip({
+  candidateCount,
+  executableCount,
+  actionCount,
+  conflictCount,
+}: {
+  candidateCount: number;
+  executableCount: number;
+  actionCount: number;
+  conflictCount: number;
+}) {
   const account = useQuery(dashboardQueries.accountSummary());
   const mfeMae = useQuery(dashboardQueries.reviewMfeMae());
   const sourceStatus = useQuery(dashboardQueries.opsSourceStatus());
@@ -54,64 +98,100 @@ function ResearchKpiSection() {
   const paperArtifact = paperRound.data?.artifact as
     | { reconciliation?: { consistent?: boolean }; trade_date?: string }
     | undefined;
+  const reconciliationLabel = paperArtifact?.reconciliation
+    ? paperArtifact.reconciliation.consistent === true
+      ? "对账一致"
+      : "对账存在差异"
+    : "暂无工件";
 
   return (
     <section
-      className="overview-kpis"
+      className="overview-kpis overview-kpis--4"
       aria-label="研究族运行状态"
       data-testid="overview-research-kpis"
     >
+      <div className="kpi-tile kpi-tile--signal">
+        <span className="kpi-label">
+          <HelpTip
+            label="本轮决策概况"
+            title={fieldExplanation("executable_actions")}
+          />
+        </span>
+        <strong className={executableCount ? "is-positive" : ""}>
+          {executableCount} / {candidateCount}
+        </strong>
+        <span className="kpi-note">
+          可执行 / 候选 · {actionCount} 条持仓动作 ·{" "}
+          <span className={conflictCount ? "overview-note-warn" : ""}>
+            {conflictCount} 冲突门
+          </span>
+        </span>
+      </div>
       <div className="kpi-tile kpi-tile--risk">
-        <span className="kpi-label">Paper 账户权益</span>
+        <span className="kpi-label">
+          <HelpTip
+            label="模拟盘总权益"
+            title={fieldExplanation("total_equity")}
+          />
+        </span>
         <strong>{kpiText(paper?.total_equity ?? null)}</strong>
         <span className="kpi-note">
           可用 {kpiText(paper?.cash_available ?? null)} · 总风险帽{" "}
           {kpiText(paper?.total_risk_budget ?? paper?.risk_budget ?? null)}
         </span>
       </div>
-      <div className="kpi-tile kpi-tile--signal">
-        <span className="kpi-label">复盘可证伪统计</span>
+      <div className="kpi-tile">
+        <span className="kpi-label">
+          <HelpTip
+            label="观察信号胜率"
+            title="历史上「仅观察」信号在复盘窗口内取得正收益的样本占比，用于衡量信号质量。"
+          />
+        </span>
         <strong>{pctText(watchOnly?.win_rate_pct ?? null)}</strong>
         <span className="kpi-note">
           仅观察胜率 · 结果 {kpiText(watchOnly?.outcome_samples ?? null)} 样本
         </span>
       </div>
       <div className="kpi-tile kpi-tile--execute">
-        <span className="kpi-label">数据源健康</span>
+        <span className="kpi-label">
+          <HelpTip
+            label="数据源健康"
+            title={fieldExplanation("source_health")}
+          />
+        </span>
         <strong className={sourceDegraded ? "is-warning" : ""}>
           {account.isError || sourceStatus.isError
             ? "—"
             : `${sourceOk}/${sourceCurrent.length}`}
         </strong>
         <span className="kpi-note">
-          {sourceDegraded ? `${sourceDegraded} 个异常` : "全部正常"}
-        </span>
-      </div>
-      <div className="kpi-tile">
-        <span className="kpi-label">Paper 轮</span>
-        <strong>{paperRound.data?.date ?? "—"}</strong>
-        <span className="kpi-note">
-          {paperArtifact?.reconciliation
-            ? paperArtifact.reconciliation.consistent === true
-              ? "对账一致"
-              : "对账存在差异"
-            : "暂无工件"}
+          {sourceDegraded ? `${sourceDegraded} 个异常` : "全部正常"} ·{" "}
+          <span>{paperRound.data?.date ?? "—"}</span> ·{" "}
+          <span>{reconciliationLabel}</span>
         </span>
       </div>
     </section>
   );
 }
 
-type GateView = { status?: string; reason?: unknown; allowed?: boolean };
-
-function stateLabel(value: unknown, fallback: string): string {
-  return textValue(value, fallback);
-}
-
 export function OverviewPage() {
   const query = useQuery(dashboardQueries.latestDecision());
-  // 代码 → 名称目录；决策包缺 name 时用它补，查不到就退回「未命名标的」。
   const nameOf = useSymbolNames();
+  const [filter, setFilter] = useState<CandidateFilter>("all");
+  const [expanded, setExpanded] = useState(false);
+
+  const candidates = query.data?.strategy_candidates ?? [];
+  const filteredCandidates = useMemo(() => {
+    if (filter === "all") return candidates;
+    return candidates.filter((candidate) => {
+      const row = asRecord(candidate);
+      if (filter === "actionable") {
+        return row.classification === "confirmed_entry";
+      }
+      return hasStructureSignal(row);
+    });
+  }, [candidates, filter]);
+
   if (query.isLoading) return <LoadingState label="正在读取最新决策包" />;
   if (
     query.isError &&
@@ -136,17 +216,39 @@ export function OverviewPage() {
   const integrity = asRecord(decision.data_integrity);
   const execution = asRecord(decision.execution_plan);
   const constraints = asRecord(decision.account_constraints);
-  const candidates = decision.strategy_candidates ?? [];
   const actions = decision.position_actions ?? [];
-  // 冻结数据门不带 ``allowed`` 标志；只要某个门不是 ``available``，
-  // 流水线就会阻断整个决策，所以这里沿用同一规则判定。
   const gates: Record<string, GateView> = Object.fromEntries(
     Object.entries(asRecord(integrity.source_gates)).map(([key, raw]) => {
       const gate = asRecord(raw);
       const status = typeof gate.status === "string" ? gate.status : undefined;
       return [
         key,
-        { status, reason: gate.reason, allowed: status === "available" },
+        {
+          status,
+          reason: gate.reason,
+          allowed: status === "available",
+          dataDate:
+            typeof gate.data_date === "string" ? gate.data_date : undefined,
+          lastSuccessAt:
+            typeof gate.last_success_at === "string"
+              ? gate.last_success_at
+              : undefined,
+          evidenceCount: Array.isArray(gate.evidence_refs)
+            ? gate.evidence_refs.length
+            : typeof gate.evidence_count === "number"
+              ? gate.evidence_count
+              : undefined,
+          errorCount: Array.isArray(gate.error_refs)
+            ? gate.error_refs.length
+            : typeof gate.error_count === "number"
+              ? gate.error_count
+              : undefined,
+          sources: Array.isArray(gate.source_identity)
+            ? gate.source_identity.filter(
+                (item): item is string => typeof item === "string",
+              )
+            : undefined,
+        },
       ];
     }),
   );
@@ -157,17 +259,30 @@ export function OverviewPage() {
     (gate) => gate.status === "conflict",
   ).length;
   const hasConflict = conflictCount > 0;
+  const marketStatusKey =
+    typeof market.status === "string" ? market.status : "";
+  const marketExplain = stageExplanation(marketStatusKey);
   const marketLabel = stateLabel(market.status, "市场状态未提供");
   const sectorLabel = stateLabel(sector.status, "板块状态未提供");
   const sessionLabel = textValue(decision.session, "未标注");
   const reasonCodes = stringList(integrity.reason_codes);
+  const visibleCandidates = expanded
+    ? filteredCandidates
+    : filteredCandidates.slice(0, 10);
+  const hiddenCount = Math.max(
+    0,
+    filteredCandidates.length - visibleCandidates.length,
+  );
+  const firstSymbol = textValue(
+    asRecord(candidates[0])?.code ?? asRecord(candidates[0])?.candidate_id,
+    "600460.SH",
+  );
 
   return (
     <PageFrame
       title="研究总览"
       action={
         <div className="page-actions">
-          <span className="readonly-chip">只读 · 本地</span>
           <Button type="tertiary" onClick={() => void query.refetch()}>
             重新读取
           </Button>
@@ -177,14 +292,20 @@ export function OverviewPage() {
       <div className="page-stack overview-stack terminal-page">
         <section className="overview-intro" aria-label="决策包摘要">
           <div className="overview-intro-copy">
-            <span className="eyebrow">每日研究终端</span>
             <div className="overview-title-row">
               <Typography.Title heading={1}>{marketLabel}</Typography.Title>
               <span className="market-badge">{sessionLabel}</span>
+              <DecisionStatusTag value={decision.status} />
+              <strong className="overview-trade-date">
+                {formatDate(decision.trade_date)}
+              </strong>
             </div>
-            <Typography.Text>
-              从市场状态到个股动作，只呈现冻结证据与可审计结论。
-            </Typography.Text>
+            <p className="overview-explain">
+              {marketExplain ??
+                "汇总最新冻结决策的市场环境、候选标的与数据校验结果，仅作研究参考、不自动下单。"}
+            </p>
+          </div>
+          <div className="overview-intro-right">
             <div className="overview-hero-actions">
               <Link
                 className="primary-action"
@@ -194,183 +315,286 @@ export function OverviewPage() {
               </Link>
               <Link
                 className="secondary-action"
-                to={`/decisions/${encodeURIComponent(decision.report_id)}/timeseries?symbol=${encodeURIComponent(
-                  textValue(
-                    asRecord(candidates[0])?.code ??
-                      asRecord(candidates[0])?.candidate_id,
-                    "600460.SH",
-                  ),
-                )}`}
+                to={`/decisions/${encodeURIComponent(decision.report_id)}/timeseries?symbol=${encodeURIComponent(firstSymbol)}`}
               >
                 查看候选行情
               </Link>
             </div>
-          </div>
-          <div className="overview-intro-meta">
-            <div className="intro-meta-top">
-              <span className="meta-label">决策快照</span>
-              <DecisionStatusTag value={decision.status} />
-            </div>
-            <strong>{formatDate(decision.trade_date)}</strong>
-            <span className="meta-session">{sessionLabel}环境</span>
             <span className="meta-generated">
+              <span>决策快照</span> ·{" "}
               {textValue(decision.generated_at, "未提供")}
             </span>
           </div>
         </section>
 
-        <section className="overview-kpis" aria-label="决策包统计">
-          <div className="kpi-tile kpi-tile--signal">
-            <span className="kpi-label">策略候选</span>
-            <strong>{candidates.length}</strong>
-            <span className="kpi-note">候选池快照</span>
-          </div>
-          <div className="kpi-tile kpi-tile--execute">
-            <span className="kpi-label">可执行动作</span>
-            <strong className={executableCount ? "is-positive" : ""}>
-              {executableCount}
-            </strong>
-            <span className="kpi-note">共 {actions.length} 条持仓动作</span>
-          </div>
-          <div className="kpi-tile kpi-tile--risk">
-            <span className="kpi-label">冲突数据门</span>
-            <strong className={conflictCount ? "is-warning" : ""}>
-              {conflictCount}
-            </strong>
-            <span className="kpi-note">需保持谨慎</span>
-          </div>
-        </section>
+        <OverviewKpiStrip
+          candidateCount={candidates.length}
+          executableCount={executableCount}
+          actionCount={actions.length}
+          conflictCount={conflictCount}
+        />
 
-        <ResearchKpiSection />
-        <TodayRunsCard />
-
-        <div className="overview-columns">
-          <Card
-            className="terminal-card decision-card"
-            title={
-              <div className="card-title-row">
-                <span>执行计划</span>
-                <span className="card-title-note">最终计划</span>
-              </div>
-            }
-          >
-            <div className="action-row">
-              <div className="action-main">
-                <span className="action-eyebrow">执行结论</span>
-                <strong className="action-title">
-                  {textValue(execution.action_type, "未提供")}
-                </strong>
-                <span>板块状态：{sectorLabel}</span>
-              </div>
-              <div className="action-meta">
-                {execution.executable === true ? (
-                  <Tag color="green">可执行</Tag>
-                ) : (
-                  <Tag color="grey">不可执行</Tag>
-                )}
-              </div>
-              <div className="action-reasons">
-                {stringList(execution.reason_codes).map((code) => (
-                  <Tag key={code}>{labelOf(code)}</Tag>
-                ))}
-              </div>
-            </div>
-            <div className="action-row account-row">
-              <div className="action-main">
-                <span className="action-eyebrow">账户约束</span>
-                <strong>资金与 T+1 边界</strong>
-                <span>
-                  可用资金 {textValue(constraints.cash_available, "未提供")} ·
-                  可卖 {textValue(constraints.sellable_quantity, "0")} 股 ·
-                  今日锁定 {textValue(constraints.locked_quantity, "0")} 股
-                </span>
-              </div>
-            </div>
-          </Card>
-
-          <Card
-            className="terminal-card candidate-card"
-            title={
-              <div className="card-title-row">
-                <span>候选队列</span>
-                <Link
-                  to={`/decisions/${encodeURIComponent(decision.report_id)}`}
-                >
-                  查看完整决策包
-                </Link>
-              </div>
-            }
-          >
-            {candidates.length ? (
-              candidates.map((candidate, index) => {
-                const row = asRecord(candidate);
-                const code = textValue(
-                  row.code ?? row.candidate_id,
-                  "未命名候选",
-                );
-                return (
-                  <div
-                    className="candidate-row"
-                    key={textValue(row.candidate_id, code)}
-                  >
-                    <div className="candidate-rank">0{index + 1}</div>
-                    <div className="candidate-identity">
-                      <Link
-                        to={`/decisions/${encodeURIComponent(decision.report_id)}`}
-                      >
-                        {code}
-                      </Link>
-                      <Typography.Text type="tertiary">
-                        {resolveSymbolName(row.name, code, nameOf) ||
-                          "未命名标的"}
-                      </Typography.Text>
-                      <span className="candidate-sector">
-                        {resolveSectorLabel(row.sector_id)}
-                      </span>
-                    </div>
-                    <Tag className="candidate-classification">
-                      {textValue(
-                        row.classification,
-                        textValue(row.setup_status, "未分类"),
-                      )}
-                    </Tag>
-                    <div className="candidate-signal">
-                      <span className="candidate-arrow">↗</span>
-                      <span>观察窗口</span>
-                    </div>
-                    <div className="candidate-reasons">
-                      {stringList(row.reason_codes).map((reason) => (
-                        <Tag key={reason}>{labelOf(reason)}</Tag>
-                      ))}
-                    </div>
+        <div className="overview-cockpit">
+          <div className="overview-cockpit-main">
+            <Card
+              className="terminal-card candidate-card"
+              title={
+                <div className="card-title-row">
+                  <div className="overview-card-title-group">
+                    <span>候选队列</span>
+                    <span className="card-count">
+                      共 {candidates.length} 只
+                    </span>
                   </div>
-                );
-              })
-            ) : (
-              <Empty description="决策包没有策略候选" />
-            )}
-          </Card>
-        </div>
+                  <Link
+                    to={`/decisions/${encodeURIComponent(decision.report_id)}`}
+                  >
+                    查看完整决策包
+                  </Link>
+                </div>
+              }
+            >
+              {candidates.length > 5 ? (
+                <fieldset
+                  className="compact-filter-bar"
+                  aria-label="候选快捷筛选"
+                >
+                  {(
+                    [
+                      ["all", `全部 (${candidates.length})`],
+                      [
+                        "structured",
+                        `有结构信号 (${candidates.filter((c) => hasStructureSignal(asRecord(c))).length})`,
+                      ],
+                      [
+                        "actionable",
+                        `确认进场 (${candidates.filter((c) => asRecord(c).classification === "confirmed_entry").length})`,
+                      ],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      type="button"
+                      key={key}
+                      className={`filter-pill${filter === key ? " is-active" : ""}`}
+                      onClick={() => {
+                        setFilter(key);
+                        setExpanded(false);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </fieldset>
+              ) : null}
 
-        {reasonCodes.length ? (
-          <Banner
-            className="conflict-banner"
-            type="info"
-            title="完整性原因"
-            description={displayList(reasonCodes, "；")}
-            closeIcon={null}
-          />
-        ) : null}
-        {hasConflict ? (
-          <Banner
-            className="conflict-banner"
-            type="warning"
-            title="冻结证据存在冲突"
-            description="该状态来自这份决策包生成时固化的数据门，不代表当前数据源状态。"
-            closeIcon={null}
-          />
-        ) : null}
-        <EvidencePanel gates={gates} />
+              {visibleCandidates.length ? (
+                <>
+                  <div className="table-scroll-region">
+                    <table className="overview-candidate-table">
+                      <colgroup>
+                        <col style={{ width: "38px" }} />
+                        <col style={{ width: "168px" }} />
+                        <col style={{ width: "116px" }} />
+                        <col style={{ width: "86px" }} />
+                        <col />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th scope="col">#</th>
+                          <th scope="col">标的</th>
+                          <th scope="col">板块</th>
+                          <th scope="col">结论</th>
+                          <th scope="col">主要阻断 / 理由</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleCandidates.map((candidate, index) => {
+                          const row = asRecord(candidate);
+                          const code = textValue(
+                            row.code ?? row.candidate_id,
+                            "未命名候选",
+                          );
+                          const sectorText = resolveSectorLabel(row.sector_id);
+                          const reasons = stringList(row.reason_codes);
+                          const primaryReason = reasons.length
+                            ? labelOf(reasons[0])
+                            : "";
+                          const extraReasons = reasons.slice(1);
+                          return (
+                            <tr key={textValue(row.candidate_id, code)}>
+                              <td className="matrix-rank">
+                                {String(index + 1).padStart(2, "0")}
+                              </td>
+                              <td>
+                                <div className="overview-symbol-cell">
+                                  <Link
+                                    to={`/decisions/${encodeURIComponent(decision.report_id)}`}
+                                  >
+                                    {code}
+                                  </Link>
+                                  <span className="overview-symbol-name">
+                                    {resolveSymbolName(
+                                      row.name,
+                                      code,
+                                      nameOf,
+                                    ) || "未命名标的"}
+                                  </span>
+                                </div>
+                              </td>
+                              <td>
+                                <span
+                                  className="candidate-sector"
+                                  title={sectorText}
+                                >
+                                  {sectorText}
+                                </span>
+                              </td>
+                              <td>
+                                <Tag
+                                  color={
+                                    row.classification === "confirmed_entry"
+                                      ? "blue"
+                                      : "grey"
+                                  }
+                                >
+                                  {textValue(
+                                    row.classification,
+                                    textValue(row.setup_status, "未分类"),
+                                  )}
+                                </Tag>
+                              </td>
+                              <td>
+                                {reasons.length ? (
+                                  <div className="overview-reason-cell">
+                                    <Tooltip title={primaryReason}>
+                                      <Tag className="overview-reason-tag">
+                                        {primaryReason}
+                                      </Tag>
+                                    </Tooltip>
+                                    {extraReasons.length ? (
+                                      <Tooltip
+                                        title={extraReasons
+                                          .map((r) => labelOf(r))
+                                          .join("；")}
+                                      >
+                                        <span className="reason-more-chip">
+                                          +{extraReasons.length}
+                                        </span>
+                                      </Tooltip>
+                                    ) : null}
+                                  </div>
+                                ) : (
+                                  <span className="overview-empty-dash">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {filteredCandidates.length > 10 ? (
+                    <div className="table-expand-footer">
+                      <Button
+                        type="tertiary"
+                        size="small"
+                        onClick={() => setExpanded((prev) => !prev)}
+                      >
+                        {expanded
+                          ? "收起至前 10 只"
+                          : `展开其余 ${hiddenCount} 只候选`}
+                      </Button>
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <Empty description="当前筛选条件下没有候选" />
+              )}
+            </Card>
+
+            {reasonCodes.length ? (
+              <Banner
+                className="conflict-banner"
+                type="info"
+                title="完整性原因"
+                description={displayList(reasonCodes, "；")}
+                closeIcon={null}
+              />
+            ) : null}
+            {hasConflict ? (
+              <Banner
+                className="conflict-banner"
+                type="warning"
+                title="冻结证据存在冲突"
+                description="该状态来自这份决策包生成时固化的数据门，不代表当前数据源状态。"
+                closeIcon={null}
+              />
+            ) : null}
+            <EvidencePanel gates={gates} />
+          </div>
+
+          <aside className="overview-cockpit-side">
+            <Card
+              className="terminal-card decision-card"
+              title={
+                <div className="card-title-row">
+                  <span>执行计划</span>
+                  <span className="card-title-note">最终计划</span>
+                </div>
+              }
+            >
+              <div className="action-block">
+                <div className="action-block-head">
+                  <div className="action-main">
+                    <span className="action-eyebrow">执行结论</span>
+                    <strong className="action-title">
+                      {textValue(execution.action_type, "未提供")}
+                    </strong>
+                  </div>
+                  {execution.executable === true ? (
+                    <Tag color="green">可执行</Tag>
+                  ) : (
+                    <Tag color="grey">不可执行</Tag>
+                  )}
+                </div>
+                <span className="action-subtext">板块状态：{sectorLabel}</span>
+                {stringList(execution.reason_codes).length ? (
+                  <div className="action-reasons">
+                    {stringList(execution.reason_codes).map((code) => (
+                      <Tag key={code} color="orange">
+                        {labelOf(code)}
+                      </Tag>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              <div className="action-block">
+                <span className="action-eyebrow">资金与 T+1 边界</span>
+                <div className="mini-stat-grid">
+                  <div>
+                    <span>可用资金</span>
+                    <strong>
+                      {formatCleanNumber(constraints.cash_available, "未提供")}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>可卖</span>
+                    <strong>
+                      {formatCleanNumber(constraints.sellable_quantity, "0")} 股
+                    </strong>
+                  </div>
+                  <div>
+                    <span>今日锁定</span>
+                    <strong>
+                      {formatCleanNumber(constraints.locked_quantity, "0")} 股
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            </Card>
+            <TodayRunsCard />
+          </aside>
+        </div>
       </div>
     </PageFrame>
   );

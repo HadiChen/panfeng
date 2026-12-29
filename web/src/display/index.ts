@@ -1,31 +1,54 @@
 import {
+  extractReportIdFromRun,
   formatClock,
   formatDate,
   formatDateTime,
   isTimeLike,
+  parseCompactUtcClock,
 } from "./datetime";
-import { fieldLabel, keyOf, labelOf, sectorLabel } from "./labels";
+import {
+  fieldLabel,
+  gateDisplayName,
+  humanizeRequirement,
+  keyOf,
+  labelOf,
+  mlModelStatusLabel,
+  runKindLabel,
+  sectorLabel,
+  sourceIdentityLabel,
+  sourceProviderLabel,
+} from "./labels";
 
 export { isDateOnly } from "./datetime";
 export {
   formatAmount,
+  formatCleanNumber,
   formatPercent,
   formatPrice,
   formatRatio,
   formatShares,
   formatSignedPercent,
   MISSING,
+  shortPathLabel,
 } from "./format";
 export { FIELD_LABELS, VALUE_LABELS } from "./labels";
 export {
+  extractReportIdFromRun,
   fieldLabel,
   formatClock,
   formatDate,
   formatDateTime,
+  gateDisplayName,
+  humanizeRequirement,
   isTimeLike,
   keyOf,
   labelOf,
+  mlModelStatusLabel,
+  parseCompactUtcClock,
+  runKindLabel,
   sectorLabel,
+  sourceIdentityLabel,
+  sourceProviderLabel,
 };
 
 /**

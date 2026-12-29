@@ -8,8 +8,9 @@
  * blockers 为空且 verdict 存在 = 真的没有阻断项，两者必须区分。
  */
 
-import { labelOf } from "../../display/labels";
-import { Tooltip } from "../../ui";
+import { useState } from "react";
+import { humanizeRequirement, labelOf } from "../../display/labels";
+import { Button, Tooltip } from "../../ui";
 
 interface VerdictView {
   headline?: string;
@@ -59,12 +60,21 @@ function asBlockers(value: unknown): BlockerView[] | null {
   );
 }
 
-export function DecisionAnswerBar({ verdict }: { verdict: unknown }) {
+export function DecisionAnswerBar({
+  verdict,
+  embedded = false,
+}: {
+  verdict: unknown;
+  embedded?: boolean;
+}) {
   const parsed = asVerdict(verdict);
+  const className = embedded
+    ? "decision-answer decision-answer--embedded"
+    : "decision-answer";
   if (!parsed) {
     return (
       <section
-        className="decision-answer decision-answer-unknown"
+        className={`${className} decision-answer-unknown`}
         aria-label="结论带"
       >
         <span className="decision-answer-kicker">今日结论</span>
@@ -77,13 +87,20 @@ export function DecisionAnswerBar({ verdict }: { verdict: unknown }) {
   }
   const counts = parsed.counts ?? {};
   return (
-    <section className="decision-answer" aria-label="结论带">
+    <section className={className} aria-label="结论带">
       <span className="decision-answer-kicker">今日结论</span>
       <strong className="decision-answer-headline">{parsed.headline}</strong>
-      <div className="decision-answer-counts">
-        <span>确认进场 {counts.confirmed_entry ?? 0}</span>
-        <span>仅观察 {counts.watch_only ?? 0}</span>
-        <span>剔除 {counts.rejected ?? 0}</span>
+      <div className="decision-answer-meta-row">
+        <div className="decision-answer-counts">
+          <span>确认进场 {counts.confirmed_entry ?? 0}</span>
+          <span>仅观察 {counts.watch_only ?? 0}</span>
+          <span>剔除 {counts.rejected ?? 0}</span>
+        </div>
+        {parsed.primary_blocker ? (
+          <span className="decision-answer-reason">
+            主要阻断：{labelOf(parsed.primary_blocker)}
+          </span>
+        ) : null}
       </div>
     </section>
   );
@@ -96,6 +113,7 @@ export function DecisionBlockers({
   blockers: unknown;
   verdictAvailable: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const parsed = asBlockers(blockers);
   if (!parsed || !verdictAvailable) {
     return (
@@ -115,38 +133,73 @@ export function DecisionBlockers({
       </section>
     );
   }
+  const visible = expanded ? parsed : parsed.slice(0, 3);
+  const hiddenCount = Math.max(0, parsed.length - visible.length);
   return (
     <section className="decision-blockers" aria-label="阻断清单">
-      <h3>阻断清单</h3>
-      <table className="decision-blocker-table">
-        <thead>
-          <tr>
-            <th scope="col">层</th>
-            <th scope="col">规则</th>
-            <th scope="col">当前</th>
-            <th scope="col">需要</th>
-            <th scope="col">影响</th>
-          </tr>
-        </thead>
-        <tbody>
-          {parsed.map((item) => (
-            <tr key={item.rule}>
-              <td>{LAYER_TITLES[item.layer] ?? item.layer}</td>
-              <td>
-                <code>{item.rule}</code>
-                {item.derived ? (
-                  <Tooltip title="该规则未匹配人工分层表，按原文归入形态层展示；未丢失。">
-                    <span className="blocker-derived">· 未分层</span>
-                  </Tooltip>
-                ) : null}
-              </td>
-              <td>{labelOf(item.current)}</td>
-              <td>{item.required}</td>
-              <td className="blocker-affected">{item.affected} 只</td>
+      <div className="blocker-heading-row">
+        <h3>
+          阻断清单 <span className="card-count">{parsed.length}</span>
+        </h3>
+        {parsed.length > 3 ? (
+          <Button
+            type="tertiary"
+            size="small"
+            onClick={() => setExpanded((prev) => !prev)}
+          >
+            {expanded
+              ? "仅看前 3 项"
+              : `展开全部 ${parsed.length} 项（+${hiddenCount}）`}
+          </Button>
+        ) : null}
+      </div>
+      <div className="table-scroll-region">
+        <table className="decision-blocker-table">
+          <thead>
+            <tr>
+              <th scope="col" style={{ width: 68 }}>
+                层级
+              </th>
+              <th scope="col">阻断原因</th>
+              <th scope="col" style={{ width: 150 }}>
+                当前状态
+              </th>
+              <th scope="col" style={{ width: 180 }}>
+                满足要求
+              </th>
+              <th scope="col" style={{ width: 84 }}>
+                影响标的
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {visible.map((item) => (
+              <tr key={item.rule}>
+                <td>{LAYER_TITLES[item.layer] ?? item.layer}</td>
+                <td>
+                  <div className="blocker-rule-cell">
+                    <span className="blocker-rule-title">
+                      {labelOf(item.rule)}
+                      {item.derived ? (
+                        <Tooltip title="该规则尚未归入预设层级表，暂归在形态层展示；规则内容未丢失。">
+                          <span className="blocker-derived">· 未分层</span>
+                        </Tooltip>
+                      ) : null}
+                    </span>
+                    <details className="tech-meta-details tech-meta-inline">
+                      <summary>规则码</summary>
+                      <code>{item.rule}</code>
+                    </details>
+                  </div>
+                </td>
+                <td>{labelOf(item.current)}</td>
+                <td>{humanizeRequirement(item.required)}</td>
+                <td className="blocker-affected">{item.affected} 只</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

@@ -33,6 +33,11 @@ describe("DataQualityPage", () => {
     expect(screen.getByText(decisionId)).toBeInTheDocument();
     expect(urls).toEqual([`/api/v1/decisions/${decisionId}/data-quality`]);
     expect(screen.getByText("2026-09-04 09:47:34")).toBeInTheDocument();
+    expect(screen.getByText("同花顺（前复权）")).toBeInTheDocument();
+    expect(screen.getByText("同花顺（不复权）")).toBeInTheDocument();
+    expect(screen.getByText("同花顺")).toBeInTheDocument();
+    expect(screen.getByText("腾讯行情")).toBeInTheDocument();
+    expect(screen.getAllByText("查看溯源键").length).toBeGreaterThanOrEqual(2);
     expect(
       screen.getByText("600460.SH:hithink:daily_history:2026-09-04:forward"),
     ).toBeInTheDocument();

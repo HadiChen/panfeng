@@ -21,6 +21,7 @@ import {
   Space as AntSpace,
   Tabs as AntTabs,
   Tag as AntTag,
+  Tooltip as AntTooltip,
   Typography as AntTypography,
 } from "antd";
 import dayjs from "dayjs";
@@ -29,6 +30,32 @@ import React, { forwardRef } from "react";
 
 // 直接兼容的组件：Semi 与 antd 的用法在该项目里一致，原样再导出。
 export { Card, Spin, Table, Tooltip } from "antd";
+
+/* ---------------- HelpTip ---------------- */
+
+/** 带简明悬停解释的字段/指标标签；无解释文本时退化为普通文字。 */
+export function HelpTip({
+  label,
+  title,
+  className,
+}: {
+  label: ReactNode;
+  title?: ReactNode;
+  className?: string;
+}) {
+  if (!title) return <span className={className}>{label}</span>;
+  return (
+    <AntTooltip title={title}>
+      <span
+        className={
+          className ? `field-tip-trigger ${className}` : "field-tip-trigger"
+        }
+      >
+        {label}
+      </span>
+    </AntTooltip>
+  );
+}
 
 /* ---------------- Banner → Alert ---------------- */
 
@@ -233,16 +260,15 @@ export const Typography = {
 
 /* ---------------- Tag ---------------- */
 
-// antd 预设 Tag 色（orange/green 等）对白底的对比度不满足 axe serious 门槛，
-// 这里统一改为自定深色底 + 白字，对比度全部 ≥ 4.5。
+// 柔和浅底高对比徽章（全部满足 WCAG AA ≥ 4.5:1），运行正向状态使用清透天蓝而非大块深绿。
 const TAG_STYLES: Record<string, CSSProperties | undefined> = {
-  grey: { color: "#566059", background: "#f2f2f2", borderColor: "#d9d9d9" },
-  green: { color: "#ffffff", background: "#1e6b45", borderColor: "#1e6b45" },
-  red: { color: "#ffffff", background: "#b93f2c", borderColor: "#b93f2c" },
-  blue: { color: "#ffffff", background: "#31598a", borderColor: "#31598a" },
-  orange: { color: "#ffffff", background: "#9c611c", borderColor: "#9c611c" },
-  purple: { color: "#ffffff", background: "#5a4a8a", borderColor: "#5a4a8a" },
-  cyan: { color: "#ffffff", background: "#1f6b6b", borderColor: "#1f6b6b" },
+  grey: { color: "#334155", background: "#f1f5f9", borderColor: "#cbd5e1" },
+  green: { color: "#075985", background: "#e0f2fe", borderColor: "#7dd3fc" },
+  red: { color: "#b91c1c", background: "#fef2f2", borderColor: "#fecaca" },
+  blue: { color: "#1d4ed8", background: "#eff6ff", borderColor: "#bfdbfe" },
+  orange: { color: "#92400e", background: "#fffbeb", borderColor: "#fde68a" },
+  purple: { color: "#5b21b6", background: "#f5f3ff", borderColor: "#ddd6fe" },
+  cyan: { color: "#155e75", background: "#ecfeff", borderColor: "#a5f3fc" },
 };
 
 type TagProps = {
@@ -301,11 +327,13 @@ function DescriptionsShim({
   data,
   children,
   row,
+  column,
   className,
 }: {
   data?: Array<{ key: ReactNode; value: ReactNode }>;
   children?: ReactNode;
   row?: boolean;
+  column?: React.ComponentProps<typeof AntDescriptions>["column"];
   className?: string;
 }) {
   void row;
@@ -329,7 +357,9 @@ function DescriptionsShim({
           label: child.props.itemKey,
           children: child.props.children,
         }));
-  return <AntDescriptions className={className} column={1} items={items} />;
+  return (
+    <AntDescriptions className={className} column={column ?? 1} items={items} />
+  );
 }
 
 export function Descriptions(
@@ -461,7 +491,7 @@ export function SideSheet({
       onClose={onCancel}
       title={title}
       footer={footer}
-      width={width ?? 520}
+      size={width ?? 520}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       destroyOnHidden

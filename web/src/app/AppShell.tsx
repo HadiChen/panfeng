@@ -9,7 +9,7 @@ import {
   UnorderedListOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
-import { Button, Layout, Menu, Typography } from "antd";
+import { Button, Layout, Menu, Tooltip, Typography } from "antd";
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getSelectedNavigationKey } from "./navigation";
@@ -94,12 +94,13 @@ export function AppShell() {
             className="mobile-nav-button"
           />
           <div className="header-title-block">
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              A 股研究终端
-            </Typography.Title>
-            <Typography.Text type="secondary">
-              冻结证据 · 仅本地
-            </Typography.Text>
+            <span className="header-brand-title">A 股研究终端</span>
+            <span className="header-divider" aria-hidden="true" />
+            <Tooltip title="所有页面仅读取决策生成时的历史快照，只读展示、不会发单或改写数据">
+              <Typography.Text type="secondary" className="header-subtitle">
+                冻结证据 · 仅本地
+              </Typography.Text>
+            </Tooltip>
           </div>
           <div className="header-status">
             <span className="status-dot" />

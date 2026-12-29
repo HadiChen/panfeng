@@ -8,6 +8,7 @@ import {
   CandidateMatrix,
   matrixCandidate,
 } from "../components/decision/CandidateMatrix";
+import { CandidateTradingInsights } from "../components/decision/CandidateTradingInsights";
 import { ConflictResolutionCard } from "../components/decision/ConflictResolutionCard";
 import {
   DecisionAnswerBar,
@@ -20,7 +21,9 @@ import { SourceGateBadge } from "../components/SourceGateBadge";
 import { SymbolCode, useSymbolNames } from "../components/SymbolCode";
 import {
   formatAmount,
+  formatCleanNumber,
   formatPrice,
+  formatRatio,
   formatSignedPercent,
   resolveSymbolName,
 } from "../display";
@@ -31,6 +34,7 @@ import {
   Card,
   Descriptions,
   Empty,
+  Input,
   SideSheet,
   Space,
   Table,
@@ -56,6 +60,25 @@ import {
 
 function jsonText(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+function formatEntryBand(value: unknown): string {
+  if (Array.isArray(value) && value.length >= 2) {
+    const low = numericValue(value[0]);
+    const high = numericValue(value[1]);
+    if (Number.isFinite(low) && Number.isFinite(high)) {
+      return `${formatPrice(low)} – ${formatPrice(high)}`;
+    }
+  }
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const band = value as Record<string, unknown>;
+    const low = numericValue(band.low);
+    const high = numericValue(band.high);
+    if (Number.isFinite(low) && Number.isFinite(high)) {
+      return `${formatPrice(low)} – ${formatPrice(high)}`;
+    }
+  }
+  return "—";
 }
 
 // 账户字段统一由 fieldLabel 翻译；本地字典只保留 FIELD_LABELS 尚未覆盖的键，
@@ -228,10 +251,10 @@ function CandidateDetailPanel({
         <Descriptions.Item itemKey="角色">
           {textValue(view.role, "未提供")}
         </Descriptions.Item>
-        <Descriptions.Item itemKey="分类（原始）">
+        <Descriptions.Item itemKey="原始分类">
           {textValue(view.classification, "未提供")}
         </Descriptions.Item>
-        <Descriptions.Item itemKey="分类（resolved）">
+        <Descriptions.Item itemKey="最终分类">
           {textValue(view.resolvedClassification, "未提供")}
         </Descriptions.Item>
         <Descriptions.Item itemKey="信号阶段">
@@ -253,6 +276,8 @@ function CandidateDetailPanel({
       </Descriptions>
 
       <PriceLevels candidate={view.raw} />
+
+      <CandidateTradingInsights candidate={view.raw} />
 
       <section
         className="decision-candidate-section"
@@ -330,15 +355,28 @@ function CandidateDetailPanel({
             }
             dataSource={view.evidence as Record<string, unknown>[]}
             pagination={false}
+            size="small"
             columns={[
               {
-                title: "证据 ID",
-                dataIndex: "evidence_id",
-                render: (value: unknown) => displayCell(value),
+                title: "证据维度",
+                dataIndex: "kind",
+                render: (_value: unknown, row2: Record<string, unknown>) => {
+                  const id = textValue(row2.evidence_id, "");
+                  const kind = textValue(row2.kind, "");
+                  const date = textValue(row2.data_date, "");
+                  return (
+                    <div className="evidence-dim-cell" title={id || undefined}>
+                      <strong>{kind ? labelOf(kind) : "未分类"}</strong>
+                      {date ? (
+                        <span className="evidence-dim-date">{date}</span>
+                      ) : null}
+                    </div>
+                  );
+                },
               },
               {
-                title: "类型",
-                dataIndex: "kind",
+                title: "来源",
+                dataIndex: "source",
                 render: (value: unknown) => displayCell(value),
               },
               {
@@ -349,12 +387,19 @@ function CandidateDetailPanel({
               {
                 title: "置信度",
                 dataIndex: "confidence",
-                render: (value: unknown) => displayCell(value),
+                render: (value: unknown) =>
+                  typeof value === "number"
+                    ? formatRatio(value)
+                    : displayCell(value),
               },
               {
-                title: "硬约束",
+                title: "约束",
                 dataIndex: "is_hard_constraint",
-                render: (value: unknown) => displayCell(value),
+                render: (value: unknown) => (
+                  <Tag color={value === true ? "orange" : "grey"}>
+                    {value === true ? "硬约束" : "参考"}
+                  </Tag>
+                ),
               },
             ]}
           />
@@ -380,15 +425,6 @@ function numericValue(value: unknown): number {
   return Number.NaN;
 }
 
-/** 风险覆盖的可显示文本：兼容 {overlay}（真实形状）与 {status}（旧形状）。 */
-function riskOverlayText(row: Record<string, unknown>): string {
-  const overlay = asRecordLoose(row.risk_overlay);
-  return textValue(
-    overlay.overlay ?? overlay.status ?? row.risk_overlay,
-    "未提供",
-  );
-}
-
 export function DecisionPage() {
   const routeReportId = useParams().reportId ?? "";
   // 代码 → 名称目录：决策包本身不一定带 name，缺了就查这张表。
@@ -401,6 +437,12 @@ export function DecisionPage() {
   const [selectedCandidate, setSelectedCandidate] = useState<string | null>(
     null,
   );
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [candidateFilter, setCandidateFilter] = useState<
+    "all" | "confirmed_entry" | "watch_only"
+  >("all");
+  const [showAllPlans, setShowAllPlans] = useState(false);
+  const [showZeroPositions, setShowZeroPositions] = useState(false);
   useEffect(() => {
     if (routeReportId !== "" || query.data?.report_id) {
       setSelectedCandidate(null);
@@ -428,6 +470,17 @@ export function DecisionPage() {
     () => (query.data?.strategy_candidates ?? []).map(matrixCandidate),
     [query.data?.strategy_candidates],
   );
+  const filteredMatrixRows = useMemo(() => {
+    const needle = candidateSearch.trim().toLowerCase();
+    return matrixRows.filter((row) => {
+      if (candidateFilter !== "all" && row.classification !== candidateFilter) {
+        return false;
+      }
+      if (!needle) return true;
+      const name = (nameOf(row.code) ?? "").toLowerCase();
+      return row.code.toLowerCase().includes(needle) || name.includes(needle);
+    });
+  }, [matrixRows, candidateFilter, candidateSearch, nameOf]);
   // R-4：市场状态词的原始数字。冻结工件只有 status+trade_date，明细由只读
   // 行情端点按 report_id 的交易日现算；取不到就是 unavailable，不冒充 weak。
   const marketContext = useQuery(
@@ -488,38 +541,35 @@ export function DecisionPage() {
       primaryCandidate.candidate_id,
     "",
   );
-  const primaryName = resolveSymbolName(
-    primaryCandidate.name,
-    primarySymbol,
-    nameOf,
-  );
-  const candidateStage = textValue(
-    primaryCandidate.signal_stage ??
-      primaryCandidate.setup_status ??
-      primaryCandidate.classification,
-    "未分类",
-  );
-  const candidateRisk = riskOverlayText(primaryCandidate);
-  const candidatePrice = numericValue(primaryCandidate.current_price);
-  const candidatePressure = numericValue(primaryCandidate.pressure);
-  const candidateInvalidation = numericValue(
-    primaryCandidate.invalidation_price ?? primaryCandidate.invalidation,
-  );
-  const hasCandidateLevels = [
-    candidatePrice,
-    candidatePressure,
-    candidateInvalidation,
-  ].every((value) => Number.isFinite(value) && value > 0);
   const primaryPath =
     primarySymbol && reportId
       ? `/decisions/${encodeURIComponent(reportId)}/timeseries?symbol=${encodeURIComponent(primarySymbol)}`
       : "";
+  const activePositions = positions.filter(
+    (pos) => Number(asRecordLoose(pos).total_quantity ?? 0) > 0,
+  );
+  const zeroPositions = positions.filter(
+    (pos) => Number(asRecordLoose(pos).total_quantity ?? 0) <= 0,
+  );
+  const visiblePositions = showZeroPositions ? positions : activePositions;
+  const canonicalIds = decision.canonical_objects
+    .map((item) => textValue(item.object_id, ""))
+    .filter(Boolean);
+  const nonEmptyPlans = executionPlans.filter((raw) => {
+    const plan = asRecordLoose(asRecordLoose(raw).plan);
+    return plan.executable === true || plan.action_type !== "no_action";
+  });
+  const visibleExecutionPlans =
+    showAllPlans || executionPlans.length <= 8
+      ? executionPlans
+      : nonEmptyPlans.length > 0
+        ? nonEmptyPlans
+        : executionPlans.slice(0, 8);
   return (
     <PageFrame
       title="决策工作台"
       action={
         <div className="page-actions">
-          <span className="readonly-chip">不可变 · 只读</span>
           <Button type="tertiary" onClick={() => void query.refetch()}>
             重新读取
           </Button>
@@ -527,56 +577,69 @@ export function DecisionPage() {
       }
     >
       <div className="page-stack decision-stack terminal-page">
-        <section className="decision-hero" aria-label="决策包摘要">
-          <div className="decision-hero-main">
-            <span className="eyebrow">决策工作台</span>
-            <div className="decision-title-row">
-              <Typography.Title heading={1}>
-                {decisionHeading(decision)}
-              </Typography.Title>
-              <DecisionStatusTag value={decision.status} />
+        <section className="decision-summary-card" aria-label="决策包摘要">
+          <div className="decision-summary-top">
+            <div className="decision-summary-identity">
+              <div className="decision-title-row">
+                <Typography.Title heading={1}>
+                  {decisionHeading(decision)}
+                </Typography.Title>
+                <DecisionStatusTag value={decision.status} />
+                <span className="decision-mode">
+                  {decision.research_only && decision.offline
+                    ? "本地离线研究"
+                    : "仅研究模式"}
+                </span>
+              </div>
+              <details className="tech-meta-details tech-meta-inline">
+                <summary>报告编号</summary>
+                <code>{decision.report_id}</code>
+              </details>
             </div>
-            <Typography.Text className="decision-report-id">
-              {decision.report_id}
-            </Typography.Text>
-            <div className="decision-hero-actions">
+            <div className="decision-summary-actions">
               {primaryPath ? (
                 <Link className="primary-action" to={primaryPath}>
                   打开行情图 <ArrowRightOutlined />
                 </Link>
               ) : null}
-              <span className="decision-mode">
-                {decision.research_only && decision.offline
-                  ? "本地离线研究"
-                  : "仅研究模式"}
-              </span>
             </div>
           </div>
-          <div className="decision-hero-meta">
-            <span className="meta-label">市场 / 板块</span>
-            <strong>{textValue(market.status, "unknown")}</strong>
-            <span>{textValue(sector.stage ?? sector.status, "unknown")}</span>
-            <span className="meta-label">动作边界</span>
-            <strong
-              className={execution.executable === true ? "is-up" : "is-down"}
-            >
-              {execution.executable === true ? "可执行" : "不可执行"}
-            </strong>
-            <span>{textValue(execution.action_type, "no_action")}</span>
-            {typeof decision.pipeline_stage === "string" ? (
-              <>
-                <span className="meta-label">审阅阶段</span>
-                <span>{textValue(decision.pipeline_stage, "unknown")}</span>
-              </>
-            ) : null}
+          <div className="decision-summary-body">
+            <DecisionAnswerBar verdict={decision.verdict} embedded />
+            <div className="decision-hero-meta">
+              <div className="hero-meta-item">
+                <span className="meta-label">市场 / 板块</span>
+                <strong>{textValue(market.status, "unknown")}</strong>
+                <span className="hero-meta-sub">
+                  {textValue(sector.stage ?? sector.status, "unknown")}
+                </span>
+              </div>
+              <div className="hero-meta-item">
+                <span className="meta-label">动作边界</span>
+                <strong
+                  className={
+                    execution.executable === true
+                      ? "is-actionable"
+                      : "is-neutral"
+                  }
+                >
+                  {execution.executable === true ? "可执行" : "不可执行"}
+                </strong>
+                <span className="hero-meta-sub">
+                  {textValue(execution.action_type, "no_action")}
+                </span>
+              </div>
+              {typeof decision.pipeline_stage === "string" ? (
+                <div className="hero-meta-item">
+                  <span className="meta-label">审阅阶段</span>
+                  <strong>
+                    {textValue(decision.pipeline_stage, "unknown")}
+                  </strong>
+                </div>
+              ) : null}
+            </div>
           </div>
         </section>
-
-        <DecisionAnswerBar verdict={decision.verdict} />
-        <DecisionBlockers
-          blockers={decision.blockers}
-          verdictAvailable={Boolean(decision.verdict)}
-        />
 
         {blocked ? (
           <Banner
@@ -590,47 +653,9 @@ export function DecisionPage() {
           />
         ) : null}
 
-        <section className="decision-candidate-brief" aria-label="首要候选摘要">
-          <div className="candidate-brief-identity">
-            <span className="section-kicker">首选候选</span>
-            <strong>{primarySymbol || "暂无候选"}</strong>
-            <span>
-              {primaryName ||
-                textValue(primaryCandidate.candidate_id, "候选身份未提供")}
-            </span>
-          </div>
-          <dl className="candidate-brief-metrics">
-            <div>
-              <dt>阶段</dt>
-              <dd>{candidateStage}</dd>
-            </div>
-            <div>
-              <dt>风险覆盖</dt>
-              <dd>{candidateRisk}</dd>
-            </div>
-            <div>
-              <dt>当前 / 压力 / 失效</dt>
-              <dd>
-                {hasCandidateLevels
-                  ? `${formatPrice(candidatePrice)} / ${formatPrice(candidatePressure)} / ${formatPrice(candidateInvalidation)}`
-                  : "证据未提供"}
-              </dd>
-            </div>
-            <div>
-              <dt>执行边界</dt>
-              <dd>{execution.executable === true ? "可执行" : "不可执行"}</dd>
-            </div>
-          </dl>
-          {primaryPath ? (
-            <Link className="brief-action" to={primaryPath}>
-              进入行情 <ArrowRightOutlined />
-            </Link>
-          ) : null}
-        </section>
-
-        <div className="decision-facts">
-          <Card title="市场与板块" className="terminal-card">
-            <Descriptions>
+        <div className="decision-context-grid">
+          <Card title="市场与板块" size="small" className="terminal-card">
+            <Descriptions column={{ xs: 1, sm: 3 }}>
               <Descriptions.Item itemKey="市场状态">
                 <Tooltip title={textValue(market.note, "")}>
                   <span className="market-status-value">
@@ -651,29 +676,31 @@ export function DecisionPage() {
             </Descriptions>
             {marketContext.data?.benchmarks?.length ? (
               <details className="market-evidence-details">
-                <summary>展开市场基准 close / MA20 / MA60</summary>
-                <table className="market-evidence-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">基准</th>
-                      <th scope="col">收盘</th>
-                      <th scope="col">MA20</th>
-                      <th scope="col">MA60</th>
-                      <th scope="col">判定</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {marketContext.data.benchmarks.map((row) => (
-                      <tr key={row.thscode}>
-                        <td>{row.thscode}</td>
-                        <td>{formatPrice(row.close)}</td>
-                        <td>{formatPrice(row.ma20)}</td>
-                        <td>{formatPrice(row.ma60)}</td>
-                        <td>{row.status ? labelOf(row.status) : "—"}</td>
+                <summary>展开市场基准明细（收盘 / MA20 / MA60）</summary>
+                <div className="table-scroll-region">
+                  <table className="market-evidence-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">基准</th>
+                        <th scope="col">收盘</th>
+                        <th scope="col">MA20</th>
+                        <th scope="col">MA60</th>
+                        <th scope="col">判定</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {marketContext.data.benchmarks.map((row) => (
+                        <tr key={row.thscode}>
+                          <td>{row.thscode}</td>
+                          <td>{formatPrice(row.close)}</td>
+                          <td>{formatPrice(row.ma20)}</td>
+                          <td>{formatPrice(row.ma60)}</td>
+                          <td>{row.status ? labelOf(row.status) : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </details>
             ) : null}
             {Object.keys(sectors).length ? (
@@ -689,6 +716,14 @@ export function DecisionPage() {
                     asRecordLoose(sector.details)[id],
                   );
                   const dayChange = detail.day_change_pct;
+                  const changeClass =
+                    typeof dayChange === "number" && Number.isFinite(dayChange)
+                      ? dayChange > 0
+                        ? "sector-day-change paper-pnl-up"
+                        : dayChange < 0
+                          ? "sector-day-change paper-pnl-down"
+                          : "sector-day-change"
+                      : "sector-day-change";
                   return (
                     <span className="decision-sector-row" key={id}>
                       <code>{id}</code>
@@ -697,7 +732,7 @@ export function DecisionPage() {
                       ) : null}
                       {typeof dayChange === "number" &&
                       Number.isFinite(dayChange) ? (
-                        <span className="sector-day-change">
+                        <span className={changeClass}>
                           {formatSignedPercent(dayChange)}
                         </span>
                       ) : null}
@@ -721,8 +756,8 @@ export function DecisionPage() {
               </section>
             ) : null}
           </Card>
-          <Card title="账户约束与预算" className="terminal-card">
-            <Descriptions>
+          <Card title="账户约束与预算" size="small" className="terminal-card">
+            <Descriptions column={{ xs: 1, sm: 2 }}>
               {Object.entries(account).map(([key, value]) => {
                 if (Array.isArray(value)) return null;
                 const label = ACCOUNT_LABELS[key] ?? fieldLabel(key);
@@ -736,7 +771,9 @@ export function DecisionPage() {
                 );
                 return (
                   <Descriptions.Item itemKey={itemKey} key={key}>
-                    {textValue(value, "0")}
+                    <span className="num-cell">
+                      {formatCleanNumber(value, textValue(value, "0"))}
+                    </span>
                   </Descriptions.Item>
                 );
               })}
@@ -744,51 +781,88 @@ export function DecisionPage() {
           </Card>
         </div>
 
-        <Card title="冲突与生命周期" className="terminal-card">
-          <Descriptions>
-            {Object.entries(asRecord(decision.lifecycle_scope)).map(
-              ([key, value]) => (
-                <Descriptions.Item itemKey={fieldLabel(key)} key={key}>
-                  {textValue(value, "-")}
-                </Descriptions.Item>
-              ),
-            )}
-          </Descriptions>
-          <ConflictResolutionCard resolutions={decision.conflict_resolutions} />
-        </Card>
+        <DecisionBlockers
+          blockers={decision.blockers}
+          verdictAvailable={Boolean(decision.verdict)}
+        />
 
         <Tabs
           type="line"
           defaultActiveKey="candidates"
           className="terminal-tabs"
         >
-          <Tabs.TabPane tab="候选" itemKey="candidates" forceRender>
+          <Tabs.TabPane
+            tab={`候选（${matrixRows.length}）`}
+            itemKey="candidates"
+            forceRender
+          >
             {matrixRows.length ? (
               <section
                 className="decision-matrix-section"
                 aria-label="候选速览"
               >
-                <CandidateMatrix
-                  candidates={matrixRows}
-                  selectedId={selectedCandidate}
-                  onSelect={setSelectedCandidate}
-                />
-                <Space className="decision-matrix-actions" wrap>
-                  <Typography.Text type="tertiary">
-                    点击表格行在右侧抽屉查看逐只详情与冻结证据。
-                  </Typography.Text>
-                  <Button
-                    type="tertiary"
-                    size="small"
-                    onClick={() =>
-                      setSelectedCandidate(
-                        selectedCandidate ?? matrixRows[0]?.id ?? "",
-                      )
-                    }
-                  >
-                    查看证据
-                  </Button>
-                </Space>
+                <div className="decision-toolbar">
+                  <div className="compact-filter-bar" style={{ margin: 0 }}>
+                    {(
+                      [
+                        ["all", `全部 (${matrixRows.length})`],
+                        [
+                          "confirmed_entry",
+                          `确认进场 (${matrixRows.filter((r) => r.classification === "confirmed_entry").length})`,
+                        ],
+                        [
+                          "watch_only",
+                          `仅观察 (${matrixRows.filter((r) => r.classification === "watch_only").length})`,
+                        ],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        type="button"
+                        key={key}
+                        className={`filter-pill${candidateFilter === key ? " is-active" : ""}`}
+                        onClick={() => setCandidateFilter(key)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="decision-toolbar-right">
+                    {matrixRows.length > 3 ? (
+                      <Input
+                        aria-label="搜索候选标的"
+                        className="decision-search-input"
+                        value={candidateSearch}
+                        onChange={setCandidateSearch}
+                      />
+                    ) : null}
+                    <Button
+                      type="tertiary"
+                      size="small"
+                      onClick={() =>
+                        setSelectedCandidate(
+                          selectedCandidate ??
+                            filteredMatrixRows[0]?.id ??
+                            matrixRows[0]?.id ??
+                            "",
+                        )
+                      }
+                    >
+                      查看证据
+                    </Button>
+                  </div>
+                </div>
+                {filteredMatrixRows.length ? (
+                  <CandidateMatrix
+                    candidates={filteredMatrixRows}
+                    selectedId={selectedCandidate}
+                    onSelect={setSelectedCandidate}
+                  />
+                ) : (
+                  <Empty description="没有符合筛选条件的候选" />
+                )}
+                <Typography.Text type="tertiary">
+                  点击表格行在右侧抽屉查看逐只详情与冻结证据。
+                </Typography.Text>
               </section>
             ) : (
               <Empty description="没有候选" />
@@ -796,341 +870,412 @@ export function DecisionPage() {
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="执行与 T+1" itemKey="execution" forceRender>
-            <div className="decision-columns">
-              <Card title="全局执行计划" className="terminal-card">
-                <Descriptions>
-                  <Descriptions.Item itemKey="动作">
-                    {textValue(execution.action_type)}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="规范动作">
-                    {textValue(
-                      execution.canonical_action ?? execution.action_type,
-                    )}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="规范对象">
-                    {decision.canonical_objects
-                      .map((item) => textValue(item.object_id, ""))
-                      .filter(Boolean)
-                      .join("、") || "-"}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="入场区间">
-                    {jsonText(execution.entry_band ?? null)}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="禁追">
-                    {execution.no_chase === true ? "是" : "否"}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="压力位">
-                    {textValue(execution.pressure)}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="失效位">
-                    {textValue(execution.invalidation)}
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="计划数量">
-                    {textValue(execution.size, "0")} 股
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="可执行">
-                    <Tag
-                      color={execution.executable === true ? "green" : "grey"}
-                    >
-                      {execution.executable === true ? "可执行" : "不可执行"}
-                    </Tag>
-                  </Descriptions.Item>
-                </Descriptions>
-              </Card>
-              <Card title="T+1 三场景" className="terminal-card">
-                {T1_SCENARIOS.map(([key, label, ariaLabel]) => {
-                  const value = t1[key];
-                  const record = asRecordLoose(value);
-                  return (
-                    <section
-                      className="decision-t1-scenario"
-                      key={key}
-                      aria-label={ariaLabel}
-                    >
-                      <Typography.Text strong>{label}</Typography.Text>
-                      {value === undefined || value === null ? (
-                        <span className="decision-missing">未提供</span>
-                      ) : typeof value === "string" ? (
-                        <span>{value}</span>
+            <div className="tab-pane-stack">
+              <div className="decision-columns">
+                <Card title="全局执行计划" className="terminal-card">
+                  <Descriptions>
+                    <Descriptions.Item itemKey="动作">
+                      {textValue(execution.action_type)}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="规范动作">
+                      {textValue(
+                        execution.canonical_action ?? execution.action_type,
+                      )}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="规范对象">
+                      {canonicalIds.length === 0 ? (
+                        "-"
+                      ) : canonicalIds.length <= 3 ? (
+                        canonicalIds.join("、")
                       ) : (
-                        <dl className="decision-t1-fields">
-                          {Object.entries(record).map(([field, text]) => (
-                            <div key={field}>
-                              <dt>{fieldLabel(field)}</dt>
-                              <dd>{textValue(text, "-")}</dd>
-                            </div>
-                          ))}
-                        </dl>
+                        <details className="market-evidence-details">
+                          <summary>
+                            {canonicalIds.slice(0, 2).join("、")} 等共{" "}
+                            {canonicalIds.length} 项（点击展开）
+                          </summary>
+                          <div className="canonical-id-list">
+                            {canonicalIds.map((id) => (
+                              <code key={id}>{id}</code>
+                            ))}
+                          </div>
+                        </details>
                       )}
-                    </section>
-                  );
-                })}
-                <Descriptions>
-                  <Descriptions.Item itemKey="盘中证据">
-                    <SourceGateBadge
-                      value={textValue(
-                        execution.intraday_evidence_status,
-                        "unknown",
-                      )}
-                    />
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="可卖数量">
-                    {textValue(execution.sellable_quantity, "0")} 股
-                  </Descriptions.Item>
-                  <Descriptions.Item itemKey="今日锁定">
-                    {textValue(execution.locked_quantity, "0")} 股
-                  </Descriptions.Item>
-                </Descriptions>
-              </Card>
-            </div>
-            <Card title="每标的执行计划" className="terminal-card">
-              <section aria-label="每标的执行计划">
-                {executionPlans.length ? (
-                  <div className="decision-plan-list">
-                    {executionPlans.map((raw, index) => {
-                      const entry = asRecordLoose(raw);
-                      const plan = asRecordLoose(entry.plan);
-                      const conditions = asRecordLoose(
-                        plan.strategy_conditions,
-                      );
-                      const band = asRecordLoose(plan.entry_band);
-                      return (
-                        <div
-                          className="decision-plan-row"
-                          key={textValue(entry.symbol, `plan-${index}`)}
-                        >
-                          <div className="decision-plan-head">
-                            <code>{textValue(entry.symbol, "-")}</code>
-                            <Tag
-                              color={
-                                plan.executable === true ? "green" : "grey"
-                              }
-                            >
-                              {textValue(plan.action_type, "no_action")}
-                            </Tag>
-                            {typeof plan.order_side === "string" ? (
-                              <Tag color="blue">{labelOf(plan.order_side)}</Tag>
-                            ) : null}
-                            {typeof plan.action_source === "string" &&
-                            plan.action_source ? (
-                              <Tag color="orange">
-                                {labelOf(plan.action_source)}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="入场区间">
+                      {formatEntryBand(execution.entry_band)}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="禁追">
+                      {execution.no_chase === true ? "是" : "否"}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="压力位">
+                      {textValue(execution.pressure)}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="失效位">
+                      {textValue(execution.invalidation)}
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="计划数量">
+                      {textValue(execution.size, "0")} 股
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="可执行">
+                      <Tag
+                        color={execution.executable === true ? "green" : "grey"}
+                      >
+                        {execution.executable === true ? "可执行" : "不可执行"}
+                      </Tag>
+                    </Descriptions.Item>
+                  </Descriptions>
+                </Card>
+                <Card title="T+1 三场景" className="terminal-card">
+                  {T1_SCENARIOS.map(([key, label, ariaLabel]) => {
+                    const value = t1[key];
+                    const record = asRecordLoose(value);
+                    return (
+                      <section
+                        className="decision-t1-scenario"
+                        key={key}
+                        aria-label={ariaLabel}
+                      >
+                        <Typography.Text strong>{label}</Typography.Text>
+                        {value === undefined || value === null ? (
+                          <span className="decision-missing">未提供</span>
+                        ) : typeof value === "string" ? (
+                          <span>{labelOf(value)}</span>
+                        ) : (
+                          <dl className="decision-t1-fields">
+                            {Object.entries(record).map(([field, text]) => (
+                              <div key={field}>
+                                <dt>{fieldLabel(field)}</dt>
+                                <dd>{textValue(text, "-")}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        )}
+                      </section>
+                    );
+                  })}
+                  <Descriptions>
+                    <Descriptions.Item itemKey="盘中证据">
+                      <SourceGateBadge
+                        value={textValue(
+                          execution.intraday_evidence_status,
+                          "unknown",
+                        )}
+                      />
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="可卖数量">
+                      {textValue(execution.sellable_quantity, "0")} 股
+                    </Descriptions.Item>
+                    <Descriptions.Item itemKey="今日锁定">
+                      {textValue(execution.locked_quantity, "0")} 股
+                    </Descriptions.Item>
+                  </Descriptions>
+                </Card>
+              </div>
+              <Card
+                title={
+                  <div className="card-title-row">
+                    <span>每标的执行计划</span>
+                    {executionPlans.length > 8 ? (
+                      <Button
+                        type="tertiary"
+                        size="small"
+                        onClick={() => setShowAllPlans((prev) => !prev)}
+                      >
+                        {showAllPlans
+                          ? "收起列表"
+                          : `展开全部 ${executionPlans.length} 只`}
+                      </Button>
+                    ) : null}
+                  </div>
+                }
+                className="terminal-card"
+              >
+                <section aria-label="每标的执行计划">
+                  {visibleExecutionPlans.length ? (
+                    <div className="decision-plan-list">
+                      {visibleExecutionPlans.map((raw, index) => {
+                        const entry = asRecordLoose(raw);
+                        const plan = asRecordLoose(entry.plan);
+                        const conditions = asRecordLoose(
+                          plan.strategy_conditions,
+                        );
+                        return (
+                          <div
+                            className="decision-plan-row"
+                            key={textValue(entry.symbol, `plan-${index}`)}
+                          >
+                            <div className="decision-plan-head">
+                              <code>{textValue(entry.symbol, "-")}</code>
+                              <Tag
+                                color={
+                                  plan.executable === true ? "green" : "grey"
+                                }
+                              >
+                                {textValue(plan.action_type, "no_action")}
                               </Tag>
+                              {typeof plan.order_side === "string" ? (
+                                <Tag color="blue">
+                                  {labelOf(plan.order_side)}
+                                </Tag>
+                              ) : null}
+                              {typeof plan.action_source === "string" &&
+                              plan.action_source ? (
+                                <Tag color="orange">
+                                  {labelOf(plan.action_source)}
+                                </Tag>
+                              ) : null}
+                            </div>
+                            <dl className="decision-plan-fields">
+                              <div>
+                                <dt>{fieldLabel("order_side")}</dt>
+                                <dd>{textValue(plan.order_side, "-")}</dd>
+                              </div>
+                              <div>
+                                <dt>{fieldLabel("size")}</dt>
+                                <dd>{textValue(plan.size, "0")}</dd>
+                              </div>
+                              <div>
+                                <dt>{fieldLabel("position_ratio")}</dt>
+                                <dd>
+                                  {plan.position_ratio === null ||
+                                  plan.position_ratio === undefined
+                                    ? "-"
+                                    : textValue(plan.position_ratio)}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>
+                                  {fieldLabel("pressure")} /{" "}
+                                  {fieldLabel("invalidation")}
+                                </dt>
+                                <dd>
+                                  {textValue(plan.pressure, "-")} /{" "}
+                                  {textValue(plan.invalidation, "-")}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>{fieldLabel("trigger_price")}</dt>
+                                <dd>{textValue(plan.trigger_price, "-")}</dd>
+                              </div>
+                              <div>
+                                <dt>{fieldLabel("entry_band")}</dt>
+                                <dd>{formatEntryBand(plan.entry_band)}</dd>
+                              </div>
+                              <div>
+                                <dt>{fieldLabel("next_day_plan")}</dt>
+                                <dd>{textValue(plan.next_day_plan, "-")}</dd>
+                              </div>
+                              <div>
+                                <dt>{fieldLabel("no_chase")}</dt>
+                                <dd>{plan.no_chase === true ? "是" : "否"}</dd>
+                              </div>
+                            </dl>
+                            <p className="decision-plan-conditions">
+                              必选：
+                              {(Array.isArray(conditions.required)
+                                ? displayList(conditions.required)
+                                : "") || "-"}{" "}
+                              · 辅助：
+                              {(Array.isArray(conditions.supporting)
+                                ? displayList(conditions.supporting)
+                                : "") || "-"}{" "}
+                              · 否决：
+                              {(Array.isArray(conditions.veto)
+                                ? displayList(conditions.veto)
+                                : "") || "-"}
+                            </p>
+                            {stringList(plan.reason_codes).length ? (
+                              <p className="decision-plan-reasons">
+                                {displayList(plan.reason_codes, " · ")}
+                              </p>
                             ) : null}
                           </div>
-                          <dl className="decision-plan-fields">
-                            <div>
-                              <dt>{fieldLabel("order_side")}</dt>
-                              <dd>{textValue(plan.order_side, "-")}</dd>
-                            </div>
-                            <div>
-                              <dt>{fieldLabel("size")}</dt>
-                              <dd>{textValue(plan.size, "0")}</dd>
-                            </div>
-                            <div>
-                              <dt>{fieldLabel("position_ratio")}</dt>
-                              <dd>
-                                {plan.position_ratio === null ||
-                                plan.position_ratio === undefined
-                                  ? "-"
-                                  : textValue(plan.position_ratio)}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>
-                                {fieldLabel("pressure")} /{" "}
-                                {fieldLabel("invalidation")}
-                              </dt>
-                              <dd>
-                                {textValue(plan.pressure, "-")} /{" "}
-                                {textValue(plan.invalidation, "-")}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>{fieldLabel("trigger_price")}</dt>
-                              <dd>{textValue(plan.trigger_price, "-")}</dd>
-                            </div>
-                            <div>
-                              <dt>{fieldLabel("entry_band")}</dt>
-                              <dd>
-                                {band.low !== undefined
-                                  ? `${textValue(band.low)} – ${textValue(band.high)}`
-                                  : "-"}
-                              </dd>
-                            </div>
-                            <div>
-                              <dt>{fieldLabel("next_day_plan")}</dt>
-                              <dd>{textValue(plan.next_day_plan, "-")}</dd>
-                            </div>
-                            <div>
-                              <dt>{fieldLabel("no_chase")}</dt>
-                              <dd>{plan.no_chase === true ? "是" : "否"}</dd>
-                            </div>
-                          </dl>
-                          <p className="decision-plan-conditions">
-                            必选：
-                            {(Array.isArray(conditions.required)
-                              ? displayList(conditions.required)
-                              : "") || "-"}{" "}
-                            · 辅助：
-                            {(Array.isArray(conditions.supporting)
-                              ? displayList(conditions.supporting)
-                              : "") || "-"}{" "}
-                            · 否决：
-                            {(Array.isArray(conditions.veto)
-                              ? displayList(conditions.veto)
-                              : "") || "-"}
-                          </p>
-                          {stringList(plan.reason_codes).length ? (
-                            <p className="decision-plan-reasons">
-                              {displayList(plan.reason_codes, " · ")}
-                            </p>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <Empty description="工件没有每标的执行计划段" />
-                )}
-              </section>
-            </Card>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <Empty description="工件没有每标的执行计划段" />
+                  )}
+                </section>
+              </Card>
+            </div>
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="持仓与预算" itemKey="holdings" forceRender>
-            {!positions.length ? (
-              <div className="decision-empty-account">
-                <Typography.Text>
-                  空仓，可用现金{" "}
-                  {formatAmount(Number(account.cash_available ?? 0))}
-                  ，单笔风险预算{" "}
-                  {formatAmount(Number(account.risk_budget ?? 0))}。
-                </Typography.Text>
-              </div>
-            ) : null}
-            <Card title="持仓明细" className="terminal-card">
-              <section aria-label="持仓明细">
-                {positions.length ? (
-                  <Table
-                    rowKey={(row: Record<string, unknown>) =>
-                      textValue(row.symbol, `pos-${String(row.role ?? "")}`)
-                    }
-                    dataSource={positions as Record<string, unknown>[]}
-                    pagination={false}
-                    columns={[
-                      {
-                        title: "标的",
-                        dataIndex: "symbol",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "角色",
-                        dataIndex: "role",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "总数量",
-                        dataIndex: "total_quantity",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "可卖",
-                        dataIndex: "sellable_quantity",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "锁定",
-                        dataIndex: "locked_quantity",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "策略",
-                        dataIndex: "strategy_id",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "批次",
-                        render: (_v: unknown, row: Record<string, unknown>) =>
-                          Array.isArray(row.lot_ids)
-                            ? `${row.lot_ids.length} 批`
-                            : "-",
-                      },
-                    ]}
-                  />
-                ) : null}
-              </section>
-            </Card>
-            <Card title="预算决策" className="terminal-card">
-              <section aria-label="预算决策">
-                {budgetDecisions.length ? (
-                  <Table
-                    rowKey={(row: Record<string, unknown>) =>
-                      textValue(
-                        row.symbol ?? row.decision_id,
-                        `budget-${String(row.status ?? "")}`,
-                      )
-                    }
-                    dataSource={budgetDecisions as Record<string, unknown>[]}
-                    pagination={false}
-                    columns={[
-                      {
-                        title: "标的",
-                        dataIndex: "symbol",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "状态",
-                        render: (_v: unknown, row: Record<string, unknown>) => (
-                          <Tag
-                            color={row.status === "approved" ? "green" : "red"}
-                          >
-                            {textValue(row.status, "unknown")}
-                          </Tag>
-                        ),
-                      },
-                      {
-                        title: "申报数量",
-                        dataIndex: "proposed_quantity",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "现金变动",
-                        dataIndex: "cash_delta",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "敞口变动",
-                        dataIndex: "exposure_delta",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "约束上限",
-                        dataIndex: "binding_cap",
-                        render: (value: unknown) => displayCell(value),
-                      },
-                      {
-                        title: "理由",
-                        render: (_v: unknown, row: Record<string, unknown>) =>
-                          stringList(row.reason_codes).length
-                            ? displayList(row.reason_codes, " · ")
-                            : "-",
-                      },
-                    ]}
-                  />
-                ) : (
-                  <Empty description="工件没有预算决策段" />
-                )}
-              </section>
-            </Card>
+            <div className="tab-pane-stack">
+              {!activePositions.length ? (
+                <div className="decision-empty-account">
+                  <Typography.Text>
+                    {zeroPositions.length
+                      ? `当前无实际持仓（另有 ${zeroPositions.length} 条空仓策略占位），可用现金 `
+                      : "空仓，可用现金 "}
+                    {formatAmount(Number(account.cash_available ?? 0))}
+                    ，单笔风险预算{" "}
+                    {formatAmount(Number(account.risk_budget ?? 0))}。
+                  </Typography.Text>
+                </div>
+              ) : null}
+              <Card
+                title={
+                  <div className="card-title-row">
+                    <span>持仓明细</span>
+                    {zeroPositions.length > 0 ? (
+                      <Button
+                        type="tertiary"
+                        size="small"
+                        onClick={() => setShowZeroPositions((prev) => !prev)}
+                      >
+                        {showZeroPositions
+                          ? "隐藏空仓占位"
+                          : `显示 ${zeroPositions.length} 条空仓占位`}
+                      </Button>
+                    ) : null}
+                  </div>
+                }
+                className="terminal-card"
+              >
+                <section aria-label="持仓明细">
+                  {visiblePositions.length ? (
+                    <Table
+                      size="small"
+                      scroll={{ x: "max-content" }}
+                      rowKey={(row: Record<string, unknown>) =>
+                        textValue(row.symbol, `pos-${String(row.role ?? "")}`)
+                      }
+                      dataSource={visiblePositions as Record<string, unknown>[]}
+                      pagination={{ pageSize: 15, hideOnSinglePage: true }}
+                      columns={[
+                        {
+                          title: "标的",
+                          dataIndex: "symbol",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "角色",
+                          dataIndex: "role",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "总数量",
+                          dataIndex: "total_quantity",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "可卖",
+                          dataIndex: "sellable_quantity",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "锁定",
+                          dataIndex: "locked_quantity",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "策略",
+                          dataIndex: "strategy_id",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "批次",
+                          render: (
+                            _v: unknown,
+                            row: Record<string, unknown>,
+                          ) =>
+                            Array.isArray(row.lot_ids)
+                              ? `${row.lot_ids.length} 批`
+                              : "-",
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <Empty description="当前无持仓" />
+                  )}
+                </section>
+              </Card>
+              <Card title="预算决策" className="terminal-card">
+                <section aria-label="预算决策">
+                  {budgetDecisions.length ? (
+                    <Table
+                      rowKey={(row: Record<string, unknown>) =>
+                        textValue(
+                          row.symbol ?? row.decision_id,
+                          `budget-${String(row.status ?? "")}`,
+                        )
+                      }
+                      dataSource={budgetDecisions as Record<string, unknown>[]}
+                      pagination={{ pageSize: 15, hideOnSinglePage: true }}
+                      scroll={{ x: "max-content" }}
+                      size="small"
+                      columns={[
+                        {
+                          title: "标的",
+                          dataIndex: "symbol",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "状态",
+                          render: (
+                            _v: unknown,
+                            row: Record<string, unknown>,
+                          ) => (
+                            <Tag
+                              color={
+                                row.status === "approved" ? "green" : "red"
+                              }
+                            >
+                              {textValue(row.status, "unknown")}
+                            </Tag>
+                          ),
+                        },
+                        {
+                          title: "申报数量",
+                          dataIndex: "proposed_quantity",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "现金变动",
+                          dataIndex: "cash_delta",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "敞口变动",
+                          dataIndex: "exposure_delta",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "约束上限",
+                          dataIndex: "binding_cap",
+                          render: (value: unknown) => displayCell(value),
+                        },
+                        {
+                          title: "理由",
+                          render: (
+                            _v: unknown,
+                            row: Record<string, unknown>,
+                          ) =>
+                            stringList(row.reason_codes).length
+                              ? displayList(row.reason_codes, " · ")
+                              : "-",
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <Empty description="工件没有预算决策段" />
+                  )}
+                </section>
+              </Card>
+            </div>
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="最终动作" itemKey="final-actions" forceRender>
             <Card title="持仓动作" className="terminal-card">
               {actions.length ? (
                 <Table
+                  size="small"
+                  scroll={{ x: "max-content" }}
                   rowKey={(row) => `${row?.action_type}-${row?.code ?? ""}`}
                   dataSource={actions}
-                  pagination={false}
+                  pagination={{ pageSize: 15, hideOnSinglePage: true }}
                   columns={[
                     {
                       title: "动作",
@@ -1181,95 +1326,122 @@ export function DecisionPage() {
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="审计" itemKey="audit" forceRender>
-            <Card title="数据完整性" className="terminal-card">
-              <Descriptions>
-                <Descriptions.Item itemKey="状态">
-                  {textValue(integrity.status, "unknown")}
-                </Descriptions.Item>
-                <Descriptions.Item itemKey="证据引用">
-                  {decision.evidence_refs.length ? (
-                    <ul className="decision-evidence-ref-list">
-                      {decision.evidence_refs.map((ref) => (
-                        <li key={ref}>{textValue(ref, ref)}</li>
-                      ))}
+            <div className="tab-pane-stack">
+              <Card title="冲突与生命周期" className="terminal-card">
+                <Descriptions>
+                  {Object.entries(asRecord(decision.lifecycle_scope)).map(
+                    ([key, value]) => (
+                      <Descriptions.Item itemKey={fieldLabel(key)} key={key}>
+                        {textValue(value, "-")}
+                      </Descriptions.Item>
+                    ),
+                  )}
+                </Descriptions>
+                <ConflictResolutionCard
+                  resolutions={decision.conflict_resolutions}
+                />
+              </Card>
+              <Card title="数据完整性" className="terminal-card">
+                <Descriptions>
+                  <Descriptions.Item itemKey="状态">
+                    {textValue(integrity.status, "unknown")}
+                  </Descriptions.Item>
+                  <Descriptions.Item itemKey="证据引用">
+                    {decision.evidence_refs.length ? (
+                      <details className="market-evidence-details">
+                        <summary>
+                          展开 {decision.evidence_refs.length} 条证据引用
+                        </summary>
+                        <ul className="decision-evidence-ref-list">
+                          {decision.evidence_refs.map((ref) => (
+                            <li key={ref}>{textValue(ref, ref)}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : (
+                      "-"
+                    )}
+                  </Descriptions.Item>
+                </Descriptions>
+                <div className="decision-gate-list">
+                  {Object.entries(asRecord(integrity.source_gates)).map(
+                    ([key, rawGate]) => {
+                      const gate = asRecordLoose(rawGate);
+                      return (
+                        <div className="decision-gate-row" key={key}>
+                          <code>{fieldLabel(key)}</code>
+                          <SourceGateBadge
+                            value={textValue(gate.status, "unknown")}
+                          />
+                          <span>{gate.allowed === true ? "允许" : "阻断"}</span>
+                          <span>{textValue(gate.reason)}</span>
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+              </Card>
+              <Card title="复盘钩子与迁移" className="terminal-card">
+                <Descriptions>
+                  {Object.entries(asRecord(decision.review_hooks)).map(
+                    ([key, value]) => (
+                      <Descriptions.Item itemKey={fieldLabel(key)} key={key}>
+                        {textValue(value, "-")}
+                      </Descriptions.Item>
+                    ),
+                  )}
+                </Descriptions>
+                <StageTimeline history={decision.transition_history} />
+              </Card>
+              <Card title="行为纪律提醒" className="terminal-card">
+                <section aria-label="行为纪律提醒">
+                  {reminders.length ? (
+                    <ul className="decision-reminder-list">
+                      {reminders.map((raw, index) => {
+                        const item = asRecordLoose(raw);
+                        return (
+                          <li
+                            className="decision-reminder-row"
+                            // 冻结工件行：内容即身份且永不重排，用内容摘要作 key。
+                            key={JSON.stringify(raw)}
+                            aria-label={`行为提醒 ${index + 1}`}
+                          >
+                            <div className="decision-reminder-head">
+                              <Tag color="orange">
+                                {textValue(item.kind, "unknown")}
+                              </Tag>
+                              <code>{textValue(item.trigger, "未提供")}</code>
+                            </div>
+                            {typeof item.counter_evidence === "string" ? (
+                              <p>{labelOf(item.counter_evidence)}</p>
+                            ) : null}
+                            {(() => {
+                              const refs = [
+                                item.evidence,
+                                item.invalidation_ref,
+                                item.next_day_plan_ref,
+                              ].filter(
+                                (ref): ref is string => typeof ref === "string",
+                              );
+                              return refs.length ? (
+                                <details className="tech-meta-details">
+                                  <summary>定位引用</summary>
+                                  <p className="decision-reminder-refs">
+                                    {refs.join(" · ")}
+                                  </p>
+                                </details>
+                              ) : null;
+                            })()}
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : (
-                    "-"
+                    <Empty description="工件没有行为纪律提醒段" />
                   )}
-                </Descriptions.Item>
-              </Descriptions>
-              <div className="decision-gate-list">
-                {Object.entries(asRecord(integrity.source_gates)).map(
-                  ([key, rawGate]) => {
-                    const gate = asRecordLoose(rawGate);
-                    return (
-                      <div className="decision-gate-row" key={key}>
-                        <code>{fieldLabel(key)}</code>
-                        <SourceGateBadge
-                          value={textValue(gate.status, "unknown")}
-                        />
-                        <span>{gate.allowed === true ? "允许" : "阻断"}</span>
-                        <span>{textValue(gate.reason)}</span>
-                      </div>
-                    );
-                  },
-                )}
-              </div>
-            </Card>
-            <Card title="复盘钩子与迁移" className="terminal-card">
-              <Descriptions>
-                {Object.entries(asRecord(decision.review_hooks)).map(
-                  ([key, value]) => (
-                    <Descriptions.Item itemKey={fieldLabel(key)} key={key}>
-                      {textValue(value, "-")}
-                    </Descriptions.Item>
-                  ),
-                )}
-              </Descriptions>
-              <StageTimeline history={decision.transition_history} />
-            </Card>
-            <Card title="行为纪律提醒" className="terminal-card">
-              <section aria-label="行为纪律提醒">
-                {reminders.length ? (
-                  <ul className="decision-reminder-list">
-                    {reminders.map((raw, index) => {
-                      const item = asRecordLoose(raw);
-                      return (
-                        <li
-                          className="decision-reminder-row"
-                          // 冻结工件行：内容即身份且永不重排，用内容摘要作 key。
-                          key={JSON.stringify(raw)}
-                          aria-label={`行为提醒 ${index + 1}`}
-                        >
-                          <div className="decision-reminder-head">
-                            <Tag color="orange">
-                              {textValue(item.kind, "unknown")}
-                            </Tag>
-                            <code>{textValue(item.trigger, "未提供")}</code>
-                          </div>
-                          {typeof item.counter_evidence === "string" ? (
-                            <p>{item.counter_evidence}</p>
-                          ) : null}
-                          <p className="decision-reminder-refs">
-                            {[
-                              item.evidence,
-                              item.invalidation_ref,
-                              item.next_day_plan_ref,
-                            ]
-                              .filter(
-                                (ref): ref is string => typeof ref === "string",
-                              )
-                              .join(" · ")}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <Empty description="工件没有行为纪律提醒段" />
-                )}
-              </section>
-            </Card>
+                </section>
+              </Card>
+            </div>
           </Tabs.TabPane>
 
           <Tabs.TabPane tab="原始 DTO" itemKey="raw" forceRender>
@@ -1315,16 +1487,18 @@ export function DecisionPage() {
               // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动区域可聚焦
               tabIndex={0}
             >
-              <Typography.Text className="decision-section-label">
-                冻结证据 JSON
-              </Typography.Text>
-              <pre
-                className="decision-json"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
-                tabIndex={0}
-              >
-                {candidateJson}
-              </pre>
+              <details className="tech-json-details">
+                <summary className="decision-section-label">
+                  冻结证据 JSON
+                </summary>
+                <pre
+                  className="decision-json"
+                  // biome-ignore lint/a11y/noNoninteractiveTabindex: axe scrollable-region-focusable 要求可滚动 JSON 区域可聚焦
+                  tabIndex={0}
+                >
+                  {candidateJson}
+                </pre>
+              </details>
             </section>
             <Typography.Text type="tertiary">
               {(candidateQuery.data.evidence_refs ?? []).length ? (

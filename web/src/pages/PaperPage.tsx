@@ -19,7 +19,8 @@ import {
   labelOf,
   MISSING,
 } from "../display";
-import { Button, Card, Empty, Tag, Typography } from "../ui";
+import { fieldExplanation } from "../display/labels";
+import { Button, Card, Empty, HelpTip, Tag, Typography } from "../ui";
 import { PaperCalendar } from "./PaperCalendar";
 import {
   asRecord,
@@ -140,41 +141,62 @@ const POSITION_COLUMNS: ColumnsType<PositionRow> = [
   {
     title: "数量",
     dataIndex: "quantity",
-    render: (value: unknown) =>
-      formatShares(typeof value === "number" ? value : null),
+    align: "right",
+    render: (value: unknown) => (
+      <span className="num-cell">
+        {formatShares(typeof value === "number" ? value : null)}
+      </span>
+    ),
   },
   {
     title: "成本价",
     dataIndex: "cost",
-    render: (value: unknown) => displayCell(value),
+    align: "right",
+    render: (value: unknown) => (
+      <span className="num-cell">{displayCell(value)}</span>
+    ),
   },
   {
     title: "最新收盘",
     dataIndex: "close",
-    render: (value: unknown) =>
-      formatPrice(typeof value === "number" ? value : null),
+    align: "right",
+    render: (value: unknown) => (
+      <span className="num-cell">
+        {formatPrice(typeof value === "number" ? value : null)}
+      </span>
+    ),
   },
   {
     title: "市值",
     dataIndex: "marketValue",
-    render: (value: unknown) =>
-      formatAmount(typeof value === "number" ? value : null),
+    align: "right",
+    render: (value: unknown) => (
+      <span className="num-cell">
+        {formatAmount(typeof value === "number" ? value : null)}
+      </span>
+    ),
   },
   {
     title: "浮盈",
     dataIndex: "pnl",
+    align: "right",
     render: (value: unknown) => {
       const pnl = finiteNumber(value);
-      return <span className={pnlClass(pnl)}>{signedAmountText(pnl)}</span>;
+      return (
+        <span className={`num-cell ${pnlClass(pnl)}`}>
+          {signedAmountText(pnl)}
+        </span>
+      );
     },
   },
   {
     title: "收益率",
     dataIndex: "pnlPct",
+    align: "right",
     render: (value: unknown) => {
       const pct = finiteNumber(value);
       return (
-        <span className={pnlClass(pct)}>
+        <span className={`num-cell ${pnlClass(pct)}`}>
           {pct === null ? MISSING : formatSignedPercent(pct)}
         </span>
       );
@@ -225,18 +247,23 @@ const STOP_ADJUSTMENT_COLUMNS: ColumnsType<StopAdjustmentRow> = [
   {
     title: "调整前",
     dataIndex: "previous_value",
-    render: (value: unknown) =>
-      formatPrice(typeof value === "number" ? value : null),
+    align: "right",
+    render: (value: unknown) => (
+      <span className="num-cell">
+        {formatPrice(typeof value === "number" ? value : null)}
+      </span>
+    ),
   },
   {
     title: "调整后",
     dataIndex: "new_value",
+    align: "right",
     render: (value: unknown, record: StopAdjustmentRow) => {
       const prev = finiteNumber(record.previous_value);
       const next = finiteNumber(value);
       const raised = prev !== null && next !== null && next > prev;
       return (
-        <span className={raised ? "paper-pnl-up" : ""}>
+        <span className={`num-cell ${raised ? "paper-pnl-up" : ""}`}>
           {formatPrice(next)}
         </span>
       );
@@ -382,47 +409,57 @@ function AccountSection({ account }: { account: AccountSummaryRow }) {
   const singleBudget = finiteNumber(account.risk_budget);
   const totalBudget = finiteNumber(account.total_risk_budget);
   return (
-    <>
-      <section className="overview-kpis paper-kpis" aria-label="模拟盘账户">
-        <div className="kpi-tile kpi-tile--risk">
-          <span className="kpi-label">总权益</span>
-          <strong>{formatAmount(equity)}</strong>
-          <span className="kpi-note">
-            起始资金 {formatAmount(starting)} · 峰值 {formatAmount(peak)}
-          </span>
-        </div>
-        <div className="kpi-tile kpi-tile--signal">
-          <span className="kpi-label">累计盈亏</span>
-          <strong className={kpiPnlClass(pnl)}>{signedAmountText(pnl)}</strong>
-          <span className="kpi-note">
-            {pnlPct === null ? MISSING : formatSignedPercent(pnlPct)} · 回撤{" "}
-            {drawdownPct === null ? MISSING : `${drawdownPct.toFixed(2)}%`}
-          </span>
-        </div>
-        <div className="kpi-tile kpi-tile--execute">
-          <span className="kpi-label">可用现金</span>
-          <strong>{formatAmount(finiteNumber(account.cash_available))}</strong>
-          <span className="kpi-note">
-            冻结 {formatAmount(finiteNumber(account.cash_reserved))}
-          </span>
-        </div>
-        <div className="kpi-tile">
-          <span className="kpi-label">风险预算</span>
-          <strong>
-            {formatAmount(finiteNumber(account.used_risk_budget))} /{" "}
-            {formatAmount(totalBudget)}
-          </strong>
-          <span className="kpi-note">
-            已占用 / 总风险帽 · 单笔上限 {formatAmount(singleBudget)}
-          </span>
-        </div>
-      </section>
-      <p className="paper-meta">
-        快照 {displayCell(account.snapshot_at)} · 版本 v
-        {account.version ?? MISSING} · 对账{" "}
-        {displayCell(account.reconciliation_status)}
-      </p>
-    </>
+    <section className="overview-kpis paper-kpis" aria-label="模拟盘账户">
+      <div className="kpi-tile kpi-tile--risk">
+        <span className="kpi-label">
+          <HelpTip label="总权益" title={fieldExplanation("total_equity")} />
+        </span>
+        <strong>{formatAmount(equity)}</strong>
+        <span className="kpi-note">
+          起始资金 {formatAmount(starting)} · 峰值 {formatAmount(peak)}
+        </span>
+      </div>
+      <div className="kpi-tile kpi-tile--signal">
+        <span className="kpi-label">
+          <HelpTip
+            label="累计盈亏"
+            title="当前总权益减去起始资金的累计收益，以及相对于历史最高峰值的回撤。"
+          />
+        </span>
+        <strong className={kpiPnlClass(pnl)}>{signedAmountText(pnl)}</strong>
+        <span className="kpi-note">
+          {pnlPct === null ? MISSING : formatSignedPercent(pnlPct)} · 回撤{" "}
+          {drawdownPct === null ? MISSING : `${drawdownPct.toFixed(2)}%`}
+        </span>
+      </div>
+      <div className="kpi-tile kpi-tile--execute">
+        <span className="kpi-label">
+          <HelpTip
+            label="可用现金"
+            title={fieldExplanation("cash_available")}
+          />
+        </span>
+        <strong>{formatAmount(finiteNumber(account.cash_available))}</strong>
+        <span className="kpi-note">
+          冻结 {formatAmount(finiteNumber(account.cash_reserved))}
+        </span>
+      </div>
+      <div className="kpi-tile">
+        <span className="kpi-label">
+          <HelpTip
+            label="风险预算"
+            title={fieldExplanation("total_risk_budget")}
+          />
+        </span>
+        <strong>
+          {formatAmount(finiteNumber(account.used_risk_budget))} /{" "}
+          {formatAmount(totalBudget)}
+        </strong>
+        <span className="kpi-note">
+          已占用 / 总风险帽 · 单笔上限 {formatAmount(singleBudget)}
+        </span>
+      </div>
+    </section>
   );
 }
 
@@ -520,9 +557,9 @@ export function PaperPage() {
   return (
     <PageFrame
       title="模拟盘"
+      subtitle={`快照 ${displayCell(account.snapshot_at)} · 版本 v${account.version ?? MISSING} · 对账 ${displayCell(account.reconciliation_status)}`}
       action={
         <div className="page-actions">
-          <span className="readonly-chip">只读 · 本地</span>
           <Button type="tertiary" onClick={refetchAll}>
             重新读取
           </Button>
@@ -531,9 +568,17 @@ export function PaperPage() {
     >
       <div className="page-stack terminal-page">
         <AccountSection account={account} />
-        <PaperCalendar />
 
-        <Card className="terminal-card" title="当前持仓">
+        <Card
+          className="terminal-card"
+          size="small"
+          title={
+            <div className="card-title-row">
+              <span>当前持仓</span>
+              <span className="card-count">{positionRows.length}</span>
+            </div>
+          }
+        >
           <section aria-label="当前持仓">
             {lotsQuery.isError ? (
               <ErrorState
@@ -542,9 +587,10 @@ export function PaperPage() {
               />
             ) : positionRows.length ? (
               <ScrollableTable
+                size="small"
                 rowKey="key"
                 dataSource={positionRows}
-                pagination={false}
+                pagination={{ pageSize: 10, hideOnSinglePage: true }}
                 loading={lotsQuery.isPending}
                 scroll={{ x: "max-content" }}
                 columns={POSITION_COLUMNS}
@@ -555,109 +601,119 @@ export function PaperPage() {
           </section>
         </Card>
 
-        <Card className="terminal-card" title="止损线轨迹">
-          <section aria-label="止损线轨迹">
-            {stopAdjustmentsQuery.isError ? (
-              <ErrorState
-                error={stopAdjustmentsQuery.error}
-                onRetry={() => void stopAdjustmentsQuery.refetch()}
-              />
-            ) : (stopAdjustmentsQuery.data?.adjustments ?? []).length ? (
-              <ScrollableTable
-                rowKey="adjustment_id"
-                dataSource={stopAdjustmentsQuery.data?.adjustments ?? []}
-                pagination={false}
-                loading={stopAdjustmentsQuery.isPending}
-                scroll={{ x: "max-content" }}
-                columns={STOP_ADJUSTMENT_COLUMNS}
-              />
-            ) : (
-              <Empty description="暂无止损线调整记录" />
-            )}
-          </section>
-        </Card>
+        <div className="paper-mid-grid">
+          <PaperCalendar />
 
-        <Card className="terminal-card" title="成交记录">
-          <section aria-label="成交记录">
-            {transactionsQuery.isError ? (
-              <ErrorState
-                error={transactionsQuery.error}
-                onRetry={() => void transactionsQuery.refetch()}
-              />
-            ) : paperTransactions.length ? (
-              <ScrollableTable
-                rowKey="transaction_id"
-                dataSource={paperTransactions}
-                pagination={false}
-                loading={transactionsQuery.isPending}
-                scroll={{ x: "max-content" }}
-                columns={TRANSACTION_COLUMNS}
-              />
-            ) : (
-              <Empty description="暂无成交记录" />
-            )}
-          </section>
-        </Card>
-
-        <Card className="terminal-card" title="最近一轮撮合">
-          <section aria-label="最近一轮撮合">
-            {roundQuery.isPending ? (
-              <Typography.Text type="tertiary">加载中…</Typography.Text>
-            ) : roundQuery.isError ? (
-              isNotFound(roundQuery.error) ? (
-                <Empty description="暂无撮合记录" />
+          <Card className="terminal-card" size="small" title="最近一轮撮合">
+            <section aria-label="最近一轮撮合">
+              {roundQuery.isPending ? (
+                <Typography.Text type="tertiary">加载中…</Typography.Text>
+              ) : roundQuery.isError ? (
+                isNotFound(roundQuery.error) ? (
+                  <Empty description="暂无撮合记录" />
+                ) : (
+                  <ErrorState
+                    error={roundQuery.error}
+                    onRetry={() => void roundQuery.refetch()}
+                  />
+                )
               ) : (
+                <>
+                  <div className="paper-round-head">
+                    <strong>{roundQuery.data?.date ?? MISSING}</strong>
+                    <Tag color={consistent ? "green" : "red"}>
+                      {consistent ? "对账一致" : "对账存在差异"}
+                    </Tag>
+                    {roundCounts.map((item) => (
+                      <span className="paper-round-count" key={item.label}>
+                        <span>{item.label}</span>
+                        <strong>{countText(item.value)}</strong>
+                      </span>
+                    ))}
+                  </div>
+                  <section aria-label="本轮成交">
+                    <span className="paper-round-subhead">本轮成交</span>
+                    {fillRows.length ? (
+                      <ScrollableTable
+                        size="small"
+                        rowKey="key"
+                        dataSource={fillRows}
+                        pagination={{ pageSize: 6, hideOnSinglePage: true }}
+                        scroll={{ x: "max-content" }}
+                        columns={FILL_COLUMNS}
+                      />
+                    ) : (
+                      <Empty description="本轮无成交" />
+                    )}
+                  </section>
+                  <section aria-label="被拒委托">
+                    <span className="paper-round-subhead">被拒委托</span>
+                    {refusalRows.length ? (
+                      <ScrollableTable
+                        size="small"
+                        rowKey="key"
+                        dataSource={refusalRows}
+                        pagination={{ pageSize: 6, hideOnSinglePage: true }}
+                        scroll={{ x: "max-content" }}
+                        columns={REFUSAL_COLUMNS}
+                      />
+                    ) : (
+                      <Empty description="本轮无被拒委托" />
+                    )}
+                  </section>
+                </>
+              )}
+            </section>
+          </Card>
+        </div>
+
+        <div className="paper-lower-grid">
+          <Card className="terminal-card" size="small" title="成交记录">
+            <section aria-label="成交记录">
+              {transactionsQuery.isError ? (
                 <ErrorState
-                  error={roundQuery.error}
-                  onRetry={() => void roundQuery.refetch()}
+                  error={transactionsQuery.error}
+                  onRetry={() => void transactionsQuery.refetch()}
                 />
-              )
-            ) : (
-              <>
-                <div className="paper-round-head">
-                  <strong>{roundQuery.data?.date ?? MISSING}</strong>
-                  <Tag color={consistent ? "green" : "red"}>
-                    {consistent ? "对账一致" : "对账存在差异"}
-                  </Tag>
-                  {roundCounts.map((item) => (
-                    <span className="paper-round-count" key={item.label}>
-                      <span>{item.label}</span>
-                      <strong>{countText(item.value)}</strong>
-                    </span>
-                  ))}
-                </div>
-                <section aria-label="本轮成交">
-                  <span className="paper-round-subhead">本轮成交</span>
-                  {fillRows.length ? (
-                    <ScrollableTable
-                      rowKey="key"
-                      dataSource={fillRows}
-                      pagination={false}
-                      scroll={{ x: "max-content" }}
-                      columns={FILL_COLUMNS}
-                    />
-                  ) : (
-                    <Empty description="本轮无成交" />
-                  )}
-                </section>
-                <section aria-label="被拒委托">
-                  <span className="paper-round-subhead">被拒委托</span>
-                  {refusalRows.length ? (
-                    <ScrollableTable
-                      rowKey="key"
-                      dataSource={refusalRows}
-                      pagination={false}
-                      scroll={{ x: "max-content" }}
-                      columns={REFUSAL_COLUMNS}
-                    />
-                  ) : (
-                    <Empty description="本轮无被拒委托" />
-                  )}
-                </section>
-              </>
-            )}
-          </section>
-        </Card>
+              ) : paperTransactions.length ? (
+                <ScrollableTable
+                  size="small"
+                  rowKey="transaction_id"
+                  dataSource={paperTransactions}
+                  pagination={{ pageSize: 8, hideOnSinglePage: true }}
+                  loading={transactionsQuery.isPending}
+                  scroll={{ x: "max-content" }}
+                  columns={TRANSACTION_COLUMNS}
+                />
+              ) : (
+                <Empty description="暂无成交记录" />
+              )}
+            </section>
+          </Card>
+
+          <Card className="terminal-card" size="small" title="止损线轨迹">
+            <section aria-label="止损线轨迹">
+              {stopAdjustmentsQuery.isError ? (
+                <ErrorState
+                  error={stopAdjustmentsQuery.error}
+                  onRetry={() => void stopAdjustmentsQuery.refetch()}
+                />
+              ) : (stopAdjustmentsQuery.data?.adjustments ?? []).length ? (
+                <ScrollableTable
+                  size="small"
+                  rowKey="adjustment_id"
+                  dataSource={stopAdjustmentsQuery.data?.adjustments ?? []}
+                  pagination={{ pageSize: 8, hideOnSinglePage: true }}
+                  loading={stopAdjustmentsQuery.isPending}
+                  scroll={{ x: "max-content" }}
+                  columns={STOP_ADJUSTMENT_COLUMNS}
+                />
+              ) : (
+                <Empty description="暂无止损线调整记录" />
+              )}
+            </section>
+          </Card>
+        </div>
       </div>
     </PageFrame>
   );

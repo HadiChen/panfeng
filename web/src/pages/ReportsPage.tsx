@@ -136,187 +136,201 @@ export function ReportsPage() {
         </Button>
       }
     >
-      <V1ArchiveNotice />
-      <QueryPanel
-        ariaLabel="日报筛选"
-        actions={
-          <>
-            <Button type="primary" theme="solid" onClick={applyFilters}>
-              应用筛选
+      <div className="page-stack">
+        <V1ArchiveNotice />
+        <QueryPanel
+          ariaLabel="日报筛选"
+          actions={
+            <>
+              <Button type="primary" theme="solid" onClick={applyFilters}>
+                应用筛选
+              </Button>
+              <Button
+                type="tertiary"
+                onClick={() => {
+                  updateDraft({
+                    tradeDateFrom: "",
+                    tradeDateTo: "",
+                    session: "",
+                    decisionStatus: "",
+                  });
+                  setParams(new URLSearchParams());
+                }}
+              >
+                清除筛选
+              </Button>
+            </>
+          }
+        >
+          <div className="query-field">
+            <span
+              className="query-field-label"
+              id="reports-trade-date-from-label"
+            >
+              开始日期
+            </span>
+            <DatePicker
+              aria-labelledby="reports-trade-date-from-label"
+              className="query-control"
+              inputReadOnly={false}
+              style={{ width: "100%" }}
+              type="date"
+              format="yyyy-MM-dd"
+              value={draft.tradeDateFrom || undefined}
+              placeholder="开始日期"
+              onChange={(_date, value) =>
+                updateDraft((current) => ({
+                  ...current,
+                  tradeDateFrom: dateString(value),
+                }))
+              }
+            />
+          </div>
+          <div className="query-field">
+            <span
+              className="query-field-label"
+              id="reports-trade-date-to-label"
+            >
+              结束日期
+            </span>
+            <DatePicker
+              aria-labelledby="reports-trade-date-to-label"
+              className="query-control"
+              inputReadOnly={false}
+              style={{ width: "100%" }}
+              type="date"
+              format="yyyy-MM-dd"
+              value={draft.tradeDateTo || undefined}
+              placeholder="结束日期"
+              onChange={(_date, value) =>
+                updateDraft((current) => ({
+                  ...current,
+                  tradeDateTo: dateString(value),
+                }))
+              }
+            />
+          </div>
+          <label className="query-field" htmlFor="reports-session-filter">
+            <span
+              className="query-field-label"
+              id="reports-session-filter-label"
+            >
+              时段
+            </span>
+            <Select
+              aria-labelledby="reports-session-filter-label"
+              className="query-control"
+              data-testid="reports-session-filter"
+              id="reports-session-filter"
+              value={draft.session || undefined}
+              placeholder="全部时段"
+              showClear
+              optionList={[
+                { label: "盘前", value: "preopen" },
+                { label: "收盘", value: "close" },
+              ]}
+              onChange={(value) =>
+                updateDraft((current) => ({
+                  ...current,
+                  session: typeof value === "string" ? value : "",
+                }))
+              }
+            />
+          </label>
+          <label
+            className="query-field"
+            htmlFor="reports-decision-status-filter"
+          >
+            <span
+              className="query-field-label"
+              id="reports-decision-status-filter-label"
+            >
+              决策状态
+            </span>
+            <Select
+              aria-labelledby="reports-decision-status-filter-label"
+              className="query-control"
+              data-testid="reports-decision-status-filter"
+              id="reports-decision-status-filter"
+              value={draft.decisionStatus || undefined}
+              placeholder="全部状态"
+              showClear
+              optionList={[
+                { label: "就绪", value: "ready" },
+                { label: "部分可用", value: "partial" },
+                { label: "阻断", value: "blocked" },
+              ]}
+              onChange={(value) =>
+                updateDraft((current) => ({
+                  ...current,
+                  decisionStatus: typeof value === "string" ? value : "",
+                }))
+              }
+            />
+          </label>
+        </QueryPanel>
+
+        {query.isLoading ? (
+          <LoadingState label="正在读取日报列表" />
+        ) : query.isError ? (
+          <ErrorState
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (query.data?.items ?? []).length === 0 ? (
+          <Empty title="没有匹配的日报" description="调整筛选条件后重试。" />
+        ) : (
+          <Table
+            rowKey="report_id"
+            dataSource={query.data?.items ?? []}
+            columns={[
+              {
+                title: "交易日",
+                dataIndex: "trade_date",
+                render: (value: string) => displayCell(value),
+              },
+              {
+                title: "时段",
+                dataIndex: "session",
+                render: (value: string) => <Tag>{labelOf(value)}</Tag>,
+              },
+              {
+                title: "状态",
+                dataIndex: "decision_status",
+                render: (value: string) => <DecisionStatusTag value={value} />,
+              },
+              {
+                title: "生成时间",
+                dataIndex: "generated_at",
+                render: (value: string) => formatDateTime(value),
+              },
+              {
+                title: "日报",
+                dataIndex: "report_id",
+                render: (value: string) => <ReportLink reportId={value} />,
+              },
+            ]}
+            pagination={false}
+          />
+        )}
+
+        <Space aria-label="游标分页">
+          {params.has("cursor") ? (
+            <Button type="tertiary" onClick={movePrevious}>
+              上一页
             </Button>
+          ) : null}
+          {typeof query.data?.next_cursor === "string" &&
+          query.data.next_cursor ? (
             <Button
               type="tertiary"
-              onClick={() => {
-                updateDraft({
-                  tradeDateFrom: "",
-                  tradeDateTo: "",
-                  session: "",
-                  decisionStatus: "",
-                });
-                setParams(new URLSearchParams());
-              }}
+              onClick={() => moveNext(String(query.data?.next_cursor))}
             >
-              清除筛选
+              下一页
             </Button>
-          </>
-        }
-      >
-        <div className="query-field">
-          <span
-            className="query-field-label"
-            id="reports-trade-date-from-label"
-          >
-            开始日期
-          </span>
-          <DatePicker
-            aria-labelledby="reports-trade-date-from-label"
-            className="query-control"
-            inputReadOnly={false}
-            style={{ width: "100%" }}
-            type="date"
-            format="yyyy-MM-dd"
-            value={draft.tradeDateFrom || undefined}
-            placeholder="开始日期"
-            onChange={(_date, value) =>
-              updateDraft((current) => ({
-                ...current,
-                tradeDateFrom: dateString(value),
-              }))
-            }
-          />
-        </div>
-        <div className="query-field">
-          <span className="query-field-label" id="reports-trade-date-to-label">
-            结束日期
-          </span>
-          <DatePicker
-            aria-labelledby="reports-trade-date-to-label"
-            className="query-control"
-            inputReadOnly={false}
-            style={{ width: "100%" }}
-            type="date"
-            format="yyyy-MM-dd"
-            value={draft.tradeDateTo || undefined}
-            placeholder="结束日期"
-            onChange={(_date, value) =>
-              updateDraft((current) => ({
-                ...current,
-                tradeDateTo: dateString(value),
-              }))
-            }
-          />
-        </div>
-        <label className="query-field" htmlFor="reports-session-filter">
-          <span className="query-field-label" id="reports-session-filter-label">
-            时段
-          </span>
-          <Select
-            aria-labelledby="reports-session-filter-label"
-            className="query-control"
-            data-testid="reports-session-filter"
-            id="reports-session-filter"
-            value={draft.session || undefined}
-            placeholder="全部时段"
-            showClear
-            optionList={[
-              { label: "盘前", value: "preopen" },
-              { label: "收盘", value: "close" },
-            ]}
-            onChange={(value) =>
-              updateDraft((current) => ({
-                ...current,
-                session: typeof value === "string" ? value : "",
-              }))
-            }
-          />
-        </label>
-        <label className="query-field" htmlFor="reports-decision-status-filter">
-          <span
-            className="query-field-label"
-            id="reports-decision-status-filter-label"
-          >
-            决策状态
-          </span>
-          <Select
-            aria-labelledby="reports-decision-status-filter-label"
-            className="query-control"
-            data-testid="reports-decision-status-filter"
-            id="reports-decision-status-filter"
-            value={draft.decisionStatus || undefined}
-            placeholder="全部状态"
-            showClear
-            optionList={[
-              { label: "就绪", value: "ready" },
-              { label: "部分可用", value: "partial" },
-              { label: "阻断", value: "blocked" },
-            ]}
-            onChange={(value) =>
-              updateDraft((current) => ({
-                ...current,
-                decisionStatus: typeof value === "string" ? value : "",
-              }))
-            }
-          />
-        </label>
-      </QueryPanel>
-
-      {query.isLoading ? (
-        <LoadingState label="正在读取日报列表" />
-      ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-      ) : (query.data?.items ?? []).length === 0 ? (
-        <Empty title="没有匹配的日报" description="调整筛选条件后重试。" />
-      ) : (
-        <Table
-          rowKey="report_id"
-          dataSource={query.data?.items ?? []}
-          columns={[
-            {
-              title: "交易日",
-              dataIndex: "trade_date",
-              render: (value: string) => displayCell(value),
-            },
-            {
-              title: "时段",
-              dataIndex: "session",
-              render: (value: string) => <Tag>{labelOf(value)}</Tag>,
-            },
-            {
-              title: "状态",
-              dataIndex: "decision_status",
-              render: (value: string) => <DecisionStatusTag value={value} />,
-            },
-            {
-              title: "生成时间",
-              dataIndex: "generated_at",
-              render: (value: string) => formatDateTime(value),
-            },
-            {
-              title: "日报",
-              dataIndex: "report_id",
-              render: (value: string) => <ReportLink reportId={value} />,
-            },
-          ]}
-          pagination={false}
-        />
-      )}
-
-      <Space aria-label="游标分页">
-        {params.has("cursor") ? (
-          <Button type="tertiary" onClick={movePrevious}>
-            上一页
-          </Button>
-        ) : null}
-        {typeof query.data?.next_cursor === "string" &&
-        query.data.next_cursor ? (
-          <Button
-            type="tertiary"
-            onClick={() => moveNext(String(query.data?.next_cursor))}
-          >
-            下一页
-          </Button>
-        ) : null}
-      </Space>
+          ) : null}
+        </Space>
+      </div>
     </PageFrame>
   );
 }

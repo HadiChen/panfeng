@@ -392,6 +392,11 @@ describe("ResearchPage", () => {
     expect(
       screen.getByText("enabled but insufficient signal: research-only"),
     ).toBeInTheDocument();
+    expect(screen.getByText("信号不足 · 仅研究")).toBeInTheDocument();
+    expect(screen.getByLabelText("白话体检结论")).toHaveTextContent(
+      "这不是系统报错或程序故障",
+    );
+    expect(screen.getByText("AUC 门限")).toBeInTheDocument();
   });
 
   it("never calls a passed gate eligible (registry lifecycle is authoritative)", async () => {

@@ -29,7 +29,7 @@ APPLE_TOUCH = PUBLIC / "apple-touch-icon.png"
 
 ICO_SIZES = (16, 32, 48, 64, 128, 256)
 APPLE_TOUCH_SIZE = 180
-BG = "#17332f"
+BG = "#0f172a"
 
 
 def require_dependencies() -> None:
