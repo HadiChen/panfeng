@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from datetime import date
+import threading
 
 CALENDAR_PROVIDER = "akshare.tool_trade_date_hist_sina"
 
@@ -88,6 +89,7 @@ def _load_akshare_calendar() -> frozenset[date]:
 
 _source: CalendarSource = _load_akshare_calendar
 _cache: frozenset[date] | None = None
+_load_lock = threading.Lock()
 
 
 def set_calendar_source(source: CalendarSource | None) -> None:
@@ -110,22 +112,30 @@ def trading_days(*, refresh: bool = False) -> frozenset[date]:
     """返回全部已知交易日。
 
     进程内缓存：一次抓取只需问一次源，不必每标的每步都重拉。
+    并发 single-flight：多线程同时首次加载时源只被调用一次，其余等待缓存。
+    无锁的并发首次加载会各自 import akshare 并初始化 V8（mini-racer），
+    V8 platform 双重初始化触发 address pool 断言，进程 SIGTRAP 秒死
+    （2026-12-29 dashboard 被浏览器并发轮询打死），Python 层 fail-closed
+    兜底接不住原生崩溃，所以必须在源调用处串行化。
     """
     global _cache
     if _cache is not None and not refresh:
         return _cache
-    # 源抛什么都要收敛成同一个 fail-closed 类型：调用方只需要判断"日历有没有拿到"，
-    # 不该被迫去辨认 akshare 的异常动物园。
-    try:
-        values = _source()
-    except TradingCalendarUnavailable:
-        raise
-    except Exception as exc:
-        raise TradingCalendarUnavailable(
-            f"trading calendar source failed: {exc}"
-        ) from exc
-    _cache = _coerce_days(values)
-    return _cache
+    with _load_lock:
+        if _cache is not None and not refresh:
+            return _cache
+        # 源抛什么都要收敛成同一个 fail-closed 类型：调用方只需要判断
+        # "日历有没有拿到"，不该被迫去辨认 akshare 的异常动物园。
+        try:
+            values = _source()
+        except TradingCalendarUnavailable:
+            raise
+        except Exception as exc:
+            raise TradingCalendarUnavailable(
+                f"trading calendar source failed: {exc}"
+            ) from exc
+        _cache = _coerce_days(values)
+        return _cache
 
 
 def is_trading_day(value: date) -> bool:
