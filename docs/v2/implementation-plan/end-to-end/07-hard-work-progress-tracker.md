@@ -458,6 +458,20 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] 真实数据回放（临时副本，未动生产库）：2026-12-18..2026-12-28 持久化 53 条调整记录，
   模拟回落触发 `600018.SH` 自动 `EXIT` 闭环
 
+### 批次 67：持仓动作策略 Phase 3（G2b 高位走弱兑现减仓）✅（2026-12-29）
+
+批次文档：`end-to-end/33-batch-67-profit-reduce.md`。
+
+- [x] 新增 `panfeng/automation/profit_reduce.py`：4 个独立走弱证据族（`momentum` /
+  `volume_price` / `intraday` / `risk_or_sector`），`top_structure` 与
+  `high_volume_stalling` 同族防重复计数；仅动单一机动仓组（核心仓不动、混组 fail-closed）
+- [x] 动态 A 股整手减仓 `ceil(total_lots * (family_count - 1) / 3)`（单手出清 100 股）；
+  `classification` 保持 `hold_manage`（§5.2）；走 `resolve_conflicts` 与 `refuse_untradable`
+- [x] `v2_pipeline.py` 接线于 `stop_rulings` 之后（优先级 `stop_exit > stop_reduce >
+  TEMPORARY_EXIT > profit_reduce > 常规候选`），看板补齐中文标签与单测
+- [x] 真实数据回放（临时副本，未动生产库）：负对照 0 误触发；`601000.SH`
+  `500→300`（`next_open` `2026-12-29` 价 `5.41458`），对账 `reconciled` 零违规
+
 ---
 
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）

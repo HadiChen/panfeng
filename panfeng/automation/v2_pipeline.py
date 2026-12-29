@@ -50,6 +50,7 @@ from panfeng.automation.review_lifecycle import (
     build_review_lifecycle,
     review_hook_object,
 )
+from panfeng.automation.profit_reduce import build_profit_reduce_items
 from panfeng.automation.stop_exit import build_stop_exit_items, build_stop_reduce_items
 from panfeng.indicators.volatility import NOISE_FLOOR_ATR
 from panfeng.portfolio.execution_constraints import assess_execution_risk, ticker_of
@@ -2250,6 +2251,31 @@ def _cover_and_resolve_candidates(
                 item
                 for item in processed
                 if _candidate_symbol(item) not in stop_symbols
+            ]
+
+    # 高位走弱兑现减仓（2026-12-29，G2b）：优先级低于止损 EXIT/REDUCE 与暂离减仓，
+    # 高于常规持有/加仓候选；仅动单一机动仓组，按独立走弱证据族动态计算整手数量。
+    if portfolio_snapshot is not None:
+        profit_items, profit_candidates = build_profit_reduce_items(
+            resolved_items=resolved_items,
+            portfolio_snapshot=portfolio_snapshot,
+            source_gate=source_gate,
+            generated_at=generated_at,
+            run_id=run_id,
+            trade_date=trade_date,
+            tradability=tradability,
+        )
+        if profit_items:
+            profit_symbols = {str(item["symbol"]) for item in profit_items}
+            resolved_items = profit_items + [
+                item
+                for item in resolved_items
+                if str(item["symbol"]) not in profit_symbols
+            ]
+            processed = profit_candidates + [
+                item
+                for item in processed
+                if _candidate_symbol(item) not in profit_symbols
             ]
 
     decisions_by_index: dict[int, BudgetDecision] = {}

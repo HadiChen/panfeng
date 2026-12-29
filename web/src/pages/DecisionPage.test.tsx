@@ -297,6 +297,17 @@ describe("DecisionPage R-2 一屏可览", () => {
                 reason_codes: ["execution_plan_pending"],
               },
             },
+            {
+              symbol: "601000.SH",
+              plan: {
+                action_type: "reduce",
+                order_side: "sell",
+                size: 200,
+                executable: false,
+                action_source: "profit_reduce",
+                reason_codes: ["execution_plan_pending"],
+              },
+            },
           ],
         }),
       ),
@@ -310,5 +321,6 @@ describe("DecisionPage R-2 一屏可览", () => {
     await screen.findByLabelText("决策状态 部分可用");
     fireEvent.click(screen.getByRole("tab", { name: "执行与 T+1" }));
     expect(await screen.findByText("止损状态机减仓")).toBeVisible();
+    expect(await screen.findByText("高位走弱兑现减仓")).toBeVisible();
   });
 });

@@ -87,9 +87,15 @@
 > `warning_price → structural_stop → disaster_stop` 顺序只上移不下移并量化至 `0.0001`；
 > 新增迁移 `025_stop_policy_adjustments.sql`（按当前开仓生命周期 `min(lot.executed_at)` 隔离）；
 > `heartbeat.py` 仅在 `session == "close"` 时评估并持久化，后续跌破走既有自动 `EXIT` 通道；
-> 看板新增只读 `GET /api/v2/account/stop-adjustments` 与 `PaperPage`「止损线轨迹」卡片。
-> **G2b 兑现减仓（Phase 3）尚未实施。** 详见
+> 看板新增只读 `GET /api/v2/account/stop-adjustments` 与 `PaperPage`「止损线轨迹」卡片。详见
 > `docs/v2/implementation-plan/end-to-end/32-batch-66-trailing-stop-raise.md`。
+>
+> **落地说明（批次 67，G2b）**：已完成高位走弱兑现减仓（G2b）——新增 `panfeng/automation/profit_reduce.py`，
+> 复用既有信号归并为 4 个独立走弱证据族（`momentum` / `volume_price` / `intraday` /
+> `risk_or_sector`，`top_structure` 与 `high_volume_stalling` 同族不重复计数）；
+> 浮盈 + 高位上下文 + ≥2 族走弱时仅对单一机动仓组按动态整手 `ceil(lots * (fam-1) / 3)`
+> 减仓（单手全出），`classification` 保持 `hold_manage`，核心仓不动、混组 fail-closed。
+> 详见 `docs/v2/implementation-plan/end-to-end/33-batch-67-profit-reduce.md`。
 
 **目标陈述**：让浮盈得到保护与兑现。**明确不做固定百分比/目标价止盈**（与五年回测结论相悖），只做两类结构动作：
 
