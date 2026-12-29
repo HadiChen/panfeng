@@ -12,13 +12,11 @@ sector_by_symbol:
   000568.SZ: 881273.TI
   000729.SZ: 881133.TI
   000983.SZ: 881105.TI
-  000995.SZ: 881273.TI
   002148.SZ: 881162.TI
   600000.SH: 881155.TI
   600018.SH: 881148.TI
   600050.SH: 881162.TI
   600150.SH: 881166.TI
-  600189.SH: 881133.TI
   600285.SH: 881141.TI
   600428.SH: 881148.TI
   600436.SH: 881141.TI
@@ -33,13 +31,15 @@ sector_by_symbol:
   601000.SH: 881148.TI
   601018.SH: 881148.TI
   601088.SH: 881105.TI
+  601169.SH: 881155.TI
   601225.SH: 881105.TI
-  601288.SH: 881155.TI
   601328.SH: 881155.TI
   601728.SH: 881162.TI
   601825.SH: 881155.TI
   601898.SH: 881105.TI
   601919.SH: 881148.TI
+  603198.SH: 881273.TI
+  605499.SH: 881133.TI
   688543.SH: 881166.TI
 # 显式行业标注（TODO 620）：symbol -> 四个粗行业标签之一
 # （technology/pharma/consumer/cyclical）。只用于选择研究问题/证伪模板，
@@ -51,7 +51,6 @@ industry_by_symbol:
   600887.SH: consumer
   000729.SZ: consumer
   600600.SH: consumer
-  000995.SZ: consumer
   600809.SH: consumer
   000568.SZ: consumer
   # pharma（医药）
@@ -72,7 +71,6 @@ industry_by_symbol:
   600941.SH: cyclical
   601728.SH: cyclical
   601328.SH: cyclical
-  601288.SH: cyclical
   601825.SH: cyclical
   600150.SH: cyclical
 # 2026-11-05：sector_proxy_by_index / core_symbols_by_sector 随旧板块一并清退。

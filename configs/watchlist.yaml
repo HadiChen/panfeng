@@ -1,5 +1,5 @@
 # 由 tools/pool_rotation.py 生成（as-of 2026-12-28）；原配置备份于 data/backups/pool-rotation-2026-12-28
-version: 1
+version: 2
 change_log:
 - version: 1
   as_of: '2026-12-28'
@@ -25,14 +25,24 @@ change_log:
   - 601918.SH
   entries_held_locked:
   - 601919.SH
+- version: 2
+  as_of: '2026-12-28'
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
+  entries_in:
+  - 601169.SH
+  - 603198.SH
+  - 605499.SH
+  entries_out:
+  - 000995.SZ
+  - 600189.SH
+  - 601288.SH
+  entries_held_locked:
+  - 601919.SH
 indices:
 - 000001.SH
 - 399001.SZ
 - 399006.SZ
 - 000688.SH
-etfs:
-- 159652.SZ
-- 159516.SZ
 sector_indices:
 - 881133.TI
 - 881273.TI
@@ -42,176 +52,179 @@ sector_indices:
 - 881155.TI
 - 881148.TI
 - 881166.TI
+etfs:
+- 159652.SZ
+- 159516.SZ
 881105.TI:
 - symbol: 000983.SZ
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881105.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601088.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881105.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601225.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881105.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601898.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881105.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881133.TI:
 - symbol: 000729.SZ
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881133.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
-- symbol: 600189.SH
-  added_on: '2026-12-28'
-  reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
-  sector: 881133.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600600.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881133.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600887.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881133.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
+- symbol: 605499.SH
+  added_on: '2026-12-28'
+  reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
+  sector: 881133.TI
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881141.TI:
 - symbol: 000423.SZ
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881141.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600285.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881141.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600436.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881141.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600566.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881141.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881148.TI:
 - symbol: 600018.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881148.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600428.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881148.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601000.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881148.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601018.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881148.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601919.SH
   added_on: '2026-12-28'
-  reason: 达标但排名未进前N
+  reason: 持仓锁定保留（原淘汰依据：达标但排名未进前N）
   sector: 881148.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881155.TI:
 - symbol: 600000.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881155.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
-- symbol: 601288.SH
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
+- symbol: 601169.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881155.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601328.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881155.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601825.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881155.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881162.TI:
 - symbol: 002148.SZ
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881162.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600050.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881162.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600941.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881162.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 601728.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881162.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881166.TI:
 - symbol: 600150.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881166.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600760.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881166.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600862.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881166.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 688543.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881166.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 881273.TI:
 - symbol: 000568.SZ
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881273.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
-- symbol: 000995.SZ
-  added_on: '2026-12-28'
-  reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
-  sector: 881273.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600519.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881273.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
 - symbol: 600809.SH
   added_on: '2026-12-28'
   reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
   sector: 881273.TI
-  rule_snapshot: docs/v2/implementation-plan/evidence/batch-61-64/pool-screener-2026-12-28.json
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
+- symbol: 603198.SH
+  added_on: '2026-12-28'
+  reason: 三层规则通过（60日均额≥2亿、R60≥板块、R20超额≤25%，板块内前4）
+  sector: 881273.TI
+  rule_snapshot: data/reports/factors/2026-12-29/pool-screener.json
