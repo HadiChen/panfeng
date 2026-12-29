@@ -37,6 +37,7 @@ from panfeng.execution.orders import (
 from panfeng.execution.settlement import settle_fills
 from panfeng.execution.swing_t_review import (
     check_buyback_commitments,
+    disclose_probe_drift,
     probe_slippage_disclosure,
 )
 from panfeng.portfolio.account import PortfolioRepository, import_account_snapshot
@@ -840,3 +841,39 @@ def test_positive_t_probe_e2e_self_pairs_net_zero(tmp_path: Path) -> None:
     assert qty_after == 1000
     assert settled.snapshot.portfolio.cash_balance > after_buy_cash
     assert settled.snapshot.account.reconciliation_status == "reconciled"
+
+
+def test_probe_drift_disclosure_values_and_gaps() -> None:
+    """探针漂移披露：每持仓票每时点一条，收盘价缺失的票不编数。
+
+    diff 与 diff_pct 的号向与既有 probe_slippage_disclosure 一致：
+    probe 价减收盘价——正 = 探针时点价高于收盘。
+    """
+    probe_marks = {
+        "600000.SH": {"09:35": Decimal("10.10"), "10:30": Decimal("10.40")},
+        "600036.SH": {"09:35": Decimal("39.00")},
+    }
+    close_bars = {"600000.SH": Decimal("10.80")}
+
+    rows = disclose_probe_drift(probe_marks, close_bars)
+
+    assert len(rows) == 2
+    first, second = rows
+    assert first["symbol"] == "600000.SH"
+    assert first["probe_at"] == "09:35"
+    assert first["probe_price"] == "10.10"
+    assert first["close_price"] == "10.80"
+    assert Decimal(first["diff"]) == Decimal("-0.70")
+    assert first["diff_pct"] == f"{Decimal('-0.70') / Decimal('10.80') * 100:.4f}"
+    assert second["probe_at"] == "10:30"
+    assert Decimal(second["diff"]) == Decimal("-0.40")
+    # 600036 没有收盘价：fail-closed 跳过，不编一个数凑披露。
+    assert all(row["symbol"] != "600036.SH" for row in rows)
+
+
+def test_probe_drift_disclosure_empty_without_inputs() -> None:
+    """无持仓票或无探针数据 → 披露为空（观察模式的诚实空态）。"""
+    assert disclose_probe_drift({}, {"600000.SH": Decimal("10.80")}) == []
+    assert (
+        disclose_probe_drift({"600000.SH": {}}, {"600000.SH": Decimal("10.80")}) == []
+    )

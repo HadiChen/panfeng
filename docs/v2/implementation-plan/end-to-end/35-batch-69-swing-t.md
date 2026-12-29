@@ -56,5 +56,16 @@
 - 探针滑点披露的调用点已就位：round 当前只有 close/next_open 撮合，且
   `load_session_bars` 不加载 probe 价（无数据源），故线上披露恒为空；待探针撮合
   与 probe 价数据源接入后自动点亮，无需再改。
+- **探针漂移披露接通（2026-12-29 补，观察模式成本证据）**：swing T 关着没有
+  probe fills，但探针槽位价已在 `minute_bars` 在轨（9:35/10:30/13:30/14:30 四槽，
+  经心跳持久化）。round 新增 `load_probe_marks`（持仓票 × 四槽位分钟 close，
+  多源同分钟取字典序首源，缺席留缺口不插值），复盘段新增
+  `disclose_probe_drift`（每票每槽位 probe 价 vs 当日收盘，号向与既有
+  probe slippage 披露一致）；进 `paper_round.json` 的
+  `swing_t_review.probe_drift_disclosures` + warnings（持仓票分钟线缺席点名可见）
+  + md "Swing T review" 节 + CLI `probe_drift` 计数。口径：当日 forward 复权
+  close 因子为 1，与分钟线原始价同日可比；收盘价缺失的票跳过不编数。
+  真实数据首跑（12-29）：601225.SH 09:35 槽漂移 1.35%、午后收敛 ≤0.17%；
+  601919.SH 全天 |漂移| ≤0.16%。探针在轨率由缺席 warning 日度可见。
 - 测试：`test_paper_round.py` 新增 2 例（卖腿成交买腿被拒 → 异常入报告+warnings+
   violations 为空；双腿自配对 → 无异常），定向面 203 passed。

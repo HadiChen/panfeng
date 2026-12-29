@@ -1186,3 +1186,107 @@ def test_a_self_paired_t_round_reports_no_buyback_anomaly(tmp_path):
     assert not result.warnings or all(
         "unfulfilled buyback commitment" not in w for w in result.warnings
     )
+
+
+def _insert_minute_bars(
+    store: DuckDBStore,
+    *,
+    trade_date: str,
+    symbol: str = SYMBOL,
+    prices: dict[str, str],
+    source: str = "tencent",
+) -> None:
+    """写探针槽位的分钟点（minute_bars 的 close 即探针时点价）。"""
+    for hhmm, price in prices.items():
+        store.connection.execute(
+            """
+            INSERT INTO minute_bars (thscode, timestamp, open, high, low, close,
+                                     volume, turnover, source, ingested_at)
+            VALUES (?, ?, NULL, NULL, NULL, ?, 1, 1.0, ?, ?)
+            """,
+            [
+                symbol,
+                datetime.fromisoformat(f"{trade_date}T{hhmm}:00"),
+                float(price),
+                source,
+                datetime.fromisoformat(f"{trade_date}T15:40:00"),
+            ],
+        )
+
+
+def test_probe_drift_disclosure_covers_held_symbols(tmp_path):
+    """观察模式的成本代理：持仓票的探针槽位价 vs 当日收盘，逐时点披露。"""
+    store_path = tmp_path / "paper.duckdb"
+    with DuckDBStore(store_path) as store:
+        _bootstrap_with_lot(store, cash_available="33000")
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="12.00",
+            close="12.00",
+            ingested_at="2026-10-20T15:40:00+08:00",
+        )
+        _insert_minute_bars(
+            store,
+            trade_date=DAY,
+            prices={
+                "09:35": "11.90",
+                "10:30": "12.10",
+                "13:30": "12.00",
+                "14:30": "11.80",
+            },
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=6,
+            now=datetime(2026, 10, 20, 15, 40, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.50"}},
+        )
+
+    review = result.swing_t_review
+    drift = review["probe_drift_disclosures"]
+    assert len(drift) == 4
+    assert [row["probe_at"] for row in drift] == ["09:35", "10:30", "13:30", "14:30"]
+    first = drift[0]
+    assert first["symbol"] == SYMBOL
+    assert Decimal(first["probe_price"]) == Decimal("11.90")
+    assert Decimal(first["close_price"]) == Decimal("12.00")
+    assert Decimal(first["diff"]) == Decimal("-0.10")
+    assert first["diff_pct"] == f"{Decimal('-0.10') / Decimal('12.00') * 100:.4f}"
+    assert result.to_dict()["swing_t_review"]["probe_drift_disclosures"] == drift
+
+
+def test_probe_drift_absent_minute_bars_are_visible_not_silent(tmp_path):
+    """持仓票当天没有分钟线 → 披露为空但 warning 点名缺席，不静默装在轨。"""
+    store_path = tmp_path / "paper.duckdb"
+    with DuckDBStore(store_path) as store:
+        _bootstrap_with_lot(store, cash_available="33000")
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="12.00",
+            close="12.00",
+            ingested_at="2026-10-20T15:40:00+08:00",
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=6,
+            now=datetime(2026, 10, 20, 15, 40, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.50"}},
+        )
+
+    assert result.swing_t_review["probe_drift_disclosures"] == []
+    assert any(
+        "probe drift unavailable" in warning and SYMBOL in warning
+        for warning in result.warnings
+    )

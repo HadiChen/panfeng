@@ -394,11 +394,13 @@ def main(argv: list[str] | None = None) -> int:
         f"violations={len(violations)} -> {bundle_dir}"
     )
     review = payload["swing_t_review"]
-    if review["buyback_anomalies"] or review["probe_slippage_disclosures"]:
+    drift = review.get("probe_drift_disclosures") or []
+    if review["buyback_anomalies"] or review["probe_slippage_disclosures"] or drift:
         print(
             f"swing t review {day}: "
             f"buyback_anomalies={len(review['buyback_anomalies'])} "
-            f"probe_disclosures={len(review['probe_slippage_disclosures'])}"
+            f"probe_disclosures={len(review['probe_slippage_disclosures'])} "
+            f"probe_drift={len(drift)}"
         )
     if violations:
         # A violation is a process break, not a loss.  Schedulers cannot read
@@ -481,7 +483,12 @@ def _markdown(result) -> str:  # noqa: ANN001 - PaperRoundResult, kept import-li
         )
         lines.append("")
     review = payload.get("swing_t_review") or {}
-    if review.get("buyback_anomalies") or review.get("probe_slippage_disclosures"):
+    drift = review.get("probe_drift_disclosures") or []
+    if (
+        review.get("buyback_anomalies")
+        or review.get("probe_slippage_disclosures")
+        or drift
+    ):
         lines.append("## Swing T review")
         lines.append("")
         for anomaly in review["buyback_anomalies"]:
@@ -496,6 +503,12 @@ def _markdown(result) -> str:  # noqa: ANN001 - PaperRoundResult, kept import-li
                 f"- probe slippage: {item['symbol']} {item['side']} "
                 f"{item['fill_basis']} fill {item['probe_price']} vs close "
                 f"{item['close_price']} ({item['diff_pct']}%)"
+            )
+        for item in drift:
+            lines.append(
+                f"- probe drift: {item['symbol']} @{item['probe_at']} "
+                f"{item['probe_price']} vs close {item['close_price']} "
+                f"({item['diff_pct']}%)"
             )
         lines.append("")
     if pnl.get("closed_trades"):

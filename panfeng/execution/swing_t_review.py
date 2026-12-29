@@ -13,6 +13,11 @@ from typing import Any
 from panfeng.execution.broker import Fill
 from panfeng.execution.orders import PaperOrder
 
+#: The four intraday probe slots the scheduler runs the minute probe at
+#: (tools/a_share_intraday_probe.py via heartbeat).  A probe-slot price is the
+#: minute close at one of these stamps inside ``minute_bars``.
+PROBE_SESSION_TIMES: tuple[str, ...] = ("09:35", "10:30", "13:30", "14:30")
+
 
 def check_buyback_commitments(
     orders: Sequence[PaperOrder],
@@ -94,3 +99,45 @@ def probe_slippage_disclosure(
             }
         )
     return disclosures
+
+
+def disclose_probe_drift(
+    probe_marks: Mapping[str, Mapping[str, Decimal]],
+    close_bars: Mapping[str, Decimal],
+) -> list[dict[str, Any]]:
+    """Disclose held symbols' probe-slot prices against the session close.
+
+    Observation-mode cost evidence for G3: swing T is off by default, so no
+    probe *fills* exist yet.  What the observation period can already measure
+    is how far each probe-slot price sits from the close — the drift a
+    probe-basis T leg would have had to overcome on top of the fee+slippage
+    floor.  Sign convention matches :func:`probe_slippage_disclosure`:
+    ``diff = probe - close`` (positive = the slot price sat above the close).
+
+    Caliber note: minute bars are raw prices; the fresh daily bar of the
+    trade date carries the forward-adjusted close whose factor is 1 on the
+    latest trade date, so same-day comparisons stay in one caliber.  A symbol
+    without a close mark is skipped — no drift is invented for it.
+    """
+    rows: list[dict[str, Any]] = []
+    for symbol in sorted(probe_marks):
+        close_price = close_bars.get(symbol)
+        if close_price is None or close_price <= 0:
+            continue
+        for probe_at in PROBE_SESSION_TIMES:
+            probe_price = probe_marks[symbol].get(probe_at)
+            if probe_price is None or probe_price <= 0:
+                continue
+            diff = probe_price - close_price
+            diff_pct = (diff / close_price) * Decimal("100")
+            rows.append(
+                {
+                    "symbol": symbol,
+                    "probe_at": probe_at,
+                    "probe_price": format(probe_price, "f"),
+                    "close_price": format(close_price, "f"),
+                    "diff": format(diff, "f"),
+                    "diff_pct": f"{diff_pct:.4f}",
+                }
+            )
+    return rows

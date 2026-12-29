@@ -57,7 +57,9 @@ from panfeng.execution.settlement import (
     settle_into_store,
 )
 from panfeng.execution.swing_t_review import (
+    PROBE_SESSION_TIMES,
     check_buyback_commitments,
+    disclose_probe_drift,
     probe_slippage_disclosure,
 )
 from panfeng.portfolio.budget import BudgetPolicy, drawdown_halted
@@ -175,6 +177,45 @@ def load_session_bars(
         except (ValueError, ArithmeticError) as error:
             warnings.append(f"{symbol} daily bar dropped: {error}")
     return bars, warnings
+
+
+def load_probe_marks(
+    connection: Any,
+    *,
+    trade_date: str,
+    symbols: Sequence[str],
+) -> dict[str, dict[str, Decimal]]:
+    """Held symbols' probe-slot prices from ``minute_bars``.
+
+    One row per (symbol, probe slot): the minute close stamped exactly at
+    that slot (09:35 / 10:30 / 13:30 / 14:30).  When several providers carry
+    the same minute the lexicographically first source wins — deterministic,
+    and consistent with the store's own single-provider reading habit.
+    Missing slots (probe absent that day, app closed) simply leave gaps the
+    disclosure layer reports; a probe drift number is never interpolated.
+    """
+    if not symbols:
+        return {}
+    slots = ", ".join("?" for _ in PROBE_SESSION_TIMES)
+    codes = ", ".join("?" for _ in symbols)
+    rows = connection.execute(
+        f"""
+        SELECT thscode, strftime(timestamp, '%H:%M') AS probe_at, close
+        FROM minute_bars
+        WHERE CAST(timestamp AS DATE) = CAST(? AS DATE)
+          AND strftime(timestamp, '%H:%M') IN ({slots})
+          AND close IS NOT NULL
+          AND thscode IN ({codes})
+        QUALIFY ROW_NUMBER() OVER (
+            PARTITION BY thscode, strftime(timestamp, '%H:%M') ORDER BY source
+        ) = 1
+        """,
+        [trade_date, *PROBE_SESSION_TIMES, *symbols],
+    ).fetchall()
+    marks: dict[str, dict[str, Decimal]] = {}
+    for symbol, probe_at, close in rows:
+        marks.setdefault(str(symbol), {})[str(probe_at)] = _bar_price(close)
+    return marks
 
 
 def _paper_state_from_ledger(
@@ -378,16 +419,23 @@ def _swing_t_review_section(
     orders: Sequence[Any],
     fills: Sequence[Any],
     marks_by_date: Mapping[str, Mapping[str, Decimal]],
+    *,
+    trade_date: str,
+    probe_marks: Mapping[str, Mapping[str, Decimal]],
+    held_symbols: frozenset[str],
 ) -> tuple[dict[str, Any], list[str]]:
-    """Post-trade review of swing T commitments and probe fills.
+    """Post-trade review of swing T commitments, probe fills and probe drift.
 
     Batch 69's review helpers run here so every round self-audits: a filled
     inverse-T sell leg without its buyback is flagged, and probe fills are
-    disclosed against the session close of their own trade date.  Neither
-    result can change the settlement -- they are the report's memory, not
-    its gate.  Fills are reviewed per trade date (carryover fills carry
-    their own day) against the round's whole order book, because a
-    commitment pairs by (report_id, symbol), not by batch.
+    disclosed against the session close of their own trade date.  Because
+    swing T is observation-only, the round additionally discloses the held
+    symbols' probe-slot price drift from the round's own close — the cost
+    evidence the eventual G3 verdict will read.  None of these results can
+    change the settlement -- they are the report's memory, not its gate.
+    Fills are reviewed per trade date (carryover fills carry their own day)
+    against the round's whole order book, because a commitment pairs by
+    (report_id, symbol), not by batch.
     """
     anomalies: list[dict[str, Any]] = []
     disclosures: list[dict[str, Any]] = []
@@ -416,9 +464,34 @@ def _swing_t_review_section(
             f"{anomaly['sold_quantity']} bought back "
             f"{anomaly['bought_back_quantity']} on {anomaly['trade_date']}"
         )
+
+    drift_marks = {
+        symbol: probe_marks[symbol]
+        for symbol in sorted(held_symbols)
+        if symbol in probe_marks
+    }
+    if held_symbols:
+        absent = sorted(held_symbols - set(drift_marks))
+        incomplete = sorted(
+            symbol
+            for symbol, slots in drift_marks.items()
+            if len(slots) < len(PROBE_SESSION_TIMES)
+        )
+        if absent:
+            warnings.append(
+                f"probe drift unavailable for {', '.join(absent)}: "
+                f"no minute bars for this round's trade date"
+            )
+        if incomplete:
+            warnings.append(
+                f"probe drift incomplete for {', '.join(incomplete)}: "
+                f"some probe slots missing from minute_bars"
+            )
+    drift_rows = disclose_probe_drift(drift_marks, marks_by_date.get(trade_date, {}))
     return {
         "buyback_anomalies": anomalies,
         "probe_slippage_disclosures": disclosures,
+        "probe_drift_disclosures": drift_rows,
     }, warnings
 
 
@@ -731,13 +804,26 @@ def run_paper_round(
         for batch in (*carryover_batches, *order_batches, *previous_orders)
         for order in batch.orders
     ]
+    # Probe-slot marks feed the observation-mode drift disclosure: held
+    # symbols are G3's only legitimate trading surface, so only they are read.
+    held_for_review = frozenset(state.held_symbols)
+    probe_marks = load_probe_marks(
+        store.connection,
+        trade_date=trade_date,
+        symbols=sorted(held_for_review),
+    )
     swing_t_review, review_warnings = _swing_t_review_section(
-        round_orders, all_fills, marks_by_date
+        round_orders,
+        all_fills,
+        marks_by_date,
+        trade_date=trade_date,
+        probe_marks=probe_marks,
+        held_symbols=held_for_review,
     )
     warnings.extend(review_warnings)
     receipt = None
     pnl = None
-    held_symbols = frozenset(state.held_symbols)
+    held_symbols = held_for_review
     if all_fills or held_symbols:
         # Marks prefer a fresh close bar; a symbol whose only bar is stale is
         # still marked (settlement needs every held symbol marked), but the
