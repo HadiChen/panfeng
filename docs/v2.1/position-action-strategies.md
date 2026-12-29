@@ -145,7 +145,12 @@
 
 **验收**：真实分钟线回放中正T/反T 计划能走完撮合→结算→复盘全链，净持仓变动为零（T 腿自配对）。
 
-### 目标 G4：加仓（ADD）
+### 目标 G4：加仓（ADD）—— ✅ 批次 68 已落地（2026-12-29，默认观察计数模式）
+
+> **落地说明（批次 68）**：新增 `panfeng/automation/position_add.py` 并接入 `v2_pipeline.py`；
+> 默认 `allow_position_add_execution=False`（仅观察计数，带 `position_add_observation_only`
+> 不自动下单），放开实跑仍需拍板。保留 `loss_without_fresh_setup` 硬闸、总风险帽与
+> `symbol_cap` 复核。详见 `docs/v2/implementation-plan/end-to-end/34-batch-68-position-add.md`。
 
 **目标陈述**：盈利持仓在结构确认后的受控加仓。**放最后做**：α 薄于贝塔的环境里加仓是放大敞口，必须等 G1/G2 稳定、且有回放证据支持后再启用。
 

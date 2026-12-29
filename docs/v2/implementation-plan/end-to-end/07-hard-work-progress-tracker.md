@@ -472,6 +472,17 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] 真实数据回放（临时副本，未动生产库）：负对照 0 误触发；`601000.SH`
   `500→300`（`next_open` `2026-12-29` 价 `5.41458`），对账 `reconciled` 零违规
 
+### 批次 68：持仓动作策略 Phase 4（G4 浮盈回踩加仓）✅（2026-12-29）
+
+批次文档：`end-to-end/34-batch-68-position-add.md`。
+
+- [x] 新增 `panfeng/automation/position_add.py` 并接入 `v2_pipeline.py`（默认
+  `allow_position_add_execution=False` 观察计数，放开实跑需拍板）
+- [x] 守卫完整：浮盈 + `confirmed_entry` + 回踩企稳 + 价位完备 + `add_allowed` + 无硬否决；
+  保留 `loss_without_fresh_setup` 硬闸，优先级低于 `EXIT`/`REDUCE`
+- [x] 真实数据回放（临时副本，未动生产库）：`600018.SH` 观察模式不下单；放开模式按
+  `symbol_cap` 限幅至 `2100`，并被真实账户总风险帽（剩余 `-406.07`）正确拒单
+
 ---
 
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）
