@@ -393,6 +393,13 @@ def main(argv: list[str] | None = None) -> int:
         f"refused={payload['reconciliation']['counts']['refused']} "
         f"violations={len(violations)} -> {bundle_dir}"
     )
+    review = payload["swing_t_review"]
+    if review["buyback_anomalies"] or review["probe_slippage_disclosures"]:
+        print(
+            f"swing t review {day}: "
+            f"buyback_anomalies={len(review['buyback_anomalies'])} "
+            f"probe_disclosures={len(review['probe_slippage_disclosures'])}"
+        )
     if violations:
         # A violation is a process break, not a loss.  Schedulers cannot read
         # markdown; the exit code is how automation learns to escalate.
@@ -472,6 +479,24 @@ def _markdown(result) -> str:  # noqa: ANN001 - PaperRoundResult, kept import-li
             f"- {json.dumps(item, ensure_ascii=False)}"
             for item in payload["reconciliation"]["violations"]
         )
+        lines.append("")
+    review = payload.get("swing_t_review") or {}
+    if review.get("buyback_anomalies") or review.get("probe_slippage_disclosures"):
+        lines.append("## Swing T review")
+        lines.append("")
+        for anomaly in review["buyback_anomalies"]:
+            lines.append(
+                f"- unfulfilled buyback commitment: {anomaly['symbol']} sold "
+                f"{anomaly['sold_quantity']} bought back "
+                f"{anomaly['bought_back_quantity']} (shortfall "
+                f"{anomaly['shortfall_quantity']}) on {anomaly['trade_date']}"
+            )
+        for item in review["probe_slippage_disclosures"]:
+            lines.append(
+                f"- probe slippage: {item['symbol']} {item['side']} "
+                f"{item['fill_basis']} fill {item['probe_price']} vs close "
+                f"{item['close_price']} ({item['diff_pct']}%)"
+            )
         lines.append("")
     if pnl.get("closed_trades"):
         lines.append("## Closed trades")

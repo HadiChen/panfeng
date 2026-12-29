@@ -16,6 +16,12 @@ outcome:
   order id the batch never issued, or an order citing a report that offered
   no such plan.
 
+A T plan (``positive_t``/``inverse_t``) reconciles against both of its leg
+orders (``t_buy``/``t_sell``): each leg reports its own outcome under the
+plan's action_type, so a half-filled T (say the sell leg filled, the buyback
+leg refused for cash) is one executed plus one refused -- stated honestly,
+never a violation.
+
 Refusals are expected to be the common case in a quiet market.  Violations
 must be zero; the report exists so a human can check that they are.
 """
@@ -27,8 +33,15 @@ from decimal import Decimal
 import json
 from typing import Any, Mapping, Sequence
 
+from panfeng.contracts import T_LEG_ACTIONS
 from panfeng.execution.broker import FillBatch
 from panfeng.execution.orders import PaperOrderBatch, plan_is_fillable
+
+#: A T plan is one signal expressed as two legs; the order layer (with
+#: ``expand_t_legs``) projects it into ``t_buy``/``t_sell`` orders.  The
+#: reconciler must pair the plan with BOTH legs -- matching them by the plan's
+#: own action_type would flag every expanded T round as a process break.
+_T_LEG_ORDER_INTENTS = frozenset({"t_buy", "t_sell"})
 
 _ACTION_PLAN_KEYS = frozenset(
     {
@@ -188,13 +201,22 @@ def reconcile_round(
             symbol = plan["symbol"]
             action = plan["action_type"]
             order_rejection = rejections_by_plan.get((report_id, symbol, action))
-            orders = [
-                order
-                for order in orders_by_id.values()
-                if order.report_id == report_id
-                and order.symbol == symbol
-                and order.intent == action
-            ]
+            if action in T_LEG_ACTIONS:
+                orders = [
+                    order
+                    for order in orders_by_id.values()
+                    if order.report_id == report_id
+                    and order.symbol == symbol
+                    and order.intent in _T_LEG_ORDER_INTENTS
+                ]
+            else:
+                orders = [
+                    order
+                    for order in orders_by_id.values()
+                    if order.report_id == report_id
+                    and order.symbol == symbol
+                    and order.intent == action
+                ]
             if not orders and order_rejection is None:
                 violations.append(
                     {

@@ -34,3 +34,27 @@
   - 探针缺席严格拒单 `probe_bar_missing`；
   - 反 T 仅成交卖腿时检出 `unfulfilled_buyback_commitment` 异常；
   - `EXIT` 与 `profit_reduce` 严格优先于 `swing_t`。
+
+## 五、复盘接线（2026-12-29 补）
+
+批次 69 落地时 `panfeng/execution/swing_t_review.py` 只有测试调用，属于死代码。本次接线：
+
+- `run_paper_round` 每轮结算前跑 `check_buyback_commitments` + `probe_slippage_disclosure`
+  （按 fill 的 trade_date 分组、共享全轮订单簿，承诺按 `(report_id, symbol)` 配对），
+  结果进入 `PaperRoundResult.swing_t_review` → `paper_round.json` 新增 `swing_t_review` 段
+  （`buyback_anomalies` / `probe_slippage_disclosures`），并追加 human-readable warnings；
+  md 报告新增 "Swing T review" 节，CLI 非零时输出 `swing t review` 计数行。
+- **异常进 warnings 不进 violations**：当日未买回在承诺时限内是待办不是流程断裂；
+  violations 语义（流程断裂、退出码 2）不变。
+- **round 三处 `build_paper_orders` 开启 `expand_t_legs=True`**：投影层不再用
+  `t_legs_require_leg_expansion` 二次拦截；真正的执行闸门是策略层
+  `allow_swing_t_execution`（默认 False，观察计数）。`build_paper_orders` 函数默认值不变。
+- **reconcile 修复 T 腿配对**：`reconcile_round` 原按 `order.intent == plan.action_type`
+  配对，T 展开后必判 `signal_without_order` + `order_without_signal`×2；现 T 计划
+  （`positive_t`/`inverse_t`）与其两条腿订单（`t_buy`/`t_sell`）配对，每腿独立产出
+  executed/refused（半腿成交 = 1 executed + 1 refused，不是 violation）。
+- 探针滑点披露的调用点已就位：round 当前只有 close/next_open 撮合，且
+  `load_session_bars` 不加载 probe 价（无数据源），故线上披露恒为空；待探针撮合
+  与 probe 价数据源接入后自动点亮，无需再改。
+- 测试：`test_paper_round.py` 新增 2 例（卖腿成交买腿被拒 → 异常入报告+warnings+
+  violations 为空；双腿自配对 → 无异常），定向面 203 passed。

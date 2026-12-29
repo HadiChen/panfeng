@@ -1016,3 +1016,173 @@ def test_blocked_report_does_not_shadow_a_successful_round(tmp_path):
     )
     assert path.name == "paper_round_blocked.json"
     assert not (path.parent / "paper_round.json").exists()
+
+
+def _bootstrap_with_lot(
+    store: DuckDBStore,
+    *,
+    cash_available: str,
+    snapshot_at: str = "2026-10-19T15:30:00+08:00",
+) -> None:
+    """账户带一手 PREV_DAY 买入的持仓，现金按用例需要收紧。"""
+    lot_cost = Decimal("1000") * Decimal("10.00") + Decimal("5")
+    starting = Decimal(cash_available) + lot_cost
+    payload = {
+        "account": {
+            "account_id": PAPER,
+            "starting_cash": str(starting),
+            "cash_available": cash_available,
+            "cash_reserved": "0",
+            "total_equity": str(starting),
+            "risk_budget": "2000",
+            "total_risk_budget": "6000",
+            "used_risk_budget": "0",
+            "snapshot_at": snapshot_at,
+            "version": 1,
+            "reconciliation_status": "reconciled",
+        },
+        "transactions": [
+            {
+                "transaction_id": "tx-lot-1",
+                "symbol": SYMBOL,
+                "side": "buy",
+                "quantity": 1000,
+                "price": "10.00",
+                "fee": "5",
+                "executed_at": "2026-10-19T14:57:00+08:00",
+                "role": "trading_position",
+                "holding_horizon": "swing_position",
+                "strategy_id": "range_pullback",
+                "reconciliation_source": "paper_simulation",
+                "source_action_id": "act-lot-1",
+            }
+        ],
+    }
+    PortfolioRepository(store).save(
+        import_account_snapshot(payload, calendar=_calendar())
+    )
+
+
+def _inverse_t_report(
+    report_id: str, *, cash_available: str = "3300"
+) -> dict[str, Any]:
+    """一条 intraday 反 T 计划：买腿在前，卖腿携带买回承诺。"""
+    return {
+        "report_id": report_id,
+        "execution_plans": [
+            {
+                "symbol": SYMBOL,
+                "plan": {
+                    "action_type": "inverse_t",
+                    "order_side": "sell",
+                    "executable": True,
+                    "size": 300,
+                    "entry_band": [9.5, 10.5],
+                    "invalidation": 9.5,
+                    "trigger_price": 10.0,
+                    "sellable_quantity": 1000,
+                    "reason_codes": [],
+                },
+            }
+        ],
+        "strategy_candidates": [
+            {
+                "symbol": SYMBOL,
+                "candidate_id": f"{SYMBOL}:{report_id}:inv-t",
+                "role": "trading_position",
+                "strategy_id": "range_pullback",
+                "holding_horizon": "swing_position",
+                "t_legs": [
+                    {"side": "buy", "quantity": 300},
+                    {"side": "sell", "quantity": 300},
+                ],
+                "buyback_commitment": {
+                    "quantity": 300,
+                    "window": "same_day",
+                    "deadline": "2026-10-20T14:57:00+08:00",
+                    "reason": "overextended_reversal",
+                },
+            }
+        ],
+        "account_constraints": {
+            "budget_decisions": [_budget(SYMBOL, quantity=300)],
+            "cash_available": cash_available,
+            "cash_reserved": "0",
+            "risk_budget": "2000",
+            "positions": [],
+        },
+    }
+
+
+def _run_inverse_t_round(
+    tmp_path,
+    *,
+    cash_available: str,
+) -> Any:
+    store_path = tmp_path / "paper.duckdb"
+    with DuckDBStore(store_path) as store:
+        _bootstrap_with_lot(store, cash_available=cash_available)
+        # 收盘价 12.00 远高于参考价 10.00：买腿按市价重算的成本超过现金
+        # （3300 < 3608.6）被拒，卖腿正常成交——正好构造「只卖未买回」。
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="12.00",
+            close="12.00",
+            ingested_at="2026-10-20T15:40:00+08:00",
+        )
+        return run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={
+                "intraday": _inverse_t_report(
+                    "rep-inv-t", cash_available=cash_available
+                )
+            },
+            previous_close=None,
+            policy=_policy(),
+            max_positions=6,
+            now=datetime(2026, 10, 20, 15, 40, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.50"}},
+        )
+
+
+def test_unfulfilled_buyback_commitment_is_flagged_in_the_round_report(tmp_path):
+    """反 T 卖腿成交而买腿被拒 → round 报告出现 unfulfilled_buyback_commitment。"""
+    result = _run_inverse_t_round(tmp_path, cash_available="3300")
+
+    review = result.swing_t_review
+    assert len(review["buyback_anomalies"]) == 1
+    anomaly = review["buyback_anomalies"][0]
+    assert anomaly["rule_id"] == "unfulfilled_buyback_commitment"
+    assert anomaly["symbol"] == SYMBOL
+    assert anomaly["sold_quantity"] == 300
+    assert anomaly["bought_back_quantity"] == 0
+    assert anomaly["shortfall_quantity"] == 300
+    assert anomaly["commitment"]["quantity"] == 300
+    # 本轮没有探针撮合，披露为空但不缺位。
+    assert review["probe_slippage_disclosures"] == []
+    # 异常进 warnings（可见、可审计），但不进 violations——当日未买回
+    # 不一定是流程断裂，承诺时限未到之前它是待办而非事故。
+    assert any(
+        "unfulfilled buyback commitment" in warning for warning in result.warnings
+    )
+    assert not result.reconciliation.violations
+    assert result.to_dict()["swing_t_review"]["buyback_anomalies"]
+
+
+def test_a_self_paired_t_round_reports_no_buyback_anomaly(tmp_path):
+    """双腿都成交（自配对）→ 复盘无异常，净持仓不变。"""
+    result = _run_inverse_t_round(tmp_path, cash_available="33000")
+
+    review = result.swing_t_review
+    assert review["buyback_anomalies"] == []
+    assert review["probe_slippage_disclosures"] == []
+    assert {fill.intent for fill in result.fills} == {"t_buy", "t_sell"}
+    sold = sum(f.quantity for f in result.fills if f.intent == "t_sell")
+    bought = sum(f.quantity for f in result.fills if f.intent == "t_buy")
+    assert sold == bought == 300
+    assert not result.warnings or all(
+        "unfulfilled buyback commitment" not in w for w in result.warnings
+    )

@@ -56,6 +56,10 @@ from panfeng.execution.settlement import (
     PAPER_ACCOUNT_ID,
     settle_into_store,
 )
+from panfeng.execution.swing_t_review import (
+    check_buyback_commitments,
+    probe_slippage_disclosure,
+)
 from panfeng.portfolio.budget import BudgetPolicy, drawdown_halted
 from panfeng.portfolio.tradability import load_tradability
 from panfeng.storage.duckdb_store import DuckDBStore
@@ -83,6 +87,12 @@ class PaperRoundResult:
     reconciliation: ReconciliationReport
     state_mismatches: tuple[dict[str, Any], ...] = ()
     warnings: tuple[str, ...] = field(default=())
+    swing_t_review: dict[str, Any] = field(
+        default_factory=lambda: {
+            "buyback_anomalies": [],
+            "probe_slippage_disclosures": [],
+        }
+    )
 
     @property
     def fills(self) -> list[Any]:
@@ -98,6 +108,7 @@ class PaperRoundResult:
             "reconciliation": self.reconciliation.to_dict(),
             "state_mismatches": list(self.state_mismatches),
             "warnings": list(self.warnings),
+            "swing_t_review": self.swing_t_review,
         }
 
 
@@ -363,6 +374,54 @@ def _risk_per_share(
     return risk, warnings
 
 
+def _swing_t_review_section(
+    orders: Sequence[Any],
+    fills: Sequence[Any],
+    marks_by_date: Mapping[str, Mapping[str, Decimal]],
+) -> tuple[dict[str, Any], list[str]]:
+    """Post-trade review of swing T commitments and probe fills.
+
+    Batch 69's review helpers run here so every round self-audits: a filled
+    inverse-T sell leg without its buyback is flagged, and probe fills are
+    disclosed against the session close of their own trade date.  Neither
+    result can change the settlement -- they are the report's memory, not
+    its gate.  Fills are reviewed per trade date (carryover fills carry
+    their own day) against the round's whole order book, because a
+    commitment pairs by (report_id, symbol), not by batch.
+    """
+    anomalies: list[dict[str, Any]] = []
+    disclosures: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    for fill_date in sorted({fill.trade_date for fill in fills}):
+        date_fills = [fill for fill in fills if fill.trade_date == fill_date]
+        anomalies.extend(
+            check_buyback_commitments(orders, date_fills, trade_date=fill_date)
+        )
+        probe_fills = [
+            fill for fill in date_fills if str(fill.fill_basis).startswith("probe")
+        ]
+        if not probe_fills:
+            continue
+        marks = marks_by_date.get(fill_date)
+        if marks is None:
+            warnings.append(
+                f"probe slippage disclosure skipped for {fill_date}: "
+                f"no session bars were loaded for that date"
+            )
+            continue
+        disclosures.extend(probe_slippage_disclosure(date_fills, marks))
+    for anomaly in anomalies:
+        warnings.append(
+            f"unfulfilled buyback commitment: {anomaly['symbol']} sold "
+            f"{anomaly['sold_quantity']} bought back "
+            f"{anomaly['bought_back_quantity']} on {anomaly['trade_date']}"
+        )
+    return {
+        "buyback_anomalies": anomalies,
+        "probe_slippage_disclosures": disclosures,
+    }, warnings
+
+
 def run_paper_round(
     *,
     store: DuckDBStore,
@@ -468,6 +527,7 @@ def run_paper_round(
             trade_date=entry_date,
             session=entry_session,
             created_at=created_at,
+            expand_t_legs=True,
         )
         carryover_batches.append(batch)
         if batch.orders:
@@ -490,6 +550,7 @@ def run_paper_round(
             trade_date=previous_trade_date,
             session="close",
             created_at=created_at,
+            expand_t_legs=True,
         )
         previous_orders.append(batch)
         rolling = _state_after_reservations(rolling, batch.orders)
@@ -513,6 +574,7 @@ def run_paper_round(
             trade_date=trade_date,
             session=session,
             created_at=created_at,
+            expand_t_legs=True,
         )
         order_batches.append(batch)
         rolling = _state_after_reservations(rolling, batch.orders)
@@ -550,6 +612,12 @@ def run_paper_round(
         require_fresh_close=True,
     )
     warnings.extend(fresh_bar_warnings)
+    # Settlement marks (fresh close preferred, stale stated) keyed per trade
+    # date: the swing T review discloses probe fills against the close of the
+    # fill's own date, including carryover dates matched below.
+    round_marks = {symbol: bar.close for symbol, bar in close_bars.items()}
+    round_marks.update({symbol: bar.close for symbol, bar in fresh_bars.items()})
+    marks_by_date: dict[str, dict[str, Decimal]] = {trade_date: round_marks}
 
     # Carryover matching: each pending day fills against its own frozen close
     # bars.  A missing bar for that day is a refusal, never a guessed price.
@@ -562,6 +630,9 @@ def run_paper_round(
             require_fresh_close=True,
         )
         warnings.extend(entry_bar_warnings)
+        marks_by_date[entry_date] = {
+            symbol: bar.close for symbol, bar in entry_bars.items()
+        }
         entry_tradability = None
         try:
             entry_tradability = load_tradability(
@@ -651,6 +722,19 @@ def run_paper_round(
         for fill in batch.fills
         if fill.fill_id not in ledger_fill_ids
     ]
+    # --- swing T review --------------------------------------------------
+    # Post-trade accounting over this round's own order book: buyback
+    # commitments and probe slippage land in the report (and warnings), never
+    # in the settlement.
+    round_orders = [
+        order
+        for batch in (*carryover_batches, *order_batches, *previous_orders)
+        for order in batch.orders
+    ]
+    swing_t_review, review_warnings = _swing_t_review_section(
+        round_orders, all_fills, marks_by_date
+    )
+    warnings.extend(review_warnings)
     receipt = None
     pnl = None
     held_symbols = frozenset(state.held_symbols)
@@ -732,4 +816,5 @@ def run_paper_round(
         reconciliation=reconciliation,
         state_mismatches=tuple(state_mismatches),
         warnings=tuple(warnings),
+        swing_t_review=swing_t_review,
     )
