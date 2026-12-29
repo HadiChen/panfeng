@@ -82,6 +82,15 @@
 
 ### 目标 G2：止盈（结构性，两条线）
 
+> **落地说明（批次 66，G2a）**：已完成移动止损线（G2a）——`StopPolicy` 新增可选
+> `trailing_reference` / `trailing_activation`，`evaluate_trailing_stop_raise` 严格按
+> `warning_price → structural_stop → disaster_stop` 顺序只上移不下移并量化至 `0.0001`；
+> 新增迁移 `025_stop_policy_adjustments.sql`（按当前开仓生命周期 `min(lot.executed_at)` 隔离）；
+> `heartbeat.py` 仅在 `session == "close"` 时评估并持久化，后续跌破走既有自动 `EXIT` 通道；
+> 看板新增只读 `GET /api/v2/account/stop-adjustments` 与 `PaperPage`「止损线轨迹」卡片。
+> **G2b 兑现减仓（Phase 3）尚未实施。** 详见
+> `docs/v2/implementation-plan/end-to-end/32-batch-66-trailing-stop-raise.md`。
+
 **目标陈述**：让浮盈得到保护与兑现。**明确不做固定百分比/目标价止盈**（与五年回测结论相悖），只做两类结构动作：
 
 - **2a 移动止损线（浮盈保护）**：结构线跟随持有周期参考线上移。现有 `structural_stop = planned_invalidation`，回退 MA20/MA60——当参考线高于当前结构线且持仓浮盈时，`adjust_stop_policy` 上移 `structural_stop`（只上移不下移的硬规则已存在），后续跌破即走现有 confirmed_breakdown → 自动 EXIT。**不新增状态机状态，不新增判定，只是让既有线跟随结构。**

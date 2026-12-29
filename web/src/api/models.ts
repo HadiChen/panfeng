@@ -50,6 +50,9 @@ export type TransactionRow = components["schemas"]["TransactionRow"];
 export type TransactionsResponse =
   components["schemas"]["TransactionsResponse"];
 export type PaperRoundResponse = components["schemas"]["PaperRoundResponse"];
+export type StopAdjustmentRow = components["schemas"]["StopAdjustmentRow"];
+export type StopAdjustmentsResponse =
+  components["schemas"]["StopAdjustmentsResponse"];
 export type BarsResponse = components["schemas"]["BarsResponse"];
 export type SourceStatusResponse =
   components["schemas"]["SourceStatusResponse"];

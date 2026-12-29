@@ -2,7 +2,12 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Table } from "antd";
 import type { ColumnsType, TableProps } from "antd/es/table";
 import { useEffect, useMemo, useRef } from "react";
-import type { AccountSummaryRow, LotRow, TransactionRow } from "../api/models";
+import type {
+  AccountSummaryRow,
+  LotRow,
+  StopAdjustmentRow,
+  TransactionRow,
+} from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { SymbolCode } from "../components/SymbolCode";
 import {
@@ -192,6 +197,65 @@ const POSITION_COLUMNS: ColumnsType<PositionRow> = [
   },
 ];
 
+const STOP_ADJUSTMENT_COLUMNS: ColumnsType<StopAdjustmentRow> = [
+  {
+    title: "调整时间",
+    dataIndex: "adjusted_at",
+    render: (value: unknown) => displayCell(value),
+  },
+  {
+    title: "标的",
+    dataIndex: "symbol",
+    render: (value: unknown) => <SymbolCode code={String(value ?? "")} />,
+  },
+  {
+    title: "风险线",
+    dataIndex: "field",
+    render: (value: unknown) => {
+      const key = typeof value === "string" ? value : "";
+      const color =
+        key === "structural_stop"
+          ? "orange"
+          : key === "disaster_stop"
+            ? "red"
+            : "blue";
+      return key ? <Tag color={color}>{labelOf(key)}</Tag> : MISSING;
+    },
+  },
+  {
+    title: "调整前",
+    dataIndex: "previous_value",
+    render: (value: unknown) =>
+      formatPrice(typeof value === "number" ? value : null),
+  },
+  {
+    title: "调整后",
+    dataIndex: "new_value",
+    render: (value: unknown, record: StopAdjustmentRow) => {
+      const prev = finiteNumber(record.previous_value);
+      const next = finiteNumber(value);
+      const raised = prev !== null && next !== null && next > prev;
+      return (
+        <span className={raised ? "paper-pnl-up" : ""}>
+          {formatPrice(next)}
+        </span>
+      );
+    },
+  },
+  {
+    title: "角色",
+    dataIndex: "position_role",
+    render: (value: unknown) =>
+      typeof value === "string" ? labelOf(value) : displayCell(value),
+  },
+  {
+    title: "原因",
+    dataIndex: "reason",
+    render: (value: unknown) =>
+      typeof value === "string" ? labelOf(value) : displayCell(value),
+  },
+];
+
 const TRANSACTION_COLUMNS: ColumnsType<TransactionRow> = [
   {
     title: "成交时间",
@@ -366,6 +430,9 @@ export function PaperPage() {
   const summaryQuery = useQuery(dashboardQueries.accountSummary());
   const lotsQuery = useQuery(dashboardQueries.accountLots());
   const transactionsQuery = useQuery(dashboardQueries.accountTransactions());
+  const stopAdjustmentsQuery = useQuery(
+    dashboardQueries.accountStopAdjustments({ account_id: PAPER_ACCOUNT_ID }),
+  );
   const roundQuery = useQuery(dashboardQueries.accountPaperRound());
 
   const allLots = lotsQuery.data?.lots;
@@ -388,6 +455,7 @@ export function PaperPage() {
     void summaryQuery.refetch();
     void lotsQuery.refetch();
     void transactionsQuery.refetch();
+    void stopAdjustmentsQuery.refetch();
     void roundQuery.refetch();
     for (const mark of markQueries) void mark.refetch();
   };
@@ -483,6 +551,28 @@ export function PaperPage() {
               />
             ) : (
               <Empty description="当前无持仓" />
+            )}
+          </section>
+        </Card>
+
+        <Card className="terminal-card" title="止损线轨迹">
+          <section aria-label="止损线轨迹">
+            {stopAdjustmentsQuery.isError ? (
+              <ErrorState
+                error={stopAdjustmentsQuery.error}
+                onRetry={() => void stopAdjustmentsQuery.refetch()}
+              />
+            ) : (stopAdjustmentsQuery.data?.adjustments ?? []).length ? (
+              <ScrollableTable
+                rowKey="adjustment_id"
+                dataSource={stopAdjustmentsQuery.data?.adjustments ?? []}
+                pagination={false}
+                loading={stopAdjustmentsQuery.isPending}
+                scroll={{ x: "max-content" }}
+                columns={STOP_ADJUSTMENT_COLUMNS}
+              />
+            ) : (
+              <Empty description="暂无止损线调整记录" />
             )}
           </section>
         </Card>

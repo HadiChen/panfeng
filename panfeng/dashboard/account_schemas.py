@@ -79,6 +79,25 @@ class PaperRoundResponse(BaseModel):
     artifact: dict[str, Any]
 
 
+class StopAdjustmentRow(BaseModel):
+    adjustment_id: str
+    account_id: str
+    symbol: str
+    position_role: str
+    stop_policy_id: str
+    field: str
+    previous_value: float | None
+    new_value: float | None
+    reason: str
+    adjusted_at: datetime | None
+
+
+class StopAdjustmentsResponse(BaseModel):
+    row_count: int
+    truncated: bool
+    adjustments: list[StopAdjustmentRow]
+
+
 class SourceStatusRow(BaseModel):
     thscode: str | None
     data_kind: str | None

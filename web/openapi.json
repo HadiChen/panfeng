@@ -5198,6 +5198,108 @@
         "title": "SourceStatusRow",
         "type": "object"
       },
+      "StopAdjustmentRow": {
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "adjusted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted At"
+          },
+          "adjustment_id": {
+            "title": "Adjustment Id",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "new_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Value"
+          },
+          "position_role": {
+            "title": "Position Role",
+            "type": "string"
+          },
+          "previous_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Value"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "stop_policy_id": {
+            "title": "Stop Policy Id",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adjustment_id",
+          "account_id",
+          "symbol",
+          "position_role",
+          "stop_policy_id",
+          "field",
+          "previous_value",
+          "new_value",
+          "reason",
+          "adjusted_at"
+        ],
+        "title": "StopAdjustmentRow",
+        "type": "object"
+      },
+      "StopAdjustmentsResponse": {
+        "properties": {
+          "adjustments": {
+            "items": {
+              "$ref": "#/components/schemas/StopAdjustmentRow"
+            },
+            "title": "Adjustments",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": ["row_count", "truncated", "adjustments"],
+        "title": "StopAdjustmentsResponse",
+        "type": "object"
+      },
       "StopBaselinePosition": {
         "additionalProperties": true,
         "properties": {
@@ -7307,6 +7409,78 @@
           }
         },
         "summary": "V2 Account Pnl Calendar"
+      }
+    },
+    "/api/v2/account/stop-adjustments": {
+      "get": {
+        "operationId": "v2_account_stop_adjustments_api_v2_account_stop_adjustments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "symbol",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopAdjustmentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "V2 Account Stop Adjustments"
       }
     },
     "/api/v2/account/summary": {

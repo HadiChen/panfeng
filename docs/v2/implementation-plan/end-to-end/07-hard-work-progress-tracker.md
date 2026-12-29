@@ -438,6 +438,26 @@ TODO:807–820（:810/:811 此前已勾）。证据：`evidence/batch-42-final-r
 - [x] 真实数据回放（临时副本，未动生产库）：`600018.SH` 2800→2200（减 6 手），
   `601225.SH` 100→0（单手出清），对账差额 `-0.004` 零违规
 
+### 批次 66：持仓动作策略 Phase 2（G2a 移动止损线）✅（2026-12-29）
+
+批次文档：`end-to-end/32-batch-66-trailing-stop-raise.md`。
+
+- [x] 迁移 `025_stop_policy_adjustments.sql` 与 `panfeng/stop/persistence.py`：
+  追加写 `stop_policy_adjustments`，按 `since = min(lot.executed_at)` 隔离当前开仓生命周期
+  （清仓后重开不继承旧止损线），`structural_stop` 取历史最大值保证单调不降
+- [x] `panfeng/stop/policy.py`：`StopPolicy` 增加可选 `trailing_reference` /
+  `trailing_activation`；`default_trailing_rule` 按周期/角色映射 `ma20` / `ma60`；
+  `evaluate_trailing_stop_raise` 严格按 `warning_price → structural_stop → disaster_stop`
+  顺序上移并量化至 `0.0001`（浮亏或 `trailing_price >= close` 不触发）
+- [x] `panfeng/automation/heartbeat.py` 传入 `session`，仅 `session == "close"` 评估并持久化上移，
+  回落跌破走既有 `confirmed_breakdown → exit_available` 自动清仓通道；
+  `stop_exit.py` / `v2_pipeline.py` 在候选 `reason_codes` 与 `action_source_detail` 标注
+  `trailing_stop_raise`（不改动 `ExecutionPlan.reason_codes` 契约）
+- [x] 只读看板 `GET /api/v2/account/stop-adjustments` + OpenAPI/TS 同步 +
+  `PaperPage.tsx`「止损线轨迹」卡片与中文标签
+- [x] 真实数据回放（临时副本，未动生产库）：2026-12-18..2026-12-28 持久化 53 条调整记录，
+  模拟回落触发 `600018.SH` 自动 `EXIT` 闭环
+
 ---
 
 ## 三、并行时间门线（不占批次，依赖批次 34 护航）

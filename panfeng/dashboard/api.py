@@ -49,6 +49,7 @@ from panfeng.dashboard.account_schemas import (
     PaperRoundResponse,
     ReportRunsResponse,
     SourceStatusResponse,
+    StopAdjustmentsResponse,
     TransactionsResponse,
 )
 from panfeng.dashboard.review_api import (
@@ -816,6 +817,17 @@ def create_app(
         account: AccountQueryService = Depends(get_account_service),
     ) -> PaperRoundResponse:
         return account.paper_round(date_value=date)
+
+    @app.get("/api/v2/account/stop-adjustments", response_model=StopAdjustmentsResponse)
+    def v2_account_stop_adjustments(
+        account_id: str | None = Query(default=None),
+        symbol: str | None = Query(default=None),
+        limit: int = Query(default=100),
+        account: AccountQueryService = Depends(get_account_service),
+    ) -> StopAdjustmentsResponse:
+        return account.stop_adjustments(
+            account_id=account_id, symbol=symbol, limit=limit
+        )
 
     @app.get("/api/v2/ops/source-status", response_model=SourceStatusResponse)
     def v2_ops_source_status(

@@ -14,10 +14,17 @@ sit in different stop states at the same time (§2.1).
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 import hashlib
 from typing import Any
 
+from panfeng.stop.policy import StopPolicyAdjustment
+
 _TABLE = "stop_state_history"
+_ADJUSTMENTS_TABLE = "stop_policy_adjustments"
+_VALID_ADJUSTMENT_FIELDS = frozenset(
+    {"warning_price", "structural_stop", "disaster_stop"}
+)
 
 
 def latest_record(
@@ -124,3 +131,169 @@ def record_transition(
         ],
     )
     return record_id
+
+
+def _parse_decimal(value: Any) -> Decimal | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        dec = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return dec if dec.is_finite() else None
+
+
+def record_policy_adjustment(
+    connection: Any,
+    *,
+    account_id: str,
+    symbol: str,
+    position_role: str,
+    adjustment: StopPolicyAdjustment,
+    adjusted_at: datetime | None = None,
+) -> str:
+    """Append one stop-policy line adjustment; returns the adjustment id."""
+    for name, value in (
+        ("account_id", account_id),
+        ("symbol", symbol),
+        ("position_role", position_role),
+        ("stop_policy_id", adjustment.stop_policy_id),
+        ("reason", adjustment.reason),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be a non-empty string")
+    if adjustment.field not in _VALID_ADJUSTMENT_FIELDS:
+        raise ValueError(
+            f"field must be one of {sorted(_VALID_ADJUSTMENT_FIELDS)}, got {adjustment.field!r}"
+        )
+    if adjusted_at is not None:
+        stamp = adjusted_at
+    else:
+        parsed = datetime.fromisoformat(adjustment.adjusted_at.replace("Z", "+00:00"))
+        stamp = parsed
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
+        raise ValueError("adjusted_at must be timezone-aware")
+
+    prev_str = str(adjustment.previous_value)
+    new_str = str(adjustment.new_value)
+    adjustment_id = hashlib.sha256(
+        "|".join(
+            (
+                account_id,
+                symbol,
+                position_role,
+                adjustment.stop_policy_id,
+                adjustment.field,
+                prev_str,
+                new_str,
+                stamp.astimezone(timezone.utc).isoformat(),
+                adjustment.reason,
+            )
+        ).encode("utf-8")
+    ).hexdigest()
+    connection.execute(
+        f"""INSERT OR IGNORE INTO {_ADJUSTMENTS_TABLE}
+        (adjustment_id, account_id, symbol, position_role, stop_policy_id,
+         field, previous_value, new_value, reason, adjusted_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [
+            adjustment_id,
+            account_id,
+            symbol,
+            position_role,
+            adjustment.stop_policy_id,
+            adjustment.field,
+            prev_str,
+            new_str,
+            adjustment.reason,
+            stamp,
+        ],
+    )
+    return adjustment_id
+
+
+def latest_policy_lines(
+    connection: Any,
+    *,
+    account_id: str,
+    symbol: str,
+    position_role: str,
+    since: datetime | None = None,
+) -> dict[str, Decimal]:
+    """Return active raised stop lines within the current open-lot lifecycle.
+
+    For ``structural_stop``, returns the maximum recorded value (monotonic
+    up-only invariant).  For ``warning_price`` and ``disaster_stop``, returns
+    the latest recorded value within ``[since, inf)``.
+    """
+    if since is not None and (since.tzinfo is None or since.utcoffset() is None):
+        raise ValueError("since must be timezone-aware")
+    params: list[Any] = [account_id, symbol, position_role]
+    where = "WHERE account_id = ? AND symbol = ? AND position_role = ?"
+    if since is not None:
+        where += " AND adjusted_at >= ?"
+        params.append(since)
+    rows = connection.execute(
+        f"""SELECT field, new_value
+            FROM {_ADJUSTMENTS_TABLE}
+            {where}
+            ORDER BY adjusted_at ASC, adjustment_id ASC""",
+        params,
+    ).fetchall()
+    lines: dict[str, Decimal] = {}
+    for field, raw_value in rows:
+        dec = _parse_decimal(raw_value)
+        if dec is None or dec <= 0:
+            continue
+        if field == "structural_stop":
+            existing = lines.get(field)
+            if existing is None or dec > existing:
+                lines[field] = dec
+        elif field in _VALID_ADJUSTMENT_FIELDS:
+            lines[field] = dec
+    return lines
+
+
+def list_policy_adjustments(
+    connection: Any,
+    *,
+    account_id: str | None = None,
+    symbol: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """List persisted stop-policy adjustments newest-first."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if account_id:
+        clauses.append("account_id = ?")
+        params.append(account_id)
+    if symbol:
+        clauses.append("symbol = ?")
+        params.append(symbol)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    params.append(limit)
+    rows = connection.execute(
+        f"""SELECT adjustment_id, account_id, symbol, position_role,
+                   stop_policy_id, field, previous_value, new_value,
+                   reason, CAST(adjusted_at AS VARCHAR)
+            FROM {_ADJUSTMENTS_TABLE}
+            {where}
+            ORDER BY adjusted_at DESC, adjustment_id DESC
+            LIMIT ?""",
+        params,
+    ).fetchall()
+    return [
+        {
+            "adjustment_id": row[0],
+            "account_id": row[1],
+            "symbol": row[2],
+            "position_role": row[3],
+            "stop_policy_id": row[4],
+            "field": row[5],
+            "previous_value": row[6],
+            "new_value": row[7],
+            "reason": row[8],
+            "adjusted_at": row[9],
+        }
+        for row in rows
+    ]

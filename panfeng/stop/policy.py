@@ -21,7 +21,7 @@ against every five minutes.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 
 class StopPolicyError(RuntimeError):
@@ -29,6 +29,9 @@ class StopPolicyError(RuntimeError):
 
 
 _PRICE_FIELDS = ("warning_price", "structural_stop", "disaster_stop")
+_TRAILING_REFERENCES = frozenset({"ma20", "ma60", "structure"})
+_TRAILING_ACTIVATIONS = frozenset({"floating_profit", "above_pressure"})
+_PRICE_QUANT = Decimal("0.0001")
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class StopPolicy:
     confirmation_window_minutes: int
     affected_roles: tuple[str, ...]
     thesis_invalidation: str
+    trailing_reference: str | None = None
+    trailing_activation: str | None = None
 
     def __post_init__(self) -> None:
         if not self.stop_policy_id or not self.stop_policy_id.strip():
@@ -79,6 +84,20 @@ class StopPolicy:
         if not self.thesis_invalidation or not self.thesis_invalidation.strip():
             raise StopPolicyError(
                 "thesis_invalidation 不能为空：止损保护的是交易逻辑（§3.1）"
+            )
+        if (
+            self.trailing_reference is not None
+            and self.trailing_reference not in _TRAILING_REFERENCES
+        ):
+            raise StopPolicyError(
+                f"trailing_reference 不合法: {self.trailing_reference!r}"
+            )
+        if (
+            self.trailing_activation is not None
+            and self.trailing_activation not in _TRAILING_ACTIVATIONS
+        ):
+            raise StopPolicyError(
+                f"trailing_activation 不合法: {self.trailing_activation!r}"
             )
 
 
@@ -196,3 +215,124 @@ def adjust_stop_policy(
         adjusted_at=adjusted_at.strip(),
     )
     return new_policy, record
+
+
+def _quantize_price(value: Decimal) -> Decimal:
+    return value.quantize(_PRICE_QUANT, rounding=ROUND_HALF_UP)
+
+
+def default_trailing_rule(
+    holding_horizon: str, *, primary_role: str = "trading_position"
+) -> tuple[str, str]:
+    """Derive the default trailing stop rule from holding horizon and role."""
+    if primary_role == "core_position" or holding_horizon in (
+        "core_position",
+        "cycle_position",
+    ):
+        return ("ma60", "floating_profit")
+    return ("ma20", "floating_profit")
+
+
+def evaluate_trailing_stop_raise(
+    policy: StopPolicy,
+    *,
+    current_price: Decimal | None,
+    average_cost: Decimal | None,
+    trailing_price: Decimal | None,
+    atr14: Decimal,
+    adjusted_at: str,
+    pressure_price: Decimal | None = None,
+    reason_detail: str | None = None,
+) -> tuple[StopPolicy, tuple[StopPolicyAdjustment, ...]]:
+    """Evaluate a monotonic upward trailing stop adjustment.
+
+    Adjustments are strictly ordered: ``warning_price`` first, then
+    ``structural_stop``, then ``disaster_stop`` (when raised and still below
+    the new structural line) so ``warning_price >= structural_stop > disaster_stop``
+    holds at every intermediate step.  Returns ``(policy, ())`` whenever
+    inputs are missing or activation criteria are not met (fail-closed).
+    """
+    if policy.trailing_reference is None:
+        return policy, ()
+    if (
+        current_price is None
+        or average_cost is None
+        or trailing_price is None
+        or current_price <= 0
+        or average_cost <= 0
+        or trailing_price <= 0
+    ):
+        return policy, ()
+    if current_price <= average_cost:
+        return policy, ()
+    if policy.trailing_activation == "above_pressure":
+        if pressure_price is None or pressure_price <= 0:
+            return policy, ()
+        if current_price <= pressure_price:
+            return policy, ()
+
+    new_structural = _quantize_price(trailing_price)
+    if new_structural <= policy.structural_stop:
+        return policy, ()
+    if new_structural >= current_price:
+        return policy, ()
+
+    safe_atr = atr14 if isinstance(atr14, Decimal) and atr14 > 0 else Decimal("0")
+    raw_warning = (
+        new_structural + safe_atr * Decimal("0.5")
+        if safe_atr > 0
+        else new_structural * Decimal("1.01")
+    )
+    target_warning = _quantize_price(max(policy.warning_price, raw_warning))
+    if target_warning < new_structural:
+        target_warning = new_structural
+
+    try:
+        candidate_disaster = derive_disaster_stop(
+            structural_stop=new_structural,
+            atr14=safe_atr if safe_atr > 0 else new_structural * Decimal("0.02"),
+            k=Decimal("1.5"),
+            min_buffer=new_structural * Decimal("0.01"),
+            max_buffer=new_structural * Decimal("0.05"),
+        )
+    except StopPolicyError:
+        candidate_disaster = new_structural * Decimal("0.97")
+    target_disaster = _quantize_price(max(policy.disaster_stop, candidate_disaster))
+
+    reason = f"trailing_stop_raise:{policy.trailing_reference}"
+    if reason_detail and reason_detail.strip():
+        reason = f"{reason} ({reason_detail.strip()})"
+
+    updated = policy
+    adjustments: list[StopPolicyAdjustment] = []
+
+    if target_warning > updated.warning_price:
+        updated, adj = adjust_stop_policy(
+            updated,
+            warning_price=target_warning,
+            reason=reason,
+            adjusted_at=adjusted_at,
+        )
+        adjustments.append(adj)
+
+    updated, adj = adjust_stop_policy(
+        updated,
+        structural_stop=new_structural,
+        reason=reason,
+        adjusted_at=adjusted_at,
+    )
+    adjustments.append(adj)
+
+    if (
+        target_disaster > updated.disaster_stop
+        and target_disaster < updated.structural_stop
+    ):
+        updated, adj = adjust_stop_policy(
+            updated,
+            disaster_stop=target_disaster,
+            reason=reason,
+            adjusted_at=adjusted_at,
+        )
+        adjustments.append(adj)
+
+    return updated, tuple(adjustments)

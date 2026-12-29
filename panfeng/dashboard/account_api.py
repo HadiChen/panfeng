@@ -28,6 +28,8 @@ from panfeng.dashboard.account_schemas import (
     SourceStatusHistoryRow,
     SourceStatusResponse,
     SourceStatusRow,
+    StopAdjustmentRow,
+    StopAdjustmentsResponse,
     TransactionRow,
     TransactionsResponse,
 )
@@ -293,6 +295,65 @@ class AccountQueryService:
             date=day,
             available_dates=dates,
             artifact=payload,
+        )
+
+    def stop_adjustments(
+        self,
+        *,
+        account_id: str | None = None,
+        symbol: str | None = None,
+        limit: int = DEFAULT_ROWS_LIMIT,
+    ) -> StopAdjustmentsResponse:
+        bounded = _require_limit(limit, default=DEFAULT_ROWS_LIMIT)
+        table_rows = self._execute(
+            """SELECT COUNT(*) FROM information_schema.tables
+               WHERE table_name = 'stop_policy_adjustments'""",
+            [],
+        )
+        if not (table_rows and table_rows[0][0] == 1):
+            return StopAdjustmentsResponse(row_count=0, truncated=False, adjustments=[])
+        clauses: list[str] = []
+        params: list[Any] = []
+        if account_id:
+            clauses.append("account_id = ?")
+            params.append(account_id)
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(symbol)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(bounded + 1)
+        rows = self._execute(
+            f"""
+            SELECT adjustment_id, account_id, symbol, position_role,
+                   stop_policy_id, field, previous_value, new_value,
+                   reason, adjusted_at
+            FROM stop_policy_adjustments
+            {where}
+            ORDER BY adjusted_at DESC, adjustment_id DESC
+            LIMIT ?
+            """,
+            params,
+        )
+        truncated = len(rows) > bounded
+        visible = rows[:bounded]
+        return StopAdjustmentsResponse(
+            row_count=len(visible),
+            truncated=truncated,
+            adjustments=[
+                StopAdjustmentRow(
+                    adjustment_id=row[0],
+                    account_id=row[1],
+                    symbol=row[2],
+                    position_role=row[3],
+                    stop_policy_id=row[4],
+                    field=row[5],
+                    previous_value=_to_float(row[6]),
+                    new_value=_to_float(row[7]),
+                    reason=row[8],
+                    adjusted_at=row[9],
+                )
+                for row in visible
+            ],
         )
 
     # -- 运维 ---------------------------------------------------------------

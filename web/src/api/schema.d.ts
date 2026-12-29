@@ -798,6 +798,23 @@ export interface components {
       status: string | null;
       thscode: string | null;
     };
+    StopAdjustmentRow: {
+      account_id: string;
+      adjusted_at: string | null;
+      adjustment_id: string;
+      field: string;
+      new_value: number | null;
+      position_role: string;
+      previous_value: number | null;
+      reason: string;
+      stop_policy_id: string;
+      symbol: string;
+    };
+    StopAdjustmentsResponse: {
+      adjustments: Array<components["schemas"]["StopAdjustmentRow"]>;
+      row_count: number;
+      truncated: boolean;
+    };
     StopBaselinePosition: {
       baseline: string;
       entry_date?: string | null;
@@ -978,6 +995,7 @@ export interface paths {
   "/api/v2/account/lots": { get: unknown };
   "/api/v2/account/paper-round": { get: unknown };
   "/api/v2/account/pnl-calendar": { get: unknown };
+  "/api/v2/account/stop-adjustments": { get: unknown };
   "/api/v2/account/summary": { get: unknown };
   "/api/v2/account/transactions": { get: unknown };
   "/api/v2/decisions": { get: unknown };

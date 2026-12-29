@@ -151,6 +151,9 @@ export const handlers = [
   http.get("*/api/v2/account/transactions", () =>
     HttpResponse.json({ row_count: 0, truncated: false, transactions: [] }),
   ),
+  http.get("*/api/v2/account/stop-adjustments", () =>
+    HttpResponse.json({ row_count: 0, truncated: false, adjustments: [] }),
+  ),
   http.get("*/api/v2/market/daily-bars/*", () =>
     HttpResponse.json({
       thscode: "",

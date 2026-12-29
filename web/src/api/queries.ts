@@ -200,6 +200,15 @@ export const dashboardQueries = {
       queryFn: ({ signal }) => dashboardApi.accountTransactions(signal),
       ...manualRefreshOptions,
     }),
+  accountStopAdjustments: (
+    params: { account_id?: string; symbol?: string; limit?: number } = {},
+  ) =>
+    queryOptions({
+      queryKey: ["dashboard", "account-stop-adjustments", params],
+      queryFn: ({ signal }) =>
+        dashboardApi.accountStopAdjustments(params, signal),
+      ...manualRefreshOptions,
+    }),
   dailyBars: (thscode: string) =>
     queryOptions({
       queryKey: ["dashboard", "daily-bars", thscode],

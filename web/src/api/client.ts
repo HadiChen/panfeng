@@ -32,6 +32,7 @@ import type {
   ReviewListResponse,
   RotationRankingResponse,
   SourceStatusResponse,
+  StopAdjustmentsResponse,
   StopBaselineReplayResponse,
   SymbolDirectoryResponse,
   TodayRunsResponse,
@@ -618,6 +619,34 @@ export const dashboardApi = {
             ),
         ),
     ),
+  accountStopAdjustments: (
+    params: { account_id?: string; symbol?: string; limit?: number } = {},
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams();
+    if (params.account_id) query.set("account_id", params.account_id);
+    if (params.symbol) query.set("symbol", params.symbol);
+    if (params.limit !== undefined) query.set("limit", String(params.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return getJson<StopAdjustmentsResponse>(
+      `/api/v2/account/stop-adjustments${suffix}`,
+      signal,
+      (body) =>
+        Boolean(
+          isRecord(body) &&
+            isNumber(body.row_count) &&
+            isBoolean(body.truncated) &&
+            isArrayOf(
+              body.adjustments,
+              (row) =>
+                isRecord(row) &&
+                isString(row.adjustment_id) &&
+                isString(row.symbol) &&
+                isString(row.field),
+            ),
+        ),
+    );
+  },
   // Paper 持仓的逐标的估值用：只取最近一根已冻结日线（收盘价）。
   dailyBars: (thscode: string, signal?: AbortSignal) =>
     getJson<BarsResponse>(

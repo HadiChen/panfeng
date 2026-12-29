@@ -184,6 +184,12 @@ export const VALUE_LABELS: Record<string, string> = {
   temporary_exit_core_only_no_auto_reduce: "仅核心仓不自动减仓",
   exit_available: "可离场",
   blocked_no_action: "阻断不操作",
+  structural_stop: "结构失效线",
+  warning_price: "预警线",
+  trailing_stop_raise: "移动止损上移",
+  "trailing_stop_raise:ma20": "移动止损上移（MA20）",
+  "trailing_stop_raise:ma60": "移动止损上移（MA60）",
+  "trailing_stop_raise:structure": "移动止损上移（结构位）",
 
   // ML / 门状态
   sufficient_signal: "信号充足",
@@ -530,6 +536,11 @@ const ID_RULES: ReadonlyArray<
   [/^probe:sha256:(.+)$/, (m) => `探测证据 sha256:${m[1]}`],
   [/^raw:sha256:(.+)$/, (m) => `原始证据 sha256:${m[1]}`],
   [/^universe-manifest:sha256:(.+)$/, (m) => `股票池清单 sha256:${m[1]}`],
+  // trailing_stop_raise:ma20 (trade_date=2026-12-28)
+  [
+    /^(trailing_stop_raise:[a-z0-9_]+)\s+\((.+)\)$/,
+    (m) => `${labelOf(m[1])}（${m[2]}）`,
+  ],
   // 数据源历史引用：source-history:CODE:SOURCE:TIME
   [
     /^source-history:([0-9A-Za-z.]+):(\w+):(.+)$/,

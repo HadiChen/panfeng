@@ -30,17 +30,27 @@ from panfeng.stop.actions import (
     compute_dynamic_reduce_quantity,
     decide_position_actions,
 )
-from panfeng.stop.persistence import latest_record, record_transition
-from panfeng.stop.policy import StopPolicy
+from panfeng.stop.persistence import (
+    latest_policy_lines,
+    latest_record,
+    record_policy_adjustment,
+    record_transition,
+)
+from panfeng.stop.policy import (
+    StopPolicy,
+    default_trailing_rule,
+    derive_disaster_stop,
+    evaluate_trailing_stop_raise,
+)
 from panfeng.stop.lines import RiskLineError, resolve_structural_stop
 from panfeng.stop.windows import (
     MinuteBar,
+    PathEvent,
     aggregate_completed_windows,
     evaluate_path,
     filter_session_bars,
     path_buffers,
 )
-from panfeng.stop.policy import derive_disaster_stop
 from panfeng.portfolio.reduction import plan_reductions
 from panfeng.portfolio.resolution import PortfolioBinding, resolve_portfolio
 from panfeng.portfolio.tradability import (
@@ -1106,6 +1116,7 @@ def run_heartbeat(
                 profiles=_stop_profiles,
                 now=decision_generated_at,
                 risk_budget=risk_budget,
+                session=session,
             )
         except Exception as exc:
             # §14 fail-closed: a problem in the stop module must never break
@@ -1394,6 +1405,7 @@ def _compute_stop_rulings(
     profiles: Mapping[str, Mapping[str, Any]] | None,
     now: datetime,
     risk_budget: Any = None,
+    session: str = "intraday",
 ) -> dict[str, dict[str, Any]]:
     """Run the v2.1 position stop state machine for every held position.
 
@@ -1411,21 +1423,25 @@ def _compute_stop_rulings(
     if portfolio_snapshot is None:
         return rulings
 
-    # Open the store only once; missing stop_state_history table is
-    # expected on legacy databases and the whole thing degrades to
-    # data_insufficient rather than blowing up.
+    # Open the store only once; missing stop_state_history /
+    # stop_policy_adjustments tables are expected on legacy databases and
+    # degrade safely rather than blowing up.
+    has_stop_table = False
+    has_adjustments_table = False
     try:
         path = Path(database)
-        has_stop_table = False
         if path.is_file():
             with DuckDBStore(path, read_only=True) as store:
                 row = store.connection.execute(
-                    """SELECT COUNT(*) FROM information_schema.tables
-                       WHERE table_name = 'stop_state_history'"""
-                ).fetchone()
-                has_stop_table = bool(row and row[0] == 1)
+                    """SELECT table_name FROM information_schema.tables
+                       WHERE table_name IN ('stop_state_history', 'stop_policy_adjustments')"""
+                ).fetchall()
+                tables = {r[0] for r in row}
+                has_stop_table = "stop_state_history" in tables
+                has_adjustments_table = "stop_policy_adjustments" in tables
     except Exception:
         has_stop_table = False
+        has_adjustments_table = False
 
     for position in portfolio_snapshot.positions:
         symbol = position.symbol
@@ -1439,7 +1455,9 @@ def _compute_stop_rulings(
                 profile=(profiles or {}).get(symbol),
                 now=now,
                 has_stop_table=has_stop_table,
+                has_adjustments_table=has_adjustments_table,
                 risk_budget=risk_budget,
+                session=session,
             )
             rulings[symbol] = ruling
         except Exception:
@@ -1458,6 +1476,10 @@ def _compute_stop_rulings(
                 "blocked_reason": None,
                 "ledger_conflict": False,
                 "current_price": None,
+                "warning_price": None,
+                "trailing_reference": None,
+                "trailing_adjustments": [],
+                "stop_raised_from_initial": False,
             }
     return rulings
 
@@ -1472,7 +1494,9 @@ def _stop_ruling_for_symbol(
     profile: Mapping[str, Any] | None,
     now: datetime,
     has_stop_table: bool,
+    has_adjustments_table: bool = False,
     risk_budget: Any = None,
+    session: str = "intraday",
 ) -> dict[str, Any]:
     """Compute the stop ruling for one held symbol.
 
@@ -1488,6 +1512,15 @@ def _stop_ruling_for_symbol(
         except Exception:
             planned_invalidation = None
 
+    roles_here = {lot.role for lot in position.lots}
+    primary_role = (
+        "core_position" if "core_position" in roles_here else "trading_position"
+    )
+    raw_horizon = getattr(position, "holding_horizon", None) or (
+        getattr(position.lots[0], "holding_horizon", None) if position.lots else None
+    )
+    holding_horizon = str(raw_horizon) if raw_horizon else "swing_position"
+
     horizon_reference = None
     if signal_row is not None:
         from decimal import Decimal as _Dec
@@ -1497,9 +1530,7 @@ def _stop_ruling_for_symbol(
         # Horizon-matched MA: core → MA60, trading → MA20.  Ledger ``Position``
         # carries lots (no ``primary_role`` attribute); 持仓含核心仓时按核心仓
         # 口径取 MA60，否则按机动仓取 MA20。
-        roles_here = {lot.role for lot in position.lots}
-        role = "core_position" if "core_position" in roles_here else "trading_position"
-        ref_val = ma60 if role == "core_position" else ma20
+        ref_val = ma60 if primary_role == "core_position" else ma20
         if ref_val is not None:
             try:
                 horizon_reference = _Dec(str(ref_val))
@@ -1527,9 +1558,18 @@ def _stop_ruling_for_symbol(
             "blocked_reason": None,
             "ledger_conflict": False,
             "current_price": None,
+            "warning_price": None,
+            "trailing_reference": None,
+            "trailing_adjustments": [],
+            "stop_raised_from_initial": False,
         }
 
     from decimal import Decimal as _Dec
+
+    initial_structural_stop = structural_stop
+    trailing_ref, trailing_act = default_trailing_rule(
+        holding_horizon, primary_role=primary_role
+    )
 
     atr_value = signal_row.get("atr") if signal_row else None
     atr14 = _Dec("0")
@@ -1545,6 +1585,32 @@ def _stop_ruling_for_symbol(
         # skip every position.
         atr14 = structural_stop * _Dec("0.02")
 
+    # Restore previously raised lines within the current open-lot lifecycle so
+    # a structural stop raised on a prior heartbeat/day never drifts back down
+    # (and a reopened position after full exit never inherits stale lines).
+    earliest_open = (
+        min(lot.executed_at for lot in position.lots) if position.lots else None
+    )
+    persisted_lines: dict[str, _Dec] = {}
+    if has_adjustments_table and earliest_open is not None:
+        try:
+            path = Path(database)
+            if path.is_file():
+                with DuckDBStore(path, read_only=True) as store:
+                    persisted_lines = latest_policy_lines(
+                        store.connection,
+                        account_id=account_id,
+                        symbol=position.symbol,
+                        position_role=primary_role,
+                        since=earliest_open,
+                    )
+        except Exception:
+            persisted_lines = {}
+
+    persisted_structural = persisted_lines.get("structural_stop")
+    if persisted_structural is not None and persisted_structural > structural_stop:
+        structural_stop = persisted_structural
+
     try:
         disaster_stop = derive_disaster_stop(
             structural_stop=structural_stop,
@@ -1555,92 +1621,42 @@ def _stop_ruling_for_symbol(
         )
     except Exception:
         disaster_stop = structural_stop * _Dec("0.97")
+    persisted_disaster = persisted_lines.get("disaster_stop")
+    if (
+        persisted_disaster is not None
+        and persisted_disaster > disaster_stop
+        and persisted_disaster < structural_stop
+    ):
+        disaster_stop = persisted_disaster
 
     warning_price = structural_stop + atr14 * _Dec("0.5")
     if warning_price <= structural_stop:
         warning_price = structural_stop * _Dec("1.01")
+    persisted_warning = persisted_lines.get("warning_price")
+    if persisted_warning is not None and persisted_warning > warning_price:
+        warning_price = persisted_warning
 
     stop_policy_id = f"heartbeat:{trade_date}:{position.symbol}"
     policy = StopPolicy(
         stop_policy_id=stop_policy_id,
         created_at=now.isoformat(),
         setup_type="heartbeat_derived",
-        holding_horizon=getattr(position, "holding_horizon", "swing_position"),
+        holding_horizon=holding_horizon,
         warning_price=warning_price,
         structural_stop=structural_stop,
         disaster_stop=disaster_stop,
         breach_atr_factor=_Dec("0.3"),
         reclaim_atr_factor=_Dec("0.2"),
         confirmation_window_minutes=30,
-        affected_roles=tuple(sorted({lot.role for lot in position.lots}))
-        or ("trading_position",),
+        affected_roles=tuple(sorted(roles_here)) or ("trading_position",),
         thesis_invalidation=(
             profile.get("thesis_id") or "no_thesis_recorded"
             if profile
             else "no_thesis_recorded"
         ),
+        trailing_reference=trailing_ref,
+        trailing_activation=trailing_act,
     )
-
-    # --- Build one RoleHolding per role ------------------------------
-    role_lots: dict[str, list[Any]] = {}
-    for lot in position.lots:
-        role_lots.setdefault(lot.role, []).append(lot)
-
-    role_holdings = []
-    for role, lots in role_lots.items():
-        # Ledger ``Lot`` 无 ``sellable`` 属性（原写法必抛 AttributeError 被外层
-        # 吞成 data_insufficient，止损状态机恒不可用）；T+1 可卖看 is_sellable_at。
-        sellable = sum(lot.quantity for lot in lots if lot.is_sellable_at(now))
-        locked = sum(lot.quantity for lot in lots if not lot.is_sellable_at(now))
-        role_holdings.append(
-            RoleHolding(
-                role=role,
-                stop_policy_id=policy.stop_policy_id,
-                holding_horizon=getattr(lots[0], "holding_horizon", "swing_position"),
-                sellable_quantity=sellable,
-                locked_quantity=locked,
-                structural_stop=structural_stop,
-                disaster_stop=disaster_stop,
-            )
-        )
-
-    if not role_holdings:
-        return {
-            "position_stop_state": "data_insufficient",
-            "position_action": "blocked_no_action",
-            "stop_policy_id": policy.stop_policy_id,
-            "add_allowed": False,
-            "t_allowed": False,
-            "role": None,
-            "strategy_id": None,
-            "executable_quantity": 0,
-            "requested_exit_quantity": 0,
-            "blocked_quantity": 0,
-            "blocked_reason": None,
-            "ledger_conflict": False,
-            "current_price": None,
-        }
-
-    holding = HoldingContext(symbol=position.symbol, roles=tuple(role_holdings))
-
-    # --- Resume from history (or start fresh) -----------------------
-    primary_role = role_holdings[0].role
-    previous_state = "normal"
-    if has_stop_table:
-        try:
-            path = Path(database)
-            with DuckDBStore(path, read_only=True) as store:
-                prev = latest_record(
-                    store.connection,
-                    account_id=account_id,
-                    symbol=position.symbol,
-                    position_role=primary_role,
-                    stop_policy_id=policy.stop_policy_id,
-                )
-                if prev is not None and isinstance(prev.get("state"), str):
-                    previous_state = prev["state"]
-        except Exception:
-            previous_state = "normal"
 
     # --- Build SessionSnapshot from minute bars (best-effort) -------
     current_price = None
@@ -1650,10 +1666,11 @@ def _stop_ruling_for_symbol(
     new_low_15m = False
     new_low_30m = False
     above_session_vwap = False
-    session_closed = False
+    session_closed = session == "close"
 
     # Try minute bars; fall back to daily close from signal input.
     bars: list[MinuteBar] = []
+    filtered: list[MinuteBar] = []
     try:
         path = Path(database)
         if path.is_file():
@@ -1720,6 +1737,143 @@ def _stop_ruling_for_symbol(
         except Exception:
             pass
 
+    # --- Evaluate monotonic trailing stop raise on close -------------
+    trailing_adjustments: tuple[Any, ...] = ()
+    if (
+        session_closed
+        and signal_row is not None
+        and price_trusted
+        and current_price is not None
+        and position.lots
+    ):
+        total_qty = sum(lot.quantity for lot in position.lots)
+        average_cost = None
+        if total_qty > 0:
+            try:
+                average_cost = (
+                    sum(_Dec(str(lot.price)) * lot.quantity for lot in position.lots)
+                    / total_qty
+                )
+            except Exception:
+                average_cost = None
+        ref_key = policy.trailing_reference
+        trailing_raw = signal_row.get(ref_key) if ref_key else None
+        trailing_price = None
+        if trailing_raw is not None:
+            try:
+                trailing_price = _Dec(str(trailing_raw))
+            except Exception:
+                trailing_price = None
+        if average_cost is not None and trailing_price is not None:
+            policy, trailing_adjustments = evaluate_trailing_stop_raise(
+                policy,
+                current_price=current_price,
+                average_cost=average_cost,
+                trailing_price=trailing_price,
+                atr14=atr14,
+                adjusted_at=now.isoformat(),
+                reason_detail=f"trade_date={trade_date}",
+            )
+            if trailing_adjustments:
+                structural_stop = policy.structural_stop
+                disaster_stop = policy.disaster_stop
+                warning_price = policy.warning_price
+                if has_adjustments_table:
+                    try:
+                        path = Path(database)
+                        if path.is_file():
+                            with DuckDBStore(path) as store:
+                                for adj in trailing_adjustments:
+                                    record_policy_adjustment(
+                                        store.connection,
+                                        account_id=account_id,
+                                        symbol=position.symbol,
+                                        position_role=primary_role,
+                                        adjustment=adj,
+                                        adjusted_at=now,
+                                    )
+                    except Exception:
+                        pass
+
+    trailing_adjustments_payload = [
+        {
+            "field": adj.field,
+            "previous_value": str(adj.previous_value),
+            "new_value": str(adj.new_value),
+            "reason": adj.reason,
+            "adjusted_at": adj.adjusted_at,
+        }
+        for adj in trailing_adjustments
+    ]
+    stop_raised_from_initial = policy.structural_stop > initial_structural_stop
+
+    # --- Build one RoleHolding per role (with active lines) ----------
+    role_lots: dict[str, list[Any]] = {}
+    for lot in position.lots:
+        role_lots.setdefault(lot.role, []).append(lot)
+
+    role_holdings = []
+    for role, lots in role_lots.items():
+        # Ledger ``Lot`` 无 ``sellable`` 属性（原写法必抛 AttributeError 被外层
+        # 吞成 data_insufficient，止损状态机恒不可用）；T+1 可卖看 is_sellable_at。
+        sellable = sum(lot.quantity for lot in lots if lot.is_sellable_at(now))
+        locked = sum(lot.quantity for lot in lots if not lot.is_sellable_at(now))
+        role_holdings.append(
+            RoleHolding(
+                role=role,
+                stop_policy_id=policy.stop_policy_id,
+                holding_horizon=getattr(lots[0], "holding_horizon", "swing_position"),
+                sellable_quantity=sellable,
+                locked_quantity=locked,
+                structural_stop=structural_stop,
+                disaster_stop=disaster_stop,
+            )
+        )
+
+    if not role_holdings:
+        return {
+            "position_stop_state": "data_insufficient",
+            "position_action": "blocked_no_action",
+            "stop_policy_id": policy.stop_policy_id,
+            "add_allowed": False,
+            "t_allowed": False,
+            "role": None,
+            "strategy_id": None,
+            "executable_quantity": 0,
+            "requested_exit_quantity": 0,
+            "blocked_quantity": 0,
+            "blocked_reason": None,
+            "ledger_conflict": False,
+            "current_price": (
+                float(current_price) if current_price is not None else None
+            ),
+            "warning_price": float(policy.warning_price),
+            "trailing_reference": policy.trailing_reference,
+            "trailing_adjustments": trailing_adjustments_payload,
+            "stop_raised_from_initial": stop_raised_from_initial,
+        }
+
+    holding = HoldingContext(symbol=position.symbol, roles=tuple(role_holdings))
+
+    # --- Resume from history (or start fresh) -----------------------
+    resume_role = role_holdings[0].role
+    previous_state = "normal"
+    if has_stop_table:
+        try:
+            path = Path(database)
+            with DuckDBStore(path, read_only=True) as store:
+                prev = latest_record(
+                    store.connection,
+                    account_id=account_id,
+                    symbol=position.symbol,
+                    position_role=resume_role,
+                    stop_policy_id=policy.stop_policy_id,
+                )
+                if prev is not None and isinstance(prev.get("state"), str):
+                    previous_state = prev["state"]
+        except Exception:
+            previous_state = "normal"
+
     snapshot = SessionSnapshot(
         current_price=current_price,
         price_trusted=price_trusted,
@@ -1785,6 +1939,42 @@ def _stop_ruling_for_symbol(
         except Exception:
             # Path evaluation failure → keep the resumed/fresh state.
             pass
+    elif session_closed and price_trusted and current_price is not None:
+        try:
+            breach_buf, _ = path_buffers(
+                tick=_Dec("0.01"),
+                atr14=atr14,
+                breach_atr_factor=policy.breach_atr_factor,
+                reclaim_atr_factor=policy.reclaim_atr_factor,
+            )
+            if current_price < structural_stop - breach_buf:
+                machine.advance(
+                    events=[
+                        PathEvent(
+                            kind="break_structural",
+                            window_index=0,
+                            window_end=now,
+                            close=current_price,
+                        )
+                    ],
+                    now=now,
+                    snapshot=snapshot,
+                )
+            elif current_price <= structural_stop:
+                machine.advance(
+                    events=[
+                        PathEvent(
+                            kind="touch_structural",
+                            window_index=0,
+                            window_end=now,
+                            close=current_price,
+                        )
+                    ],
+                    now=now,
+                    snapshot=snapshot,
+                )
+        except Exception:
+            pass
 
     # Also feed the end-of-session snapshot for disaster and confirmation checks.
     machine.advance(events=[], now=now, snapshot=snapshot)
@@ -1837,6 +2027,10 @@ def _stop_ruling_for_symbol(
             "current_price": (
                 float(current_price) if current_price is not None else None
             ),
+            "warning_price": float(policy.warning_price),
+            "trailing_reference": policy.trailing_reference,
+            "trailing_adjustments": trailing_adjustments_payload,
+            "stop_raised_from_initial": stop_raised_from_initial,
         }
 
     # 退出裁决的可执行数量：单张卖单只能声明一个 (role, strategy_id)，多组
@@ -1938,7 +2132,7 @@ def _stop_ruling_for_symbol(
                     store.connection,
                     account_id=account_id,
                     symbol=position.symbol,
-                    position_role=primary_role,
+                    position_role=resume_role,
                     stop_policy_id=policy.stop_policy_id,
                     state=state,
                     previous_state=previous_state,
@@ -1970,9 +2164,13 @@ def _stop_ruling_for_symbol(
         "blocked_reason": blocked_reason,
         "ledger_conflict": ledger_conflict,
         "current_price": (float(current_price) if current_price is not None else None),
+        "warning_price": float(policy.warning_price),
         "structural_stop": float(policy.structural_stop),
         "disaster_stop": float(policy.disaster_stop),
         "reduce_sizing": reduce_sizing_dict,
+        "trailing_reference": policy.trailing_reference,
+        "trailing_adjustments": trailing_adjustments_payload,
+        "stop_raised_from_initial": stop_raised_from_initial,
     }
 
 

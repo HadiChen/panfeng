@@ -92,7 +92,11 @@ def build_stop_exit_items(
         stop_policy_id = str(
             ruling.get("stop_policy_id") or f"heartbeat:{trade_date}:{symbol}"
         )
-        reason_codes = ("position_stop_exit", f"position_stop_state_{state}")
+        trailing_raised = bool(ruling.get("stop_raised_from_initial"))
+        reason_codes_list = ["position_stop_exit", f"position_stop_state_{state}"]
+        if trailing_raised:
+            reason_codes_list.append("trailing_stop_raise")
+        reason_codes = tuple(reason_codes_list)
         evidence_refs = (f"position_stop:{stop_policy_id}",)
         group_lots = [
             lot
@@ -136,6 +140,7 @@ def build_stop_exit_items(
             "invalidation_price": None,
             "reason_codes": list(reason_codes),
             "action_source": "position_stop_exit",
+            "trailing_stop_raised": trailing_raised,
             "position_stop_state": state,
             "stop_policy_id": stop_policy_id,
             "requested_exit_quantity": ruling.get("requested_exit_quantity"),
@@ -306,7 +311,11 @@ def build_stop_reduce_items(
         stop_policy_id = str(
             ruling.get("stop_policy_id") or f"heartbeat:{trade_date}:{symbol}"
         )
-        reason_codes = ("position_stop_reduce", f"position_stop_state_{state}")
+        trailing_raised = bool(ruling.get("stop_raised_from_initial"))
+        reason_codes_list = ["position_stop_reduce", f"position_stop_state_{state}"]
+        if trailing_raised:
+            reason_codes_list.append("trailing_stop_raise")
+        reason_codes = tuple(reason_codes_list)
         evidence_refs = (f"position_stop:{stop_policy_id}",)
         group_lots = [
             lot
@@ -350,6 +359,7 @@ def build_stop_reduce_items(
             "invalidation_price": None,
             "reason_codes": list(reason_codes),
             "action_source": "position_stop_reduce",
+            "trailing_stop_raised": trailing_raised,
             "reduce_sizing": sizing_dict,
             "position_stop_state": state,
             "stop_policy_id": stop_policy_id,

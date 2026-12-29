@@ -2387,11 +2387,18 @@ def _cover_and_resolve_candidates(
         cand = item["candidate"]
         action_source = _optional_text(cand.get("action_source"))
         raw_sizing = cand.get("reduce_sizing")
-        action_source_detail: Mapping[str, Any] | None = None
+        trailing_raised = bool(cand.get("trailing_stop_raised"))
+        action_source_detail: dict[str, Any] | None = None
         if isinstance(raw_sizing, Mapping):
-            action_source_detail = raw_sizing
+            action_source_detail = dict(raw_sizing)
+            if trailing_raised:
+                action_source_detail["trailing_stop_raised"] = True
         elif action_source == "position_stop_exit":
             action_source_detail = {"stop_state": cand.get("position_stop_state")}
+            if trailing_raised:
+                action_source_detail["trailing_stop_raised"] = True
+        elif trailing_raised:
+            action_source_detail = {"trailing_stop_raised": True}
         execution = project_execution_plan(
             plan,
             portfolio_snapshot,

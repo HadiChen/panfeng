@@ -498,4 +498,42 @@ describe("PaperPage", () => {
       screen.getByText("data/reports/v2/2026-12-24-paper/paper_round.md"),
     ).toBeInTheDocument();
   });
+
+  it("renders stop-line trajectory rows with Chinese labels and empty state", async () => {
+    mockAccountEndpoints();
+    server.use(
+      http.get("*/api/v2/account/stop-adjustments", () =>
+        HttpResponse.json({
+          row_count: 1,
+          truncated: false,
+          adjustments: [
+            {
+              adjustment_id: "adj-1",
+              account_id: "paper-account-001",
+              symbol: "600018.SH",
+              position_role: "trading_position",
+              stop_policy_id: "heartbeat:2026-12-28:600018.SH",
+              field: "structural_stop",
+              previous_value: 5.85,
+              new_value: 5.9815,
+              reason: "trailing_stop_raise:ma20 (trade_date=2026-12-28)",
+              adjusted_at: "2026-12-28T15:00:00+08:00",
+            },
+          ],
+        }),
+      ),
+    );
+    renderPaperPage();
+
+    const section = await screen.findByRole("region", { name: "止损线轨迹" });
+    expect(within(section).getByText("结构失效线")).toBeInTheDocument();
+    expect(within(section).getByText("5.85")).toBeInTheDocument();
+    expect(within(section).getByText("5.98")).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        "移动止损上移（MA20）（trade_date=2026-12-28）",
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).getByText("交易持仓")).toBeInTheDocument();
+  });
 });
