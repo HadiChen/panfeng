@@ -1,17 +1,16 @@
-"""v2 close 报告的 signal_review 回看编排（P2-7 生产链接线）。
+"""close 报告的 signal_review 回看编排（现行复盘入口）。
 
-背景：``build_signal_review``（panfeng.reports.review）与 v1 编排
-（tools.review_signals）均已验收，但只认 v1 报告布局；v2 链路每天产出
-close 报告却从未被复盘。本工具把 v2 close 报告适配成 v1 review 引擎的
-输入形状，复用全部已验收下游（交易日历、bars 装载语义、review_id 幂等、
-工件落盘、DuckDB 索引），只做三处显式适配、不修改任何历史工件：
+背景：``build_signal_review``（panfeng.reports.review）是共享复盘引擎，
+本工具把现行决策链产出的 close 报告适配成它的输入形状，复用全部已验收下游
+（交易日历、bars 装载语义、review_id 幂等、工件落盘、DuckDB 索引），
+只做三处显式适配、不修改任何历史工件：
 
-1. ``trade_date`` ← ``source_dates.signal``（v2 报告级日期身份）。
+1. ``trade_date`` ← ``source_dates.signal``（报告级日期身份）。
 2. ``fixed_watchlist`` ← ``configs/watchlist.yaml``（只读，flatten 后的
    asset_type 是全项目唯一真源，见 panfeng.symbols.classify_watchlist_group）。
-3. bars 查询参数 ``source='hithink'`` / ``adjust='forward'``——v2 链路
-   daily_bars 落库的实际值（2026-10-14 对 DuckDB 全量核实）；v2 candidate
-   不带 source_status，因此不套用 v1 的 observations 推断。
+3. bars 查询参数 ``source='hithink'`` / ``adjust='forward'``——现行链路
+   daily_bars 落库的实际值（2026-10-14 对 DuckDB 全量核实）；candidate
+   不带 source_status，因此不套用历史 observations 推断。
 
 扫描语义（幂等，追加式）：
 - 信号日 + horizon 个交易日尚未走完（window 未到期）→ 跳过不写。
@@ -136,7 +135,7 @@ def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
 
 
 def adapt_v2_report(report: dict[str, Any], *, project_root: Path) -> dict[str, Any]:
-    """把 v2 close 报告适配成 v1 review 引擎的输入形状（纯内存，不改原工件）。"""
+    """把 close 报告适配成共享 review 引擎的输入形状（纯内存，不改原工件）。"""
     if not isinstance(report, dict):
         raise ValueError("v2 report root must be an object")
     if report.get("schema_version") != 2:
@@ -180,7 +179,7 @@ def adapt_v2_report(report: dict[str, Any], *, project_root: Path) -> dict[str, 
         **report,
         "trade_date": signal_date,
         "fixed_watchlist": fixed_watchlist,
-        # v1 review 引擎从 opportunity_pool.candidates 读候选：映射为同一列表。
+        # 共享 review 引擎从 opportunity_pool.candidates 读候选：映射为同一列表。
         "opportunity_pool": {"candidates": candidates},
         # v2 报告无动作时 final_actions 为 null：归一为空序列（语义等价）。
         "final_actions": report.get("final_actions")
@@ -219,7 +218,7 @@ def _review_one(
             f"trading calendar does not contain the signal date: {signal_trade_date}"
         )
     # 到期判定必须用真实日历推进：信号日后 horizon 个交易日已走完才评。
-    # v1 的 _window_end 在日历不足时回退 review_date（面向人工单次运行），
+    # 共享引擎的 _window_end 在日历不足时回退 review_date（面向人工单次运行），
     # 自动化场景照搬会产生大量永不更新的 pending 工件，因此这里独立计算。
     future_dates = [d for d in trading_dates if d > signal_trade_date]
     if len(future_dates) < horizon:
@@ -327,7 +326,7 @@ def _load_realized_bars_v2(
     signal_trade_date: date,
     window_end: date,
 ) -> dict[str, list[dict[str, Any]]]:
-    """装载信号日之后到窗口末的真实日线（形状与 v1 编排逐字段一致）。
+    """装载信号日之后到窗口末的真实日线（形状与共享复盘编排逐字段一致）。
 
     v2 链路 daily_bars 落库的 source='hithink'、adjust='forward'
     （2026-10-14 对 DuckDB 全量核实）；v2 candidate 不带 source_status，
@@ -387,7 +386,7 @@ def _find_existing_review_id(
     review_date: date,
     horizon: int,
 ) -> str | None:
-    """与 v1 编排同语义的幂等检查：已有同键 review bundle 则复用其 id。"""
+    """与共享复盘编排同语义的幂等检查：已有同键 review bundle 则复用其 id。"""
     review_dir = run_dir / "reviews"
     if not review_dir.exists():
         return None

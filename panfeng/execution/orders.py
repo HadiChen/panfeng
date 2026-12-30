@@ -25,10 +25,10 @@ leg):
   here rather than half-turned into a single order.  Leg expansion is 批次 7's
   job; inventing one leg would manufacture a trade the plan never described.
 
-Input is the serialized v2 decision bundle (``execution_plans`` +
-``account_constraints`` + ``strategy_candidates``).  The v1 ``rows`` shape is
-**not** accepted: it does not carry the band/invalidation fields a risk-checked
-order needs, and accepting it would mean inventing them.
+Input is the serialized decision bundle (``execution_plans`` +
+``account_constraints`` + ``strategy_candidates``).  The legacy flat ``rows``
+shape is **not** accepted: it does not carry the band/invalidation fields a
+risk-checked order needs, and accepting it would mean inventing them.
 """
 
 from __future__ import annotations

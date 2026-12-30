@@ -1,13 +1,11 @@
-"""Built-in versioned strategy definitions; no order or account side effects.
+"""Built-in strategy definitions; no order or account side effects.
 
-Two generations live here:
+Two registration groups live here:
 
-* ``V1_DEFINITIONS`` / ``V2_DEFINITIONS`` -- the original declarative entries.
-  Nothing in the v2 decision chain ever resolved them: today they are only read
-  by lifecycle reporting, backtesting and pre-registration validation, each of
-  which looks a definition up *by id*.  They stay registered but never claim
-  ``active``.
-* ``SETUP_DEFINITIONS`` -- the strategies the decision chain actually runs.
+* ``V1_DEFINITIONS`` / ``V2_DEFINITIONS`` -- 历史登记定义，名称沿用 historical
+  兼容键；不参与现行决策，只被生命周期报告、回测与预注册校验按 id 查询，
+  且从不声明 ``active``。
+* ``SETUP_DEFINITIONS`` -- 现行决策链实际运行的形态。
   They are **derived from** ``SETUP_SPECS`` (single source of truth for
   required/supporting/veto) and ``SETUP_STRUCTURE_MAP`` (single source of truth
   for which structure stage routes where).  Nothing here duplicates a field

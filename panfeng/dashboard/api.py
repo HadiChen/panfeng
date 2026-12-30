@@ -497,8 +497,8 @@ def create_app(
         return decision_service.timeseries(rid, tsc, bars, prior_close)
 
     # --- P3-3 / TODO:780-784: 独立 /api/v2 只读命名空间 -------------------
-    # v2 路由与 v1 共享同一 fail-closed 投影服务与强类型响应模型（模型本身就是
-    # v2 契约，v1 不得用自有字段覆盖）；命名空间独立，写方法显式拒绝。
+    # /api/v2 与 /api/v1/decisions* 共享同一 fail-closed 投影服务与强类型响应模型
+    # （同一现行契约，接口版本号不同）；命名空间独立，写方法显式拒绝。
     @app.get("/api/v2/decisions", response_model=DecisionListResponse)
     def v2_decisions(
         trade_date: date | None = Query(default=None),

@@ -1,11 +1,10 @@
-"""Unified v2 decision service.
+"""现行系统唯一决策服务。
 
-This is the single v2 decision source.  ``run_v2_decision`` loads a frozen
-signal-input artifact, resolves the portfolio when bound, runs the frozen v2
-pipeline, and projects the per-position actions onto the heartbeat envelope.
-No v1 ``scan_records`` logic lives here, and callers must never fall back to a
-v1 executable action when this fails: ``available=False`` returns empty actions
-and lets the heartbeat degrade.
+``run_v2_decision`` loads a frozen signal-input artifact, resolves the portfolio
+when bound, runs the decision pipeline, and projects the per-position actions
+onto the heartbeat envelope.  盘前取证预扫（prescan）只选 probe 名单，决策逻辑
+不在此消费它；本服务失败时 ``available=False`` 返回空动作并让心跳降级，
+绝不回退到任何其他动作来源。
 
 ``tools/heartbeat.py`` and ``tools/v2_decision.py`` both reach the decision
 through this module so the decision logic exists in exactly one place.
@@ -377,7 +376,7 @@ def run_v2_decision(
 
     Returns ``available=False`` (with empty actions and a blocked integrity
     record) on any failure so the caller degrades to ``v2_decision_failed``
-    instead of reaching for a v1 executable action.
+    instead of reaching for any other action source.
     """
     try:
         signal_input_payload = json.loads(final_input_path.read_text(encoding="utf-8"))

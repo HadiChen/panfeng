@@ -1,8 +1,12 @@
-"""Phase-4 candidate rules.
+"""盘前取证预扫（prescan）：只排定盘中 probe 取证名单，不产生交易动作。
 
-This module deliberately emits report candidates only. It contains no broker
-or order side effects, and source gates are required before any actionable
-classification can be returned.
+本模块是现行系统共享组件，承担的是预扫排序职责，不是策略规则的第二实现；
+策略与板块准入的唯一生效点在 ``setup_evaluator.py`` 与 ``automation/v2_pipeline.py``。
+改动本模块的选股/排序/阈值会改变 probe 名单及 ``sector_sync`` / ``intraday_vwap``
+证据覆盖，须附 probe 覆盖对照证据，不得作为策略口径调整入口。
+
+输出字段保留历史名称以兼容既有工件与读取方；``classification`` 等字段仅用于
+预扫排序，不直接产生 ``final_actions``。
 """
 
 from __future__ import annotations

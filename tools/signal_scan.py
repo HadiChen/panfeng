@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Generate non-executable signal candidates from precomputed feature rows."""
+"""盘前取证预扫 CLI：从预计算特征行排定 probe 取证名单，不产生交易动作。
+
+产物 ``signal-scan-pre.json`` 的文件名沿用历史名称以保持心跳与历史工件兼容；
+它只决定盘中取证对象，最终决策唯一来源是决策引擎。
+"""
 
 from __future__ import annotations
 

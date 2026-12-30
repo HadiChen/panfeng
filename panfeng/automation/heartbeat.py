@@ -629,8 +629,8 @@ def build_command_plan(
         ["--output-json", str(final), "--generated-at", generated_at.isoformat()]
     )
     commands.append(final_cmd)
-    # The v1 final scan is gone with the daily report: its output only fed that
-    # report, and the v2 pipeline reads ``signal-input-final.json`` directly.
+    # 盘前预扫只选 probe 名单，不产生交易动作；决策引擎直接读取
+    # ``signal-input-final.json``。
     if session in RESEARCH_OBSERVATION_SESSIONS:
         # P2-5 定时研究观察：情绪快照 + 板块 SectorView 落库。只读事实、
         # 不产结论；offline/review 重放冻结工件，绝不拉实时数据，盘中轮
@@ -1043,14 +1043,11 @@ def run_heartbeat(
             if research_command is not None and final_input_path.exists():
                 # 辅助观察层：失败只记账降级，不阻断决策链。
                 execute(research_command, "research_observation", fatal=False)
-        # The v1 final scan only fed the retired daily report; the v2 decision
-        # reads ``signal-input-final.json`` directly, so running it would be a
-        # no-op step.
+        # 盘前预扫只选 probe 名单，不产生交易动作；决策引擎直接读取
+        # ``signal-input-final.json``，无需终扫步骤。
 
-    # The unified v2 decision is the only decision source.  The v1 scan above is
-    # diagnostics only: it selects probe candidates and never feeds final_actions.
-    # If the v2 decision cannot run, the run degrades and publishes no actions
-    # rather than falling back to a v1 executable action.
+    # 决策引擎是唯一决策来源。盘前预扫只选 probe 候选，绝不喂给 final_actions。
+    # 决策引擎不可用时整轮降级、不发布动作，不回退任何其他动作来源。
     portfolio_snapshot: PortfolioSnapshot | None = None
     budget_context: BudgetContext | None = None
     budget_policy: BudgetPolicy | None = None
@@ -2416,8 +2413,8 @@ def _validate_persisted_v2_decision(
 def _validate_probe_artifact(path: Path, *, trade_date: date) -> None:
     """Re-apply the production probe contract to a freshly persisted probe.
 
-    The probe is validated by the same production loader the retired v1 daily
-    report used, so the two paths cannot drift apart.
+    The probe is validated by the same production probe loader used by signal
+    input construction, so the two paths cannot drift apart.
     """
     load_probe_artifact(path, trade_date=trade_date)
 

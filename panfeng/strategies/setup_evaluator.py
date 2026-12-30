@@ -168,9 +168,9 @@ SETUP_SPECS = {
     ),
     SetupType.RANGE_PULLBACK: SetupSpec(
         SetupType.RANGE_PULLBACK,
-        # v1 range_pullback 的全部准入证据：仅这三个价格字段。缺一即
+        # range_pullback 的全部准入证据：仅这四个价格字段。缺一即
         # missing_required（fail-closed）。刻意不含 market_tailwind——它
-        # 只认 trend，正是 v1 震荡出口在 v2 丢失的根因。
+        # 只认 trend，会挡掉震荡市的回踩出口。
         ("close", "ma5", "low", "invalidation_price"),
         (),
         (
@@ -278,14 +278,15 @@ CONTEXTUAL_SETUP_ROUTES: dict[
 
 
 def _is_range_pullback_context(features: Mapping[str, object]) -> bool:
-    """震荡市回踩 MA5：严格照搬 v1 `rules.py` 的 range_pullback 价格判据。
+    """震荡市回踩 MA5：沿用历史盘前预扫的 range_pullback 价格判据。
 
-    v1 原文：
+    历史判据原文（仅作来源说明）：
         market == "range" and low <= ma5 * 1.015 and ma5 <= close <= ma5 * 1.03
 
-    这是市场级出口——震荡市里个股回踩 MA5 的结构在 v2 structure.py 里
+    这是市场级出口——震荡市里个股回踩 MA5 的结构在 structure.py 里
     大多落成 unknown/trend_extension，拿不到任何进攻形态。此处只按行内
-    冻结值判定，缺任一字段返回 False（fail-closed，不猜、不放宽）。
+    冻结值判定，缺任一字段返回 False（fail-closed，不猜、不放宽）；
+    板块与风险准入由评估层统一把关，不在此处重复实现。
     """
     if features.get("market_regime") != "range":
         return False
@@ -298,7 +299,7 @@ def _is_range_pullback_context(features: Mapping[str, object]) -> bool:
 
 
 #: 市场级覆盖：与具体 stage 无关，只要行内证据满足就在 stage 路由之前接管。
-#: 用于恢复 v1 遗留、v2 未迁移的市场专属出口（当前仅 range_pullback）。
+#: 市场级覆盖：恢复历史预扫已有、结构路由未覆盖的市场专属出口（当前仅 range_pullback）。
 MARKET_CONTEXT_SETUP_OVERRIDES: tuple[
     tuple[Callable[[Mapping[str, object]], bool], SetupType], ...
 ] = ((_is_range_pullback_context, SetupType.RANGE_PULLBACK),)
@@ -447,7 +448,7 @@ def evaluate_setup(
             reasons.append("veto:volume_break_ma20")
     if resolved is SetupType.RANGE_PULLBACK:
         # 与进攻形态一致的保守 veto：板块退潮 / 强风险覆盖 / 收盘破失效位。
-        # 照搬 v1 的准入，但保留 v2 通用的硬否决纪律，不放宽。
+        # 沿用历史预扫的保守 veto，并保留评估层通用的硬否决纪律，不放宽。
         if features.get("sector_stage") == "retreat":
             reasons.append("veto:sector_retreat")
         if features.get("risk_veto") is True:
@@ -1133,7 +1134,7 @@ def _evaluate_semantics(
             required=False,
         )
     elif setup is SetupType.RANGE_PULLBACK:
-        # 严格照搬 v1 range_pullback 判据：市场档位 + MA5 回踩容忍带。
+        # 沿用历史预扫 range_pullback 判据：市场档位 + MA5 回踩容忍带。
         # 三个条件在这里复述一遍以进证据链（route 已按同一判据覆盖路由）。
         low = _number(features.get("low"))
         regime = features.get("market_regime")

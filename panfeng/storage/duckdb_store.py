@@ -213,7 +213,7 @@ SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
 UTC = timezone.utc
 # P0-2: these three were literal re-declarations of contracts vocabularies;
 # they now derive from the single source.  ACTION_STRENGTHS / SIGNAL_STAGES
-# are v1-legacy vocabularies kept verbatim for byte-compatible persistence
+# are prescan vocabularies kept verbatim for byte-compatible persistence
 # validation (no contracts counterpart).
 REPORT_SESSIONS = {session.value for session in Session}
 DECISION_STATUSES = {status.value for status in DecisionStatus}

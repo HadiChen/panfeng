@@ -3,7 +3,7 @@
 
 Thin CLI over ``panfeng.automation.v2_decision.run_v2_decision``.  It reuses the
 single decision service the heartbeat uses and never re-implements any decision
-logic.  The v1 scan is not consulted here.
+logic.  盘前取证预扫（prescan）不参与本入口的决策。
 """
 
 from __future__ import annotations

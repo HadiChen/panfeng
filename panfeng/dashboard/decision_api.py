@@ -181,9 +181,9 @@ class DecisionBundleStore:
 
 @dataclass(frozen=True)
 class DecisionFilters:
-    """Identity filters for the v2 decision list.
+    """Identity filters for the decision list.
 
-    Mirrors the v1 ``ReportFilters`` surface (date / range / session / status).
+    Mirrors the ``ReportFilters`` surface (date / range / session / status).
     An artifact with no parseable identity never matches an identity filter —
     it is not "a decision of some day", so returning it would be a guess.
     """
