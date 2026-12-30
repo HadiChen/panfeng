@@ -28,6 +28,7 @@ Panfeng 是一个本地 A 股 T+1 右侧交易研究与决策支持系统。
 
 ## 文档
 
+- [系统同一性与旧版遗留清理方案](docs/system-identity-and-legacy-cleanup.md)：v1/v2 口径的唯一来源（系统只有一套，v2 是 v1 的升级）
 - [项目背景与目标](docs/project-background-and-goals.md)
 - [产品愿景与最大范围](docs/product-vision-and-maximum-scope.md)
 - [技术架构](docs/technical-architecture.md)
