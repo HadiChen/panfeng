@@ -284,6 +284,76 @@ def test_sector_stage_prioritizes_climax_then_confirmation_and_retreat():
     )
     assert (
         classify_sector_stage(
+            pd.Series(
+                {
+                    "close": 102,
+                    "ma5": 101,
+                    "ma20": 100,
+                    "relative_strength": 0.0,
+                    "rsi14": 55,
+                }
+            )
+        )
+        == "pre_launch"
+    )
+    assert (
+        classify_sector_stage(
+            pd.Series(
+                {
+                    "close": 102,
+                    "ma5": 101,
+                    "ma20": 100,
+                    "relative_strength": -0.5,
+                    "rsi14": 55,
+                }
+            )
+        )
+        == "repair_watch"
+    )
+    assert (
+        classify_sector_stage(
+            pd.Series(
+                {
+                    "close": 102,
+                    "ma5": 99,
+                    "ma20": 100,
+                    "relative_strength": -1.5,
+                    "rsi14": 52,
+                }
+            )
+        )
+        == "repair_watch"
+    )
+    assert (
+        classify_sector_stage(
+            pd.Series(
+                {
+                    "close": 100,
+                    "ma5": 99,
+                    "ma20": 100,
+                    "relative_strength": -0.5,
+                    "rsi14": 50,
+                }
+            )
+        )
+        == "repair_watch"
+    )
+    assert (
+        classify_sector_stage(
+            pd.Series(
+                {
+                    "close": 99,
+                    "ma5": 101,
+                    "ma20": 100,
+                    "relative_strength": -1.0,
+                    "rsi14": 48,
+                }
+            )
+        )
+        == "retreat"
+    )
+    assert (
+        classify_sector_stage(
             pd.Series({"close": 100, "ma5": 100, "ma20": None, "relative_strength": 1})
         )
         == "unavailable"

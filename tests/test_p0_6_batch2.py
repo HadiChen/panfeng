@@ -229,6 +229,7 @@ def test_trend_reclaim_supporting_conditions_record_not_gate():
             "new_low_30m": False,
             "invalidation_price": 99.0,
             "market_context_direction": "tailwind",
+            "sector_stage": "right_side_confirmed",
             "sector_sync": True,
         },
         t1_context=T1,

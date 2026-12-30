@@ -1263,3 +1263,73 @@ def test_scan_records_rejects_invalid_limits(kwargs, message):
             intraday_gate=ready_intraday(),
             **kwargs,
         )
+
+
+def test_repair_watch_sector_allows_range_pullback_but_blocks_trend_breakout():
+    range_res = scan_symbol(
+        base_row(
+            sector_stage="repair_watch",
+            market_regime="range",
+            close=100.5,
+            ma5=100.0,
+            low=99.5,
+        ),
+        daily_gate=ready_daily(),
+        intraday_gate=ready_intraday(),
+    )
+    assert "invalid_state" not in range_res.reason_codes
+    assert range_res.signal_stage == "repair_watch"
+    assert range_res.classification == "tomorrow_confirm"
+    assert range_res.action_strength == "small_watch"
+    assert "sector_repair_watch_starter" in range_res.reason_codes
+
+    breakout_res = scan_symbol(
+        base_row(
+            sector_stage="repair_watch",
+            market_regime="trend",
+            close=106.0,
+            ma20=100.0,
+            prior_high_20=105.0,
+        ),
+        daily_gate=ready_daily(),
+        intraday_gate=ready_intraday(),
+    )
+    assert "trend_breakout" not in breakout_res.reason_codes
+    assert breakout_res.classification == "reject"
+    assert "no_rule_match" in breakout_res.reason_codes
+
+
+def test_sector_overheated_rejects_while_stock_overextension_keeps_chase_probe():
+    sector_hot = scan_symbol(
+        base_row(
+            sector_stage="acceleration_climax",
+            market_regime="range",
+            close=100.5,
+            ma5=100.0,
+            low=99.5,
+        ),
+        daily_gate=ready_daily(),
+        intraday_gate=ready_intraday(),
+    )
+    assert sector_hot.classification == "reject"
+    assert sector_hot.action_strength == "delete"
+    assert "sector_overheated" in sector_hot.reason_codes
+
+    stock_hot = scan_symbol(
+        base_row(
+            sector_stage="right_side_confirmed",
+            market_regime="trend",
+            close=120.0,
+            ma5=115.0,
+            ma20=100.0,
+            distance_ma20_pct=20.0,
+            rsi14=84.0,
+            high_20=120.0,
+            prior_high_20=105.0,
+        ),
+        daily_gate=ready_daily(),
+        intraday_gate=ready_intraday(),
+    )
+    assert stock_hot.classification == "watch_only"
+    assert stock_hot.action_strength == "small_watch"
+    assert "chase_probe_allowed" in stock_hot.reason_codes

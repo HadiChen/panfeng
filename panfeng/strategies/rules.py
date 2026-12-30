@@ -48,7 +48,13 @@ REQUIRED_KEYS = (
 )
 # P0-2: was a third literal copy of the market-regime vocabulary.
 MARKET_STATES = {regime.value for regime in MarketRegime}
-SECTOR_STAGES = {"pre_launch", "right_side_confirmed", "acceleration_climax", "retreat"}
+SECTOR_STAGES = {
+    "pre_launch",
+    "right_side_confirmed",
+    "repair_watch",
+    "acceleration_climax",
+    "retreat",
+}
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
 
 
@@ -503,15 +509,26 @@ def scan_symbol(
             reason_codes=("indicator_conflict",),
             priority=0,
         )
-    if (
-        sector == "acceleration_climax"
-        or (distance_ma20 is not None and distance_ma20 >= 8)
-        or (rsi14 is not None and rsi14 >= 80)
+    if sector == "acceleration_climax":
+        return _candidate(
+            row,
+            daily_gate=daily_gate,
+            intraday_gate=intraday_gate,
+            signal_stage="acceleration_climax",
+            setup=None,
+            base_classification="reject",
+            base_strength="delete",
+            reason_codes=("sector_overheated",),
+            priority=10,
+        )
+
+    if (distance_ma20 is not None and distance_ma20 >= 8) or (
+        rsi14 is not None and rsi14 >= 80
     ):
-        # 2026-11-05 口径修正（老大拍板）：超延展不再一票否决。报告层升为
-        # watch_only 小仓试错候选；v2 链里评估全过的超延展行降级为 chase
-        # probe（starter 1/3 风险 + 紧止损）。no_chase 标志保留 —— 它仍然是
-        # 事实，只是不再是分类层面的死刑。
+        # 2026-11-05 口径修正（老大拍板）：个股超延展（板块非过热）不再一票
+        # 否决。报告层升为 watch_only 小仓试错候选；v2 链里评估全过的超延展
+        # 行降级为 chase probe（starter 1/3 风险 + 紧止损）。板块级过热
+        # （sector == "acceleration_climax"）已在上方硬拦截。
         return _candidate(
             row,
             daily_gate=daily_gate,
@@ -578,6 +595,7 @@ def scan_symbol(
     prior_high = _number(row, "prior_high_20")
     if (
         market == "trend"
+        and sector == "right_side_confirmed"
         and close is not None
         and prior_high is not None
         and close > prior_high
@@ -616,8 +634,26 @@ def scan_symbol(
                 priority=78,
             )
 
-    if market == "range" and close is not None and ma5 is not None and low is not None:
+    if (
+        market == "range"
+        and sector in {"right_side_confirmed", "repair_watch"}
+        and close is not None
+        and ma5 is not None
+        and low is not None
+    ):
         if low <= ma5 * 1.015 and close >= ma5 and close <= ma5 * 1.03:
+            if sector == "repair_watch":
+                return _candidate(
+                    row,
+                    daily_gate=daily_gate,
+                    intraday_gate=intraday_gate,
+                    signal_stage="repair_watch",
+                    setup="range_pullback",
+                    base_classification="tomorrow_confirm",
+                    base_strength="small_watch",
+                    reason_codes=("range_ma5_pullback", "sector_repair_watch_starter"),
+                    priority=62,
+                )
             return _candidate(
                 row,
                 daily_gate=daily_gate,

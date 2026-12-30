@@ -112,6 +112,19 @@ def render_daily_markdown(report: Mapping[str, Any]) -> str:
                         "leading",
                         _mapping_value(report.get("sector_rotation"), "leading"),
                     ],
+                    *(
+                        [
+                            [
+                                "repairing",
+                                _mapping_value(
+                                    report.get("sector_rotation"), "repairing"
+                                ),
+                            ]
+                        ]
+                        if isinstance(report.get("sector_rotation"), Mapping)
+                        and "repairing" in report["sector_rotation"]
+                        else []
+                    ),
                     [
                         "retreating",
                         _mapping_value(report.get("sector_rotation"), "retreating"),

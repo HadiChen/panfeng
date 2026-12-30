@@ -222,6 +222,7 @@ def test_trend_reclaim_and_breakout_need_market_sector_and_intraday_confirmation
         _features()
         | {
             "structure_stage": "trend_reclaim",
+            "sector_stage": "right_side_confirmed",
             "market_context_direction": "tailwind",
             "sector_sync": True,
             "ma5_slope_pct_5d": 0.2,
@@ -241,6 +242,7 @@ def test_trend_reclaim_and_breakout_need_market_sector_and_intraday_confirmation
         _features()
         | {
             "structure_stage": "trend_extension",
+            "sector_stage": "right_side_confirmed",
             "close": 111.0,
             "prior_high_20": 110.0,
             "volume_ratio_5": 1.4,
@@ -281,6 +283,7 @@ def test_trend_reclaim_price_at_ma60_allows_shallow_pullback_only():
         _features()
         | {
             "structure_stage": "trend_reclaim",
+            "sector_stage": "right_side_confirmed",
             "close": 93.5,
             "market_context_direction": "tailwind",
             "sector_sync": True,
@@ -299,6 +302,7 @@ def test_trend_reclaim_price_at_ma60_allows_shallow_pullback_only():
         _features()
         | {
             "structure_stage": "trend_reclaim",
+            "sector_stage": "right_side_confirmed",
             "close": 90.0,
             "market_context_direction": "tailwind",
             "sector_sync": True,
@@ -320,6 +324,7 @@ def test_trend_reclaim_vwap_must_sit_near_ma60():
         _features()
         | {
             "structure_stage": "trend_reclaim",
+            "sector_stage": "right_side_confirmed",
             "market_context_direction": "tailwind",
             "sector_sync": True,
             "ma5_slope_pct_5d": 0.2,
@@ -337,6 +342,7 @@ def test_trend_reclaim_vwap_must_sit_near_ma60():
         _features()
         | {
             "structure_stage": "trend_reclaim",
+            "sector_stage": "right_side_confirmed",
             "market_context_direction": "tailwind",
             "sector_sync": True,
             "ma5_slope_pct_5d": 0.2,
@@ -355,6 +361,7 @@ def test_trend_reclaim_vwap_must_sit_near_ma60():
         _features()
         | {
             "structure_stage": "trend_reclaim",
+            "sector_stage": "right_side_confirmed",
             "market_context_direction": "tailwind",
             "sector_sync": True,
             "ma5_slope_pct_5d": 0.2,
@@ -421,6 +428,7 @@ def test_reversal_starter_supporting_reads_macd_improvement_and_divergence():
 def test_breakout_follow_supporting_conditions_and_vetoes():
     base = _features() | {
         "structure_stage": "trend_extension",
+        "sector_stage": "right_side_confirmed",
         "close": 111.0,
         "prior_high_20": 110.0,
         "volume_ratio_5": 1.4,
@@ -483,3 +491,223 @@ def test_temporary_exit_watch_requires_short_term_weakness_but_not_entry_levels(
         _features() | {"distance_ma5_pct": 6.0, "last_above_intraday_vwap": False},
     )
     assert result.status == "signal"
+
+
+def test_acceleration_climax_vetoes_all_buy_setups():
+    cases = [
+        (SetupType.REVERSAL_STARTER, _features()),
+        (
+            SetupType.MA_PULLBACK_CONFIRM,
+            _features() | {"structure_stage": "trend_extension"},
+        ),
+        (
+            SetupType.MA20_SUPPORT_RECLAIM,
+            _features() | {"structure_stage": "base_building", "ma20": 100.0},
+        ),
+        (
+            SetupType.TREND_RECLAIM_VWAP,
+            _features()
+            | {
+                "structure_stage": "trend_reclaim",
+                "sector_sync": True,
+                "ma10_slope_pct_5d": 0.1,
+                "ma20_slope_pct_5d": 0.2,
+                "vwap_20": 96.0,
+                "intraday_vwap": 100.0,
+                "trigger_price": 110.0,
+            },
+        ),
+        (
+            SetupType.BREAKOUT_FOLLOW,
+            _features()
+            | {
+                "structure_stage": "trend_extension",
+                "close": 111.0,
+                "prior_high_20": 110.0,
+                "volume_ratio_5": 1.4,
+                "sector_sync": True,
+                "intraday_vwap": 100.0,
+                "trigger_price": 110.0,
+            },
+        ),
+        (
+            SetupType.RANGE_PULLBACK,
+            _features()
+            | {
+                "market_regime": "range",
+                "close": 100.0,
+                "ma5": 99.0,
+                "low": 98.5,
+                "trigger_price": 100.0,
+            },
+        ),
+    ]
+    for setup, features in cases:
+        result = evaluate_setup(
+            setup,
+            features | {"sector_stage": "acceleration_climax"},
+            t1_context={"sellable_quantity": 0},
+        )
+        assert result.status == "reject", (setup, result.reason_codes)
+        assert "veto:sector_overheated" in result.reason_codes, setup
+
+
+def test_repair_watch_allows_pullbacks_but_blocks_breakout_and_reclaim():
+    pullback = evaluate_setup(
+        SetupType.MA_PULLBACK_CONFIRM,
+        _features()
+        | {"structure_stage": "trend_extension", "sector_stage": "repair_watch"},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert pullback.status == "signal", pullback.reason_codes
+
+    range_pb = evaluate_setup(
+        SetupType.RANGE_PULLBACK,
+        _features()
+        | {
+            "market_regime": "range",
+            "sector_stage": "repair_watch",
+            "close": 100.0,
+            "ma5": 99.0,
+            "low": 98.5,
+            "trigger_price": 100.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert range_pb.status == "signal", range_pb.reason_codes
+
+    reclaim = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "sector_stage": "repair_watch",
+            "sector_sync": True,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 96.0,
+            "intraday_vwap": 100.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert reclaim.status == "reject"
+    assert "condition_failed:sector_strong_for_breakout" in reclaim.reason_codes
+
+    breakout = evaluate_setup(
+        SetupType.BREAKOUT_FOLLOW,
+        _features()
+        | {
+            "structure_stage": "trend_extension",
+            "sector_stage": "repair_watch",
+            "close": 111.0,
+            "prior_high_20": 110.0,
+            "volume_ratio_5": 1.4,
+            "sector_sync": True,
+            "intraday_vwap": 100.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert breakout.status == "reject"
+    assert "condition_failed:sector_strong_for_breakout" in breakout.reason_codes
+
+
+def test_trend_reclaim_vetoes_sector_retreat():
+    reclaim = evaluate_setup(
+        SetupType.TREND_RECLAIM_VWAP,
+        _features()
+        | {
+            "structure_stage": "trend_reclaim",
+            "sector_stage": "retreat",
+            "sector_sync": True,
+            "ma10_slope_pct_5d": 0.1,
+            "ma20_slope_pct_5d": 0.2,
+            "vwap_20": 96.0,
+            "intraday_vwap": 100.0,
+            "trigger_price": 110.0,
+        },
+        t1_context={"sellable_quantity": 0},
+    )
+    assert reclaim.status == "reject"
+    assert "veto:sector_retreat" in reclaim.reason_codes
+
+
+def test_breakout_and_reclaim_sector_whitelist_fail_closed():
+    reclaim_base = _features() | {
+        "structure_stage": "trend_reclaim",
+        "sector_sync": True,
+        "ma10_slope_pct_5d": 0.1,
+        "ma20_slope_pct_5d": 0.2,
+        "vwap_20": 96.0,
+        "intraday_vwap": 100.0,
+        "trigger_price": 110.0,
+    }
+    breakout_base = _features() | {
+        "structure_stage": "trend_extension",
+        "close": 111.0,
+        "prior_high_20": 110.0,
+        "volume_ratio_5": 1.4,
+        "sector_sync": True,
+        "intraday_vwap": 100.0,
+        "trigger_price": 110.0,
+    }
+    for setup, base in (
+        (SetupType.TREND_RECLAIM_VWAP, reclaim_base),
+        (SetupType.BREAKOUT_FOLLOW, breakout_base),
+    ):
+        strong = evaluate_setup(
+            setup,
+            base | {"sector_stage": "right_side_confirmed"},
+            t1_context={"sellable_quantity": 0},
+        )
+        assert strong.status == "signal", (setup, strong.reason_codes)
+
+        pre_launch = evaluate_setup(
+            setup,
+            base | {"sector_stage": "pre_launch"},
+            t1_context={"sellable_quantity": 0},
+        )
+        assert pre_launch.status == "reject", setup
+        assert "condition_failed:sector_strong_for_breakout" in pre_launch.reason_codes
+
+        unavailable = evaluate_setup(
+            setup,
+            base | {"sector_stage": "unavailable"},
+            t1_context={"sellable_quantity": 0},
+        )
+        assert unavailable.status == "watch", setup
+        assert (
+            "condition_unknown:sector_strong_for_breakout" in unavailable.reason_codes
+        )
+
+        omitted = {k: v for k, v in base.items() if k != "sector_stage"}
+        missing = evaluate_setup(setup, omitted, t1_context={"sellable_quantity": 0})
+        assert missing.status == "watch", setup
+        assert "condition_unknown:sector_strong_for_breakout" in missing.reason_codes
+
+
+def test_reversal_starter_blocks_repair_watch_and_fails_closed_on_unavailable():
+    repair = evaluate_setup(
+        SetupType.REVERSAL_STARTER,
+        _features() | {"sector_stage": "repair_watch"},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert repair.status == "reject"
+    assert "veto:sector_repair_watch" in repair.reason_codes
+
+    unavailable = evaluate_setup(
+        SetupType.REVERSAL_STARTER,
+        _features() | {"sector_stage": "unavailable"},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert unavailable.status == "watch"
+    assert "condition_unknown:sector_not_retreat" in unavailable.reason_codes
+
+    for stage in ("pre_launch", "right_side_confirmed"):
+        allowed = evaluate_setup(
+            SetupType.REVERSAL_STARTER,
+            _features() | {"sector_stage": stage},
+            t1_context={"sellable_quantity": 0},
+        )
+        assert allowed.status == "signal", (stage, allowed.reason_codes)

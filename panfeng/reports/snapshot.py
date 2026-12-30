@@ -984,6 +984,7 @@ def _sector_row_from_frame(
     if stage not in {
         "pre_launch",
         "right_side_confirmed",
+        "repair_watch",
         "acceleration_climax",
         "retreat",
     }:
@@ -1019,6 +1020,7 @@ def _build_sector_rotation(
     benchmark_exact = _exact_row(benchmark_frame, trade_date)
     sector_rows: dict[str, list[dict[str, Any]]] = {
         "leading": [],
+        "repairing": [],
         "retreating": [],
         "overheated": [],
         "unavailable": [],
@@ -1052,6 +1054,8 @@ def _build_sector_rotation(
         )
         if row["stage"] in {"pre_launch", "right_side_confirmed"}:
             sector_rows["leading"].append(row)
+        elif row["stage"] == "repair_watch":
+            sector_rows["repairing"].append(row)
         elif row["stage"] == "retreat":
             sector_rows["retreating"].append(row)
         elif row["stage"] == "acceleration_climax":

@@ -2068,3 +2068,48 @@ def test_build_report_snapshot_keeps_external_paths_private_and_avoids_adapters(
         assert payload["inputs"]["probe_artifacts"][0]["path"].startswith("external/")
         assert payload["inputs"]["signal_artifact"]["sha256"]
         assert payload["inputs"]["probe_artifacts"][0]["content"]["schema_version"] == 1
+
+
+def test_build_sector_rotation_puts_repair_watch_in_repairing_not_leading(
+    tmp_path, monkeypatch
+):
+    from panfeng.reports import snapshot as module
+
+    dates = [date(2026, 8, 1) + timedelta(days=i) for i in range(25)]
+    with seeded_snapshot_context(
+        tmp_path,
+        market_dates=dates,
+        sector_dates=dates,
+        stock_dates=dates,
+        etf_dates=dates,
+        market_data_date="2026-08-25",
+        sector_data_date="2026-08-25",
+        stock_data_date="2026-08-25",
+        etf_data_date="2026-08-25",
+        signal_payload={"candidates": []},
+        probe_payloads=[],
+    ) as (store, _project_root, _watchlist_path, _signal_path, _probe_paths):
+        monkeypatch.setattr(
+            module,
+            "_sector_row_from_frame",
+            lambda **kwargs: {
+                "code": kwargs["thscode"],
+                "name": kwargs["name"],
+                "stage": "repair_watch",
+                "verified": True,
+                "data_date": "2026-08-25",
+                "source": "hithink",
+                "checked_at": None,
+                "last_success_at": None,
+                "indicators": {},
+                "reason_codes": (),
+            },
+        )
+        sector_rows, _gates, _section = module._build_sector_rotation(
+            store,
+            trade_date=date(2026, 8, 25),
+            watchlist_payload={"sector_indices": ["885756.TI"]},
+        )
+        assert sector_rows["leading"] == ()
+        assert len(sector_rows["repairing"]) == 1
+        assert sector_rows["repairing"][0]["stage"] == "repair_watch"

@@ -375,5 +375,16 @@ describe("gateDisplayName / runKindLabel / humanizeRequirement", () => {
       "T+1 锁仓阻断当日止损",
     );
     expect(labelOf("main")).toBe("主板");
+    expect(labelOf("veto:sector_overheated")).toBe("已触发否决：板块加速高潮");
+    expect(labelOf("condition_failed:sector_strong_for_breakout")).toBe(
+      "条件未满足：突破需板块强势",
+    );
+    expect(labelOf("sector_repair_watch_starter")).toBe("板块修复观察试仓");
+    expect(labelOf("veto:sector_repair_watch")).toBe(
+      "已触发否决：板块修复观察",
+    );
+    expect(labelOf("condition_failed:sector_ready_for_range_pullback")).toBe(
+      "条件未满足：区间回踩需板块右侧或修复",
+    );
   });
 });

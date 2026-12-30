@@ -204,3 +204,23 @@ def test_probe_below_one_lot_is_not_sized():
     )
 
     assert "desired_quantity" not in candidate
+
+
+def test_stock_overextension_keeps_probe_while_sector_climax_vetoes():
+    for stage in ("pre_launch", "right_side_confirmed"):
+        (candidate,) = _candidates(
+            {"rows": [_overextended_row(sector_stage=stage)], "mode": "close"}
+        )
+        assert candidate["chase_probe"] is True
+        assert candidate["classification"] == "starter_only"
+        assert "chase_probe_starter" in candidate["reason_codes"]
+
+    (blocked,) = _candidates(
+        {
+            "rows": [_overextended_row(sector_stage="acceleration_climax")],
+            "mode": "close",
+        }
+    )
+    assert "chase_probe" not in blocked
+    assert blocked["classification"] == "watch_only"
+    assert "veto:sector_overheated" in blocked["reason_codes"]

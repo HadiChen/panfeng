@@ -112,6 +112,13 @@ from panfeng.strategies.setup_evaluator import (
 
 
 _MODES = frozenset(Session)  # P0-2: was a literal copy of the session vocabulary
+_PULLBACK_REPAIR_STARTER_SETUPS = frozenset(
+    {
+        SetupType.RANGE_PULLBACK,
+        SetupType.MA_PULLBACK_CONFIRM,
+        SetupType.MA20_SUPPORT_RECLAIM,
+    }
+)
 _SOURCE_STATUS_PRIORITY = {
     EvidenceStatus.AVAILABLE: 0,
     EvidenceStatus.SINGLE_SOURCE: 1,
@@ -332,6 +339,16 @@ def build_v2_candidates_from_signal_input(
         if probe_applied:
             classification = "starter_only"
             reason_codes.append("chase_probe_starter")
+        sector_repair_starter = (
+            effective_signal
+            and row.get("sector_stage") == "repair_watch"
+            and setup in _PULLBACK_REPAIR_STARTER_SETUPS
+            and classification in {"confirmed_entry", "starter_only"}
+        )
+        if sector_repair_starter:
+            classification = "starter_only"
+            if "sector_repair_watch_starter" not in reason_codes:
+                reason_codes.append("sector_repair_watch_starter")
         # Hard invalidation (or a breached one) is an explicit reject regardless
         # of the account-action classification above.
         hard_invalidation = bool(row.get("hard_invalidation")) or bool(
@@ -396,7 +413,12 @@ def build_v2_candidates_from_signal_input(
                     "scope": "starter_only",
                 }
                 if evaluation.status == "signal"
-                and (starter_setup or early_window or probe_applied)
+                and (
+                    starter_setup
+                    or early_window
+                    or probe_applied
+                    or sector_repair_starter
+                )
                 else None
             ),
             # Present only when a confirmed stage actually ran the add-on gate;
@@ -453,6 +475,8 @@ def build_v2_candidates_from_signal_input(
             candidate["no_chase"] = False
             candidate["chase_probe"] = True
             candidate["position_scale"] = "chase_probe_third"
+        elif sector_repair_starter:
+            candidate["position_scale"] = "sector_repair_watch_third"
         # An explicit level in the row wins over a derived one: the row is what
         # the risk layer actually assessed, and second-guessing it here would
         # make the report disagree with the assessment that produced it.

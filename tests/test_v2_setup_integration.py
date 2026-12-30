@@ -425,3 +425,195 @@ def test_pipeline_fails_closed_on_positive_and_inverse_t_conflict(tmp_path):
     assert payload["data_integrity"]["reason_codes"] == ["risk_resolution_failed"]
     assert payload["position_actions"][0]["action_type"] == "no_action"
     assert payload["position_actions"][0]["executable"] is False
+
+
+def test_repair_watch_downgrades_pullbacks_to_starter_only_and_blocks_breakout():
+    range_row = _row(
+        code="600001.SH",
+        market_regime="range",
+        sector_stage="repair_watch",
+        close=10.0,
+        ma5=9.9,
+        low=9.85,
+        ma20=9.8,
+        ma60=9.5,
+        invalidation_price=9.5,
+    )
+    ma_pb_row = _row(
+        code="600002.SH",
+        market_regime="trend",
+        sector_stage="repair_watch",
+        close=99.0,
+        ma5=100.0,
+        ma10=98.5,
+        ma20=97.0,
+        ma60=95.0,
+        ma5_slope_pct_5d=0.2,
+        ma20_slope_pct_5d=0.2,
+        ma60_slope_pct_5d=0.2,
+        volume_price_state="pullback_volume_ok",
+        intraday_vwap=98.5,
+        pressure=110.0,
+        invalidation_price=95.0,
+    )
+    breakout_row = _row(
+        code="600003.SH",
+        market_regime="trend",
+        sector_stage="repair_watch",
+        close=111.0,
+        ma5=108.0,
+        ma20=102.0,
+        ma60=95.0,
+        ma5_slope_pct_5d=0.3,
+        ma20_slope_pct_5d=0.2,
+        ma60_slope_pct_5d=0.2,
+        prior_high_20=110.0,
+        volume_ratio_5=1.4,
+        intraday_vwap=109.0,
+        sector_sync=True,
+        invalidation_price=102.0,
+    )
+    candidates = {
+        item["code"]: item
+        for item in build_v2_candidates_from_signal_input(
+            {"rows": [range_row, ma_pb_row, breakout_row]},
+            mode="close",
+        )
+    }
+
+    def _reasons(item: dict[str, object]) -> list[object]:
+        raw = item["reason_codes"]
+        assert isinstance(raw, list)
+        return raw
+
+    rp = candidates["600001.SH"]
+    assert rp["setup_type"] == SetupType.RANGE_PULLBACK.value
+    assert rp["classification"] == "starter_only"
+    assert "sector_repair_watch_starter" in _reasons(rp)
+    assert rp["position_scale"] == "sector_repair_watch_third"
+    assert rp["t1_overnight_plan"] is not None
+
+    mp = candidates["600002.SH"]
+    assert mp["setup_type"] == SetupType.MA_PULLBACK_CONFIRM.value
+    assert mp["classification"] == "starter_only"
+    assert "sector_repair_watch_starter" in _reasons(mp)
+    assert mp["position_scale"] == "sector_repair_watch_third"
+    assert mp["t1_overnight_plan"] is not None
+
+    bo = candidates["600003.SH"]
+    assert bo["setup_type"] == SetupType.BREAKOUT_FOLLOW.value
+    assert bo["classification"] == "watch_only"
+    assert "condition_failed:sector_strong_for_breakout" in _reasons(bo)
+
+    reversal_repair = _row(
+        code="600004.SH",
+        sector_stage="repair_watch",
+        close=100.0,
+        ma5=99.0,
+        ma20=98.0,
+        ma60=105.0,
+        invalidation_price=95.0,
+        macd_histogram=0.5,
+    )
+    range_pre_launch = _row(
+        code="600005.SH",
+        market_regime="range",
+        sector_stage="pre_launch",
+        close=10.0,
+        ma5=9.9,
+        low=9.85,
+        ma20=9.8,
+        ma60=9.5,
+        invalidation_price=9.5,
+    )
+    breakout_unavailable = _row(
+        code="600006.SH",
+        market_regime="trend",
+        sector_stage="unavailable",
+        close=111.0,
+        ma5=108.0,
+        ma20=102.0,
+        ma60=95.0,
+        ma5_slope_pct_5d=0.3,
+        ma20_slope_pct_5d=0.2,
+        ma60_slope_pct_5d=0.2,
+        prior_high_20=110.0,
+        volume_ratio_5=1.4,
+        intraday_vwap=109.0,
+        sector_sync=True,
+        invalidation_price=102.0,
+    )
+    guarded = {
+        item["code"]: item
+        for item in build_v2_candidates_from_signal_input(
+            {"rows": [reversal_repair, range_pre_launch, breakout_unavailable]},
+            mode="close",
+        )
+    }
+    assert guarded["600004.SH"]["classification"] == "watch_only"
+    assert "veto:sector_repair_watch" in _reasons(guarded["600004.SH"])
+    assert guarded["600005.SH"]["classification"] == "watch_only"
+    assert "condition_failed:sector_ready_for_range_pullback" in _reasons(
+        guarded["600005.SH"]
+    )
+    assert guarded["600006.SH"]["classification"] == "watch_only"
+    assert "condition_unknown:sector_strong_for_breakout" in _reasons(
+        guarded["600006.SH"]
+    )
+
+
+def test_pipeline_sizes_repair_watch_pullback_at_one_third_of_confirmed(tmp_path):
+    gate = SourceGate(
+        gate_id="gate",
+        status=EvidenceStatus.AVAILABLE,
+        reason="ok",
+        evidence_refs=("source:sample",),
+        data_date="2026-09-10",
+    )
+    generated_at = datetime(2026, 9, 10, 10, tzinfo=timezone.utc)
+    portfolio = LotLedger(starting_cash=Decimal("200000")).snapshot_at(generated_at)
+
+    def _run(tag: str, sector_stage: str) -> dict[str, object]:
+        row = _row(
+            code="600001.SH",
+            market_regime="range",
+            sector_stage=sector_stage,
+            close=10.0,
+            ma5=9.9,
+            low=9.85,
+            ma20=9.8,
+            ma60=9.5,
+            invalidation_price=9.5,
+        )
+        result = run_minimal_v2_pipeline(
+            run_id=f"run-{tag}",
+            trade_date="2026-09-10",
+            generated_at=generated_at,
+            input_manifest_hash="sha256:" + ("1" if tag == "strong" else "2") * 64,
+            source_gate=gate,
+            output_dir=tmp_path / tag,
+            candidate_provider=lambda: build_v2_candidates_from_signal_input(
+                {"rows": [row]}, mode="close"
+            ),
+            portfolio_snapshot=portfolio,
+            budget_context=BudgetContext(
+                as_of=generated_at,
+                available_cash=Decimal("200000"),
+            ),
+            budget_policy=BudgetPolicy(
+                symbol_cap=Decimal("100000"),
+                strategy_cap=Decimal("100000"),
+                sector_cap=Decimal("100000"),
+                correlation_cap=Decimal("100000"),
+            ),
+            risk_budget=Decimal("1800"),
+        )
+        return result.bundle.to_dict()["payload"]["strategy_candidates"][0]
+
+    strong = _run("strong", "right_side_confirmed")
+    repair = _run("repair", "repair_watch")
+    assert strong["classification"] == "confirmed_entry"
+    assert repair["classification"] == "starter_only"
+    assert strong["desired_quantity"] == 1800
+    assert repair["desired_quantity"] == 600
+    assert repair["starter_position_cap"] == "planned_risk_position_third"

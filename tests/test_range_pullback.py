@@ -21,6 +21,7 @@ from panfeng.strategies.setup_evaluator import (
 
 BASE = {
     "market_regime": "range",
+    "sector_stage": "right_side_confirmed",
     "close": 26.88,
     "ma5": 26.64,
     "low": 26.52,
@@ -104,10 +105,45 @@ def test_range_pullback_keeps_sector_retreat_veto():
 
 
 def test_range_pullback_signal_when_sector_not_retreat():
-    """板块脱离退潮且判据成立时，必须能出 signal（能力真恢复）。"""
-    for stage in ("right_side_confirmed", "trend_extension", "unknown"):
+    """板块处于合法放行阶段且判据成立时，必须能出 signal（能力真恢复）。"""
+    for stage in ("right_side_confirmed", "repair_watch"):
         row = {**BASE, "sector_stage": stage}
         result = evaluate_setup(
             SetupType.RANGE_PULLBACK, row, t1_context={"sellable_quantity": 0}
         )
         assert result.status == "signal", (stage, result.reason_codes)
+
+
+def test_range_pullback_rejects_pre_launch_and_fails_closed_when_missing():
+    pre_launch = evaluate_setup(
+        SetupType.RANGE_PULLBACK,
+        {**BASE, "sector_stage": "pre_launch"},
+        t1_context={"sellable_quantity": 0},
+    )
+    assert pre_launch.status == "reject"
+    assert "condition_failed:sector_ready_for_range_pullback" in pre_launch.reason_codes
+
+    for bad in ("unavailable", "unknown"):
+        res = evaluate_setup(
+            SetupType.RANGE_PULLBACK,
+            {**BASE, "sector_stage": bad},
+            t1_context={"sellable_quantity": 0},
+        )
+        assert res.status == "watch", bad
+        assert "condition_unknown:sector_ready_for_range_pullback" in res.reason_codes
+
+    omitted = {k: v for k, v in BASE.items() if k != "sector_stage"}
+    missing = evaluate_setup(
+        SetupType.RANGE_PULLBACK, omitted, t1_context={"sellable_quantity": 0}
+    )
+    assert missing.status == "watch"
+    assert "condition_unknown:sector_ready_for_range_pullback" in missing.reason_codes
+
+
+def test_range_pullback_vetoes_sector_overheated():
+    row = {**BASE, "sector_stage": "acceleration_climax"}
+    result = evaluate_setup(
+        SetupType.RANGE_PULLBACK, row, t1_context={"sellable_quantity": 0}
+    )
+    assert result.status == "reject"
+    assert "veto:sector_overheated" in result.reason_codes

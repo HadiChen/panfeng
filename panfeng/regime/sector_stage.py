@@ -39,6 +39,12 @@ def classify_sector_stage(row: pd.Series) -> str:
         return "right_side_confirmed"
     if ma5 > ma20 and relative_strength >= 0:
         return "pre_launch"
+    # Explicit positive gate for repair_watch: only sectors holding at or above
+    # MA20 (lagging relative strength or lagging MA5) enter repair_watch.
+    # Dead-cat bounces still below MA20 (close < ma20 with ma5 > ma20 and
+    # relative_strength < 0) stay in retreat.
+    if close >= ma20:
+        return "repair_watch"
     return "retreat"
 
 

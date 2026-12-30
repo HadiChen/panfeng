@@ -277,6 +277,13 @@ export const VALUE_LABELS: Record<string, string> = {
   volume_shrinking: "量能收缩",
   sector_intraday_probe_missing: "缺板块盘中探测",
   sector_retreat: "板块退潮",
+  sector_overheated: "板块加速高潮",
+  sector_strong_for_breakout: "突破需板块强势",
+  sector_ready_for_range_pullback: "区间回踩需板块右侧或修复",
+  sector_repair_watch_starter: "板块修复观察试仓",
+  sector_repair_watch_third: "板块修复观察 1/3 试仓",
+  sector_repair_watch: "板块修复观察",
+  repairing: "修复观察",
   not_synchronized: "未同步",
   // 模拟盘撮合/账户状态
   reconciled: "已对账",
@@ -667,7 +674,7 @@ export const STAGE_EXPLANATIONS: Record<string, string> = {
 
   // ── 板块阶段 ──
   retreat:
-    "退潮（均线口径）：板块收盘价低于 MA20 且 MA5 ≤ MA20，或暂无更强信号。属于滞后指标：即使板块当天放量反弹，只要收盘还没回到 MA20 上方，仍会显示退潮。",
+    "退潮（均线口径）：板块收盘价低于 MA20（含 MA5 ≤ MA20 及相对强度为负的 MA20 下方反抽）。属于滞后指标：即使板块当天放量反弹，只要收盘还没回到 MA20 上方且未达到启动前条件，仍会显示退潮。",
   breakdown: "破位：跌破关键支撑位或失效位，原有上涨/震荡结构遭到破坏。",
   pre_launch:
     "启动前：短期均线 MA5 已上穿 MA20 且相对强度不弱，但收盘价尚未站稳 MA20，确定性弱于右侧确认。",
@@ -677,7 +684,7 @@ export const STAGE_EXPLANATIONS: Record<string, string> = {
     "加速高潮：板块偏离 MA20 过大或 RSI14 进入高位过热区间。过热不代表立刻见顶，但此时追高的性价比明显下降。",
   rotation: "轮动：市场风格在板块间快速切换，没有单一主线持续领涨。",
   repair_watch:
-    "修复观察：板块经历回调后开始企稳修复，但形态尚未完全确认，先保持观察。",
+    "修复观察：板块收盘价已站上 MA20，但相对强度或 MA5 尚未转强确认。允许贴线回踩形态以 1/3 风险预算试仓，拦截突破追涨与左侧反转。",
   unclassified:
     "未分类：当前信号未落入既定板块阶段分类，建议查看数据详情确认。",
   unavailable:

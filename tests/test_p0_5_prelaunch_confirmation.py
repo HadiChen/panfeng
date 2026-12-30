@@ -117,6 +117,7 @@ def test_trend_reclaim_sector_sync_is_required_confirmation():
         "new_low_30m": False,
         "market_context_direction": "tailwind",
         "invalidation_price": 96.0,
+        "sector_stage": "right_side_confirmed",
         "sector_sync": True,
     }
 

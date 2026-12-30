@@ -54,6 +54,11 @@ class SetupEvaluation:
         }
 
 
+# Declared veto names (e.g. ``sector_retreat``, ``sector_overheated``,
+# ``sector_repair_watch``, ``price_below_invalidation``) serve as the single
+# manifest for registry/UI display and are enforced both via boolean flags in
+# ``features`` and via explicit ``sector_stage`` / price checks in
+# ``evaluate_setup``.
 SETUP_SPECS = {
     SetupType.REVERSAL_STARTER: SetupSpec(
         SetupType.REVERSAL_STARTER,
@@ -81,7 +86,13 @@ SETUP_SPECS = {
             "macd_improve_or_divergence",
             "sector_repair_or_leader",
         ),
-        ("risk_veto", "sector_retreat", "price_below_invalidation"),
+        (
+            "risk_veto",
+            "sector_retreat",
+            "sector_repair_watch",
+            "sector_overheated",
+            "price_below_invalidation",
+        ),
     ),
     SetupType.MA_PULLBACK_CONFIRM: SetupSpec(
         SetupType.MA_PULLBACK_CONFIRM,
@@ -98,7 +109,7 @@ SETUP_SPECS = {
             "pressure",
         ),
         ("volume_price_state", "sector_sync", "macd_histogram"),
-        ("failed_reclaim", "ma20_break", "sector_retreat"),
+        ("failed_reclaim", "ma20_break", "sector_retreat", "sector_overheated"),
     ),
     SetupType.MA20_SUPPORT_RECLAIM: SetupSpec(
         SetupType.MA20_SUPPORT_RECLAIM,
@@ -114,7 +125,7 @@ SETUP_SPECS = {
             "invalidation_price",
         ),
         ("volume_price_state", "sector_sync", "macd_divergence_state"),
-        ("ma20_break", "sector_retreat"),
+        ("ma20_break", "sector_retreat", "sector_overheated"),
     ),
     SetupType.TREND_RECLAIM_VWAP: SetupSpec(
         SetupType.TREND_RECLAIM_VWAP,
@@ -131,7 +142,7 @@ SETUP_SPECS = {
             "invalidation_price",
         ),
         ("volume_ratio_5", "anchored_vwap", "sector_sync"),
-        ("vwap_failure", "sector_retreat"),
+        ("vwap_failure", "sector_retreat", "sector_overheated"),
     ),
     SetupType.BREAKOUT_FOLLOW: SetupSpec(
         SetupType.BREAKOUT_FOLLOW,
@@ -153,7 +164,7 @@ SETUP_SPECS = {
             "relative_strength_positive",
             "shallow_pullback_after_breakout",
         ),
-        ("failed_breakout", "sector_retreat", "risk_veto"),
+        ("failed_breakout", "sector_retreat", "sector_overheated", "risk_veto"),
     ),
     SetupType.RANGE_PULLBACK: SetupSpec(
         SetupType.RANGE_PULLBACK,
@@ -162,7 +173,12 @@ SETUP_SPECS = {
         # 只认 trend，正是 v1 震荡出口在 v2 丢失的根因。
         ("close", "ma5", "low", "invalidation_price"),
         (),
-        ("sector_retreat", "risk_veto", "price_below_invalidation"),
+        (
+            "sector_retreat",
+            "sector_overheated",
+            "risk_veto",
+            "price_below_invalidation",
+        ),
     ),
     SetupType.TEMPORARY_EXIT_WATCH: SetupSpec(
         SetupType.TEMPORARY_EXIT_WATCH,
@@ -196,6 +212,17 @@ SETUP_STRUCTURE_MAP: dict[str, "SetupType"] = {
     "downtrend": SetupType.WATCH_OR_REJECT,
     "breakdown": SetupType.WATCH_OR_REJECT,
 }
+
+_BUY_SETUPS: frozenset[SetupType] = frozenset(
+    {
+        SetupType.REVERSAL_STARTER,
+        SetupType.MA_PULLBACK_CONFIRM,
+        SetupType.MA20_SUPPORT_RECLAIM,
+        SetupType.TREND_RECLAIM_VWAP,
+        SetupType.BREAKOUT_FOLLOW,
+        SetupType.RANGE_PULLBACK,
+    }
+)
 
 #: Setup types that exist here but are not reachable from any structure stage.
 #: They keep their spec and evaluation semantics, but nothing routes to them,
@@ -353,6 +380,18 @@ def evaluate_setup(
     _evaluate_semantics(resolved, features, condition)
     exit_record = _temporary_exit_record(resolved, features, conditions)
     if (
+        resolved in _BUY_SETUPS
+        and features.get("sector_stage") == "acceleration_climax"
+        and "veto:sector_overheated" not in reasons
+    ):
+        reasons.append("veto:sector_overheated")
+    if (
+        resolved is SetupType.TREND_RECLAIM_VWAP
+        and features.get("sector_stage") == "retreat"
+        and "veto:sector_retreat" not in reasons
+    ):
+        reasons.append("veto:sector_retreat")
+    if (
         resolved is SetupType.REVERSAL_STARTER
         and close is not None
         and invalidation is not None
@@ -364,6 +403,12 @@ def evaluate_setup(
         and features.get("sector_stage") == "retreat"
     ):
         reasons.append("veto:sector_retreat")
+    if (
+        resolved is SetupType.REVERSAL_STARTER
+        and features.get("sector_stage") == "repair_watch"
+        and "veto:sector_repair_watch" not in reasons
+    ):
+        reasons.append("veto:sector_repair_watch")
     if resolved is SetupType.REVERSAL_STARTER:
         # 批次 39（TODO 735）：持续创新低不接刀——20 日收盘低点仍在下移**且**
         # 昨收就在该下移低点之下/持平（连续新低 regime）。与失效位破位互补：
@@ -641,7 +686,7 @@ def _evaluate_semantics(
         check("price_in_ma_cluster", cluster_ok, required=True)
         check(
             "sector_not_retreat",
-            sector != "retreat" if sector is not None else None,
+            None if _missing_sector_stage(sector) else sector != "retreat",
             required=True,
         )
         check(
@@ -831,7 +876,7 @@ def _evaluate_semantics(
         )
         check(
             "sector_not_retreat",
-            sector != "retreat" if sector is not None else None,
+            None if _missing_sector_stage(sector) else sector != "retreat",
             required=False,
         )
         # Supporting (TODO 213): none of these can substitute for a required
@@ -887,7 +932,7 @@ def _evaluate_semantics(
         )
         check(
             "sector_not_retreat",
-            sector != "retreat" if sector is not None else None,
+            None if _missing_sector_stage(sector) else sector != "retreat",
             required=True,
         )
         check(
@@ -1001,6 +1046,11 @@ def _evaluate_semantics(
             else None,
             required=True,
         )
+        check(
+            "sector_strong_for_breakout",
+            None if _missing_sector_stage(sector) else sector == "right_side_confirmed",
+            required=True,
+        )
         # Supporting (TODO 218): 成交量健康、MACD 未明显衰竭、锚定 VWAP 同向.
         # These refine the entry, they cannot rescue a failed required gate.
         reclaim_volume = _number(features.get("volume_ratio_5"))
@@ -1059,6 +1109,11 @@ def _evaluate_semantics(
             else None,
             required=True,
         )
+        check(
+            "sector_strong_for_breakout",
+            None if _missing_sector_stage(sector) else sector == "right_side_confirmed",
+            required=True,
+        )
         # Supporting (TODO 223): relative strength positive (the row carries
         # no previous-day strength, so "improving" is proxied, declared as
         # such) and the pullback after the break staying shallow.
@@ -1099,6 +1154,13 @@ def _evaluate_semantics(
             else ma5 <= close <= ma5 * 1.03,
             required=True,
         )
+        check(
+            "sector_ready_for_range_pullback",
+            None
+            if _missing_sector_stage(sector)
+            else sector in {"right_side_confirmed", "repair_watch"},
+            required=True,
+        )
     elif setup is SetupType.TEMPORARY_EXIT_WATCH:
         distance = _number(features.get("distance_ma5_pct"))
         check(
@@ -1135,5 +1197,13 @@ def _missing(value: object) -> bool:
     return (
         value is None
         or value == "unknown"
+        or (isinstance(value, str) and not value.strip())
+    )
+
+
+def _missing_sector_stage(value: object) -> bool:
+    return (
+        value is None
+        or value in {"unknown", "unavailable"}
         or (isinstance(value, str) and not value.strip())
     )

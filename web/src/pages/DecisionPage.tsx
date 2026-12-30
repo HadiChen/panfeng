@@ -739,9 +739,12 @@ export function DecisionPage() {
                       <Tooltip title={explanation}>
                         <Tag
                           color={
-                            stageStr === "retreat" || stageStr === "breakdown"
+                            stageStr === "retreat" ||
+                            stageStr === "breakdown" ||
+                            stageStr === "acceleration_climax"
                               ? "red"
                               : stageStr === "pre_launch" ||
+                                  stageStr === "repair_watch" ||
                                   stageStr === "rotation"
                                 ? "orange"
                                 : "green"
