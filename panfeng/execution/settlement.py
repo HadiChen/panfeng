@@ -27,7 +27,9 @@ open positions still carry, which needs a stop per symbol.  A stop is a
 judgement the account made when it took the position; this module has no way to
 recover it from a lot, and reading its absence as zero would quietly hand the
 next session the whole budget.  So the per-share risk at stake is an argument,
-and a held symbol without one is an error.
+and a held symbol without one is an error.  Since 2026-12-30 the caller states
+that distance as **cost minus the effective structural stop** (trailing stop
+included), so unrealised profit is not charged to the risk budget.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from panfeng.contracts import HoldingAccount
@@ -68,6 +70,7 @@ _LEDGER_TABLES = (
     "lot_consumptions",
 )
 _CENT = Decimal("0.01")
+_RISK_MONEY_QUANTUM = Decimal("0.000001")
 
 
 class SettlementError(RuntimeError):
@@ -326,6 +329,7 @@ def _restated_account(
         market_value += Decimal(position.total_quantity) * price
         used_risk += Decimal(position.total_quantity) * distance
 
+    used_risk = used_risk.quantize(_RISK_MONEY_QUANTUM, rounding=ROUND_HALF_UP)
     total_equity = portfolio.cash_balance + market_value
     # 2026-12-25 风险口径：每次结算按最新权益重定两层预算并滚动峰值权益。
     # 单笔 = 权益×1%、总帽 = 权益×3% 独立于单笔；峰值只升不降（回撤熔断基准）。

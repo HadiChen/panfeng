@@ -500,15 +500,15 @@ def test_a_position_below_its_stated_stop_is_a_warning_and_zero_risk(tmp_path):
             policy=_policy(),
             max_positions=3,
             now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
-            # The thesis died above the market: the profile says the stop is
-            # 12.0 while the mark is 11.0.
+            # The thesis died above the cost basis: the profile says the stop
+            # is 12.0 while the fill cost is 10.31030.
             position_profiles={SYMBOL: {"planned_invalidation": "12.0"}},
         )
         assert result.fills == []
         assert any(
-            "at/below its invalidation" in warning for warning in result.warnings
+            "at/below its effective stop" in warning for warning in result.warnings
         )
-        # Risk at-or-below the stop is already lost, not reserved: the budget
+        # Cost at-or-below the stop is already lost, not reserved: the budget
         # reads zero, and the warning above is what keeps that honest.
         assert result.receipt is not None
         assert result.receipt.used_risk_budget == Decimal("0")
@@ -598,10 +598,11 @@ def test_a_position_profile_supplies_the_held_symbols_stop(tmp_path):
         )
         assert result.fills == []
         assert result.receipt is not None
-        # The stop distance is restated every round at the current mark:
-        # 500 * (11.00 - 9.5) = 750 on day 2.  The round does not inherit
-        # day 1's number (500 * (10.80 - 9.5) = 650); it recomputes it.
-        assert result.receipt.used_risk_budget == Decimal("750.00")
+        # The capital at risk is anchored to cost, not to the day's mark:
+        # 500 * (10.31030 - 9.5) = 405.15 on both days.  A rising mark is
+        # unrealised profit, not risk already taken, so day 2 must not inflate
+        # the number (it used to restate to 500 * (11.00 - 9.5) = 750).
+        assert result.receipt.used_risk_budget == Decimal("405.15")
         assert result.reconciliation.consistent
 
 
@@ -1405,3 +1406,564 @@ def test_probe_drift_skips_historical_forward_close_without_raw_close(tmp_path):
         "probe drift skipped" in warning and SYMBOL in warning
         for warning in result.warnings
     )
+
+
+def test_a_raised_structural_stop_releases_capital_at_risk(tmp_path):
+    """2026-12-30 口径：止损上移后，成本线以上的移动止损释放本金在险。
+
+    day1 以 10.31030 成交 500 股、失效位 9.5 → 本金在险 405.15；随后结构止损
+    上移到 10.5（高于成本 10.31030）→ 本金在险归零，且不随市价重估。
+    """
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.80",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        first = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x")},
+            previous_close=(PREV_DAY, _report(f"{PREV_DAY}-close-x", _plan())),
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        assert len(first.fills) == 1
+        assert first.receipt is not None
+        assert first.receipt.used_risk_budget == Decimal("405.15")
+        role_row = store.connection.execute(
+            "SELECT DISTINCT role FROM position_lots WHERE account_id = ?", [PAPER]
+        ).fetchone()
+        assert role_row is not None
+        role = role_row[0]
+        next_day = "2026-10-21"
+        _insert_bars(
+            store,
+            trade_date=next_day,
+            open_="10.9",
+            close="11.0",
+            ingested_at=f"{next_day}T17:31:00",
+        )
+        store.connection.execute(
+            """INSERT INTO stop_policy_adjustments
+               (adjustment_id, account_id, symbol, position_role, stop_policy_id,
+                field, previous_value, new_value, reason, adjusted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                "adj-1",
+                PAPER,
+                SYMBOL,
+                role,
+                f"heartbeat:{DAY}:{SYMBOL}",
+                "structural_stop",
+                "9.5",
+                "10.5",
+                "trailing_stop_raise:ma20 (trade_date=2026-10-20)",
+                datetime(2026, 10, 20, 18, 0, tzinfo=BEIJING),
+            ],
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=TradingCalendar(
+                {PREV_DAY: ("close",), DAY: ("close",), next_day: ("preopen", "close")}
+            ),
+            trade_date=next_day,
+            reports={"preopen": _report(f"{next_day}-preopen-x")},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+        assert result.fills == []
+        assert result.receipt is not None
+        # 10.5 > 成本 10.31030：本金在险为 0，止损上移真正释放了额度。
+        assert result.receipt.used_risk_budget == Decimal("0")
+        # 盈利上移锁利属正常状态，不得再刷 "at/below its effective stop" 告警。
+        assert not any(
+            "at/below its effective stop" in warning for warning in result.warnings
+        )
+
+
+def test_add_fill_on_held_position_does_not_overwrite_existing_lot_risk(tmp_path):
+    """加仓时老仓与新仓各自按本 lot 风险计，不得用新买单覆盖整仓。"""
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.80",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        first = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x")},
+            previous_close=(PREV_DAY, _report(f"{PREV_DAY}-close-x", _plan())),
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        assert len(first.fills) == 1
+        role_row = store.connection.execute(
+            "SELECT DISTINCT role FROM position_lots WHERE account_id = ?", [PAPER]
+        ).fetchone()
+        assert role_row is not None
+        role = role_row[0]
+        next_day = "2026-10-21"
+        _insert_bars(
+            store,
+            trade_date=next_day,
+            open_="12.00",
+            close="12.00",
+            ingested_at=f"{next_day}T17:31:00",
+        )
+        store.connection.execute(
+            """INSERT INTO stop_policy_adjustments
+               (adjustment_id, account_id, symbol, position_role, stop_policy_id,
+                field, previous_value, new_value, reason, adjusted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                "adj-add-1",
+                PAPER,
+                SYMBOL,
+                role,
+                f"heartbeat:{DAY}:{SYMBOL}",
+                "structural_stop",
+                "9.5",
+                "10.5",
+                "trailing_stop_raise:ma20",
+                datetime(2026, 10, 20, 18, 0, tzinfo=BEIJING),
+            ],
+        )
+        add_plan = {
+            "symbol": SYMBOL,
+            "plan": {
+                "action_type": "add",
+                "order_side": "buy",
+                "executable": True,
+                "size": 300,
+                "entry_band": [11.5, 12.5],
+                "invalidation": 11.0,
+                "trigger_price": 12.0,
+                "sellable_quantity": 500,
+                "reason_codes": [],
+            },
+        }
+        add_report = _report(f"{next_day}-preopen-add", add_plan)
+        add_report["account_constraints"]["cash_available"] = str(
+            Decimal("100000") + first.fills[0].cash_impact
+        )
+        add_report["account_constraints"]["budget_decisions"] = [_budget(SYMBOL, 300)]
+        result = run_paper_round(
+            store=store,
+            calendar=TradingCalendar(
+                {PREV_DAY: ("close",), DAY: ("close",), next_day: ("preopen", "close")}
+            ),
+            trade_date=next_day,
+            reports={"preopen": add_report},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+        assert len(result.fills) == 1
+        assert result.receipt is not None
+        # 老仓 500 股（止损 10.5 > 成本 10.31030）在险 0；
+        # 新加仓 300 股（成交价 12.012，失效位 11.0）在险 300 * 1.012 = 303.60。
+        assert result.receipt.used_risk_budget == Decimal("303.60")
+        assert not any(
+            "at/below its effective stop" in warning for warning in result.warnings
+        )
+
+
+def test_partial_sell_uses_post_fifo_remaining_lot_cost(tmp_path):
+    """部分卖出当日按 FIFO 消耗后的剩余 lot 成本计在险，不用卖出前均价。"""
+
+    day3 = "2026-10-21"
+    cal = TradingCalendar(
+        {
+            PREV_DAY: ("preopen", "intraday", "close"),
+            DAY: ("preopen", "intraday", "close"),
+            day3: ("preopen", "intraday", "close"),
+        }
+    )
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        payload = {
+            "account": {
+                "account_id": PAPER,
+                "starting_cash": "100000",
+                "cash_available": "88990",
+                "cash_reserved": "10000",
+                "total_equity": "100990",
+                "risk_budget": "2000",
+                "used_risk_budget": "0",
+                "snapshot_at": f"{DAY}T15:30:00+08:00",
+                "version": 1,
+                "reconciliation_status": "reconciled",
+            },
+            "transactions": [
+                {
+                    "transaction_id": "tx-lot-1",
+                    "symbol": SYMBOL,
+                    "side": "buy",
+                    "quantity": 500,
+                    "price": "10.00",
+                    "fee": "5",
+                    "executed_at": f"{PREV_DAY}T14:57:00+08:00",
+                    "role": "trading_position",
+                    "strategy_id": "ma5_pullback_right_side",
+                    "reconciliation_source": "paper_simulation",
+                    "holding_horizon": "swing_position",
+                },
+                {
+                    "transaction_id": "tx-lot-2",
+                    "symbol": SYMBOL,
+                    "side": "buy",
+                    "quantity": 500,
+                    "price": "12.00",
+                    "fee": "5",
+                    "executed_at": f"{DAY}T14:57:00+08:00",
+                    "role": "trading_position",
+                    "strategy_id": "ma5_pullback_right_side",
+                    "reconciliation_source": "paper_simulation",
+                    "holding_horizon": "swing_position",
+                },
+            ],
+        }
+        PortfolioRepository(store).save(import_account_snapshot(payload, calendar=cal))
+        _insert_bars(
+            store,
+            trade_date=day3,
+            open_="12.00",
+            close="12.00",
+            ingested_at=f"{day3}T17:31:00",
+        )
+        sell_plan = {
+            "symbol": SYMBOL,
+            "plan": {
+                "action_type": "reduce",
+                "order_side": "sell",
+                "executable": True,
+                "size": 500,
+                "entry_band": [11.5, 12.5],
+                "invalidation": 9.5,
+                "trigger_price": 12.0,
+                "sellable_quantity": 1000,
+                "reason_codes": [],
+            },
+        }
+        sell_report = _report(f"{day3}-preopen-sell", sell_plan)
+        sell_report["account_constraints"]["cash_available"] = "88990"
+        result = run_paper_round(
+            store=store,
+            calendar=cal,
+            trade_date=day3,
+            reports={"preopen": sell_report},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+        assert len(result.fills) == 1
+        assert result.receipt is not None
+        # FIFO 卖掉 10.00 的 lot-1，剩 500 股 12.00 的 lot-2；
+        # 500 * (12.00 - 9.5) = 1250.00（而非卖出前均价 11.00 算出的 750.00）。
+        assert result.receipt.used_risk_budget == Decimal("1250.00")
+
+
+def test_mixed_role_trailing_stop_does_not_reduce_core_lot_risk(tmp_path):
+    """混仓时机动仓的移动止损不得覆盖核心仓的失效位。"""
+
+    day3 = "2026-10-21"
+    cal = TradingCalendar(
+        {
+            PREV_DAY: ("preopen", "intraday", "close"),
+            DAY: ("preopen", "intraday", "close"),
+            day3: ("preopen", "intraday", "close"),
+        }
+    )
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        payload = {
+            "account": {
+                "account_id": PAPER,
+                "starting_cash": "100000",
+                "cash_available": "89990",
+                "cash_reserved": "10000",
+                "total_equity": "99990",
+                "risk_budget": "2000",
+                "used_risk_budget": "0",
+                "snapshot_at": f"{DAY}T15:30:00+08:00",
+                "version": 1,
+                "reconciliation_status": "reconciled",
+            },
+            "transactions": [
+                {
+                    "transaction_id": "tx-core",
+                    "symbol": SYMBOL,
+                    "side": "buy",
+                    "quantity": 500,
+                    "price": "10.00",
+                    "fee": "5",
+                    "executed_at": f"{PREV_DAY}T14:57:00+08:00",
+                    "role": "core_position",
+                    "strategy_id": "cycle_allocation",
+                    "reconciliation_source": "paper_simulation",
+                    "holding_horizon": "cycle_position",
+                },
+                {
+                    "transaction_id": "tx-trade",
+                    "symbol": SYMBOL,
+                    "side": "buy",
+                    "quantity": 500,
+                    "price": "10.00",
+                    "fee": "5",
+                    "executed_at": f"{DAY}T14:57:00+08:00",
+                    "role": "trading_position",
+                    "strategy_id": "ma5_pullback_right_side",
+                    "reconciliation_source": "paper_simulation",
+                    "holding_horizon": "swing_position",
+                },
+            ],
+        }
+        PortfolioRepository(store).save(import_account_snapshot(payload, calendar=cal))
+        _insert_bars(
+            store,
+            trade_date=day3,
+            open_="11.00",
+            close="11.00",
+            ingested_at=f"{day3}T17:31:00",
+        )
+        store.connection.execute(
+            """INSERT INTO stop_policy_adjustments
+               (adjustment_id, account_id, symbol, position_role, stop_policy_id,
+                field, previous_value, new_value, reason, adjusted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                "adj-trade-only",
+                PAPER,
+                SYMBOL,
+                "trading_position",
+                f"heartbeat:{DAY}:{SYMBOL}",
+                "structural_stop",
+                "9.5",
+                "10.5",
+                "trailing_stop_raise:ma20",
+                datetime(2026, 10, 20, 18, 0, tzinfo=BEIJING),
+            ],
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=cal,
+            trade_date=day3,
+            reports={"preopen": _report(f"{day3}-preopen-x")},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+        assert result.fills == []
+        assert result.receipt is not None
+        # 核心仓 500 * (10.00 - 9.5) = 250.00；机动仓 0。
+        assert result.receipt.used_risk_budget == Decimal("250.00")
+        assert not any(
+            "at/below its effective stop" in warning for warning in result.warnings
+        )
+
+
+def test_future_stop_adjustment_does_not_leak_into_earlier_round(tmp_path):
+    """历史回放不得读取 now 之后才上移过的止损记录。"""
+
+    from panfeng.stop.persistence import latest_policy_lines
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.80",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        first = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x")},
+            previous_close=(PREV_DAY, _report(f"{PREV_DAY}-close-x", _plan())),
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        assert len(first.fills) == 1
+        role_row = store.connection.execute(
+            "SELECT DISTINCT role FROM position_lots WHERE account_id = ?", [PAPER]
+        ).fetchone()
+        assert role_row is not None
+        role = role_row[0]
+        next_day = "2026-10-21"
+        _insert_bars(
+            store,
+            trade_date=next_day,
+            open_="10.9",
+            close="11.0",
+            ingested_at=f"{next_day}T17:31:00",
+        )
+        store.connection.execute(
+            """INSERT INTO stop_policy_adjustments
+               (adjustment_id, account_id, symbol, position_role, stop_policy_id,
+                field, previous_value, new_value, reason, adjusted_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [
+                "adj-future",
+                PAPER,
+                SYMBOL,
+                role,
+                "heartbeat:2026-10-25:" + SYMBOL,
+                "structural_stop",
+                "9.5",
+                "10.5",
+                "trailing_stop_raise:ma20",
+                datetime(2026, 10, 25, 18, 0, tzinfo=BEIJING),
+            ],
+        )
+        cutoff = datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING)
+        assert (
+            latest_policy_lines(
+                store.connection,
+                account_id=PAPER,
+                symbol=SYMBOL,
+                position_role=role,
+                since=datetime(2026, 10, 20, 0, 0, tzinfo=BEIJING),
+                until=cutoff,
+            )
+            == {}
+        )
+        assert latest_policy_lines(
+            store.connection,
+            account_id=PAPER,
+            symbol=SYMBOL,
+            position_role=role,
+            since=datetime(2026, 10, 20, 0, 0, tzinfo=BEIJING),
+            until=datetime(2026, 10, 26, 0, 0, tzinfo=BEIJING),
+        ) == {"structural_stop": Decimal("10.5")}
+
+        result = run_paper_round(
+            store=store,
+            calendar=TradingCalendar(
+                {PREV_DAY: ("close",), DAY: ("close",), next_day: ("preopen", "close")}
+            ),
+            trade_date=next_day,
+            reports={"preopen": _report(f"{next_day}-preopen-x")},
+            previous_close=None,
+            policy=_policy(),
+            max_positions=3,
+            now=cutoff,
+            position_profiles={SYMBOL: {"planned_invalidation": "9.5"}},
+        )
+        assert result.receipt is not None
+        assert result.receipt.used_risk_budget == Decimal("405.15")
+
+
+def test_blank_planned_invalidation_does_not_crash_with_invalid_operation(tmp_path):
+    """空字符串失效位按缺失处理，由结算层报 SettlementError 而非 InvalidOperation。"""
+
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.80",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x")},
+            previous_close=(PREV_DAY, _report(f"{PREV_DAY}-close-x", _plan())),
+            policy=_policy(),
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        next_day = "2026-10-21"
+        _insert_bars(
+            store,
+            trade_date=next_day,
+            open_="10.9",
+            close="11.0",
+            ingested_at=f"{next_day}T17:31:00",
+        )
+        with pytest.raises(SettlementError, match="risk-per-share"):
+            run_paper_round(
+                store=store,
+                calendar=TradingCalendar(
+                    {
+                        PREV_DAY: ("close",),
+                        DAY: ("close",),
+                        next_day: ("preopen", "close"),
+                    }
+                ),
+                trade_date=next_day,
+                reports={"preopen": _report(f"{next_day}-preopen-x")},
+                previous_close=None,
+                policy=_policy(),
+                max_positions=3,
+                now=datetime(2026, 10, 21, 17, 35, tzinfo=BEIJING),
+                position_profiles={SYMBOL: {"planned_invalidation": ""}},
+            )
+
+
+def test_run_paper_round_accepts_ratio_policy_and_scales_it(tmp_path):
+    """比例口径的 BudgetPolicy 传入 run_paper_round 时按账户权益自动缩放。"""
+
+    from panfeng.portfolio.resolution import _parse_policy
+
+    ratio_policy = _parse_policy(
+        {
+            "symbol_cap_ratio": "0.20",
+            "strategy_cap_ratio": "0.80",
+            "sector_cap_ratio": "0.40",
+            "correlation_cap_ratio": "0.20",
+            "hard_risk_cash_reserve": "10000",
+            "buy_fee_rate": "0.00026",
+            "buy_fee_minimum": "5",
+            "sell_fee_rate": "0.0005",
+            "slippage_rate": "0.001",
+        }
+    )
+    assert ratio_policy.requires_equity_scaling is True
+    with DuckDBStore(tmp_path / "p.duckdb") as store:
+        _bootstrap(store)
+        _insert_bars(
+            store,
+            trade_date=DAY,
+            open_="10.30",
+            close="10.80",
+            ingested_at="2026-10-20T17:31:00",
+        )
+        result = run_paper_round(
+            store=store,
+            calendar=_calendar(),
+            trade_date=DAY,
+            reports={"preopen": _report(f"{DAY}-preopen-x")},
+            previous_close=(PREV_DAY, _report(f"{PREV_DAY}-close-x", _plan())),
+            policy=ratio_policy,
+            max_positions=3,
+            now=datetime(2026, 10, 20, 17, 35, tzinfo=BEIJING),
+        )
+        assert len(result.fills) == 1
+        assert result.reconciliation.consistent

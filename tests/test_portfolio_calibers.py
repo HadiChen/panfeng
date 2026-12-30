@@ -2,8 +2,8 @@
 
 - 费用估算进入预算与仓位层（BudgetPolicy 费率表，账本 cost_basis 维持不含费
   的成交均价口径，两个口径各自声明不混同）；默认 0 时与旧行为逐字节一致。
-- correlation_id 显式分组优先、板块指数兜底、unknown 收尾，敞口聚合与候选
-  请求侧同链——correlation_cap 不再是单票上限的镜像。
+- correlation_id 只取显式分组（2026-12-30 取消板块指数兜底），敞口聚合与候选
+  请求侧同链——correlation_cap 不再与 sector_cap 落在同一个桶上重复设限。
 - 流动性参与率上限（近 5 日均量 × 参与率）喂给 T 交易的 max_liquidity_shares。
 """
 
@@ -189,10 +189,10 @@ def test_zero_fee_policy_is_byte_stable_with_bare_price():
 def test_policy_parser_validates_rates():
     parsed = _parse_policy(
         {
-            "symbol_cap": "100000",
-            "strategy_cap": "100000",
-            "sector_cap": "100000",
-            "correlation_cap": "100000",
+            "symbol_cap_ratio": "0.20",
+            "strategy_cap_ratio": "0.80",
+            "sector_cap_ratio": "0.40",
+            "correlation_cap_ratio": "0.20",
             "buy_fee_rate": "0.00025",
             "buy_fee_minimum": "5",
             "sell_fee_rate": "0.0008",
@@ -201,13 +201,14 @@ def test_policy_parser_validates_rates():
     )
     assert parsed.buy_fee_rate == Decimal("0.00025")
     assert parsed.liquidity_participation_rate == Decimal("0.10")
+    assert parsed.strategy_cap_ratio == Decimal("0.80")
     with pytest.raises(ValueError, match="below 1"):
         _parse_policy(
             {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
                 "buy_fee_rate": "1.5",
             }
         )
@@ -252,13 +253,12 @@ def _binding(
     )
 
 
-def test_correlation_bucket_group_then_sector_then_unknown():
+def test_correlation_bucket_only_from_explicit_groups():
     binding = _binding(correlation_by_symbol={"600000.SH": "megabank_pair"})
     assert binding.correlation_bucket("600000.SH") == "megabank_pair"
-    # 未显式分组 → 板块指数兜底。
-    assert binding.correlation_bucket("300499.SZ") == "gem_index"
-    # 未映射 → unknown。
-    assert binding.correlation_bucket("000001.SZ") == "unknown"
+    # 未显式分组 → 无相关性桶（2026-12-30：取消板块指数兜底，避免与板块帽同源）。
+    assert binding.correlation_bucket("300499.SZ") is None
+    assert binding.correlation_bucket("000001.SZ") is None
 
 
 def test_correlation_groups_parse_and_reject_duplicates():
@@ -315,13 +315,14 @@ def test_exposures_aggregate_by_correlation_bucket_not_symbol_mirror():
     )
     assert buckets["correlation_exposure"] == {
         "megabank_pair": Decimal("1000"),
-        "gem_index": Decimal("4000"),
     }
-    # 不再是 symbol 敞口的镜像。
+    # 不在显式分组里的持仓不进相关性桶（2026-12-30 取消板块兜底）；
+    # 也不再是 symbol 敞口的镜像。
+    assert "300499.SZ" not in buckets["correlation_exposure"]
     assert buckets["correlation_exposure"] != buckets["symbol_exposure"]
 
 
-def test_candidate_correlation_id_follows_group_then_sector():
+def test_candidate_correlation_id_follows_declared_groups_only():
     from panfeng.automation.v2_pipeline import build_v2_candidates_from_signal_input
 
     def _row():
@@ -356,7 +357,7 @@ def test_candidate_correlation_id_follows_group_then_sector():
         {"rows": [_row()]},
         sector_by_symbol={"000426.SZ": "tech_index"},
     )
-    assert sector_only[0]["correlation_id"] == "tech_index"
+    assert "correlation_id" not in sector_only[0]
 
     unmapped = build_v2_candidates_from_signal_input({"rows": [_row()]})
     assert "correlation_id" not in unmapped[0]

@@ -31,10 +31,10 @@ LOCAL_YAML = """
 portfolio:
   account_id: paper-account-001
   budget_policy:
-    symbol_cap: "20000"
-    strategy_cap: "40000"
-    sector_cap: "40000"
-    correlation_cap: "20000"
+    symbol_cap_ratio: "0.20"
+    strategy_cap_ratio: "0.80"
+    sector_cap_ratio: "0.40"
+    correlation_cap_ratio: "0.20"
     hard_risk_cash_reserve: "10000"
   max_staleness_sessions: 60
 """
@@ -57,7 +57,8 @@ def test_local_override_binds_the_account(tmp_path: Path) -> None:
 
     assert config.portfolio is not None
     assert config.portfolio.account_id == "paper-account-001"
-    assert config.portfolio.budget_policy.symbol_cap == Decimal("20000")
+    assert config.portfolio.budget_policy.symbol_cap_ratio == Decimal("0.20")
+    assert config.portfolio.budget_policy.strategy_cap_ratio == Decimal("0.80")
     assert config.portfolio.budget_policy.hard_risk_cash_reserve == Decimal("10000")
     assert config.portfolio.max_staleness_sessions == 60
 

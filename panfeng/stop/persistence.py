@@ -219,20 +219,26 @@ def latest_policy_lines(
     symbol: str,
     position_role: str,
     since: datetime | None = None,
+    until: datetime | None = None,
 ) -> dict[str, Decimal]:
     """Return active raised stop lines within the current open-lot lifecycle.
 
     For ``structural_stop``, returns the maximum recorded value (monotonic
     up-only invariant).  For ``warning_price`` and ``disaster_stop``, returns
-    the latest recorded value within ``[since, inf)``.
+    the latest recorded value within ``[since, until]`` (open on omitted bounds).
     """
     if since is not None and (since.tzinfo is None or since.utcoffset() is None):
         raise ValueError("since must be timezone-aware")
+    if until is not None and (until.tzinfo is None or until.utcoffset() is None):
+        raise ValueError("until must be timezone-aware")
     params: list[Any] = [account_id, symbol, position_role]
     where = "WHERE account_id = ? AND symbol = ? AND position_role = ?"
     if since is not None:
         where += " AND adjusted_at >= ?"
         params.append(since)
+    if until is not None:
+        where += " AND adjusted_at <= ?"
+        params.append(until)
     rows = connection.execute(
         f"""SELECT field, new_value
             FROM {_ADJUSTMENTS_TABLE}

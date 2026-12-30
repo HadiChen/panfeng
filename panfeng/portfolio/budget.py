@@ -1,5 +1,5 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, ROUND_HALF_UP
 from panfeng.contracts import ActionPlan, ActionType
 from .ledger import Position
@@ -7,9 +7,14 @@ from .ledger import Position
 # 2026-12-25 账户风险口径（老大拍板方案）：
 #   * 单笔风险预算 = 权益 × 1%（试仓再 ÷3，仍由 sizing 层 `_size_candidate` 执行）；
 #   * 总在场风险帽 = 权益 × 3%，独立于单笔——已用风险超过帽只禁止新开仓，
-#     不会把事实中的 used_risk_budget 判为非法（市值上涨会自然抬高在险额）；
+#     不会把事实中的 used_risk_budget 判为非法；
 #   * 个股结构止损距离上限 = 成本 × 10%，超过的候选拒绝开仓（不截断止损）；
 #   * 回撤熔断 = 权益从峰值回落 10%（可选开启，见 PortfolioBinding）。
+# 2026-12-30 修订：在场风险改按「本金在险」计——Σ 股数 × (持仓成本 − 当前有效
+# 结构止损)，止损线上移即释放占用；原「现价 − 原始失效位」口径把浮盈计入在险，
+# 权益每涨 1 元占用涨 1 元而帽只涨 0.03 元，赢一笔就把总帽吃穿，已废除。
+# 敞口帽（单票/策略/板块/相关性）自 2026-12-30 起按总权益比例逐日派生，不再是
+# 写死的绝对金额（见 BudgetPolicy.scaled_to_equity 与 resolution._parse_policy）。
 SINGLE_TRADE_RISK_RATIO = Decimal("0.01")
 TOTAL_RISK_RATIO = Decimal("0.03")
 MAX_STOP_DISTANCE_RATIO = Decimal("0.10")
@@ -110,6 +115,74 @@ class BudgetPolicy:
     # 流动性参与率上限（如 0.10 = 单笔不超过近 5 日均量的 10%），
     # 由 T 交易计划经 max_liquidity_shares 消费；0 = 不设流动性上限。
     liquidity_participation_rate: Decimal = Decimal("0")
+    # 2026-12-30：敞口帽改按总权益比例配置（0~1）。四个比例同时给出时，
+    # 绝对金额由 scaled_to_equity(总权益) 在每次决策前派生——权益涨，帽子跟着涨；
+    # 为 None 表示调用方直接给了上面四个绝对金额（测试/无绑定路径），行为不变。
+    symbol_cap_ratio: Decimal | None = None
+    strategy_cap_ratio: Decimal | None = None
+    sector_cap_ratio: Decimal | None = None
+    correlation_cap_ratio: Decimal | None = None
+    # 记录比例帽已按哪个总权益缩放（None = 尚未缩放）。比例配置若未缩放直接
+    # 进预算层，propose_budget 会显式报错，而不是靠 0 占位静默全拒。
+    equity_scaled_from: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        ratios = (
+            self.symbol_cap_ratio,
+            self.strategy_cap_ratio,
+            self.sector_cap_ratio,
+            self.correlation_cap_ratio,
+        )
+        if any(ratio is not None for ratio in ratios):
+            if any(ratio is None for ratio in ratios):
+                raise ValueError("exposure cap ratios must be configured together")
+            for ratio in ratios:
+                if (
+                    isinstance(ratio, bool)
+                    or not isinstance(ratio, Decimal)
+                    or not ratio.is_finite()
+                    or ratio <= 0
+                    or ratio > 1
+                ):
+                    raise ValueError(
+                        "exposure cap ratios must be finite Decimals in (0, 1]"
+                    )
+        if self.equity_scaled_from is not None and (
+            isinstance(self.equity_scaled_from, bool)
+            or not isinstance(self.equity_scaled_from, Decimal)
+            or not self.equity_scaled_from.is_finite()
+            or self.equity_scaled_from < 0
+        ):
+            raise ValueError("equity_scaled_from must be a finite non-negative Decimal")
+
+    @property
+    def requires_equity_scaling(self) -> bool:
+        """比例口径且尚未按当日总权益派生绝对帽。"""
+
+        return self.symbol_cap_ratio is not None and self.equity_scaled_from is None
+
+    def scaled_to_equity(self, total_equity: Decimal) -> BudgetPolicy:
+        """把比例口径的敞口帽换算成当日绝对金额（与 1%/3% 风险帽同一基数：总权益）。"""
+
+        if self.symbol_cap_ratio is None:
+            return self
+        if isinstance(total_equity, bool) or not isinstance(total_equity, Decimal):
+            raise ValueError("total_equity must be a Decimal")
+        if not total_equity.is_finite() or total_equity < 0:
+            raise ValueError("total_equity must be a finite non-negative Decimal")
+        quantum = Decimal("0.01")
+
+        def cap(ratio: Decimal) -> Decimal:
+            return (total_equity * ratio).quantize(quantum, rounding=ROUND_HALF_UP)
+
+        return replace(
+            self,
+            symbol_cap=cap(self.symbol_cap_ratio),  # type: ignore[arg-type]
+            strategy_cap=cap(self.strategy_cap_ratio),  # type: ignore[arg-type]
+            sector_cap=cap(self.sector_cap_ratio),  # type: ignore[arg-type]
+            correlation_cap=cap(self.correlation_cap_ratio),  # type: ignore[arg-type]
+            equity_scaled_from=total_equity,
+        )
 
 
 def buy_fee(notional: Decimal, policy: BudgetPolicy) -> Decimal:
@@ -135,7 +208,7 @@ def buy_cost(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
 def sell_proceeds(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
     """卖出净现金回款：成交额 − 费用 − 滑点（与 t1 卖腿同口径）。
 
-    敞口增量仍按成交额（成本代理口径不变）。
+    敞口增量按现价成交额滚动（与市值敞口口径对齐）。
     """
 
     notional = price * quantity
@@ -161,7 +234,7 @@ class BudgetRequest:
     role: str
     strategy_id: str
     sector_id: str
-    correlation_id: str
+    correlation_id: str | None
     has_fresh_setup: bool
     core_maintenance: bool = False
     position: Position | None = None
@@ -196,9 +269,11 @@ class BudgetDecision:
 # ``correlation`` is not named in the document's ladder, but §三 of the same
 # document forbids configuring the same risk source twice at the portfolio
 # level, which is a portfolio-level question.  It therefore sits directly under
-# market risk, above the sector level.  ``correlation_id`` currently falls back
-# to the symbol, so this cap behaves as a second single-name ceiling; when a
-# real correlation source lands, it is already in the right place.
+# market risk, above the sector level.  Since 2026-12-30 the cap applies only
+# to symbols carrying an **explicitly declared** ``correlation_groups`` bucket:
+# the old "sector index fallback" made correlation a duplicate of the sector
+# cap (20% silently overrode 40%), so a request without a bucket skips the rung
+# (the headroom is None, exactly like an unset market-risk cap).
 _BUDGET_LADDER = ("market_risk", "correlation", "sector", "strategy", "symbol")
 
 
@@ -221,8 +296,12 @@ def _ladder_headrooms(
             if policy.market_risk_cap is None
             else policy.market_risk_cap - sum(symbol_exposure.values(), Decimal("0"))
         ),
-        "correlation": policy.correlation_cap
-        - correlation_exposure.get(request.correlation_id, Decimal("0")),
+        "correlation": (
+            None
+            if request.correlation_id is None
+            else policy.correlation_cap
+            - correlation_exposure.get(request.correlation_id, Decimal("0"))
+        ),
         "sector": policy.sector_cap
         - sector_exposure.get(request.sector_id, Decimal("0")),
         "strategy": policy.strategy_cap
@@ -251,6 +330,11 @@ def propose_budget(
         raise ValueError("available_cash must be non-negative")
     if policy.hard_risk_cash_reserve < 0:
         raise ValueError("hard_risk_cash_reserve must be non-negative")
+    if policy.requires_equity_scaling:
+        raise ValueError(
+            "ratio-based BudgetPolicy must be scaled via scaled_to_equity(total_equity) "
+            "before budgeting"
+        )
     action_type = request.action_plan.action_type
     if action_type in {
         ActionType.HOLD,
@@ -329,7 +413,7 @@ def propose_budget(
             proposed,
             "sellable_quantity" if sell_reasons else None,
             sell_reasons,
-            # 净回款（扣卖出费用）；敞口增量保持成交额——敞口是成本代理口径。
+            # 净回款（扣卖出费用）；敞口增量按现价成交额滚动（与市值敞口口径对齐）。
             cash_delta=sell_proceeds(proposed, request.price, policy),
             exposure_delta=-notional,
         )
@@ -429,11 +513,12 @@ def allocate_budget(
                 Decimal("0"),
                 sector_exposure.get(request.sector_id, Decimal("0")) + exposure_delta,
             )
-            correlation_exposure[request.correlation_id] = max(
-                Decimal("0"),
-                correlation_exposure.get(request.correlation_id, Decimal("0"))
-                + exposure_delta,
-            )
+            if request.correlation_id is not None:
+                correlation_exposure[request.correlation_id] = max(
+                    Decimal("0"),
+                    correlation_exposure.get(request.correlation_id, Decimal("0"))
+                    + exposure_delta,
+                )
     return tuple(item for item in decisions if item is not None)
 
 

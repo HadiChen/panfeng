@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Mapping, Sequence
 
 from panfeng.data.time_context import TradingCalendar
@@ -54,6 +54,8 @@ from panfeng.execution.reconcile import (
 )
 from panfeng.execution.settlement import (
     PAPER_ACCOUNT_ID,
+    SettlementError,
+    fill_to_transaction,
     settle_into_store,
 )
 from panfeng.execution.swing_t_review import (
@@ -63,6 +65,8 @@ from panfeng.execution.swing_t_review import (
     probe_slippage_disclosure,
 )
 from panfeng.portfolio.budget import BudgetPolicy, drawdown_halted
+from panfeng.portfolio.ledger import LotLedger
+from panfeng.stop.persistence import latest_policy_lines
 from panfeng.portfolio.tradability import load_tradability
 from panfeng.storage.duckdb_store import DuckDBStore
 
@@ -440,68 +444,206 @@ def _plan_invalidation(report: Mapping[str, Any], symbol: str) -> Decimal | None
     return None
 
 
+def _parse_optional_decimal(value: object) -> Decimal | None:
+    """Parse an optional finite Decimal; blank/invalid values yield ``None``."""
+
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str) and not value.strip():
+        return None
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return parsed if parsed.is_finite() else None
+
+
+def _post_fill_positions(
+    snapshot: Any,
+    fills: Sequence[Any],
+    *,
+    calendar: TradingCalendar,
+    now: datetime,
+) -> tuple[Any, ...]:
+    """Replay history plus this round's fills to obtain post-fill lots.
+
+    Risk-per-share for partial sells (FIFO lot consumption), adds, and
+    multi-buy days must reflect the lots that actually remain after settlement.
+    If an incoming fill is invalid or executes after ``now``, fall back to
+    the pre-fill positions so ``settle_into_store`` raises its canonical
+    ``SettlementError``.
+    """
+
+    if not fills:
+        return tuple(snapshot.portfolio.positions)
+    try:
+        incoming = [fill_to_transaction(fill) for fill in fills]
+        if any(tx.executed_at > now for tx in incoming):
+            return tuple(snapshot.portfolio.positions)
+        ledger = LotLedger(
+            starting_cash=snapshot.account.starting_cash,
+            calendar=calendar,
+        )
+        ordered = sorted(
+            (*snapshot.portfolio.transactions, *incoming),
+            key=lambda item: (item.executed_at, item.transaction_id),
+        )
+        for transaction in ordered:
+            ledger.record(transaction)
+        return tuple(ledger.snapshot_at(now).positions)
+    except (SettlementError, ValueError):
+        return tuple(snapshot.portfolio.positions)
+
+
+def _effective_structural_stops(
+    connection: Any,
+    *,
+    account_id: str,
+    positions: Sequence[Any],
+    profiles: Mapping[str, Mapping[str, Any]],
+    until: datetime | None = None,
+) -> tuple[dict[str, Decimal], dict[tuple[str, str], Decimal]]:
+    """Return ``(planned_stops, effective_stops_by_role)`` for held positions.
+
+    Each ``(symbol, role)`` takes ``max(planned_invalidation, raised structural_stop)``
+    within that role's own open-lot lifecycle up to ``until``, so a tighter
+    trailing stop on ``trading_position`` never overrides a ``core_position``
+    lot on the same symbol and future adjustments never leak into replays.
+    """
+
+    row = connection.execute(
+        "SELECT 1 FROM information_schema.tables "
+        "WHERE table_name = 'stop_policy_adjustments'"
+    ).fetchone()
+    has_adjustments = row is not None
+    planned_stops: dict[str, Decimal] = {}
+    effective_stops_by_role: dict[tuple[str, str], Decimal] = {}
+    for position in positions:
+        quantity = int(getattr(position, "total_quantity", 0) or 0)
+        if quantity <= 0:
+            continue
+        planned = _parse_optional_decimal(
+            (profiles.get(position.symbol) or {}).get("planned_invalidation")
+        )
+        if planned is not None:
+            planned_stops[position.symbol] = planned
+        roles = sorted({lot.role for lot in position.lots})
+        for role in roles:
+            candidates: list[Decimal] = []
+            if planned is not None:
+                candidates.append(planned)
+            if has_adjustments:
+                role_lots = [lot for lot in position.lots if lot.role == role]
+                opened_at = min(lot.executed_at for lot in role_lots)
+                since = opened_at if opened_at.tzinfo is not None else None
+                lines = latest_policy_lines(
+                    connection,
+                    account_id=account_id,
+                    symbol=position.symbol,
+                    position_role=role,
+                    since=since,
+                    until=until,
+                )
+                structural = lines.get("structural_stop")
+                if structural is not None:
+                    candidates.append(structural)
+            if candidates:
+                effective_stops_by_role[(position.symbol, role)] = max(candidates)
+    return planned_stops, effective_stops_by_role
+
+
 def _risk_per_share(
     fills: Sequence[Any],
     *,
-    held_symbols: frozenset[str],
+    post_positions: Sequence[Any],
     reports: Mapping[str, Mapping[str, Any]],
-    marks: Mapping[str, Decimal],
-    profiles: Mapping[str, Mapping[str, Any]],
+    planned_stops: Mapping[str, Decimal],
+    effective_stops_by_role: Mapping[tuple[str, str], Decimal],
 ) -> tuple[dict[str, Decimal], list[str]]:
-    """Stop distance per held symbol, stated -- never assumed zero.
+    """Capital-at-risk per held symbol across post-fill lots, never assumed zero.
 
-    A symbol bought today takes its distance from the plan's invalidation at
-    the actual fill price, located by the fill's own report id -- two sessions
-    may carry different invalidations for one symbol, and guessing between
-    them is how a wrong stop starts looking plausible.  A symbol held from
-    before takes it from the position profile's planned invalidation against
-    today's mark.  Neither source available means the settlement itself will
-    refuse (PT-4); here a profile reading at-or-below its stop is recorded as
-    a warning and floors at zero -- the position is already past its thesis,
-    which the report must surface, not bury.
+    Every buy fill in this round must carry a stated invalidation (located by
+    the fill's own report id; ``t_buy`` may fall back to the role's existing
+    effective stop or planned invalidation).  Each newly bought lot keeps its
+    own ``lot.price - invalidation`` distance so an ADD or second same-day buy
+    never overwrites the risk of pre-existing lots.
+
+    Pre-existing lots are grouped by role and measured against that role's
+    cost minus its effective structural stop (higher of planned invalidation
+    and raised trailing stop).  A trailing stop raised above cost is a normal
+    profit lock and floors at zero without warning; a warning fires only when
+    the original ``planned_invalidation`` itself sits at/above cost.
     """
 
     risk: dict[str, Decimal] = {}
     warnings: list[str] = []
-    buy_fills = [fill for fill in fills if fill.side == "buy"]
-    for fill in buy_fills:
+    buy_fill_by_lot_id: dict[str, tuple[Any, Decimal]] = {}
+    for fill in fills:
+        if fill.side != "buy":
+            continue
         report_id = getattr(fill, "report_id", None)
         report = reports.get(report_id) if isinstance(report_id, str) else None
         invalidation = (
             _plan_invalidation(report, fill.symbol) if report is not None else None
         )
+        if invalidation is None and getattr(fill, "intent", None) == "t_buy":
+            invalidation = effective_stops_by_role.get(
+                (fill.symbol, fill.role)
+            ) or planned_stops.get(fill.symbol)
         if invalidation is None:
             raise PaperRoundError(
                 f"fill for {fill.symbol} has no plan invalidation to state its "
                 f"risk; refusing to assume a stop"
             )
-        distance = fill.price - invalidation
-        if distance <= 0:
-            warnings.append(
-                f"{fill.symbol} filled at {fill.price} at/below its invalidation "
-                f"{invalidation}; risk distance floored at zero"
-            )
-            distance = Decimal("0")
-        risk[fill.symbol] = distance
-    for symbol in sorted(held_symbols):
-        if symbol in risk:
+        buy_fill_by_lot_id[f"{fill.fill_id}:lot"] = (fill, invalidation)
+
+    for position in sorted(post_positions, key=lambda item: item.symbol):
+        total_quantity = int(getattr(position, "total_quantity", 0) or 0)
+        if total_quantity <= 0:
             continue
-        profile = profiles.get(symbol)
-        raw = (profile or {}).get("planned_invalidation")
-        if raw is None:
-            continue  # settle_fills refuses a held symbol with no stop.
-        invalidation = Decimal(str(raw))
-        mark = marks.get(symbol)
-        if mark is None:
-            continue  # settle_fills refuses a held symbol with no mark.
-        distance = mark - invalidation
-        if distance <= 0:
-            warnings.append(
-                f"{symbol} mark {mark} at/below its invalidation "
-                f"{invalidation}; risk distance floored at zero"
-            )
-            distance = Decimal("0")
-        risk[symbol] = distance
+        new_lots = []
+        existing_lots_by_role: dict[str, list[Any]] = {}
+        for lot in position.lots:
+            if lot.quantity <= 0:
+                continue
+            if lot.lot_id in buy_fill_by_lot_id:
+                new_lots.append(lot)
+            else:
+                existing_lots_by_role.setdefault(lot.role, []).append(lot)
+        total_risk = Decimal("0")
+        missing_stop = False
+        for lot in new_lots:
+            _fill, invalidation = buy_fill_by_lot_id[lot.lot_id]
+            distance = lot.price - invalidation
+            if distance <= 0:
+                warnings.append(
+                    f"{position.symbol} filled at {lot.price} at/below its invalidation "
+                    f"{invalidation}; risk distance floored at zero"
+                )
+                distance = Decimal("0")
+            total_risk += Decimal(lot.quantity) * distance
+        planned = planned_stops.get(position.symbol)
+        for role, role_lots in sorted(existing_lots_by_role.items()):
+            stop = effective_stops_by_role.get((position.symbol, role))
+            if stop is None:
+                missing_stop = True
+                break  # settle_fills refuses a held symbol with no stop.
+            role_qty = sum(lot.quantity for lot in role_lots)
+            role_cost = (
+                sum((lot.price * lot.quantity for lot in role_lots), Decimal("0"))
+                / Decimal(role_qty)
+            ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
+            distance = role_cost - stop
+            if distance <= 0:
+                if planned is not None and role_cost <= planned:
+                    warnings.append(
+                        f"{position.symbol} cost {role_cost} at/below its effective stop "
+                        f"{stop}; capital risk floored at zero"
+                    )
+                distance = Decimal("0")
+            total_risk += Decimal(role_qty) * distance
+        if not missing_stop:
+            risk[position.symbol] = total_risk / Decimal(total_quantity)
     return risk, warnings
 
 
@@ -672,6 +814,7 @@ def run_paper_round(
 
     repository = PortfolioRepository(store)
     snapshot = repository.load(PAPER_ACCOUNT_ID, calendar=calendar)
+    effective_policy = policy.scaled_to_equity(snapshot.account.total_equity)
     state = _paper_state_from_ledger(
         snapshot,
         max_positions=max_positions,
@@ -725,7 +868,7 @@ def run_paper_round(
         batch = build_paper_orders(
             entry_report,
             account=rolling,
-            policy=policy,
+            policy=effective_policy,
             trade_date=entry_date,
             session=entry_session,
             created_at=created_at,
@@ -748,7 +891,7 @@ def run_paper_round(
         batch = build_paper_orders(
             previous_report,
             account=rolling,
-            policy=policy,
+            policy=effective_policy,
             trade_date=previous_trade_date,
             session="close",
             created_at=created_at,
@@ -772,7 +915,7 @@ def run_paper_round(
         batch = build_paper_orders(
             report,
             account=rolling,
-            policy=policy,
+            policy=effective_policy,
             trade_date=trade_date,
             session=session,
             created_at=created_at,
@@ -847,7 +990,7 @@ def run_paper_round(
         matched = match_orders(
             entry_orders,
             account=running_state,
-            policy=policy,
+            policy=effective_policy,
             bars=entry_bars,
             trade_date=entry_date,
             fill_basis=FILL_BASIS_CLOSE,
@@ -871,7 +1014,7 @@ def run_paper_round(
             matched = match_orders(
                 next_open_orders,
                 account=running_state,
-                policy=policy,
+                policy=effective_policy,
                 bars=close_bars,
                 trade_date=trade_date,
                 fill_basis=FILL_BASIS_NEXT_OPEN,
@@ -901,7 +1044,7 @@ def run_paper_round(
         matched = match_orders(
             same_day_close_orders,
             account=running_state,
-            policy=policy,
+            policy=effective_policy,
             bars=fresh_bars,
             trade_date=trade_date,
             fill_basis=FILL_BASIS_CLOSE,
@@ -991,12 +1134,25 @@ def run_paper_round(
             report_id = report.get("report_id")
             if isinstance(report_id, str):
                 prior_reports[report_id] = report
+        post_positions = _post_fill_positions(
+            snapshot,
+            all_fills,
+            calendar=calendar,
+            now=now,
+        )
+        planned_stops, effective_stops_by_role = _effective_structural_stops(
+            store.connection,
+            account_id=PAPER_ACCOUNT_ID,
+            positions=post_positions,
+            profiles=position_profiles or {},
+            until=now,
+        )
         risk_per_share, risk_warnings = _risk_per_share(
             all_fills,
-            held_symbols=held_symbols,
+            post_positions=post_positions,
             reports=prior_reports,
-            marks=prices,
-            profiles=position_profiles or {},
+            planned_stops=planned_stops,
+            effective_stops_by_role=effective_stops_by_role,
         )
         warnings.extend(risk_warnings)
         receipt = settle_into_store(

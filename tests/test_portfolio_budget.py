@@ -596,3 +596,79 @@ def test_sell_cannot_create_negative_exposure_that_inflates_later_budget():
     assert decisions[0].status == "proposed"
     assert decisions[0].proposed_quantity == 100
     assert decisions[0].binding_cap in {"symbol", "strategy", "sector", "correlation"}
+
+
+def test_unscaled_ratio_policy_is_rejected_explicitly():
+    policy = BudgetPolicy(
+        symbol_cap=Decimal("0"),
+        strategy_cap=Decimal("0"),
+        sector_cap=Decimal("0"),
+        correlation_cap=Decimal("0"),
+        symbol_cap_ratio=Decimal("0.20"),
+        strategy_cap_ratio=Decimal("0.80"),
+        sector_cap_ratio=Decimal("0.40"),
+        correlation_cap_ratio=Decimal("0.20"),
+    )
+    assert policy.requires_equity_scaling is True
+    with pytest.raises(ValueError, match="scaled_to_equity"):
+        propose_budget(
+            request(desired_quantity=100, price="10"),
+            BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+            policy,
+        )
+
+
+def test_scaled_to_zero_equity_rejects_by_cap_not_unscaled_error():
+    policy = BudgetPolicy(
+        symbol_cap=Decimal("0"),
+        strategy_cap=Decimal("0"),
+        sector_cap=Decimal("0"),
+        correlation_cap=Decimal("0"),
+        symbol_cap_ratio=Decimal("0.20"),
+        strategy_cap_ratio=Decimal("0.80"),
+        sector_cap_ratio=Decimal("0.40"),
+        correlation_cap_ratio=Decimal("0.20"),
+    ).scaled_to_equity(Decimal("0"))
+    assert policy.requires_equity_scaling is False
+    decision = propose_budget(
+        request(desired_quantity=100, price="10"),
+        BudgetContext(as_of=ts(2, 15), available_cash=Decimal("10000")),
+        policy,
+    )
+    assert decision.status == "rejected"
+    assert decision.binding_cap in {"correlation", "sector", "strategy", "symbol"}
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"symbol_cap_ratio": Decimal("0.20")},
+        {
+            "symbol_cap_ratio": Decimal("0"),
+            "strategy_cap_ratio": Decimal("0.80"),
+            "sector_cap_ratio": Decimal("0.40"),
+            "correlation_cap_ratio": Decimal("0.20"),
+        },
+        {
+            "symbol_cap_ratio": Decimal("-0.10"),
+            "strategy_cap_ratio": Decimal("0.80"),
+            "sector_cap_ratio": Decimal("0.40"),
+            "correlation_cap_ratio": Decimal("0.20"),
+        },
+        {
+            "symbol_cap_ratio": Decimal("1.50"),
+            "strategy_cap_ratio": Decimal("0.80"),
+            "sector_cap_ratio": Decimal("0.40"),
+            "correlation_cap_ratio": Decimal("0.20"),
+        },
+    ],
+)
+def test_budget_policy_rejects_partial_or_out_of_range_ratios(overrides):
+    with pytest.raises(ValueError, match="exposure cap ratios"):
+        BudgetPolicy(
+            symbol_cap=Decimal("0"),
+            strategy_cap=Decimal("0"),
+            sector_cap=Decimal("0"),
+            correlation_cap=Decimal("0"),
+            **overrides,
+        )

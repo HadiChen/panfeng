@@ -473,14 +473,12 @@ def build_v2_candidates_from_signal_input(
             mapped = sector_by_symbol.get(code)
             if mapped:
                 candidate["sector_id"] = mapped
-        # 相关性桶（2026-10-12 口径决策）：显式分组优先，板块指数兜底。
-        # 与 resolution._exposures 的聚合链严格同口径——correlation_cap 据此
-        # 真实聚合，不再是单票上限的镜像；未解析出桶时不发键，请求侧回退
-        # unknown（与敞口侧未映射持仓同桶，保守共享）。
-        if isinstance(code, str):
-            bucket = (correlation_by_symbol or {}).get(code) or (
-                sector_by_symbol.get(code) if sector_by_symbol else None
-            )
+        # 相关性桶（2026-10-12 口径决策；2026-12-30 修订：取消板块兜底）。
+        # 只有显式 correlation_groups 声明过的标的才带 correlation_id 并受相关性
+        # 帽约束；其余标的该档为空，预算阶梯跳过它。与 resolution._exposures 同链
+        # ——敞口侧同样只聚合显式分组。
+        if isinstance(code, str) and correlation_by_symbol:
+            bucket = correlation_by_symbol.get(code)
             if bucket:
                 candidate["correlation_id"] = bucket
         # P2-1c (TODO.md:107): carry the canonical StrategyCandidate required
@@ -2759,6 +2757,17 @@ def _candidate_text(
     return value.strip()
 
 
+def _optional_candidate_text(candidate: Mapping[str, object], field: str) -> str | None:
+    """可选文本：缺省为 None（如未进任何显式相关性分组的标的）。"""
+
+    value = candidate.get(field)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"candidate {field} must be a non-empty string when present")
+    return value.strip()
+
+
 def _budget_request_or_decision(
     *,
     candidate: Mapping[str, object],
@@ -2813,7 +2822,7 @@ def _budget_request_or_decision(
         role=role,
         strategy_id=strategy_id,
         sector_id=_candidate_text(candidate, "sector_id", default="unknown"),
-        correlation_id=_candidate_text(candidate, "correlation_id", default="unknown"),
+        correlation_id=_optional_candidate_text(candidate, "correlation_id"),
         has_fresh_setup=candidate.get("has_fresh_setup") is True,
         core_maintenance=candidate.get("core_maintenance") is True,
         position=position,

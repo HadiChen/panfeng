@@ -10,9 +10,10 @@ bridge that turns it into ``portfolio_snapshot`` + ``budget_context`` +
 * The calendar date comes from Asia/Shanghai.  A preopen run is frequently the
   previous UTC day, so reading ``as_of.date()`` directly would hold lots locked
   for one extra session.
-* The budget baseline is gross cost (``price * quantity``), which is what the
-  ledger stores.  It is a proxy for market exposure, never a mark-to-market
-  valuation, and it deliberately excludes fees just like ``cost_basis`` does.
+* The budget exposure baseline is mark-to-market (latest local close up to the
+  decision date × quantity, 2026-12-30), falling back to lot cost (``lot.price
+  * quantity``) when a held symbol has no local bar yet, so exposure tracks the
+  same ``total_equity`` base as the ratio-derived caps.
 """
 
 from __future__ import annotations
@@ -38,7 +39,13 @@ from .ledger import LotLedger, PortfolioSnapshot
 _UNKNOWN_SECTOR = "unknown"
 _SESSIONS = ("preopen", "intraday", "close")
 _ZERO = Decimal("0")
-_REQUIRED_POLICY_KEYS = ("symbol_cap", "strategy_cap", "sector_cap", "correlation_cap")
+_REQUIRED_POLICY_KEYS = (
+    "symbol_cap_ratio",
+    "strategy_cap_ratio",
+    "sector_cap_ratio",
+    "correlation_cap_ratio",
+)
+_LEGACY_POLICY_KEYS = ("symbol_cap", "strategy_cap", "sector_cap", "correlation_cap")
 _OPTIONAL_POLICY_KEYS = (
     "hard_risk_cash_reserve",
     "buy_fee_rate",
@@ -72,6 +79,10 @@ class PortfolioBinding:
     sector_by_symbol: Mapping[str, str]
     # 相关性分组的解析结果（symbol → 组 id）。2026-10-12 口径决策：显式分组
     # 优先、板块指数兜底、unknown 收尾——correlation_cap 不再退化为第二单票上限。
+    # 2026-12-30 修订：取消板块指数兜底。兜底让 correlation_cap 与 sector_cap
+    # 落在同一个桶上（20% 永远先于 40% 生效，40% 那档成为摆设），属于同一风险源
+    # 重复配置。现在只有显式 correlation_groups 里的标的才受相关性帽约束，其余
+    # 跳过该档。
     correlation_by_symbol: Mapping[str, str] = dataclass_field(default_factory=dict)
     # How many trading sessions may pass between the snapshot and the decision
     # time before the binding refuses to ground decisions.  See the module
@@ -81,14 +92,10 @@ class PortfolioBinding:
     # 只允许卖出/止损。默认关闭（观测为主）；打开后由 paper round 对买单拒绝。
     drawdown_circuit_breaker: bool = False
 
-    def correlation_bucket(self, symbol: str) -> str:
-        """相关性桶的解析链，与敞口聚合侧（``_exposures``）严格同口径。"""
+    def correlation_bucket(self, symbol: str) -> str | None:
+        """相关性桶：只在显式 ``correlation_groups`` 声明时存在（不再按板块兜底）。"""
 
-        return (
-            self.correlation_by_symbol.get(symbol)
-            or self.sector_by_symbol.get(symbol)
-            or _UNKNOWN_SECTOR
-        )
+        return self.correlation_by_symbol.get(symbol)
 
     def __post_init__(self) -> None:
         _validate_account_id(self.account_id)
@@ -199,11 +206,28 @@ def _rate(value: object, field: str) -> Decimal:
     return amount
 
 
+def _cap_ratio(value: object, field: str) -> Decimal:
+    """敞口帽比例：占当日总权益的比例，须在 (0, 1] 内。"""
+
+    amount = _cap(value, field)
+    if amount <= 0 or amount > 1:
+        raise ValueError(
+            f"portfolio budget_policy {field} must be a ratio in (0, 1] of total equity"
+        )
+    return amount
+
+
 def _parse_policy(raw: object) -> BudgetPolicy:
     if not isinstance(raw, Mapping):
         raise ValueError("portfolio budget_policy must be a mapping")
     unknown = sorted(set(raw) - set(_REQUIRED_POLICY_KEYS) - set(_OPTIONAL_POLICY_KEYS))
     if unknown:
+        if any(key in _LEGACY_POLICY_KEYS for key in unknown):
+            raise ValueError(
+                "portfolio budget_policy exposure caps are ratios of total equity now: "
+                "use symbol_cap_ratio/strategy_cap_ratio/sector_cap_ratio/"
+                "correlation_cap_ratio (0~1) instead of absolute *_cap amounts"
+            )
         raise ValueError(
             "portfolio budget_policy has unsupported keys: " + ", ".join(unknown)
         )
@@ -212,11 +236,20 @@ def _parse_policy(raw: object) -> BudgetPolicy:
         raise ValueError(
             "portfolio budget_policy is missing keys: " + ", ".join(missing)
         )
+    # 敞口帽不再写死绝对金额：比例随 binding 携带，resolve_portfolio() 按当日
+    # 总权益调用 BudgetPolicy.scaled_to_equity() 派生绝对帽。这里的 0 是不可用
+    # 占位（未缩放的 policy 拿去预算会 fail-closed 全拒，不会半开）。
     return BudgetPolicy(
-        symbol_cap=_cap(raw["symbol_cap"], "symbol_cap"),
-        strategy_cap=_cap(raw["strategy_cap"], "strategy_cap"),
-        sector_cap=_cap(raw["sector_cap"], "sector_cap"),
-        correlation_cap=_cap(raw["correlation_cap"], "correlation_cap"),
+        symbol_cap=_ZERO,
+        strategy_cap=_ZERO,
+        sector_cap=_ZERO,
+        correlation_cap=_ZERO,
+        symbol_cap_ratio=_cap_ratio(raw["symbol_cap_ratio"], "symbol_cap_ratio"),
+        strategy_cap_ratio=_cap_ratio(raw["strategy_cap_ratio"], "strategy_cap_ratio"),
+        sector_cap_ratio=_cap_ratio(raw["sector_cap_ratio"], "sector_cap_ratio"),
+        correlation_cap_ratio=_cap_ratio(
+            raw["correlation_cap_ratio"], "correlation_cap_ratio"
+        ),
         hard_risk_cash_reserve=_cap(
             raw.get("hard_risk_cash_reserve", 0), "hard_risk_cash_reserve"
         ),
@@ -397,17 +430,76 @@ def _with_run_session(calendar: TradingCalendar, trade_date: date) -> TradingCal
     return TradingCalendar(merged)
 
 
+def _latest_market_prices(
+    connection: Any,
+    *,
+    symbols: Sequence[str],
+    up_to: date,
+) -> dict[str, Decimal]:
+    """Latest positive local close price per symbol on or before ``up_to``.
+
+    Queries both ``daily_bars`` and ``fund_daily_bars``, preferring
+    ``adjust='forward'`` over ``'none'`` on the same trade date and breaking
+    remaining ties by newest ``ingested_at``.
+    """
+
+    if not symbols:
+        return {}
+    placeholders = ", ".join("?" for _ in symbols)
+    rows = connection.execute(
+        f"""
+        SELECT thscode, close
+        FROM (
+          SELECT thscode, trade_date, close, adjust, ingested_at
+          FROM daily_bars
+          WHERE trade_date <= ? AND close IS NOT NULL AND close > 0
+            AND thscode IN ({placeholders})
+          UNION ALL
+          SELECT thscode, trade_date, close, adjust, ingested_at
+          FROM fund_daily_bars
+          WHERE trade_date <= ? AND close IS NOT NULL AND close > 0
+            AND thscode IN ({placeholders})
+        )
+        QUALIFY ROW_NUMBER() OVER (
+          PARTITION BY thscode
+          ORDER BY
+            trade_date DESC,
+            CASE adjust WHEN 'forward' THEN 0 WHEN 'none' THEN 1 ELSE 2 END ASC,
+            ingested_at DESC
+        ) = 1
+        """,
+        [up_to, *symbols, up_to, *symbols],
+    ).fetchall()
+    prices: dict[str, Decimal] = {}
+    for symbol, close in rows:
+        if close is None or isinstance(close, bool):
+            continue
+        try:
+            price = Decimal(str(close))
+        except (InvalidOperation, ValueError):
+            continue
+        if price.is_finite() and price > _ZERO:
+            prices[str(symbol)] = price
+    return prices
+
+
 def _exposures(
     snapshot: PortfolioSnapshot,
     *,
     sector_by_symbol: Mapping[str, str],
     correlation_by_symbol: Mapping[str, str] | None = None,
+    market_prices: Mapping[str, Decimal] | None = None,
 ) -> dict[str, dict[str, Decimal]]:
-    """Gross-cost exposure buckets, keyed the way budget requests are keyed.
+    """Mark-to-market exposure buckets (with cost fallback when bars are missing).
 
-    ``correlation_exposure``（2026-10-12 口径决策）按显式分组优先、板块指数
-    兜底、unknown 收尾聚合——与候选请求侧（``build_v2_candidates_from_signal_input``
-    的 ``correlation_id`` 投影）严格同链，correlation_cap 不再是单票上限的镜像。
+    Uses ``market_prices[symbol] * lot.quantity`` when a positive market price
+    is provided, falling back to ``lot.price * lot.quantity`` otherwise, so
+    exposure matches the ``total_equity`` denominator of ratio-derived caps.
+
+    ``correlation_exposure``（2026-10-12 口径决策）按显式分组聚合，与候选请求侧
+    （``build_v2_candidates_from_signal_input`` 的 ``correlation_id`` 投影）严格
+    同链。2026-12-30 起不再按板块兜底：不在任何显式分组里的持仓不进相关性桶
+    ——兜底等于把相关性帽变成第二道板块帽（20% 压过 40%），是同源重复配置。
     """
 
     symbol_exposure: dict[str, Decimal] = {}
@@ -415,24 +507,25 @@ def _exposures(
     sector_exposure: dict[str, Decimal] = {}
     correlation_exposure: dict[str, Decimal] = {}
     groups = correlation_by_symbol or {}
+    prices = market_prices or {}
     for position in snapshot.positions:
+        mark = prices.get(position.symbol)
         for lot in position.lots:
-            cost = lot.price * lot.quantity
+            unit_price = mark if (mark is not None and mark > _ZERO) else lot.price
+            exposure = unit_price * lot.quantity
             symbol_exposure[position.symbol] = (
-                symbol_exposure.get(position.symbol, _ZERO) + cost
+                symbol_exposure.get(position.symbol, _ZERO) + exposure
             )
             strategy_exposure[lot.strategy_id] = (
-                strategy_exposure.get(lot.strategy_id, _ZERO) + cost
+                strategy_exposure.get(lot.strategy_id, _ZERO) + exposure
             )
             sector = sector_by_symbol.get(position.symbol, _UNKNOWN_SECTOR)
-            sector_exposure[sector] = sector_exposure.get(sector, _ZERO) + cost
-            bucket = (
-                groups.get(position.symbol)
-                or sector_by_symbol.get(position.symbol)
-                or _UNKNOWN_SECTOR
-            )
+            sector_exposure[sector] = sector_exposure.get(sector, _ZERO) + exposure
+            bucket = groups.get(position.symbol)
+            if bucket is None:
+                continue
             correlation_exposure[bucket] = (
-                correlation_exposure.get(bucket, _ZERO) + cost
+                correlation_exposure.get(bucket, _ZERO) + exposure
             )
     return {
         "symbol_exposure": symbol_exposure,
@@ -511,10 +604,23 @@ def resolve_portfolio(
         ledger.record(transaction)
     snapshot = ledger.snapshot_at(local_as_of)
 
+    held_symbols = sorted(
+        {
+            position.symbol
+            for position in snapshot.positions
+            if position.total_quantity > 0
+        }
+    )
+    market_prices = _latest_market_prices(
+        connection,
+        symbols=held_symbols,
+        up_to=min(trade_date, local_as_of.date()),
+    )
     buckets = _exposures(
         snapshot,
         sector_by_symbol=binding.sector_by_symbol,
         correlation_by_symbol=binding.correlation_by_symbol,
+        market_prices=market_prices,
     )
     budget_context = BudgetContext(
         as_of=local_as_of,
@@ -524,13 +630,18 @@ def resolve_portfolio(
         sector_exposure=buckets["sector_exposure"],
         correlation_exposure=buckets["correlation_exposure"],
     )
+    # 敞口帽按当日总权益派生（2026-12-30）：配置里是比例，这里换成绝对金额。
+    # 无比例字段（测试/直接构造的 BudgetPolicy）原样返回，行为逐字节不变。
+    budget_policy = binding.budget_policy.scaled_to_equity(
+        imported.account.total_equity
+    )
     return PortfolioResolution(
         account_id=imported.account.account_id,
         as_of=local_as_of,
         snapshot_at=imported.account.snapshot_at,
         snapshot=snapshot,
         budget_context=budget_context,
-        budget_policy=binding.budget_policy,
+        budget_policy=budget_policy,
         risk_budget=imported.account.risk_budget,
         warnings=warnings,
     )

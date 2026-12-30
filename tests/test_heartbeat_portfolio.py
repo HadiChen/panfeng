@@ -444,10 +444,10 @@ def test_automation_config_parses_the_portfolio_section(tmp_path: Path):
         "portfolio:\n"
         f"  account_id: {ACCOUNT_ID}\n"
         "  budget_policy:\n"
-        '    symbol_cap: "30000"\n'
-        '    strategy_cap: "60000"\n'
-        '    sector_cap: "80000"\n'
-        '    correlation_cap: "30000"\n'
+        '    symbol_cap_ratio: "0.30"\n'
+        '    strategy_cap_ratio: "0.60"\n'
+        '    sector_cap_ratio: "0.80"\n'
+        '    correlation_cap_ratio: "0.30"\n'
         '    hard_risk_cash_reserve: "1000"\n'
     )
     config_path = tmp_path / "automation.yaml"
@@ -461,7 +461,7 @@ def test_automation_config_parses_the_portfolio_section(tmp_path: Path):
 
     assert config.portfolio is not None
     assert config.portfolio.account_id == ACCOUNT_ID
-    assert config.portfolio.budget_policy.symbol_cap == Decimal("30000")
+    assert config.portfolio.budget_policy.symbol_cap_ratio == Decimal("0.30")
     assert config.portfolio.budget_policy.hard_risk_cash_reserve == Decimal("1000")
     assert config.portfolio.sector_by_symbol == dict(config.sector_by_symbol)
 
@@ -490,10 +490,10 @@ def test_automation_config_rejects_an_unsupported_portfolio_key(tmp_path: Path):
         "portfolio:\n"
         f"  account_id: {ACCOUNT_ID}\n"
         "  budget_policy:\n"
-        '    symbol_cap: "1"\n'
-        '    strategy_cap: "1"\n'
-        '    sector_cap: "1"\n'
-        '    correlation_cap: "1"\n'
+        '    symbol_cap_ratio: "0.2"\n'
+        '    strategy_cap_ratio: "0.2"\n'
+        '    sector_cap_ratio: "0.2"\n'
+        '    correlation_cap_ratio: "0.2"\n'
         '    mystery: "1"\n'
     )
     config_path = tmp_path / "automation.yaml"

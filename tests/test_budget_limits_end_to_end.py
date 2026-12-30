@@ -121,20 +121,42 @@ def test_a_strategy_cannot_exceed_its_cap(tmp_path: Path) -> None:
 
 
 def test_the_correlation_bucket_cannot_be_exceeded(tmp_path: Path) -> None:
-    """高相关暴露: correlation_id falls back to the symbol, so this binds too.
+    """高相关暴露：显式声明的相关性分组仍受 correlation_cap 约束。
 
-    The cap is real even while its identity is degraded (TODO line 344) - the
-    bucket limits what it can name rather than silently disappearing.
+    2026-12-30 起相关性帽只对显式 correlation_groups 生效（不再按板块兜底），
+    所以候选必须带 correlation_id 才走这一档。
     """
     payload = run_chain(
         tmp_path,
-        cand=candidate(desired_quantity=5000),
+        cand=candidate(desired_quantity=5000, correlation_id="container_pair"),
         policy=policy(correlation_cap=Decimal("2500")),
     )
 
     assert decision(payload)["binding_cap"] == "correlation"
     assert "capped_by_correlation_exposure" in decision(payload)["reason_codes"]
     assert decision(payload)["proposed_quantity"] == 200
+
+
+def test_a_candidate_without_a_declared_group_skips_the_correlation_cap(
+    tmp_path: Path,
+) -> None:
+    """未进任何显式分组：相关性档为 None，不被 20% 相关性帽误伤。"""
+
+    payload = run_chain(
+        tmp_path,
+        cand=candidate(desired_quantity=100),
+        policy=policy(correlation_cap=Decimal("1")),
+    )
+
+    assert decision(payload)["status"] == "proposed"
+    assert decision(payload)["binding_cap"] != "correlation"
+    assert "capped_by_correlation_exposure" not in decision(payload)["reason_codes"]
+    headrooms = {
+        entry["level"]: entry["headroom"]
+        for entry in decision(payload).get("level_headrooms", ())
+    }
+    assert "correlation" in headrooms
+    assert headrooms["correlation"] is None
 
 
 def test_adding_to_a_held_position_is_refused_before_the_budget(tmp_path: Path) -> None:

@@ -123,10 +123,10 @@ core_symbols_by_sector:
 # portfolio:
 #   account_id: paper-account-001
 #   budget_policy:
-#     symbol_cap: "20000"
-#     strategy_cap: "40000"
-#     sector_cap: "40000"
-#     correlation_cap: "20000"
+#     symbol_cap_ratio: "0.20"
+#     strategy_cap_ratio: "0.80"
+#     sector_cap_ratio: "0.40"
+#     correlation_cap_ratio: "0.20"
 #     hard_risk_cash_reserve: "10000"
 #     # 费率表（2026-10-12 口径决策）：费用估算进预算/仓位层，默认 0 = 不计费。
 #     # 示例为佣金万 2.5 最低 5 元 + 印花税卖出 0.05%。
@@ -136,7 +136,7 @@ core_symbols_by_sector:
 #     # 流动性参与率：单笔 T 不超过近 5 日均量的 10%（0 = 不设限）。
 #     liquidity_participation_rate: "0.10"
 #   # 相关性分组：显式声明实际联动的标的组（correlation_cap 按组聚合）；
-#   # 未声明的标的回退到其板块指数。键为组 id，值为成员代码列表。
+#   # 未声明的标的跳过相关性帽（不再按板块指数兜底）。键为组 id，值为成员代码列表。
 #   correlation_groups:
 #     compute_power_pair:
 #       - "300499.SZ"

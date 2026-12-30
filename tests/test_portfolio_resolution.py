@@ -285,18 +285,149 @@ def test_exposures_are_cost_basis_buckets_per_bucket_kind(tmp_path: Path):
     }
 
 
-def test_exposure_correlation_bucket_falls_back_to_sector_when_no_groups_declared(
-    tmp_path: Path,
-):
-    # 2026-10-12 口径决策：correlation_exposure 不再镜像 symbol_exposure——
-    # 未声明相关性分组时按板块指数兜底（与候选请求侧同一解析链），
-    # correlation_cap 从"第二单票上限"变为真实的板块级集中度约束。
+def test_exposures_mark_to_market_when_latest_bars_differ_from_cost(tmp_path: Path):
+    database = persisted_project(tmp_path)
+    with DuckDBStore(database) as store:
+        store.connection.execute(
+            """INSERT INTO daily_bars
+            (thscode, trade_date, open, high, low, close, volume, turnover,
+             source, adjust, ingested_at)
+            VALUES
+              ('600000.SH', '2026-09-15', 14.0, 15.0, 14.0, 15.0, 100, 1500.0,
+               'hithink', 'forward', current_timestamp),
+              ('600183.SH', '2026-09-15', 18.0, 18.0, 18.0, 18.0, 100, 1800.0,
+               'hithink', 'forward', current_timestamp)"""
+        )
+
+    resolution = resolve(
+        database,
+        configured=binding(
+            correlation_by_symbol={"600000.SH": "bank_pair", "600183.SH": "tech_pair"}
+        ),
+    )
+    context = resolution.budget_context
+
+    assert context.symbol_exposure == {
+        "600000.SH": Decimal("7500.0"),
+        "600183.SH": Decimal("5400.0"),
+    }
+    assert context.strategy_exposure == {
+        "trend_core": Decimal("7500.0"),
+        "trend_tech": Decimal("5400.0"),
+    }
+    assert context.sector_exposure == {
+        "885530.TI": Decimal("7500.0"),
+        "885756.TI": Decimal("5400.0"),
+    }
+    assert context.correlation_exposure == {
+        "bank_pair": Decimal("7500.0"),
+        "tech_pair": Decimal("5400.0"),
+    }
+
+
+def test_exposures_ignore_future_bars_after_decision_date(tmp_path: Path):
+    database = persisted_project(tmp_path)
+    with DuckDBStore(database) as store:
+        store.connection.execute(
+            """INSERT INTO daily_bars
+            (thscode, trade_date, open, high, low, close, volume, turnover,
+             source, adjust, ingested_at)
+            VALUES
+              ('600000.SH', '2026-09-15', 12.0, 12.0, 12.0, 12.0, 100, 1200.0,
+               'hithink', 'forward', current_timestamp),
+              ('600000.SH', '2026-09-20', 99.0, 99.0, 99.0, 99.0, 100, 9900.0,
+               'hithink', 'forward', current_timestamp)"""
+        )
+
+    resolution = resolve(database)
+
+    assert resolution.budget_context.symbol_exposure["600000.SH"] == Decimal("6000.0")
+
+
+def test_exposures_prefer_forward_adjust_and_support_fund_daily_bars(tmp_path: Path):
+    database = persisted_project(tmp_path)
+    with DuckDBStore(database) as store:
+        store.connection.execute(
+            """INSERT OR REPLACE INTO daily_bars
+            (thscode, trade_date, open, high, low, close, volume, turnover,
+             source, adjust, ingested_at)
+            VALUES
+              ('600000.SH', '2026-09-15', 11.0, 11.0, 11.0, 11.0, 100, 1100.0,
+               'hithink', 'none', TIMESTAMP '2026-09-15 16:00:00'),
+              ('600000.SH', '2026-09-15', 13.0, 13.0, 13.0, 13.0, 100, 1300.0,
+               'hithink', 'forward', TIMESTAMP '2026-09-15 15:30:00')"""
+        )
+        store.connection.execute(
+            """INSERT INTO fund_daily_bars
+            (thscode, trade_date, open, high, low, close, volume, turnover,
+             source, adjust, ingested_at)
+            VALUES
+              ('510300.SH', '2026-09-15', 2.5, 2.5, 2.5, 2.5, 100, 250.0,
+               'hithink', 'none', TIMESTAMP '2026-09-15 15:30:00')"""
+        )
+        payload = account_payload()
+        payload["account"]["cash_available"] = "7000"
+        payload["account"]["version"] = 2
+        payload["transactions"].append(
+            {
+                "transaction_id": "deal-0003",
+                "symbol": "510300.SH",
+                "side": "buy",
+                "quantity": 1000,
+                "price": "2.0",
+                "executed_at": "2026-09-15T10:00:00+08:00",
+                "role": "trading",
+                "strategy_id": "etf_swing",
+                "reconciliation_source": "broker_statement",
+                "holding_horizon": "swing_position",
+                "fee": "0",
+            }
+        )
+        calendar = TradingCalendar(
+            {trade_date: ("preopen", "intraday", "close") for trade_date in BAR_DATES}
+        )
+        PortfolioRepository(store).save(
+            import_account_snapshot(payload, calendar=calendar)
+        )
+
+    resolution = resolve(database)
+
+    assert resolution.budget_context.symbol_exposure["600000.SH"] == Decimal("6500.0")
+    assert resolution.budget_context.symbol_exposure["510300.SH"] == Decimal("2500.0")
+
+
+def test_exposures_fall_back_to_cost_without_warning_when_bar_missing(tmp_path: Path):
     resolution = resolve(persisted_project(tmp_path))
 
-    assert (
-        resolution.budget_context.correlation_exposure
-        == resolution.budget_context.sector_exposure
+    # 600183.SH has no bar in persisted_project; falls back to lot cost 300 * 20.
+    assert resolution.budget_context.symbol_exposure["600183.SH"] == Decimal("6000")
+    assert resolution.warnings == ()
+
+
+def test_exposure_correlation_bucket_stays_empty_without_declared_groups(
+    tmp_path: Path,
+):
+    # 2026-12-30 口径修订：相关性帽只对显式 correlation_groups 生效，不再按板块
+    # 指数兜底——兜底会让 correlation_cap 与 sector_cap 打在同一条敞口上，20% 永远
+    # 先于 40% 生效，板块帽变成摆设。
+    resolution = resolve(persisted_project(tmp_path))
+
+    assert resolution.budget_context.correlation_exposure == {}
+    assert resolution.budget_context.sector_exposure != {}
+
+
+def test_exposure_correlation_bucket_aggregates_declared_groups_only(tmp_path: Path):
+    resolution = resolve(
+        persisted_project(tmp_path),
+        configured=binding(
+            correlation_by_symbol={"600000.SH": "bank_pair", "600183.SH": "tech_pair"}
+        ),
     )
+
+    assert resolution.budget_context.correlation_exposure == {
+        "bank_pair": Decimal("5000"),
+        "tech_pair": Decimal("6000"),
+    }
 
 
 def test_unmapped_symbols_fall_into_the_unknown_sector_bucket(tmp_path: Path):
@@ -313,6 +444,30 @@ def test_policy_is_carried_through_unchanged(tmp_path: Path):
     resolution = resolve(persisted_project(tmp_path), configured=configured)
 
     assert resolution.budget_policy is configured.budget_policy
+
+
+def test_resolved_policy_scales_exposure_ratios_to_equity(tmp_path: Path):
+    parsed = parse_portfolio_binding(
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap_ratio": "0.20",
+                "strategy_cap_ratio": "0.80",
+                "sector_cap_ratio": "0.40",
+                "correlation_cap_ratio": "0.20",
+            },
+        },
+        sector_by_symbol={},
+    )
+    assert parsed is not None
+
+    resolution = resolve(persisted_project(tmp_path), configured=parsed)
+
+    # 快照 total_equity = 20000 → 敞口帽 = 权益 × 比例（不再写死绝对金额）。
+    assert resolution.budget_policy.symbol_cap == Decimal("4000.00")
+    assert resolution.budget_policy.strategy_cap == Decimal("16000.00")
+    assert resolution.budget_policy.sector_cap == Decimal("8000.00")
+    assert resolution.budget_policy.correlation_cap == Decimal("4000.00")
 
 
 # --------------------------------------------------------------------------- #
@@ -434,15 +589,15 @@ def test_absent_portfolio_section_disables_the_binding():
     assert parse_portfolio_binding(None, sector_by_symbol={}) is None
 
 
-def test_binding_parses_decimal_caps_from_strings():
+def test_binding_parses_exposure_ratios_and_scales_them_to_equity():
     parsed = parse_portfolio_binding(
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "30000",
-                "strategy_cap": 60000,
-                "sector_cap": "80000",
-                "correlation_cap": "30000",
+                "symbol_cap_ratio": "0.30",
+                "strategy_cap_ratio": 0.60,
+                "sector_cap_ratio": "0.80",
+                "correlation_cap_ratio": "0.30",
                 "hard_risk_cash_reserve": "1000",
             },
         },
@@ -451,10 +606,35 @@ def test_binding_parses_decimal_caps_from_strings():
 
     assert isinstance(parsed, PortfolioBinding)
     assert parsed.account_id == ACCOUNT_ID
-    assert parsed.budget_policy.symbol_cap == Decimal("30000")
-    assert parsed.budget_policy.strategy_cap == Decimal("60000")
+    assert parsed.budget_policy.symbol_cap_ratio == Decimal("0.30")
+    assert parsed.budget_policy.strategy_cap_ratio == Decimal("0.60")
+    assert parsed.budget_policy.sector_cap_ratio == Decimal("0.80")
+    assert parsed.budget_policy.correlation_cap_ratio == Decimal("0.30")
     assert parsed.budget_policy.hard_risk_cash_reserve == Decimal("1000")
     assert parsed.sector_by_symbol == {"600000.SH": "885530.TI"}
+    # 比例口径的绝对帽在 resolve 时按当日权益派生，不在解析时写死。
+    scaled = parsed.budget_policy.scaled_to_equity(Decimal("100000"))
+    assert scaled.symbol_cap == Decimal("30000.00")
+    assert scaled.strategy_cap == Decimal("60000.00")
+    assert scaled.sector_cap == Decimal("80000.00")
+    assert scaled.correlation_cap == Decimal("30000.00")
+    assert scaled.hard_risk_cash_reserve == Decimal("1000")
+
+
+def test_binding_rejects_legacy_absolute_cap_keys():
+    with pytest.raises(ValueError, match="ratios of total equity"):
+        parse_portfolio_binding(
+            {
+                "account_id": ACCOUNT_ID,
+                "budget_policy": {
+                    "symbol_cap": "30000",
+                    "strategy_cap": "60000",
+                    "sector_cap": "80000",
+                    "correlation_cap": "30000",
+                },
+            },
+            sector_by_symbol={},
+        )
 
 
 def test_binding_defaults_the_hard_risk_reserve_to_zero():
@@ -462,10 +642,10 @@ def test_binding_defaults_the_hard_risk_reserve_to_zero():
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             },
         },
         sector_by_symbol={},
@@ -480,74 +660,83 @@ def test_binding_defaults_the_hard_risk_reserve_to_zero():
     [
         {
             "budget_policy": {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             }
         },
         {"account_id": ACCOUNT_ID},
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
             },
         },
         {
             "account_id": "",
             "budget_policy": {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             },
         },
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
-                "extra": "1",
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
+                "extra": "0.2",
             },
         },
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "-1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "-0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             },
         },
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": True,
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": True,
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             },
         },
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "nope",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "nope",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             },
         },
         {
             "account_id": ACCOUNT_ID,
             "budget_policy": {
-                "symbol_cap": "1",
-                "strategy_cap": "1",
-                "sector_cap": "1",
-                "correlation_cap": "1",
+                "symbol_cap_ratio": "1.5",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
+            },
+        },
+        {
+            "account_id": ACCOUNT_ID,
+            "budget_policy": {
+                "symbol_cap_ratio": "0.2",
+                "strategy_cap_ratio": "0.2",
+                "sector_cap_ratio": "0.2",
+                "correlation_cap_ratio": "0.2",
             },
             "extra": 1,
         },
@@ -566,10 +755,10 @@ def _raw_binding(*, max_staleness_sessions: object = _UNSET) -> dict[str, object
     raw: dict[str, object] = {
         "account_id": ACCOUNT_ID,
         "budget_policy": {
-            "symbol_cap": "1",
-            "strategy_cap": "1",
-            "sector_cap": "1",
-            "correlation_cap": "1",
+            "symbol_cap_ratio": "0.2",
+            "strategy_cap_ratio": "0.2",
+            "sector_cap_ratio": "0.2",
+            "correlation_cap_ratio": "0.2",
         },
     }
     if max_staleness_sessions is not _UNSET:

@@ -1275,7 +1275,8 @@ class HoldingAccount:
     #     ``risk_budget``（旧 payload/旧契约语义：单笔与总帽混用，fail-closed）；
     #   * ``peak_equity`` = 历史峰值权益，缺省回退为 ``total_equity``（不从
     #     无记录的历史里编造回撤）。
-    # ``used_risk_budget`` 是按市价重述的在险事实（市值上涨会自然抬高），
+    # ``used_risk_budget`` 是按持仓成本到当前有效结构止损（含上移后的止损线）
+    # 重述的本金在险事实，
     # 不是"已被批准的额度"，因此不再用帽做字段级硬约束；帽在预算/下单层
     # 对新开仓生效。
     peak_equity: Decimal | None = None
