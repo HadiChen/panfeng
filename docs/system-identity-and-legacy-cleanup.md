@@ -1,6 +1,6 @@
 # Panfeng 系统同一性与旧版遗留清理方案
 
-> 状态：**口径已生效**（2026-12-31 老大拍板）；**清理执行未开工**（按 §7 分阶段实施）
+> 状态：**口径已生效**（2026-12-31 老大拍板）；**安全批已执行**（`cleanup/system-identity` 分支，见 §9）；指标口径 / 接口 / 不可逆数据删除批待单独审批。
 > 权威性：本文是「系统只有一套、v2 是 v1 的升级、不存在 v1/v2 并行系统」的唯一口径来源。仓库内历史文档、代码注释、提交记录中与本文冲突的“v1/v2 两套系统 / 并行 / 回退 v1”表述，一律按本文解释，不再作为现状依据。
 > 适用范围：仓库全部代码、文档、配置、数据、前端与接口。
 
@@ -148,9 +148,9 @@
 - 交付判定：仓库出现本文件；入口文档不再声称“当前 v1 代码”或“v1/v2 并行”。
 
 **Phase 1（零行为变化抽取）**
-- [ ] 把 `load_probe_artifact` + `LocalArtifact` + probe 校验函数从 `reports/snapshot.py` 抽到 `panfeng/reports/probe_artifact.py`，更新 `heartbeat.py` / `signal_input.py` 导入；probe 加载测试迁到独立测试文件并全绿。
-- [ ] 把 `tools/review_signals.py` 的 5 个 helper 抽到 `panfeng/reports/review_support.py`，`review_signals_v2.py` 改导入；不动旧 CLI 输出。
-- 验收：全量 pytest 与改动前基线一致（零新增失败）；受影响模块 ruff/mypy 过。
+- [x] 把 `load_probe_artifact` + `LocalArtifact` + probe 校验函数（51 个符号）从 `reports/snapshot.py` 抽到 `panfeng/reports/probe_artifact.py`，`snapshot.py` re-export 保持兼容，`heartbeat.py` / `signal_input.py` 改导入；相关 278 个单测全绿。
+- [x] 把 `tools/review_signals.py` 的 5 个 helper 抽到 `panfeng/reports/review_support.py`，`review_signals_v2.py` 改导入；旧 CLI re-export 保持兼容。
+- 验收：受影响模块 ruff/mypy 过；全量 pytest 与改动前基线一致（零新增失败）。
 
 **Phase 2（删除退役代码与不可修正数据）**
 - [ ] 按 §5.1/§5.2 删旧工具、旧模块、旧路由、旧前端页面与生成类型；改掉 `ops/metrics.py` 对 `signals` 的读取；决定并执行 `/api/v2/ops/runs` 的改读或下线。
@@ -160,7 +160,8 @@
 - 提交后追加一条强制回归测试：仓库内活跃代码不得再出现 `v1 scan` 决策/回退路径，`/api/v1/reports*` 不再注册，`data/reports/daily` 不存在（数据检查可放脚本/CI，视环境而定）。
 
 **Phase 3（纯命名统一）**
-- [ ] 按 §6 改 prescan 模块/工具名与注释、定义常量名；再单独批改 `v2_pipeline`/`v2_decision` 模块名。
+- [x] 按 §6 清理现行活跃代码的代际注释/docstring，明确 prescan 职责边界，并新增 `tests/test_system_identity_contract.py` 钉死共享组件唯一实现与无代际并列表述。
+- [ ] 单独批改 prescan 模块/工具名、`definitions.py` 常量名、`v2_pipeline`/`v2_decision` 模块名（会动子进程路径、错误码或 67 个文件 monkeypatch，需独立对照）。
 - 验收：全量测试 + 前端链过；`grep -rn "\bv1\b\|V1" panfeng tools web/src` 只剩 §1.4 合法例外与历史证据说明；没有任何活跃代码把旧版说成并行系统。
 
 ---
@@ -172,3 +173,22 @@
 3. 修改 `panfeng/strategies/rules.py`（prescan）的选股/排序/阈值必须附带 probe 覆盖对照证据，否则评审拒收；策略口径修改一律落到 `setup_evaluator.py` + `v2_pipeline.py`。
 4. 历史证据文档、归档工件与已固化 run 目录只读，不改写；口径解释以本文为准。
 5. 数据处置遵循：**能无损迁移到现行 schema 的修正后保留；不能迁移且现行系统仍在读的删除（先删读路径再删数据）；不可变历史审计档案冻结保留并明确边界。**
+
+---
+
+## 9. 安全批执行记录（2026-12-31，分支 `cleanup/system-identity`）
+
+在主工作区 `/Users/huadi/Desktop/panfeng` 完全不动的前提下，新开 worktree `/Users/huadi/Desktop/panfeng-identity-cleanup` 执行了**零行为变化**的歧义抹平：
+
+| 提交 | 内容 |
+|---|---|
+| `a407196` | Phase 0：口径文档与 4 个入口文档更新 |
+| `9098cdb` | Phase 1：`load_probe_artifact` 依赖闭包（51 符号）抽到 `panfeng/reports/probe_artifact.py`，`tools/review_signals.py` 的 5 个 helper 抽到 `panfeng/reports/review_support.py`；旧入口全部 re-export 兼容 |
+| `309703f` | 现行活跃代码代际注释清理；新增 `tests/test_system_identity_contract.py` 钉死共享组件唯一实现与无并行代际表述 |
+
+**风险边界（本批刻意不做，需单独审批）**：
+- `panfeng/ops/metrics.py` 的 `candidate_count` / `executable_count` 读 `signals` 表；改成从 v2 报告派生会改变指标口径，因此 `signals` 表也不能在本批删除。
+- `/api/v2/ops/runs` 下线/改读、`/api/v1/reports*` 与前端 4 个旧页删除、`data/reports/daily` 与 `report_runs` / `signals` / 7 条旧 `daily_reviews` 行物理删除：涉及接口面与不可逆数据操作。
+- `rules.py` / `tools/signal_scan.py` 改名会动 `heartbeat.py:582` 子进程路径与 `signal_scan_failed` 错误码；`v2_pipeline` / `v2_decision` 模块改名涉及 67 个文件（含 monkeypatch）。均属机械改名但非零噪声，独立批次执行。
+
+**worktree 测试环境说明**：`data/` 与 `configs/automation.local.yaml` 为 gitignore 本地数据，worktree 内使用同卷硬链接副本（不进版本库，主库 mtime 未变）。基线 `3867 passed + 1 failed`，该失败为 `test_lifecycle_cli_requires_and_binds_frozen_strategy_manifest`：`fact_provenance.raw_path` 存主目录绝对路径，worktree 内 `_require_inside` 必然拒绝，属环境差异而非代码缺陷。
