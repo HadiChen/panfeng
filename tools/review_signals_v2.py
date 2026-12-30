@@ -53,7 +53,7 @@ from panfeng.reports.review import (  # noqa: E402
 from panfeng.symbols import flatten_watchlist  # noqa: E402
 from panfeng.storage.duckdb_store import DuckDBStore  # noqa: E402
 from panfeng.storage.write_coordinator import open_snapshot_store, writer_lease  # noqa: E402
-from tools.review_signals import (  # noqa: E402
+from panfeng.reports.review_support import (  # noqa: E402
     _coerce_sql_date,
     _coerce_sql_datetime,
     _finite_positive_float,

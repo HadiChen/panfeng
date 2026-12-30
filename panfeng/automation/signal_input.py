@@ -60,7 +60,7 @@ from panfeng.regime import market_regime, sector_stage
 from panfeng.regime.structure_thresholds import STRUCTURE_THRESHOLDS
 from panfeng.regime.sector_sync import evaluate_sector_sync
 from panfeng.automation.sector_core_probe import select_sector_core_probes
-from panfeng.reports.snapshot import load_probe_artifact
+from panfeng.reports.probe_artifact import load_probe_artifact
 from panfeng.storage.duckdb_store import DuckDBStore, _naive_utc
 from panfeng.symbols import (
     Symbol,

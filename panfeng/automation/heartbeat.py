@@ -63,7 +63,7 @@ from panfeng.reports.artifacts import (
     atomic_write_immutable,
     project_relative_path,
 )
-from panfeng.reports.snapshot import load_probe_artifact
+from panfeng.reports.probe_artifact import load_probe_artifact
 from panfeng.reports.decision_bundle import build_decision_bundle
 from panfeng.automation.signal_input import load_automation_config
 from panfeng.automation.v2_decision import _final_actions, run_v2_decision
