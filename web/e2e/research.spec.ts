@@ -65,18 +65,13 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
   // 回放与复盘：fixture 库的 daily_reviews.json_path 按 fixture 根编写，
   // 而复盘工件按生产契约相对仓库根解析 → fail-closed 404 → MFE/MAE 区块
   // 降级为「暂无工件 artifact is unavailable」（空态/真实聚合由单测覆盖）。
-  // 止损五基线与 walk-forward 读真实冻结工件（仓库根 data/reports/）。
+  // 止损五基线与 walk-forward 两个 V1 历史证据子块已下架归档（2026-12-31
+  // 拍板），工件保留在 evidence 目录，不再有 UI 断言。
   await activateTab(page, "回放与复盘");
   // MFE/MAE 与每日复盘两个区块各自 fail-closed 降级，可能有多个空态告警。
   await expect(page.getByTestId("research-error-state").first()).toBeVisible({
     timeout: 15_000,
   });
-  await expect(
-    page.getByText(/stop-baseline-replay-\d{4}-\d{2}-\d{2}/),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/Walk-forward 分段回测（MA5 回踩右侧/),
-  ).toBeVisible();
 
   // 事件日内：门状态恒 unknown + note 逐字（单门对象透传，非 per-gate map）
   await activateTab(page, "事件日内");

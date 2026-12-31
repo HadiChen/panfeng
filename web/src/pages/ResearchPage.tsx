@@ -9,8 +9,6 @@ import type {
   MlObservationResponse,
   MlReadinessResponse,
   RotationRankingResponse,
-  StopBaselineReplayResponse,
-  WalkForwardResponse,
 } from "../api/models";
 import { dashboardQueries } from "../api/queries";
 import { EChartsLine } from "../components/EChartsLine";
@@ -327,131 +325,9 @@ function RotationPane() {
 }
 
 // --------------------------------------------------------------------------- //
-// 回放与复盘
+// 回放与复盘（止损五基线 / Walk-forward 两个 V1 历史证据子块已于 2026-12-31
+// 按拍板下架归档：工件保留在 evidence 目录与后端只读投影端点，UI 不再展示）
 // --------------------------------------------------------------------------- //
-
-function StopBaselineBlock() {
-  const query = useQuery(dashboardQueries.researchStopBaselineReplay());
-  if (query.isPending) return <Loading />;
-  if (query.isError) return <ErrorState error={query.error} />;
-  const data: StopBaselineReplayResponse = query.data;
-  const rows = (data.baselines ?? []).map((row) => ({ ...row, key: row.key }));
-  const columns: ColumnsType<(typeof rows)[number]> = [
-    {
-      title: "基线",
-      dataIndex: "key",
-      render: (value) => displayCell(value),
-    },
-    {
-      title: "笔数",
-      dataIndex: "positions",
-      render: (value) => displayCell(value),
-    },
-    {
-      title: "净收益",
-      dataIndex: "net_pnl",
-      render: (value: number | null | undefined) => fmt(value),
-    },
-    {
-      title: (
-        <HelpTip
-          label="错误退出率"
-          title={fieldExplanation("wrong_exit_fraction")}
-        />
-      ),
-      dataIndex: "wrong_exit_fraction",
-      render: (value: number | null | undefined) =>
-        value === null || value === undefined ? "—" : fmt(value * 100, "%"),
-    },
-    {
-      title: (
-        <HelpTip
-          label="过早卖出率"
-          title={fieldExplanation("sold_too_early_fraction")}
-        />
-      ),
-      dataIndex: "sold_too_early_fraction",
-      render: (value: number | null | undefined) =>
-        value === null || value === undefined ? "—" : fmt(value * 100, "%"),
-    },
-  ];
-  return (
-    <Card
-      size="small"
-      title={`止损五基线回放（${data.experiment_id ?? "—"}，${data.entries_replayed ?? "—"} 笔）`}
-    >
-      <ScrollableTable
-        size="small"
-        columns={columns}
-        dataSource={rows}
-        pagination={false}
-      />
-    </Card>
-  );
-}
-
-function WalkForwardBlock() {
-  const query = useQuery(dashboardQueries.researchWalkForward());
-  if (query.isPending) return <Loading />;
-  if (query.isError) return <ErrorState error={query.error} />;
-  const data: WalkForwardResponse = query.data;
-  const rows = (data.segments ?? []).map((row, index) => ({
-    ...row,
-    key: `${row.label ?? "seg"}-${index}`,
-  }));
-  const columns: ColumnsType<(typeof rows)[number]> = [
-    {
-      title: "分段",
-      dataIndex: "label",
-      render: (value) => displayCell(value),
-    },
-    {
-      title: "区间",
-      render: (_, row) =>
-        `${row.start ? formatDate(row.start) : "—"} ~ ${row.end ? formatDate(row.end) : "—"}`,
-    },
-    {
-      title: "成交",
-      dataIndex: "trade_count",
-      render: (value) => displayCell(value),
-    },
-    {
-      title: "收益%",
-      dataIndex: "total_return_pct",
-      render: (value: number | null | undefined) => fmt(value),
-    },
-    {
-      title: "最大回撤%",
-      dataIndex: "max_drawdown_pct",
-      render: (value: number | null | undefined) => fmt(value),
-    },
-    {
-      title: "胜率%",
-      dataIndex: "win_rate_pct",
-      render: (value: number | null | undefined) => fmt(value),
-    },
-    {
-      title: (
-        <HelpTip label="盈亏比" title={fieldExplanation("profit_factor")} />
-      ),
-      dataIndex: "profit_factor",
-      render: (value: number | null | undefined) => fmt(value),
-    },
-  ];
-  return (
-    <Card
-      size="small"
-      title={`Walk-forward 分段回测（${data.strategy ? labelOf(data.strategy) : "—"} ${data.strategy_version ?? ""}）`}
-    >
-      <ScrollableTable
-        size="small"
-        columns={columns}
-        dataSource={rows}
-        pagination={false}
-      />
-    </Card>
-  );
-}
 
 function MfeMaeBlock() {
   const query = useQuery(dashboardQueries.reviewMfeMae());
@@ -557,8 +433,6 @@ function ReplayPane() {
       className="page-stack"
     >
       <MfeMaeBlock />
-      <StopBaselineBlock />
-      <WalkForwardBlock />
       <AnomaliesBlock />
     </section>
   );

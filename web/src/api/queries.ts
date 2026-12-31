@@ -133,18 +133,6 @@ export const dashboardQueries = {
       queryFn: ({ signal }) => dashboardApi.rotationRanking(params, signal),
       ...manualRefreshOptions,
     }),
-  researchStopBaselineReplay: () =>
-    queryOptions({
-      queryKey: ["dashboard", "research-stop-baseline-replay"],
-      queryFn: ({ signal }) => dashboardApi.stopBaselineReplay(signal),
-      ...manualRefreshOptions,
-    }),
-  researchWalkForward: () =>
-    queryOptions({
-      queryKey: ["dashboard", "research-walk-forward"],
-      queryFn: ({ signal }) => dashboardApi.walkForward(signal),
-      ...manualRefreshOptions,
-    }),
   researchMlReadiness: () =>
     queryOptions({
       queryKey: ["dashboard", "research-ml-readiness"],

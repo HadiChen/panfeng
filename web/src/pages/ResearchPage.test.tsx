@@ -135,59 +135,6 @@ const anomaliesPayload = {
   },
 };
 
-const walkForwardPayload = {
-  strategy: "ma5_pullback_right_side",
-  strategy_version: "1.0.0",
-  benchmark_symbol: "000001.SH",
-  tradable_symbols: [],
-  groups_by_symbol: {},
-  selection: {},
-  mode: "walk_forward",
-  research_only: true,
-  schema_version: 2,
-  aggregate: {},
-  segments: [
-    {
-      label: "walk_forward_1",
-      start: "2024-01-02",
-      end: "2024-05-31",
-      trade_count: 18,
-      win_rate_pct: 22.22,
-      total_return_pct: 13.46,
-      max_drawdown_pct: 5.02,
-      net_pnl: 13461.89,
-      profit_factor: 2.72,
-      strategy_params: {},
-      data_limitations: [],
-    },
-  ],
-};
-
-const stopBaselinePayload = {
-  manifest: {},
-  experiment_id: "stop-baseline-replay-2026-10-22",
-  entries_replayed: 95,
-  per_baseline_summary: {},
-  per_position_results: {},
-  baseline_keys: ["fixed_pct_2"],
-  baselines: [
-    {
-      key: "fixed_pct_2",
-      positions: 95,
-      exit_signals: 78,
-      horizon_exits: 17,
-      net_pnl: 92512.7,
-      wrong_exit_count: 40,
-      wrong_exit_fraction: 0.5128,
-      sold_too_early_count: 34,
-      sold_too_early_fraction: 0.4359,
-      avg_extra_loss_vs_fixed2_bps: null,
-      execution_failures: 0,
-    },
-  ],
-  positions: null,
-};
-
 const eventGatesPayload = {
   source: "hithink-capabilities.json",
   capability_count: 2,
@@ -287,12 +234,6 @@ function mockAllResearchEndpoints() {
     http.get("*/api/v2/reviews/mfe-mae", () =>
       HttpResponse.json(mfeMaePayload),
     ),
-    http.get("*/api/v2/research/stop-baseline-replay", () =>
-      HttpResponse.json(stopBaselinePayload),
-    ),
-    http.get("*/api/v2/research/walk-forward", () =>
-      HttpResponse.json(walkForwardPayload),
-    ),
     http.get("*/api/v2/reviews/anomalies", () =>
       HttpResponse.json(anomaliesPayload),
     ),
@@ -368,9 +309,8 @@ describe("ResearchPage", () => {
     expect(screen.getByText("53.39%")).toBeInTheDocument();
     expect(screen.getByText(/缺窗口 K 线 75/)).toBeInTheDocument();
     expect(screen.getByText(/复盘阻断 1416/)).toBeInTheDocument();
-    // 五基线 / walk-forward / anomalies 同 tab 渲染
-    expect(screen.getByText("fixed_pct_2")).toBeInTheDocument();
-    expect(screen.getByText("walk_forward_1")).toBeInTheDocument();
+    // 止损五基线 / walk-forward 两个 V1 证据子块已下架归档（2026-12-31 拍板），
+    // 不再渲染也不再 mock；anomalies 同 tab 仍渲染。
     expect(screen.getByText(/扫描报告 24 份/)).toBeInTheDocument();
   });
 

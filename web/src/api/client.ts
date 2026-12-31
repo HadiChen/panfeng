@@ -34,11 +34,9 @@ import type {
   RotationRankingResponse,
   SourceStatusResponse,
   StopAdjustmentsResponse,
-  StopBaselineReplayResponse,
   SymbolDirectoryResponse,
   TodayRunsResponse,
   TransactionsResponse,
-  WalkForwardResponse,
 } from "./models";
 import { hasArrayField, isRecord } from "./models";
 
@@ -225,28 +223,6 @@ function isRotationRanking(value: unknown): boolean {
     isOptionalString(value.as_of_date) &&
     // tier 后端可空（str | None），只有 thscode 是行身份键。
     isArrayOf(value.rows ?? [], (row) => isRecord(row) && isString(row.thscode))
-  );
-}
-
-function isStopBaselineReplay(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    isString(value.experiment_id) &&
-    isArrayOf(
-      value.baselines ?? [],
-      (row) => isRecord(row) && isString(row.key),
-    )
-  );
-}
-
-function isWalkForward(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    isString(value.strategy) &&
-    isArrayOf(
-      value.segments ?? [],
-      (row) => isRecord(row) && isString(row.label),
-    )
   );
 }
 
@@ -540,18 +516,6 @@ export const dashboardApi = {
       isRotationRanking,
     );
   },
-  stopBaselineReplay: (signal?: AbortSignal) =>
-    getJson<StopBaselineReplayResponse>(
-      "/api/v2/research/stop-baseline-replay",
-      signal,
-      isStopBaselineReplay,
-    ),
-  walkForward: (signal?: AbortSignal) =>
-    getJson<WalkForwardResponse>(
-      "/api/v2/research/walk-forward",
-      signal,
-      isWalkForward,
-    ),
   mlReadiness: (signal?: AbortSignal) =>
     getJson<MlReadinessResponse>(
       "/api/v2/research/ml-readiness",
