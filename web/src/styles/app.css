@@ -892,7 +892,9 @@ body {
 }
 
 .paper-mini-day.is-out-month {
-  opacity: 0.4;
+  /* 弱化非当月格子但保留可读性：opacity 会把日期数字压到对比度不达标
+     （axe color-contrast serious），改用浅底色区分。 */
+  background: var(--surface-subtle);
 }
 
 .paper-mini-date {

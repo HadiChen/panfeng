@@ -95,7 +95,9 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
     "v2 决策链不读取账本，不参与选股、仓位与执行",
   );
   await expect(mlAlert).toContainText("判别力审查未过（未过项：头部分位提升");
-  await expect(mlAlert).toContainText("AUC 均值 0.563（门限 0.52）");
+  // AUC 数值随重训工件滚动（0.563 → 0.5628…），正则钉住小数位形态；
+  // 门限 0.52 是配置阈值，保持精确。
+  await expect(mlAlert).toContainText(/AUC 均值 0\.56\d*（门限 0\.52）/);
   const mlProgress = page.getByTestId("research-ml-observation");
   await expect(mlProgress).toContainText("观察期进度");
   await expect(mlProgress).toContainText("4 / 200");
@@ -126,7 +128,8 @@ test("ML observation tab states observation period and shows ledger progress", a
     timeout: 15_000,
   });
   await expect(alert).toContainText("判别力审查未过（未过项：头部分位提升");
-  await expect(alert).toContainText("AUC 均值 0.563（门限 0.52）");
+  // 同上：AUC 随重训滚动，门限精确。
+  await expect(alert).toContainText(/AUC 均值 0\.56\d*（门限 0\.52）/);
   await expect(alert).not.toContainText("模型未过 OOS 门");
   const progress = page.getByTestId("research-ml-observation");
   await expect(progress).toContainText("4 / 200");

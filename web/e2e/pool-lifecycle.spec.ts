@@ -37,8 +37,14 @@ test("pool page shows current pool, rotation diff and version history", async ({
   await expect(page.getByRole("heading", { name: "候选池" })).toBeVisible();
   await expect(page.getByText("v1", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("个股").locator("..")).toContainText("2");
-  await expect(page.getByText("板块").locator("..")).toContainText("2");
-  await expect(page.getByText("待补行业标注").locator("..")).toContainText("1");
+  // KPI 瓦片用 kpi-note 文本锁定（「板块」子串会同时命中筛选栏等 3 处）。
+  await expect(
+    page.locator(".kpi-tile").filter({ hasText: "覆盖的行业分组" }),
+  ).toContainText("2");
+  // 「待补行业标注」包在 HelpTip 里，父级不含数值；同样锁瓦片。
+  await expect(
+    page.locator(".kpi-tile").filter({ hasText: "待补行业标注" }),
+  ).toContainText("1");
   await expect(
     page.getByRole("region", { name: "板块 881141.TI" }),
   ).toContainText("000423.SZ");
@@ -96,7 +102,10 @@ test("paper daily P&L calendar shows gap days, monthly total and day detail", as
   await expect(calendar.getByText("月度合计").locator("..")).toContainText(
     "+1,000",
   );
-  await expect(calendar.getByText("缺口日").locator("..")).toContainText("1");
+  // 缺口日 label 包在 HelpTip 里，其父级不含数值；锁定整段 summary 行。
+  await expect(
+    calendar.locator(".paper-round-count").filter({ hasText: "缺口日" }),
+  ).toContainText("1");
   await expect(page.getByTestId("pnl-calendar-day-2026-09-03")).toHaveText("—");
   await expect(page.getByTestId("pnl-calendar-day-2026-09-04")).toHaveText(
     "+1,000",

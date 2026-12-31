@@ -117,7 +117,12 @@ test("shows the persisted partial decision and candidate evidence", async ({
     page.getByText("无预算腿", { exact: true }).first(),
   ).toBeVisible();
 
-  await page.getByRole("tab", { name: "审计" }).click();
+  // mobile 视口下「审计」是最后一个 tab,横向溢出 tab 栏(antd nav 用
+  // transform 平移,scrollIntoView 拉不回来,坐标点击命中不了);改走
+  // 键盘路径聚焦激活,与真实键盘用户一致。
+  const auditTab = page.getByRole("tab", { name: "审计" });
+  await auditTab.focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByLabel("行为纪律提醒")).toBeVisible();
   await expect(
     page.getByText("确认偏误", { exact: true }).first(),
