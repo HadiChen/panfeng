@@ -25,6 +25,7 @@ class DashboardConfig:
     # —— 端点只在这些目录里读工件，越界即拒绝。
     factor_reports_root: Path | None = None
     rotation_reports_root: Path | None = None
+    event_reports_root: Path | None = None
     evidence_root: Path | None = None
 
     def __post_init__(self) -> None:
@@ -43,6 +44,10 @@ class DashboardConfig:
             (
                 "rotation_reports_root",
                 project_root / "data" / "reports" / "rotation",
+            ),
+            (
+                "event_reports_root",
+                project_root / "data" / "reports" / "event",
             ),
             (
                 "evidence_root",
@@ -74,6 +79,7 @@ def load_dashboard_config(
         static_root=app_config.root / "web" / "dist",
         factor_reports_root=app_config.root / "data" / "reports" / "factors",
         rotation_reports_root=app_config.root / "data" / "reports" / "rotation",
+        event_reports_root=app_config.root / "data" / "reports" / "event",
         evidence_root=app_config.root
         / "docs"
         / "v2"

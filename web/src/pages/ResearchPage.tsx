@@ -568,6 +568,21 @@ function ReplayPane() {
 // 事件日内
 // --------------------------------------------------------------------------- //
 
+function boardDistributionText(distribution?: Record<string, number>): string {
+  const entries = Object.entries(distribution ?? {}).sort(([left], [right]) => {
+    if (left === "unknown") return 1;
+    if (right === "unknown") return -1;
+    return Number(left) - Number(right);
+  });
+  if (!entries.length) return "—";
+  return entries
+    .map(
+      ([board, count]) =>
+        `${board === "unknown" ? "未知板" : `${board}板`} × ${count}`,
+    )
+    .join(" · ");
+}
+
 function EventGatesPane() {
   const query = useQuery(dashboardQueries.researchEventGates());
   if (query.isPending) return <Loading />;
@@ -579,6 +594,9 @@ function EventGatesPane() {
   const gateTaskCount = Array.isArray(gateStatus?.tasks)
     ? gateStatus.tasks.length
     : null;
+  const artifact = data.gate_status ?? null;
+  const auction = artifact?.auction_progress ?? null;
+  const limitUp = artifact?.limit_up_observation ?? null;
   const rows = (data.capabilities ?? []).map((row, index) => ({
     ...row,
     key: `${row.id}-${index}`,
@@ -605,47 +623,157 @@ function EventGatesPane() {
       render: (value) => displayCell(value),
     },
   ];
+  const capabilityTitle = `数据源能力清单（${data.capability_count ?? rows.length} 条）`;
+  const capabilityTable = (
+    <ScrollableTable
+      size="small"
+      scroll={{ x: "max-content" }}
+      columns={columns}
+      dataSource={rows}
+      pagination={{ pageSize: 20, hideOnSinglePage: true }}
+    />
+  );
   return (
     <Card className="terminal-card" size="small">
       <section aria-label="事件日内门状态" data-testid="research-event-pane">
-        <Alert
-          type="warning"
-          showIcon
-          message="事件日内族没有日更工件落盘"
-          description={data.note ?? undefined}
-          className="research-gap-12"
-        />
-        <div className="research-metric-strip research-gap-12">
-          <div className="research-metric-item">
-            <span>任务门状态</span>
-            <Tag color="grey">{labelOf(gateStatus?.status ?? "unknown")}</Tag>
-          </div>
-          <div className="research-metric-item">
-            <span>门控范围</span>
-            <strong>任务 0 硬门 + 任务 1-6 时间门</strong>
-          </div>
-          {gateTaskCount !== null ? (
-            <div className="research-metric-item">
-              <span>已登记任务</span>
-              <strong>{gateTaskCount} 条</strong>
+        {artifact ? (
+          <>
+            <div className="research-metric-strip research-gap-12">
+              <div className="research-metric-item">
+                <span>工件日期</span>
+                <strong>{formatDate(artifact.as_of_date)}</strong>
+              </div>
+              <div className="research-metric-item">
+                <span>任务门状态</span>
+                <Tag color="grey">
+                  {labelOf(gateStatus?.status ?? "unknown")}
+                </Tag>
+              </div>
+              <div className="research-metric-item">
+                <span>Task 0 判定</span>
+                <Tag color="blue">
+                  {artifact.task0?.decision
+                    ? labelOf(artifact.task0.decision)
+                    : "—"}
+                </Tag>
+              </div>
+              <div className="research-metric-item">
+                <span>竞价攒样</span>
+                <strong>
+                  {auction
+                    ? `${auction.accumulated_days} / ${auction.required_days ?? "—"} 交易日`
+                    : "—"}
+                </strong>
+              </div>
             </div>
-          ) : null}
-        </div>
-        {gateStatus?.missing_artifact_note ? (
-          <Typography.Paragraph type="secondary" className="research-gap-12">
-            {gateStatus.missing_artifact_note}
-          </Typography.Paragraph>
-        ) : null}
-        <Typography.Title level={5} className="research-gap-8">
-          数据源能力清单（{data.capability_count ?? rows.length} 条）
-        </Typography.Title>
-        <ScrollableTable
-          size="small"
-          scroll={{ x: "max-content" }}
-          columns={columns}
-          dataSource={rows}
-          pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        />
+            {auction ? (
+              <div className="research-metric-strip research-gap-12">
+                <div className="research-metric-item">
+                  <span>已攒日期</span>
+                  <strong>
+                    {auction.first_date ? formatDate(auction.first_date) : "—"}{" "}
+                    ~ {auction.last_date ? formatDate(auction.last_date) : "—"}
+                  </strong>
+                </div>
+                <div className="research-metric-item">
+                  <span>距时间门</span>
+                  <strong>
+                    {auction.remaining_days == null
+                      ? "—"
+                      : `${auction.remaining_days} 个交易日`}
+                  </strong>
+                </div>
+                <div className="research-metric-item">
+                  <span>当日覆盖率</span>
+                  <strong>
+                    {fmt(
+                      auction.coverage_ratio == null
+                        ? null
+                        : auction.coverage_ratio * 100,
+                      "%",
+                    )}
+                  </strong>
+                </div>
+                <div className="research-metric-item">
+                  <span>竞价价空值率</span>
+                  <strong>
+                    {fmt(
+                      auction.null_rates?.auction_price == null
+                        ? null
+                        : auction.null_rates.auction_price * 100,
+                      "%",
+                    )}
+                  </strong>
+                </div>
+              </div>
+            ) : null}
+            {limitUp ? (
+              <>
+                <Typography.Title level={5} className="research-gap-8">
+                  当日涨停观测
+                </Typography.Title>
+                <div className="research-metric-strip research-gap-12">
+                  <div className="research-metric-item">
+                    <span>涨停家数</span>
+                    <strong>{limitUp.limit_up_count} 家</strong>
+                  </div>
+                  <div className="research-metric-item">
+                    <span>连板分布</span>
+                    <strong>
+                      {boardDistributionText(
+                        limitUp.consecutive_board_distribution,
+                      )}
+                    </strong>
+                  </div>
+                </div>
+              </>
+            ) : null}
+            <details className="tech-meta-details research-gap-12">
+              <summary>{capabilityTitle}</summary>
+              {capabilityTable}
+            </details>
+          </>
+        ) : (
+          <>
+            <Alert
+              type="warning"
+              showIcon
+              message="事件日内族没有日更工件落盘"
+              description={data.note ?? undefined}
+              className="research-gap-12"
+            />
+            <div className="research-metric-strip research-gap-12">
+              <div className="research-metric-item">
+                <span>任务门状态</span>
+                <Tag color="grey">
+                  {labelOf(gateStatus?.status ?? "unknown")}
+                </Tag>
+              </div>
+              <div className="research-metric-item">
+                <span>门控范围</span>
+                <strong>任务 0 硬门 + 任务 1-6 时间门</strong>
+              </div>
+              {gateTaskCount !== null ? (
+                <div className="research-metric-item">
+                  <span>已登记任务</span>
+                  <strong>{gateTaskCount} 条</strong>
+                </div>
+              ) : null}
+            </div>
+            {gateStatus?.missing_artifact_note ? (
+              <Typography.Paragraph
+                type="secondary"
+                className="research-gap-12"
+              >
+                {gateStatus.missing_artifact_note}
+              </Typography.Paragraph>
+            ) : null}
+            <Typography.Title level={5} className="research-gap-8">
+              {capabilityTitle}
+            </Typography.Title>
+            {capabilityTable}
+          </>
+        )}
       </section>
     </Card>
   );

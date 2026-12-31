@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -78,15 +80,38 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
     page.getByText(/Walk-forward 分段回测（MA5 回踩右侧/),
   ).toBeVisible();
 
-  // 事件日内：门状态恒 unknown + note 逐字（单门对象透传，非 per-gate map）
+  // 事件日内：门状态恒 unknown；有日更工件时投影真实攒样进度，
+  // 缺工件/校验失败则 fail-closed 保留原警告与 note。
   await activateTab(page, "事件日内");
-  // Alert 标题精确等于该串；门状态段落以其为前缀，须 exact 区分。
-  await expect(
-    page.getByText("事件日内族没有日更工件落盘", { exact: true }),
-  ).toBeVisible({ timeout: 15_000 });
-  await expect(
-    page.getByText(/端点恒报 unknown，不推断已开\/未开/),
-  ).toBeVisible();
+  const eventRoot = path.resolve(
+    import.meta.dirname,
+    "../../data/reports/event",
+  );
+  const hasGateArtifact =
+    fs.existsSync(eventRoot) &&
+    fs
+      .readdirSync(eventRoot)
+      .some((day) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(day)
+          ? fs.existsSync(path.join(eventRoot, day, "gate-status.json"))
+          : false,
+      );
+  if (hasGateArtifact) {
+    await expect(page.getByText(/^\d+ \/ 20 交易日$/)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(
+      page.getByText("事件日内族没有日更工件落盘", { exact: true }),
+    ).toHaveCount(0);
+  } else {
+    // Alert 标题精确等于该串；门状态段落以其为前缀，须 exact 区分。
+    await expect(
+      page.getByText("事件日内族没有日更工件落盘", { exact: true }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByText(/端点恒报 unknown，不推断已开\/未开/),
+    ).toBeVisible();
+  }
   await expect(page.getByText("未判定").first()).toBeVisible();
 
   // ML 观察期：置顶条固定声明观察期不参与决策，判别力事实由真实冻结工件驱动；

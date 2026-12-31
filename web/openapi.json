@@ -1460,6 +1460,143 @@
         "title": "DecisionTimeSeriesResponse",
         "type": "object"
       },
+      "EventAuctionProgress": {
+        "additionalProperties": true,
+        "properties": {
+          "accumulated_days": {
+            "title": "Accumulated Days",
+            "type": "integer"
+          },
+          "coverage_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage Ratio"
+          },
+          "first_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Date"
+          },
+          "history_backfill_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History Backfill Days"
+          },
+          "last_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          },
+          "latest_day_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Day Rows"
+          },
+          "null_rates": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "default": {},
+            "title": "Null Rates",
+            "type": "object"
+          },
+          "remaining_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Days"
+          },
+          "required_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Days"
+          },
+          "time_gate_passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Gate Passed"
+          },
+          "total_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Rows"
+          },
+          "universe_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Universe Size"
+          }
+        },
+        "required": ["accumulated_days"],
+        "title": "EventAuctionProgress",
+        "type": "object"
+      },
       "EventCapability": {
         "additionalProperties": true,
         "properties": {
@@ -1505,6 +1642,106 @@
         "title": "EventCapability",
         "type": "object"
       },
+      "EventGateStatusArtifact": {
+        "additionalProperties": true,
+        "properties": {
+          "as_of_date": {
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "auction_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventAuctionProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "execution_binding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Binding"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "limit_up_observation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventLimitUpObservation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offline"
+          },
+          "research_only": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Only"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "task0": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventTask0Decision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["as_of_date"],
+        "title": "EventGateStatusArtifact",
+        "type": "object"
+      },
       "EventGatesResponse": {
         "additionalProperties": true,
         "properties": {
@@ -1520,6 +1757,16 @@
             "default": 0,
             "title": "Capability Count",
             "type": "integer"
+          },
+          "gate_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGateStatusArtifact"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "note": {
             "anyOf": [
@@ -1542,6 +1789,92 @@
         },
         "required": ["source", "task_gate_status"],
         "title": "EventGatesResponse",
+        "type": "object"
+      },
+      "EventLimitUpObservation": {
+        "additionalProperties": true,
+        "properties": {
+          "consecutive_board_distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Consecutive Board Distribution",
+            "type": "object"
+          },
+          "limit_up_count": {
+            "title": "Limit Up Count",
+            "type": "integer"
+          },
+          "limit_up_time_null_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Up Time Null Rate"
+          },
+          "seal_money_null_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seal Money Null Rate"
+          },
+          "trade_date": {
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": ["trade_date", "limit_up_count"],
+        "title": "EventLimitUpObservation",
+        "type": "object"
+      },
+      "EventTask0Decision": {
+        "additionalProperties": true,
+        "properties": {
+          "decided_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided On"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "title": "EventTask0Decision",
         "type": "object"
       },
       "EventTaskGate": {

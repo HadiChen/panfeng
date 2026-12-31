@@ -259,11 +259,53 @@ class EventTaskGateStatus(DashboardModel):
     missing_artifact_note: str = ""
 
 
+class EventTask0Decision(DashboardModel):
+    decision: str | None = None
+    decided_on: str | None = None
+    note: str | None = None
+
+
+class EventAuctionProgress(DashboardModel):
+    accumulated_days: int
+    required_days: int | None = None
+    remaining_days: int | None = None
+    time_gate_passed: bool | None = None
+    first_date: str | None = None
+    last_date: str | None = None
+    total_rows: int | None = None
+    latest_day_rows: int | None = None
+    universe_size: int | None = None
+    coverage_ratio: float | None = None
+    null_rates: dict[str, float | None] = {}
+    history_backfill_days: int | None = None
+
+
+class EventLimitUpObservation(DashboardModel):
+    trade_date: str
+    limit_up_count: int
+    consecutive_board_distribution: dict[str, int] = {}
+    seal_money_null_rate: float | None = None
+    limit_up_time_null_rate: float | None = None
+
+
+class EventGateStatusArtifact(DashboardModel):
+    as_of_date: str
+    generated_at: str | None = None
+    schema_version: int | str | None = None
+    research_only: bool | None = None
+    offline: bool | None = None
+    task0: EventTask0Decision | None = None
+    auction_progress: EventAuctionProgress | None = None
+    limit_up_observation: EventLimitUpObservation | None = None
+    execution_binding: str | None = None
+
+
 class EventGatesResponse(DashboardModel):
     source: str
     capability_count: int = 0
     capabilities: list[EventCapability] = []
     task_gate_status: EventTaskGateStatus
+    gate_status: EventGateStatusArtifact | None = None
     note: str | None = None
 
 
@@ -285,8 +327,12 @@ class AttributionResponse(DashboardModel):
 __all__ = [
     "AttributionResponse",
     "BaselineSummary",
+    "EventAuctionProgress",
     "EventCapability",
+    "EventGateStatusArtifact",
     "EventGatesResponse",
+    "EventLimitUpObservation",
+    "EventTask0Decision",
     "EventTaskGate",
     "EventTaskGateStatus",
     "FactorRankingResponse",
