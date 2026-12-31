@@ -59,6 +59,28 @@ def _report_trade_date(report: Mapping[str, Any]) -> str | None:
     return None
 
 
+def _unwrap_report(report: dict[str, Any]) -> dict[str, Any]:
+    """兼容两代 close 报告布局，返回业务字段在顶的只读视图。
+
+    新 schema（2026-11-27 起的 payload 信封布局）顶层只剩
+    ``input_manifest_hash / offline / payload / report_id / research_only /
+    schema_version / status``，``source_dates``、``strategy_candidates``、
+    ``position_actions`` 等业务字段全部挪进 ``payload`` 嵌套层；旧布局业务
+    字段在顶层。扫描器与下游（detect_anomalies / build_review_statistics）
+    都按顶层读，这里把新布局解包：payload 做底、顶层字段覆盖（
+    ``research_only`` 恒以顶层为准，不得被 payload 内的同名键翻转）。
+    无 ``payload`` 键的旧布局原样返回，不做任何改写。
+    """
+    payload = report.get("payload")
+    if not isinstance(payload, Mapping):
+        return report
+    view: dict[str, Any] = dict(payload)
+    for key, value in report.items():
+        if key != "payload":
+            view[key] = value
+    return view
+
+
 def _load_latest_close_reports() -> list[dict]:
     """按交易日取最后一批 close 报告（收盘轮覆盖语义），按日期升序。"""
     by_date: dict[str, tuple[str, dict]] = {}
@@ -71,6 +93,7 @@ def _load_latest_close_reports() -> list[dict]:
         if report.get("research_only") is not True:
             print(f"[warn] 跳过缺少 research_only 标志的工件 {path}")
             continue
+        report = _unwrap_report(report)
         trade_date = _report_trade_date(report)
         if trade_date is None:
             print(f"[warn] 跳过无交易日身份的工件 {path}")
