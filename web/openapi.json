@@ -2892,6 +2892,131 @@
         "title": "MlFold",
         "type": "object"
       },
+      "MlObservationResponse": {
+        "additionalProperties": true,
+        "description": "\u89c2\u5bdf\u671f\u5f71\u5b50\u8d26\u672c\u805a\u5408\uff08\u53ea\u8bfb ml_shadow_ledger\uff0c\u4e0d\u63a8\u65ad\u3001\u4e0d\u91cd\u7b97\uff09\u3002\n\n``mode`` / ``participates_in_decisions`` \u662f\u7cfb\u7edf\u5b9a\u4f4d\u7684\u663e\u5f0f\u58f0\u660e\uff1aML \u5904\u4e8e\n\u89c2\u5bdf\u671f\uff0c\u53ea\u8bb0\u5f55\u6253\u5206\u4e0e\u6837\u672c\uff0c\u4e0d\u53c2\u4e0e\u4efb\u4f55\u51b3\u7b56\u3002``available`` \u4e3a false \u8868\u793a\n\u8d26\u672c\u8868\u5c1a\u4e0d\u5b58\u5728\u6216\u672a\u914d\u7f6e\u6570\u636e\u5e93\uff08\u7a7a\u6001\uff09\uff0c\u4e0d\u4f2a\u9020\u8ba1\u6570\u3002",
+        "properties": {
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "blocked_rows": {
+            "default": 0,
+            "title": "Blocked Rows",
+            "type": "integer"
+          },
+          "candidate_rows": {
+            "default": 0,
+            "title": "Candidate Rows",
+            "type": "integer"
+          },
+          "executable_rows": {
+            "default": 0,
+            "title": "Executable Rows",
+            "type": "integer"
+          },
+          "first_trade_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Trade Date"
+          },
+          "last_trade_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Trade Date"
+          },
+          "mode": {
+            "default": "observation",
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "participates_in_decisions": {
+            "default": false,
+            "title": "Participates In Decisions",
+            "type": "boolean"
+          },
+          "pending_outcome_rows": {
+            "default": 0,
+            "title": "Pending Outcome Rows",
+            "type": "integer"
+          },
+          "regimes": {
+            "default": 0,
+            "title": "Regimes",
+            "type": "integer"
+          },
+          "scored_rows": {
+            "default": 0,
+            "title": "Scored Rows",
+            "type": "integer"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/MlObservationThresholds"
+          },
+          "thresholds_met": {
+            "default": false,
+            "title": "Thresholds Met",
+            "type": "boolean"
+          },
+          "trade_days": {
+            "default": 0,
+            "title": "Trade Days",
+            "type": "integer"
+          },
+          "unscored_rows": {
+            "default": 0,
+            "title": "Unscored Rows",
+            "type": "integer"
+          }
+        },
+        "required": ["thresholds"],
+        "title": "MlObservationResponse",
+        "type": "object"
+      },
+      "MlObservationThresholds": {
+        "additionalProperties": true,
+        "properties": {
+          "candidate_rows": {
+            "title": "Candidate Rows",
+            "type": "integer"
+          },
+          "regimes": {
+            "title": "Regimes",
+            "type": "integer"
+          },
+          "trade_days": {
+            "title": "Trade Days",
+            "type": "integer"
+          }
+        },
+        "required": ["candidate_rows", "trade_days", "regimes"],
+        "title": "MlObservationThresholds",
+        "type": "object"
+      },
       "MlReadinessResponse": {
         "additionalProperties": true,
         "properties": {
@@ -8849,6 +8974,24 @@
           }
         },
         "summary": "V2 Research Factor Ranking"
+      }
+    },
+    "/api/v2/research/ml-observation": {
+      "get": {
+        "operationId": "v2_research_ml_observation_api_v2_research_ml_observation_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MlObservationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "V2 Research Ml Observation"
       }
     },
     "/api/v2/research/ml-readiness": {

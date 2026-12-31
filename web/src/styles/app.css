@@ -2619,7 +2619,7 @@ body {
   margin-top: 8px;
 }
 
-/* ---------- 数据质量与 ML 就绪白话卡片 ---------- */
+/* ---------- 数据质量与 ML 观察期卡片 ---------- */
 
 .dq-source-tags {
   display: flex;
@@ -2633,6 +2633,13 @@ body {
   border: 1px solid var(--line);
   border-left: 3px solid var(--brand);
   border-radius: var(--radius-md);
+}
+
+.ml-observation-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
 .ml-plain-summary-head {

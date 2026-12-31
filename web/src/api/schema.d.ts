@@ -441,6 +441,31 @@ export interface components {
       train_start?: string | null;
       [key: string]: unknown;
     };
+    MlObservationResponse: {
+      available?: boolean;
+      blocked_rows?: number;
+      candidate_rows?: number;
+      executable_rows?: number;
+      first_trade_date?: string | null;
+      last_trade_date?: string | null;
+      mode?: string;
+      model_version?: string | null;
+      participates_in_decisions?: boolean;
+      pending_outcome_rows?: number;
+      regimes?: number;
+      scored_rows?: number;
+      thresholds: components["schemas"]["MlObservationThresholds"];
+      thresholds_met?: boolean;
+      trade_days?: number;
+      unscored_rows?: number;
+      [key: string]: unknown;
+    };
+    MlObservationThresholds: {
+      candidate_rows: number;
+      regimes: number;
+      trade_days: number;
+      [key: string]: unknown;
+    };
     MlReadinessResponse: {
       as_of_date?: string | null;
       constraint_boundaries?: { [key: string]: unknown };
@@ -1026,6 +1051,7 @@ export interface paths {
   "/api/v2/research/attribution/{kind}": { get: unknown };
   "/api/v2/research/event-gates": { get: unknown };
   "/api/v2/research/factor-ranking": { get: unknown };
+  "/api/v2/research/ml-observation": { get: unknown };
   "/api/v2/research/ml-readiness": { get: unknown };
   "/api/v2/research/rotation-ranking": { get: unknown };
   "/api/v2/research/stop-baseline-replay": { get: unknown };

@@ -812,6 +812,122 @@ def main() -> int:
                     ),
                 ],
             )
+            # ML 观察期影子账本：按生产迁移 026 建表并塞 2 日 4 行样本，
+            # 让研究页「ML 观察期」的进度区有可断言的聚合读数。
+            ledger_sql = (
+                REPOSITORY_ROOT
+                / "panfeng"
+                / "storage"
+                / "migrations"
+                / "026_ml_shadow_ledger.sql"
+            ).read_text(encoding="utf-8")
+            for statement in ledger_sql.split(";"):
+                if statement.strip():
+                    connection.execute(statement)
+            connection.executemany(
+                """INSERT INTO ml_shadow_ledger (
+                    trade_date, candidate_id, symbol, strategy_id, setup_type,
+                    classification, action_type, executable, blocked_reason_codes,
+                    market_regime, model_version, model_probability, model_rank,
+                    model_percentile, model_risk, forward_return_1d,
+                    forward_return_3d, forward_return_5d, forward_return_10d,
+                    outcome_updated_at, created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                [
+                    (
+                        date(2026, 12, 30),
+                        "600460.SH:2026-12-30:breakout_follow",
+                        "600460.SH",
+                        "breakout_follow",
+                        "breakout_follow",
+                        "buy_candidate",
+                        "open",
+                        True,
+                        "[]",
+                        "range",
+                        "f62bd65bfe523f3a",
+                        0.31,
+                        120,
+                        0.0225,
+                        0.69,
+                        0.01,
+                        0.02,
+                        0.03,
+                        0.05,
+                        datetime(2026, 12, 31, 9, 30),
+                        datetime(2026, 12, 30, 9, 30),
+                    ),
+                    (
+                        date(2026, 12, 30),
+                        "600519.SH:2026-12-30:watch_or_reject",
+                        "600519.SH",
+                        "range_pullback",
+                        "watch_or_reject",
+                        "watch_only",
+                        "no_action",
+                        False,
+                        '["condition_failed:market_tailwind"]',
+                        "range",
+                        "f62bd65bfe523f3a",
+                        0.2,
+                        400,
+                        0.075,
+                        0.8,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        datetime(2026, 12, 30, 9, 30),
+                    ),
+                    (
+                        date(2026, 12, 31),
+                        "601899.SH:2026-12-31:breakout_follow",
+                        "601899.SH",
+                        "breakout_follow",
+                        "breakout_follow",
+                        "watch_only",
+                        "no_action",
+                        False,
+                        '["veto:sector_retreat"]',
+                        "risk_on",
+                        "f62bd65bfe523f3a",
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        datetime(2026, 12, 31, 9, 30),
+                    ),
+                    (
+                        date(2026, 12, 31),
+                        "000426.SZ:2026-12-31:range_pullback",
+                        "000426.SZ",
+                        "range_pullback",
+                        "range_pullback",
+                        "buy_candidate",
+                        "open",
+                        False,
+                        '["budget:strategy_cap"]',
+                        "risk_on",
+                        "f62bd65bfe523f3a",
+                        0.4,
+                        90,
+                        0.0168,
+                        0.6,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        datetime(2026, 12, 31, 9, 30),
+                    ),
+                ],
+            )
             build_paper_account_fixture(connection, decision_root)
         lifecycle_root = fixture_root / "lifecycle"
         trading_day_set = _build_lifecycle_fixture(

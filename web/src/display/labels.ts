@@ -1000,12 +1000,12 @@ export function sourceIdentityLabel(identity: string): string {
 }
 
 const ML_MODEL_STATUS_LABELS: Record<string, string> = {
-  "enabled but insufficient signal: research-only": "信号不足 · 仅研究",
-  "enabled: sufficient signal": "信号达标 · 仅研究",
+  "enabled but insufficient signal: research-only": "观察期 · 信号不足",
+  "enabled: sufficient signal": "观察期 · 信号达标",
   disabled: "已停用",
 };
 
-/** ML 就绪度模型状态英文串 → 简明中文标签。 */
+/** ML 观察模式模型状态英文串 → 简明中文标签。 */
 export function mlModelStatusLabel(status: string): string {
   const trimmed = status.trim();
   if (!trimmed) return "—";

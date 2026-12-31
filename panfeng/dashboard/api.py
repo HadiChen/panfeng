@@ -101,6 +101,7 @@ from panfeng.dashboard.research_api import (
     AttributionResponse,
     EventGatesResponse,
     FactorRankingResponse,
+    MlObservationResponse,
     MlReadinessResponse,
     ResearchArtifactInvalidError,
     ResearchArtifactMissingError,
@@ -236,7 +237,8 @@ def create_app(
                 factor_root=factor_root,
                 rotation_root=rotation_root,
                 evidence_root=evidence_root,
-            )
+            ),
+            database_path=active_config.database_path,
         )
 
     def get_market_service() -> Generator[MarketQueryService, None, None]:
@@ -688,6 +690,12 @@ def create_app(
         research_service: ResearchProjectionService = Depends(get_research_service),
     ) -> MlReadinessResponse:
         return research_service.ml_readiness()
+
+    @app.get("/api/v2/research/ml-observation", response_model=MlObservationResponse)
+    def v2_research_ml_observation(
+        research_service: ResearchProjectionService = Depends(get_research_service),
+    ) -> MlObservationResponse:
+        return research_service.ml_observation()
 
     @app.get("/api/v2/research/event-gates", response_model=EventGatesResponse)
     def v2_research_event_gates(

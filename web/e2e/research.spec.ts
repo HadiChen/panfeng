@@ -89,16 +89,24 @@ test("research page renders frozen evidence verbatim across five tabs", async ({
   ).toBeVisible();
   await expect(page.getByText("未判定").first()).toBeVisible();
 
-  // ML 就绪：红字由真实冻结工件字段驱动（2026-11-14 起不再硬编码「未过 OOS 门」）。
-  // 当前最新工件 = batch-50 rank：ready=true、AUC 0.563 已过 0.52 门，
-  // failed_checks=top_quantile_lift → 判别力审查未过、research-only。
-  await activateTab(page, "ML 就绪");
+  // ML 观察期：置顶条固定声明观察期不参与决策，判别力事实由真实冻结工件驱动；
+  // 观察进度读影子账本 fixture（2 日 4 行，model_version f62bd65bfe523f3a）。
+  await activateTab(page, "ML 观察期");
   const mlAlert = page.getByTestId("research-ml-alert");
-  await expect(mlAlert).toContainText("判别力审查未过，仅研究模式不进决策链", {
+  await expect(mlAlert).toContainText("ML 观察期 · 不参与任何决策", {
     timeout: 15_000,
   });
-  await expect(mlAlert).toContainText("未过项：头部分位提升");
+  await expect(mlAlert).toContainText(
+    "v2 决策链不读取账本，不参与选股、仓位与执行",
+  );
+  await expect(mlAlert).toContainText("判别力审查未过（未过项：头部分位提升");
   await expect(mlAlert).toContainText("AUC 均值 0.563（门限 0.52）");
+  const mlProgress = page.getByTestId("research-ml-observation");
+  await expect(mlProgress).toContainText("观察期进度");
+  await expect(mlProgress).toContainText("4 / 200");
+  await expect(mlProgress).toContainText("2 / 60");
+  await expect(mlProgress).toContainText("f62bd65bfe523f3a");
+  await expect(mlProgress).toContainText("样本累积中");
 
   await assertNoMutations();
 });
@@ -111,18 +119,21 @@ test("research page works on mobile viewport", async ({ page }) => {
   });
 });
 
-// 2026-11-14：ML 提示改为由冻结工件字段驱动，单独起一条用例，避免其它 tab
-// 的展示文案变动连坐挡住 ML 断言。端点读真实 evidence 工件，读数不随日期变。
-test("ML readiness alert states the frozen discrimination failure", async ({
+// 2026-12-31：ML 页签改为「观察期」口径（不参与任何决策、展示影子账本进度），
+// 单独起用例，避免其它 tab 的展示文案变动连坐挡住 ML 断言。
+test("ML observation tab states observation period and shows ledger progress", async ({
   page,
 }) => {
   await page.goto("/research");
-  await activateTab(page, "ML 就绪");
+  await activateTab(page, "ML 观察期");
   const alert = page.getByTestId("research-ml-alert");
-  await expect(alert).toContainText("判别力审查未过，仅研究模式不进决策链", {
+  await expect(alert).toContainText("ML 观察期 · 不参与任何决策", {
     timeout: 15_000,
   });
-  await expect(alert).toContainText("未过项：头部分位提升");
+  await expect(alert).toContainText("判别力审查未过（未过项：头部分位提升");
   await expect(alert).toContainText("AUC 均值 0.563（门限 0.52）");
   await expect(alert).not.toContainText("模型未过 OOS 门");
+  const progress = page.getByTestId("research-ml-observation");
+  await expect(progress).toContainText("4 / 200");
+  await expect(progress).toContainText("达门槛不自动转拦截");
 });

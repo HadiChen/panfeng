@@ -1,7 +1,7 @@
 """Read-only projection of the immutable research-family artifacts.
 
 批次 57（UI 优化批次 C-1）：把策略族研究工件——因子截面、行业轮动、
-止损五基线回放、walk-forward 分段回测、ML 就绪、事件日内门、归因——
+止损五基线回放、walk-forward 分段回测、ML 就绪与观察期、事件日内门、归因——
 以 GET-only、fail-closed 的方式投影给 UI。
 
 纪律：
@@ -21,6 +21,12 @@ import json
 from pathlib import Path
 import re
 
+import duckdb
+
+from panfeng.dashboard.db_unavailable import (
+    connect_read_only,
+    raise_for_query_error,
+)
 from panfeng.dashboard.research_schemas import (
     AttributionResponse,
     BaselineSummary,
@@ -31,6 +37,8 @@ from panfeng.dashboard.research_schemas import (
     FactorRankingRow,
     MlDiscrimination,
     MlFold,
+    MlObservationResponse,
+    MlObservationThresholds,
     MlReadinessResponse,
     RotationRankingResponse,
     RotationRankingRow,
@@ -58,6 +66,11 @@ STOP_BASELINE_ARTIFACT_NAME = "replay-results.json"
 WALK_FORWARD_PREFIX = "walk-forward-"
 WALK_FORWARD_ARTIFACT_NAME = "report.json"
 ML_READINESS_GLOB = "ml-readiness-*.json"
+# ML 观察期晋升门槛（与 docs/v2/ml-observation-mode.md §四一致）：样本量、
+# 覆盖交易日、跨 regime。达门槛只代表可重新评估，不代表自动转拦截。
+ML_OBSERVATION_THRESHOLD_CANDIDATE_ROWS = 200
+ML_OBSERVATION_THRESHOLD_TRADE_DAYS = 60
+ML_OBSERVATION_THRESHOLD_REGIMES = 2
 EVENT_CAPABILITIES_RELATIVE = (
     "event-family",
     "data-feasibility",
@@ -370,8 +383,14 @@ def _sample_equity_curve(
 class ResearchProjectionService:
     """Project research artifacts into stable, UI-ready DTOs."""
 
-    def __init__(self, store: ResearchArtifactStore) -> None:
+    def __init__(
+        self,
+        store: ResearchArtifactStore,
+        *,
+        database_path: str | Path | None = None,
+    ) -> None:
         self.store = store
+        self.database_path = Path(database_path) if database_path is not None else None
 
     # ------------------------------------------------------------------ #
     # 因子截面
@@ -589,7 +608,7 @@ class ResearchProjectionService:
         )
 
     # ------------------------------------------------------------------ #
-    # 止损五基线回放 / walk-forward / ML 就绪 / 事件门 / 归因
+    # 止损五基线回放 / walk-forward / ML 就绪与观察期 / 事件门 / 归因
     # ------------------------------------------------------------------ #
 
     def stop_baseline_replay(
@@ -795,6 +814,93 @@ class ResearchProjectionService:
             future_leakage=_mapping(validation.get("future_leakage")),
             overfit=_mapping(validation.get("overfit")),
             constraint_boundaries=_mapping(payload.get("constraint_boundaries")),
+        )
+
+    def ml_observation(self) -> MlObservationResponse:
+        """Aggregate the forward shadow ledger (observation period only).
+
+        The ledger is written by the close-session heartbeat; this projection
+        is read-only and never feeds the decision chain.  A missing database,
+        missing ledger table or empty ledger is the documented empty state
+        (``available=false`` / zero counts), while a readable-but-broken
+        database still fails closed with 503 via ``raise_for_query_error``.
+        """
+
+        thresholds = MlObservationThresholds(
+            candidate_rows=ML_OBSERVATION_THRESHOLD_CANDIDATE_ROWS,
+            trade_days=ML_OBSERVATION_THRESHOLD_TRADE_DAYS,
+            regimes=ML_OBSERVATION_THRESHOLD_REGIMES,
+        )
+        empty = MlObservationResponse(available=False, thresholds=thresholds)
+        if self.database_path is None or not self.database_path.exists():
+            return empty
+        connection = connect_read_only(self.database_path)
+        if connection is None:
+            return empty
+        try:
+            try:
+                row = connection.execute(
+                    """
+                    SELECT
+                        COUNT(*),
+                        COUNT(model_probability),
+                        COUNT(*) FILTER (WHERE executable IS TRUE),
+                        COUNT(*) FILTER (WHERE executable IS FALSE),
+                        COUNT(*) FILTER (WHERE forward_return_10d IS NULL),
+                        COUNT(DISTINCT trade_date),
+                        COUNT(DISTINCT market_regime),
+                        MIN(trade_date),
+                        MAX(trade_date)
+                    FROM ml_shadow_ledger
+                    """
+                ).fetchone()
+                latest = connection.execute(
+                    """
+                    SELECT model_version
+                    FROM ml_shadow_ledger
+                    ORDER BY trade_date DESC, created_at DESC, candidate_id DESC
+                    LIMIT 1
+                    """
+                ).fetchone()
+            except duckdb.CatalogException:
+                return empty
+            except duckdb.Error as exc:
+                raise_for_query_error(exc)
+                return empty
+        finally:
+            connection.close()
+        if row is None:
+            return empty
+        candidate_rows = int(row[0] or 0)
+        scored_rows = int(row[1] or 0)
+        executable_rows = int(row[2] or 0)
+        blocked_rows = int(row[3] or 0)
+        pending_outcome_rows = int(row[4] or 0)
+        trade_days = int(row[5] or 0)
+        regimes = int(row[6] or 0)
+        first_trade_date = row[7].isoformat() if row[7] is not None else None
+        last_trade_date = row[8].isoformat() if row[8] is not None else None
+        return MlObservationResponse(
+            available=True,
+            model_version=(
+                str(latest[0]) if latest is not None and latest[0] is not None else None
+            ),
+            first_trade_date=first_trade_date,
+            last_trade_date=last_trade_date,
+            trade_days=trade_days,
+            candidate_rows=candidate_rows,
+            scored_rows=scored_rows,
+            unscored_rows=candidate_rows - scored_rows,
+            executable_rows=executable_rows,
+            blocked_rows=blocked_rows,
+            pending_outcome_rows=pending_outcome_rows,
+            regimes=regimes,
+            thresholds=thresholds,
+            thresholds_met=(
+                candidate_rows >= thresholds.candidate_rows
+                and trade_days >= thresholds.trade_days
+                and regimes >= thresholds.regimes
+            ),
         )
 
     def event_gates(self) -> EventGatesResponse:

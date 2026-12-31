@@ -151,6 +151,12 @@ export const dashboardQueries = {
       queryFn: ({ signal }) => dashboardApi.mlReadiness(signal),
       ...manualRefreshOptions,
     }),
+  researchMlObservation: () =>
+    queryOptions({
+      queryKey: ["dashboard", "research-ml-observation"],
+      queryFn: ({ signal }) => dashboardApi.mlObservation(signal),
+      ...manualRefreshOptions,
+    }),
   researchEventGates: () =>
     queryOptions({
       queryKey: ["dashboard", "research-event-gates"],

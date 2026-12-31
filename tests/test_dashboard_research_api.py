@@ -377,7 +377,43 @@ def _write_json(path: Path, payload: Any) -> Path:
     return path
 
 
-def _build(tmp_path: Path) -> tuple[TestClient, dict[str, Path]]:
+def _ledger_row(
+    *,
+    trade_date: str,
+    candidate_id: str,
+    symbol: str = "600460.SH",
+    executable: bool | None = False,
+    market_regime: str | None = "range",
+    probability: float | None = 0.31,
+    version: str = "f62bd65bfe523f3a",
+    forward_return_10d: float | None = None,
+) -> dict[str, Any]:
+    from datetime import datetime, timezone
+
+    return {
+        "trade_date": trade_date,
+        "candidate_id": candidate_id,
+        "symbol": symbol,
+        "strategy_id": "range_pullback",
+        "setup_type": "watch_or_reject",
+        "classification": "watch_only",
+        "action_type": "no_action",
+        "executable": executable,
+        "blocked_reason_codes": ["condition_failed:market_tailwind"],
+        "market_regime": market_regime,
+        "model_version": version,
+        "model_probability": probability,
+        "model_rank": 120 if probability is not None else None,
+        "model_percentile": 0.2 if probability is not None else None,
+        "model_risk": 1.0 - probability if probability is not None else None,
+        "forward_return_10d": forward_return_10d,
+        "created_at": datetime(2026, 12, 31, 9, 30, tzinfo=timezone.utc),
+    }
+
+
+def _build(
+    tmp_path: Path, *, ledger_rows: list[dict[str, Any]] | None = None
+) -> tuple[TestClient, dict[str, Path]]:
     factor_root = tmp_path / "factors"
     rotation_root = tmp_path / "rotation"
     evidence_root = tmp_path / "evidence"
@@ -425,9 +461,16 @@ def _build(tmp_path: Path) -> tuple[TestClient, dict[str, Path]]:
         _attribution_payload("silence-window"),
     )
 
+    database_path = tmp_path / "missing.duckdb"
+    if ledger_rows:
+        database_path = tmp_path / "research.duckdb"
+        from panfeng.storage.duckdb_store import DuckDBStore
+
+        with DuckDBStore(database_path) as store:
+            store.record_ml_shadow_rows(ledger_rows)
     config = DashboardConfig(
         project_root=tmp_path,
-        database_path=tmp_path / "missing.duckdb",
+        database_path=database_path,
         daily_reports_root=tmp_path / "reports" / "daily",
         static_root=tmp_path / "web" / "dist",
     )
@@ -436,7 +479,8 @@ def _build(tmp_path: Path) -> tuple[TestClient, dict[str, Path]]:
             factor_root=factor_root,
             rotation_root=rotation_root,
             evidence_root=evidence_root,
-        )
+        ),
+        database_path=database_path,
     )
     app = create_dashboard_app(config, research_service=service)
     return TestClient(app), {
@@ -670,6 +714,115 @@ def test_ml_readiness_reads_newest_artifact_and_states_gate_facts(tmp_path):
     assert body["folds"][0]["n_test"] == 1433404
     assert body["feature_mode"] == "rank"
     assert body["constraint_boundaries"]["budget"] == "downstream"
+
+
+def test_ml_observation_is_empty_state_without_ledger_table(tmp_path):
+    client, _ = _build(tmp_path)
+
+    response = client.get("/api/v2/research/ml-observation")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "observation"
+    assert body["participates_in_decisions"] is False
+    assert body["available"] is False
+    assert body["candidate_rows"] == 0
+    assert body["trade_days"] == 0
+    assert body["regimes"] == 0
+    assert body["thresholds"] == {
+        "candidate_rows": 200,
+        "trade_days": 60,
+        "regimes": 2,
+    }
+    assert body["thresholds_met"] is False
+    assert body["model_version"] is None
+
+
+def test_ml_observation_aggregates_ledger_and_stays_observation_only(tmp_path):
+    rows = [
+        _ledger_row(
+            trade_date="2026-12-30",
+            candidate_id="002185.SZ:2026-12-30:breakout_follow",
+            symbol="002185.SZ",
+            executable=False,
+            market_regime="range",
+            probability=0.2,
+        ),
+        _ledger_row(
+            trade_date="2026-12-30",
+            candidate_id="601899.SH:2026-12-30:breakout_follow",
+            symbol="601899.SH",
+            executable=True,
+            market_regime="range",
+            probability=None,
+        ),
+        _ledger_row(
+            trade_date="2026-12-31",
+            candidate_id="000426.SZ:2026-12-31:range_pullback",
+            symbol="000426.SZ",
+            executable=None,
+            market_regime="risk_on",
+            probability=0.4,
+            forward_return_10d=0.05,
+        ),
+        _ledger_row(
+            trade_date="2026-12-31",
+            candidate_id="600183.SH:2026-12-31:range_pullback",
+            symbol="600183.SH",
+            executable=False,
+            market_regime="risk_on",
+            probability=0.3,
+        ),
+    ]
+    client, _ = _build(tmp_path, ledger_rows=rows)
+
+    response = client.get("/api/v2/research/ml-observation")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "observation"
+    assert body["participates_in_decisions"] is False
+    assert body["available"] is True
+    assert body["model_version"] == "f62bd65bfe523f3a"
+    assert body["first_trade_date"] == "2026-12-30"
+    assert body["last_trade_date"] == "2026-12-31"
+    assert body["candidate_rows"] == 4
+    assert body["scored_rows"] == 3
+    assert body["unscored_rows"] == 1
+    assert body["executable_rows"] == 1
+    assert body["blocked_rows"] == 2
+    assert body["pending_outcome_rows"] == 3
+    assert body["trade_days"] == 2
+    assert body["regimes"] == 2
+    assert body["thresholds_met"] is False
+
+
+def test_ml_observation_thresholds_met_needs_samples_days_and_regimes(tmp_path):
+    from datetime import date, timedelta
+
+    rows: list[dict[str, Any]] = []
+    start = date(2026, 1, 1)
+    for offset in range(60):
+        trade_date = (start + timedelta(days=offset)).isoformat()
+        regime = "range" if offset % 2 == 0 else "risk_on"
+        for index in range(4):
+            rows.append(
+                _ledger_row(
+                    trade_date=trade_date,
+                    candidate_id=f"60046{index}.SH:{trade_date}:probe",
+                    symbol=f"60046{index}.SH",
+                    executable=index == 0,
+                    market_regime=regime,
+                    probability=0.2 + index * 0.05,
+                )
+            )
+    client, _ = _build(tmp_path, ledger_rows=rows)
+
+    body = client.get("/api/v2/research/ml-observation").json()
+    assert body["candidate_rows"] == 240
+    assert body["trade_days"] == 60
+    assert body["regimes"] == 2
+    assert body["thresholds_met"] is True
+    assert body["mode"] == "observation"
+    assert body["participates_in_decisions"] is False
 
 
 def test_event_gates_lists_capabilities_and_declares_unknown_task_gates(tmp_path):

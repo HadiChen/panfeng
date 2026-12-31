@@ -1,5 +1,7 @@
 import { ReloadOutlined } from "@ant-design/icons";
-import type { ReactNode } from "react";
+import { Table } from "antd";
+import type { TableProps } from "antd/es/table";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { DashboardApiError } from "../api/client";
 import { displayText, formatDate as formatLocalDate } from "../display";
@@ -165,5 +167,25 @@ export {
 export function ReportLink({ reportId }: { reportId: string }) {
   return (
     <Link to={`/reports/${encodeURIComponent(reportId)}`}>{reportId}</Link>
+  );
+}
+
+// antd Table 的横向滚动容器（overflow-x:auto）默认不可聚焦，移动端会触发
+// axe scrollable-region-focusable；挂载后给滚动容器补 tabIndex=0，键盘可滚。
+export function ScrollableTable<Row extends object>(props: TableProps<Row>) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    for (const scroller of host.querySelectorAll<HTMLElement>(
+      ".ant-table-content, .ant-table-body",
+    )) {
+      scroller.tabIndex = 0;
+    }
+  });
+  return (
+    <div ref={hostRef}>
+      <Table<Row> {...props} />
+    </div>
   );
 }

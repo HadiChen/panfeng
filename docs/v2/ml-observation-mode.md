@@ -76,7 +76,21 @@
   事件驱动、资金面，另立项目）或换角色（风控过滤器）。
 - 本仓库只做研究，不连券商、不下单、不读客户端本地库。
 
-## 六、代码清单
+## 六、界面（策略族研究 → ML 观察期）
+
+研究页的 ML 页签已改为「ML 观察期」，口径与本节定位一致：
+
+- 置顶声明固定为「ML 观察期 · 不参与任何决策」，说明模型每 close 轮给策略候选打分写入
+  影子账本、v2 决策链不读取账本；判别力审查结论（AUC、头部分位提升、判定）作为研究
+  事实陈列，不再渲染成红色报错。
+- 「观察期进度」区读 `GET /api/v2/research/ml-observation`（只读聚合
+  `ml_shadow_ledger`，缺库/缺表/空账本按空态返回，不推断）：候选样本 / 覆盖交易日 /
+  覆盖市场状态相对晋升门槛的进度、已打分、待回填、可执行/被拦、观察区间、模型版本；
+  并显式标注「达门槛不自动转拦截：需重新评估通过后才可能进入影子拦截」。
+- 观察期进度接口返回 `mode = observation`、`participates_in_decisions = false`，
+  门槛常量与本节 §四一致（200 候选 / 60 交易日 / 2 个 regime）。
+
+## 七、代码清单
 
 | 动作 | 路径 |
 |---|---|
@@ -87,8 +101,10 @@
 | Create | `tools/build_ml_observation.py`（人工重放/核账 CLI） |
 | Edit | `panfeng/automation/heartbeat.py`（close 轮 v2 决策之后执行观察层，非致命） |
 | Create | `tests/test_ml_observation.py`（迁移/打分/回填/接入/合同，共 14 例） |
+| Edit | `panfeng/dashboard/research_schemas.py` / `research_api.py` / `api.py`（只读观察期聚合端点） |
+| Edit | `web/src/pages/ResearchPage.tsx` / `api/*` / `display/labels.ts`（ML 观察期页签 + 进度区） |
 
-## 七、账本怎么读（给复盘与后续研究）
+## 八、账本怎么读（给复盘与后续研究）
 
 - 表：`ml_shadow_ledger`，主键 `(trade_date, candidate_id)`；按 `model_version` 过滤模型版本。
 - 最直接的观察问题（够样本后跑）：

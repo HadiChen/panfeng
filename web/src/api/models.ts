@@ -36,6 +36,8 @@ export type StopBaselineReplayResponse =
   components["schemas"]["StopBaselineReplayResponse"];
 export type WalkForwardResponse = components["schemas"]["WalkForwardResponse"];
 export type MlReadinessResponse = components["schemas"]["MlReadinessResponse"];
+export type MlObservationResponse =
+  components["schemas"]["MlObservationResponse"];
 export type EventGatesResponse = components["schemas"]["EventGatesResponse"];
 export type AnomaliesResponse = components["schemas"]["AnomaliesResponse"];
 export type MfeMaeResponse = components["schemas"]["MfeMaeResponse"];

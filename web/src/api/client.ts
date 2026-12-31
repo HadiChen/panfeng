@@ -19,6 +19,7 @@ import type {
   LotsResponse,
   MetaResponse,
   MfeMaeResponse,
+  MlObservationResponse,
   MlReadinessResponse,
   PaperRoundResponse,
   PnlCalendarResponse,
@@ -254,6 +255,21 @@ function isMlReadiness(value: unknown): boolean {
     isRecord(value) &&
     isOptionalString(value.as_of_date) &&
     isString(value.model_status)
+  );
+}
+
+function isMlObservation(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isString(value.mode) &&
+    isBoolean(value.participates_in_decisions) &&
+    isBoolean(value.available) &&
+    typeof value.candidate_rows === "number" &&
+    typeof value.trade_days === "number" &&
+    isRecord(value.thresholds) &&
+    typeof value.thresholds.candidate_rows === "number" &&
+    typeof value.thresholds.trade_days === "number" &&
+    typeof value.thresholds.regimes === "number"
   );
 }
 
@@ -541,6 +557,12 @@ export const dashboardApi = {
       "/api/v2/research/ml-readiness",
       signal,
       isMlReadiness,
+    ),
+  mlObservation: (signal?: AbortSignal) =>
+    getJson<MlObservationResponse>(
+      "/api/v2/research/ml-observation",
+      signal,
+      isMlObservation,
     ),
   eventGates: (signal?: AbortSignal) =>
     getJson<EventGatesResponse>(

@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
 import { DashboardApiError } from "../api/client";
@@ -7,6 +6,7 @@ import type {
   AnomaliesResponse,
   EventGatesResponse,
   MfeMaeResponse,
+  MlObservationResponse,
   MlReadinessResponse,
   RotationRankingResponse,
   StopBaselineReplayResponse,
@@ -33,7 +33,7 @@ import {
   Tag,
   Typography,
 } from "../ui";
-import { PageFrame } from "./shared";
+import { PageFrame, ScrollableTable } from "./shared";
 
 // 批次 59（UI 优化批次 C）：策略族研究可视化。
 // 纪律：全部数值直显后端透传的冻结工件/聚合值，前端零计算、缺失显 "—"、
@@ -169,7 +169,7 @@ function FactorRankingPane() {
                 .join("、")}`
             : ""}
         </Typography.Paragraph>
-        <Table
+        <ScrollableTable
           size="small"
           scroll={{ x: "max-content" }}
           columns={columns}
@@ -313,7 +313,7 @@ function RotationPane() {
             />
           </>
         ) : null}
-        <Table
+        <ScrollableTable
           size="small"
           className="research-gap-top-12"
           scroll={{ x: "max-content" }}
@@ -380,7 +380,7 @@ function StopBaselineBlock() {
       size="small"
       title={`止损五基线回放（${data.experiment_id ?? "—"}，${data.entries_replayed ?? "—"} 笔）`}
     >
-      <Table
+      <ScrollableTable
         size="small"
         columns={columns}
         dataSource={rows}
@@ -443,7 +443,7 @@ function WalkForwardBlock() {
       size="small"
       title={`Walk-forward 分段回测（${data.strategy ? labelOf(data.strategy) : "—"} ${data.strategy_version ?? ""}）`}
     >
-      <Table
+      <ScrollableTable
         size="small"
         columns={columns}
         dataSource={rows}
@@ -516,7 +516,7 @@ function MfeMaeBlock() {
           .map(([result, count]) => `${labelOf(result)} ${count}`)
           .join("、") || "无"}
       </Typography.Paragraph>
-      <Table
+      <ScrollableTable
         size="small"
         columns={columns}
         dataSource={rows}
@@ -639,7 +639,7 @@ function EventGatesPane() {
         <Typography.Title level={5} className="research-gap-8">
           数据源能力清单（{data.capability_count ?? rows.length} 条）
         </Typography.Title>
-        <Table
+        <ScrollableTable
           size="small"
           scroll={{ x: "max-content" }}
           columns={columns}
@@ -652,17 +652,13 @@ function EventGatesPane() {
 }
 
 // --------------------------------------------------------------------------- //
-// ML 就绪
+// ML 观察期
 // --------------------------------------------------------------------------- //
 
-// 置顶声明必须由冻结工件的字段驱动：工件会换（批次 41 → 50 时 ready / AUC /
-// 失败项都变过），硬编码一句「未过 OOS 门」会把旧运行的事实当成永久事实。
-// 缺字段一律 fail-closed 走 unknown，不推断「可用 / 不可用」。
-type MlAlertState = {
-  type: "error" | "warning" | "info";
-  message: string;
-  description: string;
-};
+// 置顶声明由观察期定位 + 冻结工件的判别力事实共同驱动：模型处于观察期、
+// 不参与任何决策；判别力审查结论只作为研究事实陈列，不再渲染成系统报错。
+// 工件会换（批次 41 → 50 时 ready / AUC / 失败项都变过），缺字段一律
+// fail-closed 走 unknown，不推断「可用 / 不可用」。
 
 // 数值原样直显（不加 toFixed：lift 量级 1e-4 会被压成 -0.00 而失真）。
 function shown(value: number | null | undefined): string {
@@ -671,40 +667,132 @@ function shown(value: number | null | undefined): string {
     : "—";
 }
 
-function mlReadinessAlert(data: MlReadinessResponse): MlAlertState {
-  const frozen = "以下为就绪度评估的冻结事实，不代表模型可用。";
+function mlObservationDescription(data: MlReadinessResponse): string {
   const discrimination = data.discrimination ?? null;
+  const parts = [
+    "模型每个交易日收盘后给策略候选打分并写入影子账本、逐日回填 T+1/3/5/10 前向收益；v2 决策链不读取账本，不参与选股、仓位与执行。",
+  ];
   if (data.ready !== true) {
-    return {
-      type: "error",
-      message: "就绪度启用门未过，仅研究模式不进决策链",
-      description: `未过门项：${(data.failed_gates ?? []).map(labelOf).join("、") || "—"}。${frozen}`,
-    };
+    parts.push(
+      `启用门未过项：${(data.failed_gates ?? []).map(labelOf).join("、") || "—"}。`,
+    );
   }
   if (!discrimination || discrimination.passed == null) {
-    return {
-      type: "warning",
-      message: "判别力审查状态未知（工件缺字段），仅研究模式不进决策链",
-      description: `端点只直显冻结工件，缺失即缺失，不推断模型是否可用。${frozen}`,
-    };
-  }
-  if (discrimination.passed === false) {
-    return {
-      type: "error",
-      message: "判别力审查未过，仅研究模式不进决策链",
-      description:
-        `未过项：${(discrimination.failed_checks ?? []).map(labelOf).join("、") || "—"}；` +
+    parts.push("判别力审查状态未知（工件缺字段）。");
+  } else if (discrimination.passed === false) {
+    parts.push(
+      `判别力审查未过（未过项：${(discrimination.failed_checks ?? []).map(labelOf).join("、") || "—"}；` +
         `AUC 均值 ${shown(discrimination.auc_mean)}（门限 ${shown(discrimination.auc_min)}）；` +
-        `顶部分位提升均值 ${shown(discrimination.lift_mean)}（门限 ${shown(discrimination.lift_min)}）；` +
-        `判定 ${discrimination.verdict ? labelOf(discrimination.verdict) : "—"}。${frozen}`,
-    };
+        `头部分位提升均值 ${shown(discrimination.lift_mean)}（门限 > ${shown(discrimination.lift_min)}）；` +
+        `判定 ${discrimination.verdict ? labelOf(discrimination.verdict) : "—"}）。这是把它定位于观察期的研究结论。`,
+    );
+  } else {
+    parts.push(
+      "判别力审查已过，仍维持观察期；是否放行由策略注册表生命周期决定，本页不作推断。",
+    );
   }
-  // 过门 ≠ 可放行：策略是否进决策链由注册表生命周期决定，本页不推断。
-  return {
-    type: "info",
-    message: "判别力审查已过，仍为仅研究模式",
-    description: `工件不会自动启用模型；是否放行由策略注册表生命周期决定，本页不作推断。${frozen}`,
-  };
+  return parts.join("");
+}
+
+function MlObservationProgress() {
+  const query = useQuery(dashboardQueries.researchMlObservation());
+  if (query.isPending) return <Loading />;
+  if (query.isError) {
+    return (
+      <Alert
+        type="warning"
+        showIcon
+        message="观察账本不可读"
+        description={
+          query.error instanceof DashboardApiError
+            ? query.error.message
+            : "请求失败"
+        }
+        data-testid="research-ml-observation-error"
+      />
+    );
+  }
+  const data: MlObservationResponse = query.data;
+  if (!data.available || data.candidate_rows === 0) {
+    return (
+      <section aria-label="观察期进度" data-testid="research-ml-observation">
+        <Typography.Title level={5} className="research-gap-8">
+          观察期进度
+        </Typography.Title>
+        <Typography.Paragraph type="secondary">
+          尚无观察记录：首个 close 轮（17:30）后开始写入当日候选、打分与 T+N
+          前向收益。
+        </Typography.Paragraph>
+      </section>
+    );
+  }
+  const thresholdLabel = data.thresholds_met
+    ? "样本门槛已达 · 待重新评估"
+    : "样本累积中";
+  return (
+    <section
+      aria-label="观察期进度"
+      data-testid="research-ml-observation"
+      className="research-gap-12"
+    >
+      <div className="ml-observation-head">
+        <Typography.Title level={5} className="research-gap-8">
+          观察期进度
+        </Typography.Title>
+        <Tag color={data.thresholds_met ? "blue" : "grey"}>
+          {thresholdLabel}
+        </Tag>
+      </div>
+      <div className="research-metric-strip research-gap-12">
+        <div className="research-metric-item">
+          <span>候选样本</span>
+          <strong>
+            {data.candidate_rows} / {data.thresholds.candidate_rows}
+          </strong>
+        </div>
+        <div className="research-metric-item">
+          <span>覆盖交易日</span>
+          <strong>
+            {data.trade_days} / {data.thresholds.trade_days}
+          </strong>
+        </div>
+        <div className="research-metric-item">
+          <span>覆盖市场状态</span>
+          <strong>
+            {data.regimes} / {data.thresholds.regimes}
+          </strong>
+        </div>
+        <div className="research-metric-item">
+          <span>已打分</span>
+          <strong>{data.scored_rows}</strong>
+        </div>
+        <div className="research-metric-item">
+          <span>待回填</span>
+          <strong>{data.pending_outcome_rows}</strong>
+        </div>
+        <div className="research-metric-item">
+          <span>可执行 / 被拦</span>
+          <strong>
+            {data.executable_rows} / {data.blocked_rows}
+          </strong>
+        </div>
+        <div className="research-metric-item">
+          <span>观察区间</span>
+          <strong>
+            {data.first_trade_date ? formatDate(data.first_trade_date) : "—"} ~{" "}
+            {data.last_trade_date ? formatDate(data.last_trade_date) : "—"}
+          </strong>
+        </div>
+        <div className="research-metric-item">
+          <span>模型版本</span>
+          <strong>{data.model_version ?? "—"}</strong>
+        </div>
+      </div>
+      <Typography.Paragraph type="secondary">
+        达门槛不自动转拦截：需重新评估通过后才可能进入影子拦截；观察期模型没有决策权。
+      </Typography.Paragraph>
+    </section>
+  );
 }
 
 function describeMlTarget(
@@ -734,7 +822,6 @@ function MlReadinessPane() {
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorState error={query.error} />;
   const data: MlReadinessResponse = query.data;
-  const alert = mlReadinessAlert(data);
   const discrimination = data.discrimination ?? null;
   const failedChecks = new Set(discrimination?.failed_checks ?? []);
   const targetText = describeMlTarget(data.label_definition);
@@ -744,12 +831,12 @@ function MlReadinessPane() {
     !failedChecks.has("auc");
   const liftPassed =
     discrimination?.lift_mean != null && !failedChecks.has("top_quantile_lift");
-  const plainHeadline =
+  const headline =
     data.ready !== true || discrimination?.passed === false
-      ? "这不是系统报错或程序故障，而是防盲信安全锁：当前日常看盘与决策完全由规则策略驱动，未启用该机器学习模型。"
+      ? "模型排序能力未达可扣费正超额，只做观察与样本记录，不参与任何决策。"
       : discrimination?.passed === true
-        ? "离线判别力考核已达标，但模型仍处于纯研究隔离状态，当前日常看盘与决策由规则策略独立运行。"
-        : "当前工件缺少判别力考核字段，系统按保守原则保持隔离，未介入日常看盘与决策。";
+        ? "离线判别力审查已过，但仍处于观察期：只记录打分与样本，不参与任何决策。"
+        : "判别力审查字段缺失，按保守口径维持观察期：只记录打分与样本，不参与任何决策。";
   const folds = (data.folds ?? []).map((row, index) => ({
     ...row,
     key: `fold-${row.fold ?? index}`,
@@ -779,33 +866,36 @@ function MlReadinessPane() {
   ];
   return (
     <Card className="terminal-card" size="small">
-      <section aria-label="ML 就绪度" data-testid="research-ml-pane">
+      <section aria-label="ML 观察期" data-testid="research-ml-pane">
         <Alert
-          type={alert.type}
+          type="info"
           showIcon
-          message={alert.message}
-          description={alert.description}
+          message="ML 观察期 · 不参与任何决策"
+          description={mlObservationDescription(data)}
           data-testid="research-ml-alert"
           className="research-gap-12"
         />
+        <div className="research-gap-12">
+          <MlObservationProgress />
+        </div>
         <section
           className="ml-plain-summary research-gap-12"
-          aria-label="白话体检结论"
+          aria-label="判别力研究结论"
         >
           <div className="ml-plain-summary-head">
-            <strong>白话解读</strong>
+            <strong>判别力研究结论</strong>
             {targetText ? (
               <span className="ml-plain-target">实验目标：{targetText}</span>
             ) : null}
           </div>
-          <p className="ml-plain-lead">{plainHeadline}</p>
+          <p className="ml-plain-lead">{headline}</p>
           {discrimination ? (
             <div className="ml-check-grid">
               <div className="ml-check-card">
                 <div className="ml-check-card-head">
                   <span>整体排序能力（AUC 均值）</span>
-                  <Tag color={aucPassed ? "green" : "red"}>
-                    {aucPassed ? "已通过" : "未通过"}
+                  <Tag color={aucPassed ? "green" : "grey"}>
+                    {aucPassed ? "已过门" : "未过门"}
                   </Tag>
                 </div>
                 <div className="ml-check-card-value">
@@ -823,8 +913,8 @@ function MlReadinessPane() {
               <div className="ml-check-card">
                 <div className="ml-check-card-head">
                   <span>头部分位超额收益（尖子生提升）</span>
-                  <Tag color={liftPassed ? "green" : "red"}>
-                    {liftPassed ? "已通过" : "未通过"}
+                  <Tag color={liftPassed ? "green" : "grey"}>
+                    {liftPassed ? "已过门" : "未达正超额"}
                   </Tag>
                 </div>
                 <div className="ml-check-card-value">
@@ -837,7 +927,7 @@ function MlReadinessPane() {
                     : ""}
                   {liftPassed
                     ? "打分最高的前排标的整体跑赢平均水平。"
-                    : "打分最高的前排标的未能稳定跑赢市场均值，因此锁在研究态。"}
+                    : "打分最高的前排标的未能稳定跑赢市场均值，这是把模型定位于观察期的依据。"}
                 </small>
               </div>
             </div>
@@ -853,7 +943,7 @@ function MlReadinessPane() {
           <div className="research-metric-item">
             <span>模型状态</span>
             <div className="ml-status-stack">
-              <Tag color="grey">
+              <Tag color="blue">
                 {data.model_status
                   ? mlModelStatusLabel(data.model_status)
                   : "—"}
@@ -909,7 +999,7 @@ function MlReadinessPane() {
         <Typography.Title level={5} className="research-gap-8">
           交叉验证时间窗口（隔离防泄露）
         </Typography.Title>
-        <Table
+        <ScrollableTable
           size="small"
           scroll={{ x: "max-content" }}
           columns={foldColumns}
@@ -946,7 +1036,7 @@ export function ResearchPage() {
           },
           { key: "replay", label: "回放与复盘", children: <ReplayPane /> },
           { key: "events", label: "事件日内", children: <EventGatesPane /> },
-          { key: "ml", label: "ML 就绪", children: <MlReadinessPane /> },
+          { key: "ml", label: "ML 观察期", children: <MlReadinessPane /> },
         ]}
         destroyOnHidden
       />

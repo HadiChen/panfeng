@@ -365,9 +365,9 @@ describe("gateDisplayName / runKindLabel / humanizeRequirement", () => {
     expect(sourceProviderLabel("tencent")).toBe("腾讯行情");
     expect(
       mlModelStatusLabel("enabled but insufficient signal: research-only"),
-    ).toBe("信号不足 · 仅研究");
+    ).toBe("观察期 · 信号不足");
     expect(mlModelStatusLabel("enabled: sufficient signal")).toBe(
-      "信号达标 · 仅研究",
+      "观察期 · 信号达标",
     );
     expect(labelOf("squeeze")).toBe("缩口挤压");
     expect(labelOf("stop_inside_a_limit_move")).toBe("止损位于单日跌停幅度内");

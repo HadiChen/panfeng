@@ -256,6 +256,26 @@ const mlPayload = {
   constraint_boundaries: {},
 };
 
+// 观察期影子账本聚合（/api/v2/research/ml-observation 真实响应形状）。
+const mlObservationPayload = {
+  mode: "observation",
+  participates_in_decisions: false,
+  available: true,
+  model_version: "f62bd65bfe523f3a",
+  first_trade_date: "2026-12-30",
+  last_trade_date: "2026-12-31",
+  trade_days: 2,
+  candidate_rows: 33,
+  scored_rows: 30,
+  unscored_rows: 3,
+  executable_rows: 5,
+  blocked_rows: 25,
+  pending_outcome_rows: 20,
+  regimes: 2,
+  thresholds: { candidate_rows: 200, trade_days: 60, regimes: 2 },
+  thresholds_met: false,
+};
+
 function mockAllResearchEndpoints() {
   server.use(
     http.get("*/api/v2/research/factor-ranking", () =>
@@ -281,6 +301,9 @@ function mockAllResearchEndpoints() {
     ),
     http.get("*/api/v2/research/ml-readiness", () =>
       HttpResponse.json(mlPayload),
+    ),
+    http.get("*/api/v2/research/ml-observation", () =>
+      HttpResponse.json(mlObservationPayload),
     ),
   );
 }
@@ -372,18 +395,21 @@ describe("ResearchPage", () => {
     expect(screen.getByText("daily.bars")).toBeInTheDocument();
   });
 
-  it("declares the frozen discrimination failure instead of a hard-coded OOS claim", async () => {
+  it("states the ML observation period with frozen discrimination facts", async () => {
     mockAllResearchEndpoints();
     renderPage({
       route: "/research",
       path: "/research",
       element: <ResearchPage />,
     });
-    await activateTab("ML 就绪");
+    await activateTab("ML 观察期");
 
     const alert = await screen.findByTestId("research-ml-alert");
-    expect(alert.textContent).toContain("判别力审查未过，仅研究模式不进决策链");
-    expect(alert.textContent).toContain("未过项：头部分位提升");
+    expect(alert.textContent).toContain("ML 观察期 · 不参与任何决策");
+    expect(alert.textContent).toContain(
+      "v2 决策链不读取账本，不参与选股、仓位与执行",
+    );
+    expect(alert.textContent).toContain("判别力审查未过（未过项：头部分位提升");
     expect(alert.textContent).toContain("AUC 均值 0.563（门限 0.52）");
     expect(alert.textContent).toContain("判定 信号不足");
     expect(
@@ -392,11 +418,91 @@ describe("ResearchPage", () => {
     expect(
       screen.getByText("enabled but insufficient signal: research-only"),
     ).toBeInTheDocument();
-    expect(screen.getByText("信号不足 · 仅研究")).toBeInTheDocument();
-    expect(screen.getByLabelText("白话体检结论")).toHaveTextContent(
-      "这不是系统报错或程序故障",
+    expect(screen.getByText("观察期 · 信号不足")).toBeInTheDocument();
+    expect(screen.getByLabelText("判别力研究结论")).toHaveTextContent(
+      "只做观察与样本记录，不参与任何决策",
     );
+    expect(screen.getByText("未达正超额")).toBeInTheDocument();
     expect(screen.getByText("AUC 门限")).toBeInTheDocument();
+  });
+
+  it("shows observation progress from the shadow ledger and threshold state", async () => {
+    mockAllResearchEndpoints();
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 观察期");
+
+    const progress = await screen.findByTestId("research-ml-observation");
+    expect(progress.textContent).toContain("观察期进度");
+    expect(progress.textContent).toContain("33 / 200");
+    expect(progress.textContent).toContain("2 / 60");
+    expect(progress.textContent).toContain("2 / 2");
+    expect(progress.textContent).toContain("已打分30");
+    expect(progress.textContent).toContain("待回填20");
+    expect(progress.textContent).toContain("5 / 25");
+    expect(progress.textContent).toContain("f62bd65bfe523f3a");
+    expect(progress.textContent).toContain("样本累积中");
+    expect(progress.textContent).toContain("达门槛不自动转拦截");
+  });
+
+  it("shows threshold-reached as pending re-evaluation rather than promotion", async () => {
+    mockAllResearchEndpoints();
+    server.use(
+      http.get("*/api/v2/research/ml-observation", () =>
+        HttpResponse.json({
+          ...mlObservationPayload,
+          candidate_rows: 240,
+          trade_days: 60,
+          thresholds_met: true,
+        }),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 观察期");
+
+    const progress = await screen.findByTestId("research-ml-observation");
+    expect(progress.textContent).toContain("240 / 200");
+    expect(progress.textContent).toContain("样本门槛已达 · 待重新评估");
+  });
+
+  it("shows explicit empty observation state before the first ledger write", async () => {
+    mockAllResearchEndpoints();
+    server.use(
+      http.get("*/api/v2/research/ml-observation", () =>
+        HttpResponse.json({
+          ...mlObservationPayload,
+          available: false,
+          candidate_rows: 0,
+          scored_rows: 0,
+          unscored_rows: 0,
+          executable_rows: 0,
+          blocked_rows: 0,
+          pending_outcome_rows: 0,
+          trade_days: 0,
+          regimes: 0,
+          model_version: null,
+          first_trade_date: null,
+          last_trade_date: null,
+        }),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("ML 观察期");
+
+    const progress = await screen.findByTestId("research-ml-observation");
+    expect(progress.textContent).toContain("尚无观察记录");
+    expect(progress.textContent).toContain("首个 close 轮（17:30）后开始写入");
   });
 
   it("never calls a passed gate eligible (registry lifecycle is authoritative)", async () => {
@@ -420,12 +526,14 @@ describe("ResearchPage", () => {
       path: "/research",
       element: <ResearchPage />,
     });
-    await activateTab("ML 就绪");
+    await activateTab("ML 观察期");
 
     const alert = await screen.findByTestId("research-ml-alert");
-    expect(alert.textContent).toContain("判别力审查已过，仍为仅研究模式");
+    expect(alert.textContent).toContain("ML 观察期 · 不参与任何决策");
+    expect(alert.textContent).toContain("判别力审查已过，仍维持观察期");
     expect(alert.textContent).toContain("是否放行由策略注册表生命周期决定");
     expect(alert.textContent).not.toContain("永不 eligible");
+    expect(screen.getByText("观察期 · 信号达标")).toBeInTheDocument();
   });
 
   it("fails closed when discrimination fields are missing", async () => {
@@ -440,16 +548,17 @@ describe("ResearchPage", () => {
       path: "/research",
       element: <ResearchPage />,
     });
-    await activateTab("ML 就绪");
+    await activateTab("ML 观察期");
 
     const alert = await screen.findByTestId("research-ml-alert");
-    expect(alert.textContent).toContain(
-      "判别力审查状态未知（工件缺字段），仅研究模式不进决策链",
+    expect(alert.textContent).toContain("ML 观察期 · 不参与任何决策");
+    expect(alert.textContent).toContain("判别力审查状态未知（工件缺字段）");
+    expect(screen.getByLabelText("判别力研究结论")).toHaveTextContent(
+      "按保守口径维持观察期",
     );
-    expect(alert.textContent).toContain("缺失即缺失，不推断模型是否可用");
   });
 
-  it("shows failed readiness gates when the enablement gate did not pass", async () => {
+  it("shows failed readiness gates as facts inside the observation banner", async () => {
     mockAllResearchEndpoints();
     server.use(
       http.get("*/api/v2/research/ml-readiness", () =>
@@ -465,13 +574,11 @@ describe("ResearchPage", () => {
       path: "/research",
       element: <ResearchPage />,
     });
-    await activateTab("ML 就绪");
+    await activateTab("ML 观察期");
 
     const alert = await screen.findByTestId("research-ml-alert");
-    expect(alert.textContent).toContain(
-      "就绪度启用门未过，仅研究模式不进决策链",
-    );
-    expect(alert.textContent).toContain("未过门项：特征稳定性");
+    expect(alert.textContent).toContain("ML 观察期 · 不参与任何决策");
+    expect(alert.textContent).toContain("启用门未过项：特征稳定性");
   });
 
   it("renders explicit empty state when artifacts are missing (404)", async () => {

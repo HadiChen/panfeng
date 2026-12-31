@@ -1,7 +1,7 @@
 """Stable API DTOs for the v2 read-only research-family projection.
 
 批次 57（UI 优化批次 C-1）：因子截面 / 行业轮动 / 止损五基线回放 /
-walk-forward 分段 / ML 就绪 / 事件日内门 / 归因。
+walk-forward 分段 / ML 就绪与观察期 / 事件日内门 / 归因。
 
 纪律：字段全部来自冻结工件，缺失就是 ``None``（不填默认值、不重算、不插值）。
 ``extra="allow"`` 继承而来，工件新增字段自动透传，DTO 不会因为工件演进失效。
@@ -206,6 +206,38 @@ class MlReadinessResponse(DashboardModel):
     constraint_boundaries: dict[str, Any] = {}
 
 
+class MlObservationThresholds(DashboardModel):
+    candidate_rows: int
+    trade_days: int
+    regimes: int
+
+
+class MlObservationResponse(DashboardModel):
+    """观察期影子账本聚合（只读 ml_shadow_ledger，不推断、不重算）。
+
+    ``mode`` / ``participates_in_decisions`` 是系统定位的显式声明：ML 处于
+    观察期，只记录打分与样本，不参与任何决策。``available`` 为 false 表示
+    账本表尚不存在或未配置数据库（空态），不伪造计数。
+    """
+
+    mode: str = "observation"
+    participates_in_decisions: bool = False
+    available: bool = False
+    model_version: str | None = None
+    first_trade_date: str | None = None
+    last_trade_date: str | None = None
+    trade_days: int = 0
+    candidate_rows: int = 0
+    scored_rows: int = 0
+    unscored_rows: int = 0
+    executable_rows: int = 0
+    blocked_rows: int = 0
+    pending_outcome_rows: int = 0
+    regimes: int = 0
+    thresholds: MlObservationThresholds
+    thresholds_met: bool = False
+
+
 class EventCapability(DashboardModel):
     id: str
     command: str | None = None
@@ -261,6 +293,8 @@ __all__ = [
     "FactorRankingRow",
     "MlDiscrimination",
     "MlFold",
+    "MlObservationResponse",
+    "MlObservationThresholds",
     "MlReadinessResponse",
     "RotationRankingResponse",
     "RotationRankingRow",

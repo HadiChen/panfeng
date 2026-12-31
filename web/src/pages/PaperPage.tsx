@@ -1,7 +1,6 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Table } from "antd";
-import type { ColumnsType, TableProps } from "antd/es/table";
-import { useEffect, useMemo, useRef } from "react";
+import type { ColumnsType } from "antd/es/table";
+import { useMemo } from "react";
 import type {
   AccountSummaryRow,
   LotRow,
@@ -29,6 +28,7 @@ import {
   isNotFound,
   LoadingState,
   PageFrame,
+  ScrollableTable,
 } from "./shared";
 
 // 模拟盘页（/paper）：账户快照 + 持仓 + 成交 + 最近一轮撮合。
@@ -36,26 +36,6 @@ import {
 // 与 daily-bars），前端只做展示层派生（盈亏 = 最新收盘 − 成本、权益 − 起始资金）。
 
 const PAPER_ACCOUNT_ID = "paper-account-001";
-
-// antd Table 的横向滚动容器（overflow-x:auto）默认不可聚焦，移动端会触发
-// axe scrollable-region-focusable；挂载后给滚动容器补 tabIndex=0，键盘可滚。
-function ScrollableTable<Row extends object>(props: TableProps<Row>) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    for (const scroller of host.querySelectorAll<HTMLElement>(
-      ".ant-table-content, .ant-table-body",
-    )) {
-      scroller.tabIndex = 0;
-    }
-  });
-  return (
-    <div ref={hostRef}>
-      <Table<Row> {...props} />
-    </div>
-  );
-}
 
 const STAGE_LABELS: Record<string, string> = {
   order: "委托",
