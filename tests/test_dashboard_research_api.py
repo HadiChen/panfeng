@@ -956,7 +956,25 @@ def test_event_gates_fails_closed_when_research_flags_are_not_true(tmp_path):
     body = response.json()
     assert body["gate_status"] is None
     assert body["task_gate_status"]["status"] == "unknown"
-    assert "摘要校验失败" in body["task_gate_status"]["missing_artifact_note"]
+    assert "标志不符" in body["task_gate_status"]["missing_artifact_note"]
+
+
+def test_event_gates_marks_auction_gate_unknown_without_auction_progress(
+    tmp_path,
+):
+    """工件合法但缺 auction_progress：时间门不推断成「攒样中」，报 unknown。"""
+    client, paths = _build(tmp_path)
+    payload = _gate_status_payload()
+    del payload["auction_progress"]
+    _write_gate_status(paths["event"], payload)
+
+    response = client.get("/api/v2/research/event-gates")
+    assert response.status_code == 200
+    body = response.json()
+    # limit_up_observation 仍在 → 工件本身合法可投影。
+    assert body["gate_status"] is not None
+    tasks = {task["task"]: task for task in body["task_gate_status"]["tasks"]}
+    assert tasks["task_2_auction"]["status"] == "unknown"
 
 
 def test_attribution_serves_each_kind_from_its_own_artifact(tmp_path):

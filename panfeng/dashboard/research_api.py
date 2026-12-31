@@ -1096,6 +1096,8 @@ class ResearchProjectionService:
                             "sample_ready"
                             if auction is not None and auction.time_gate_passed is True
                             else "accumulating"
+                            if auction is not None
+                            else "unknown"
                         ),
                         required_data=["auction_snapshot"],
                     ),
