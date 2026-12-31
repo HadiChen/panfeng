@@ -1982,6 +1982,28 @@
             ],
             "title": "Family"
           },
+          "fundamentals_asof_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamentals Asof Note"
+          },
+          "fundamentals_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fundamentals Source"
+          },
           "rejected_counts": {
             "additionalProperties": true,
             "default": {},

@@ -101,6 +101,70 @@ def test_factor_daily_report_blocked_on_thin_cross_section(seeded_db, tmp_path):
     assert artifact["rows"] == []
 
 
+def test_factor_daily_report_discloses_pit_fundamentals(seeded_db, tmp_path):
+    """选项 B：日报显式读 PIT 重述源，三个财报因子有值且工件披露口径。"""
+
+    from panfeng.factors.fundamentals import fundamentals_frame
+    from panfeng.factors.pit_calendar import PIT_SOURCE, PIT_ASOF_NOTE
+
+    with DuckDBStore(seeded_db) as store:
+        store.write_dataframe(
+            "fundamentals_snapshots",
+            fundamentals_frame(
+                [
+                    {
+                        "thscode": symbol,
+                        "report_period": "2025-4",
+                        "roe_weighted": 8.0 + index,
+                        "net_profit_yoy": 5.0,
+                        "revenue_yoy": -2.0,
+                    }
+                    for index, symbol in enumerate(
+                        ["600000.SH", "000001.SZ", "600183.SH"]
+                    )
+                ],
+                as_of=date(2026, 4, 30),
+                source=PIT_SOURCE,
+            ),
+            ["thscode", "report_period", "as_of_date", "source"],
+        )
+
+    from tools.factor_daily_report import main
+
+    out_root = tmp_path / "reports"
+    code = main(
+        [
+            "--db",
+            str(seeded_db),
+            "--date",
+            "2026-05-20",
+            "--symbol",
+            "600000.SH",
+            "--symbol",
+            "000001.SZ",
+            "--symbol",
+            "600183.SH",
+            "--out-root",
+            str(out_root),
+        ]
+    )
+    assert code == 0
+    artifact = json.loads(
+        (out_root / "2026-05-20" / "ranking.json").read_text(encoding="utf-8")
+    )
+    assert artifact["status"] == "complete"
+    assert artifact["fundamentals_source"] == PIT_SOURCE
+    assert artifact["fundamentals_asof_note"] == PIT_ASOF_NOTE
+    assert {row["factor_values"]["roe_weighted"] for row in artifact["rows"]} == {
+        8.0,
+        9.0,
+        10.0,
+    }
+    assert not any(
+        row["factor_values"].get("pe_ttm") for row in artifact["rows"]
+    )  # 估值仍走首见源：seeded_db 无估值行，绝不混源。
+
+
 def test_factor_portfolio_replay_consumes_report_artifact(seeded_db, tmp_path):
     from tools.factor_daily_report import main as report_main
     from tools.factor_portfolio_replay import main as replay_main

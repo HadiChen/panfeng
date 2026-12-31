@@ -70,6 +70,8 @@ def _factor_payload(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "blocked_reason": None,
         "content_digest": "sha256:factor",
         "rejected_counts": {"insufficient_history": 218},
+        "fundamentals_source": "hithink_pit_restated",
+        "fundamentals_asof_note": "法定最晚披露日 as-of 的重述值口径。",
         "rows": rows,
     }
 
@@ -535,6 +537,9 @@ def test_factor_ranking_projects_top_rows_with_declared_truncation(tmp_path):
     assert body["status"] == "complete"
     assert body["blocked_reason"] is None
     assert body["rejected_counts"] == {"insufficient_history": 218}
+    # 财报快照源与法定披露口径说明必须如实透传（选项 B 披露约定）。
+    assert body["fundamentals_source"] == "hithink_pit_restated"
+    assert body["fundamentals_asof_note"] == "法定最晚披露日 as-of 的重述值口径。"
     assert body["total_rows"] == 5
     assert body["returned_rows"] == 3
     assert body["truncated"] is True

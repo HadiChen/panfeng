@@ -24,6 +24,15 @@ from datetime import date
 
 PIT_SOURCE = "hithink_pit_restated"
 
+#: Consumer-facing disclosure for the restated-as-of semantics (batch 60
+#: honesty contract).  Any artifact or UI surface that reads ``PIT_SOURCE``
+#: must carry this note verbatim.
+PIT_ASOF_NOTE = (
+    "财报因子读 source=hithink_pit_restated：同花顺对历史报告期返回的是今日重述值，"
+    "每行以法定最晚披露日（年报/一季报 04-30、中报 08-31、三季报 10-31）作为可见日，"
+    "为保守 as-of 口径，非首次披露点对点快照。"
+)
+
 #: report period quarter -> (month, day) of the statutory latest disclosure.
 _DISCLOSURE = {
     1: (4, 30),  # Q1

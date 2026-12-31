@@ -28,6 +28,9 @@ class FactorRankingResponse(DashboardModel):
     status: str | None = None
     blocked_reason: str | None = None
     rejected_counts: dict[str, Any] = {}
+    # 财报快照源与法定披露 as-of 口径说明（工件如实披露，前端照抄展示）。
+    fundamentals_source: str | None = None
+    fundamentals_asof_note: str | None = None
     factor_names: list[str] = []
     # 工件原始行数（过滤/截断前的分母）。
     total_rows: int = 0

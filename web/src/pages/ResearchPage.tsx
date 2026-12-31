@@ -169,6 +169,11 @@ function FactorRankingPane() {
                 .join("、")}`
             : ""}
         </Typography.Paragraph>
+        {data.fundamentals_asof_note ? (
+          <Typography.Paragraph type="secondary" className="research-gap-8">
+            {data.fundamentals_asof_note}
+          </Typography.Paragraph>
+        ) : null}
         <ScrollableTable
           size="small"
           scroll={{ x: "max-content" }}

@@ -312,6 +312,8 @@ export interface components {
       blocked_reason?: string | null;
       factor_names?: Array<string>;
       family?: string | null;
+      fundamentals_asof_note?: string | null;
+      fundamentals_source?: string | null;
       rejected_counts?: { [key: string]: unknown };
       returned_rows?: number;
       rows?: Array<components["schemas"]["FactorRankingRow"]>;

@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from panfeng.config import load_config
 from panfeng.factors.fundamentals import build_factor_inputs
+from panfeng.factors.pit_calendar import PIT_SOURCE
 from panfeng.factors.reporting import build_daily_factor_report, write_daily_report
 from panfeng.storage.duckdb_store import DuckDBStore
 
@@ -89,7 +90,10 @@ def main(argv: list[str] | None = None) -> int:
                 if universe_rows:
                     universe_as_of = max(row["as_of_date"] for row in universe_rows)
             symbols = sorted(row["thscode"] for row in universe_rows)
-        inputs = build_factor_inputs(store, as_of=as_of)
+        # 2026-12-31 拍板（§2.5 选项 B）：财报因子显式读法定披露日 as-of 的
+        # 重述快照源（hithink 首见源仅 2 行样本、无日更，历史截面不可用）。
+        # 估值截面仍走 hithink 首见源，两者语义分离、绝不混源。
+        inputs = build_factor_inputs(store, as_of=as_of, fundamentals_source=PIT_SOURCE)
         benchmark = _load_benchmark(store, args.benchmark, as_of)
         history_cache: dict[str, Any] = {}
 
@@ -108,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
             fundamentals_provider=lambda code, day: inputs.fundamentals.get(code),
             benchmark_by_date=benchmark,
             min_symbols=args.min_symbols,
+            fundamentals_source=PIT_SOURCE,
         )
 
     root = (
@@ -122,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
         "universe_as_of": universe_as_of.isoformat(),
         "universe_forward_days": max(0, (universe_as_of - as_of).days),
         "blocked_reason": report.blocked_reason,
+        "fundamentals_source": report.fundamentals_source,
         "ranked_symbols": len(report.rows),
         "rejected": dict(report.rejected_counts),
         "benchmark_points": len(benchmark),

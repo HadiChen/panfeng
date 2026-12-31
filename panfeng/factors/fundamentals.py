@@ -245,12 +245,25 @@ class FactorFundamentalInputs:
 
 
 def build_factor_inputs(
-    store: Any, *, as_of: date, source: str = "hithink"
+    store: Any,
+    *,
+    as_of: date,
+    source: str = "hithink",
+    fundamentals_source: str | None = None,
 ) -> FactorFundamentalInputs:
-    """Latest visible snapshots per symbol; never returns future-dated rows."""
+    """Latest visible snapshots per symbol; never returns future-dated rows.
 
+    ``fundamentals_source`` lets the caller opt in to a different snapshot
+    source (e.g. ``PIT_SOURCE`` = statutorily back-dated restated values)
+    without touching valuation semantics; ``None`` follows ``source``.
+    Consumers must opt in explicitly — mixed sources are never blended.
+    """
+
+    fundamentals_effective = (
+        source if fundamentals_source is None else fundamentals_source
+    )
     valuations = store.read_latest_valuations(as_of, source=source)
-    fundamentals = store.read_latest_fundamentals(as_of, source=source)
+    fundamentals = store.read_latest_fundamentals(as_of, source=fundamentals_effective)
     # Defense in depth: re-check the as-of invariant in this layer too.
     for row in valuations.values():
         visible = row.get("as_of_date")

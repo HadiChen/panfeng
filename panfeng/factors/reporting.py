@@ -24,6 +24,7 @@ from panfeng.factors.compute import (
     compute_extended_factors,
     factor_status,
 )
+from panfeng.factors.pit_calendar import PIT_ASOF_NOTE, PIT_SOURCE
 
 HistoryProvider = Callable[[str, date], Sequence[Mapping[str, object]]]
 FundamentalsProvider = Callable[[str, date], Mapping[str, Any] | None]
@@ -43,8 +44,11 @@ class FactorDailyReport:
     blocked_reason: str | None
     rows: tuple[dict[str, Any], ...]
     rejected_counts: Mapping[str, int]
+    # 财报快照源；为 PIT_SOURCE 时 to_dict 必须携带法定披露口径说明。
+    fundamentals_source: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
+        asof_note = PIT_ASOF_NOTE if self.fundamentals_source == PIT_SOURCE else None
         return {
             "schema_version": 1,
             "family": "cross_sectional_factor",
@@ -52,6 +56,8 @@ class FactorDailyReport:
             "status": self.status,
             "blocked_reason": self.blocked_reason,
             "rejected_counts": dict(self.rejected_counts),
+            "fundamentals_source": self.fundamentals_source,
+            "fundamentals_asof_note": asof_note,
             "rows": list(self.rows),
         }
 
@@ -84,6 +90,7 @@ def build_daily_factor_report(
     fundamentals_provider: FundamentalsProvider,
     benchmark_by_date: Mapping[date, float] | None = None,
     min_symbols: int = MIN_SECTION_SYMBOLS,
+    fundamentals_source: str | None = None,
 ) -> FactorDailyReport:
     rows: list[dict[str, Any]] = []
     rejected: dict[str, int] = {}
@@ -121,6 +128,7 @@ def build_daily_factor_report(
             ),
             rows=(),
             rejected_counts=rejected,
+            fundamentals_source=fundamentals_source,
         )
     for name in FACTOR_NAMES:
         present = [
@@ -142,6 +150,7 @@ def build_daily_factor_report(
         blocked_reason=None,
         rows=tuple(rows),
         rejected_counts=rejected,
+        fundamentals_source=fundamentals_source,
     )
 
 

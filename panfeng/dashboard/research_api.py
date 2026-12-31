@@ -480,6 +480,8 @@ class ResearchProjectionService:
             status=_text(payload.get("status")) or None,
             blocked_reason=_text(payload.get("blocked_reason")) or None,
             rejected_counts=_mapping(payload.get("rejected_counts")),
+            fundamentals_source=_text(payload.get("fundamentals_source")) or None,
+            fundamentals_asof_note=_text(payload.get("fundamentals_asof_note")) or None,
             factor_names=factor_names_sorted,
             total_rows=len(rows),
             returned_rows=len(projected),
