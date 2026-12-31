@@ -1,0 +1,60 @@
+{
+  "artifact_type": "ml_shadow_model",
+  "feature_mode": "rank",
+  "feature_names": [
+    "ret_5d",
+    "ret_20d",
+    "distance_ma5_pct",
+    "distance_ma20_pct",
+    "distance_ma60_pct",
+    "vol_20d",
+    "atr_pct_20",
+    "volume_ratio_20"
+  ],
+  "label_definition": {
+    "horizon_days": 5,
+    "target": "forward 5d return > 3.00%",
+    "threshold": 0.03
+  },
+  "model": {
+    "bias": -1.0414101232243829,
+    "mean": {
+      "atr_pct_20": 0.49871149548738314,
+      "distance_ma20_pct": 0.5006582271101317,
+      "distance_ma5_pct": 0.5006489322798212,
+      "distance_ma60_pct": 0.50010053176365,
+      "ret_20d": 0.5007256095836942,
+      "ret_5d": 0.5006614549830498,
+      "vol_20d": 0.498767787216529,
+      "volume_ratio_20": 0.5010420006112095
+    },
+    "std": {
+      "atr_pct_20": 0.28815398903747214,
+      "distance_ma20_pct": 0.28833916886873256,
+      "distance_ma5_pct": 0.2881421857327616,
+      "distance_ma60_pct": 0.288674775473137,
+      "ret_20d": 0.28828212543986037,
+      "ret_5d": 0.2881543330990059,
+      "vol_20d": 0.2883300895663535,
+      "volume_ratio_20": 0.28833234114664924
+    },
+    "weights": {
+      "atr_pct_20": 0.22640125407469822,
+      "distance_ma20_pct": 0.07112861706051708,
+      "distance_ma5_pct": -0.0008984396434566379,
+      "distance_ma60_pct": -0.05564432886404529,
+      "ret_20d": -0.023680909922396087,
+      "ret_5d": -0.0027839815233840215,
+      "vol_20d": 0.0008481697428114477,
+      "volume_ratio_20": 0.021826676968162532
+    }
+  },
+  "provenance": {
+    "note": "frozen research-only snapshot; not a production decision input",
+    "source": "daily_bars adjust=forward, as_of 2026-12-30, ranked per-day cross-section"
+  },
+  "schema_version": 1,
+  "train_positive_rate": 0.263006,
+  "train_rows": 5684689,
+  "trained_through": "2026-12-23"
+}

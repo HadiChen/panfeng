@@ -1226,6 +1226,58 @@ def run_heartbeat(
         except (OSError, ValueError):
             pass
     steps.append(_decision_step)
+    # ML 观察层（研究探针 / 风控过滤器观察模式）：冻结模型给当日候选打分并写入
+    # ml_shadow_ledger，同时回填历史 T+N 前向收益。只写观察账本，不进入决策链、
+    # 不改变 final_actions；close 轮随决策一起执行，不新增定时任务。辅助层失败
+    # 只记账降级（与 research_observation / minute_bars_ingest 同一口径）。
+    ml_step: dict[str, Any] | None = None
+    if (
+        session in RESEARCH_OBSERVATION_SESSIONS
+        and v2.available
+        and v2.v2_decision_path
+        and Path(db).exists()
+    ):
+        try:
+            from panfeng.ml.observation import record_ml_observation
+
+            ml_summary = record_ml_observation(
+                db_path=Path(db),
+                trade_date=trade_date,
+                report_path=Path(root) / v2.v2_decision_path,
+                generated_at=decision_generated_at,
+            )
+            ml_path = run_dir / "ml-observation.json"
+            _write_immutable(
+                ml_path,
+                json.dumps(
+                    ml_summary,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    allow_nan=False,
+                ).encode("utf-8"),
+            )
+            run_artifacts["ml_observation"] = project_relative_path(
+                ml_path, project_root=root
+            )
+            ml_step = {
+                "layer": "ml_observation",
+                "status": "succeeded",
+                "artifact_paths": [run_artifacts["ml_observation"]],
+                "candidate_rows": ml_summary.get("candidate_rows"),
+                "scored_rows": ml_summary.get("scored_rows"),
+                "outcomes_updated": ml_summary.get("outcomes_updated"),
+                "model_version": ml_summary.get("model_version"),
+            }
+        except Exception as exc:  # noqa: BLE001 - auxiliary layer must not block decisions
+            errors.append("ml_observation_failed")
+            ml_step = {
+                "layer": "ml_observation",
+                "status": "failed",
+                "reason_code": "ml_observation_failed",
+                "stderr": _bounded_text(str(exc).encode("utf-8")),
+            }
+    if ml_step is not None:
+        steps.append(ml_step)
     # Holdings are described from the persisted account, not from the signal
     # scan: the point of the section is what is actually owned.  Written as its
     # own artifact so the rendering layer reads a frozen document rather than

@@ -239,6 +239,14 @@ TODO:738–739 遗留项。结论 = **漂移门已解决，但真实信号不足
 - [ ] 特征面数据债（明确不解决）：`chip_source_observations` 0 行、`sector_snapshots` 仅 2026-08-25~2026-10-22 约 2 个月，故仍只有 8 个价量特征，不伪造基本面/行业/筹码。
 - [ ] 真实 OOS / paper 跟踪：时间门控，待模型真正启用后按交易日累积；当前 `rows=[]` 无候选可跟踪。
 
+### 后续（2026-12-31）：ML 观察模式定稿 + 前向影子账本 ✅
+
+定位：ML 不追收益引擎（判别力门 `top_quantile_lift` 均值 −0.00085 未过、同信息集信号层已证伪），改为「研究探针 + 风控过滤器观察模式」，不进入决策链、不新增定时任务。总纲 `docs/v2/ml-observation-mode.md`。
+
+- [x] 迁移 026 `ml_shadow_ledger` + DuckDBStore 账本读写/收益回填；close 轮 heartbeat 在 v2 决策之后顺带执行 `ml_observation` 辅助层（失败只记 `ml_observation_failed` 降级，不影响动作）；冻结观察模型 `panfeng/ml/shadow_model.json`（version `f62bd65bfe523f3a`、trained_through 2026-12-23）；`tools/build_ml_observation.py` 人工重放；合同测试钉死决策链不 import `panfeng.ml`、不引用账本（`tests/test_ml_observation.py` 14 例）
+- [x] 真实库副本验证 2026-12-30 close：33 候选全部落账并打分（全市场横截面 5367 只有效打分，横截面不足 200 只时 fail-closed 不打分）
+- [ ] 观察期：合入后首个 close 轮起逐日攒「候选 → T+1/3/5/10 前向收益」；晋升门槛 ≥200 候选 / ≥60 交易日 / 被拦组与可执行组按日聚合净收益分化 / 跨 ≥2 个 regime，未达标不训练、不拦截
+
 ### 批次 51：因子族实施与族验收 ✅（2026-10-23）
 
 TODO:730–731 增量（`cross_section_factor_rank@1.1.0`）。结论 = **因子族已实施（观察层）**，不产账户动作。

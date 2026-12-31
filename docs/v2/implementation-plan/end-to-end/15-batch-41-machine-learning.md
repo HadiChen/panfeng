@@ -80,3 +80,17 @@
 - [x] 不引入 sklearn/scipy 等新依赖；模型自实现可审计
 - [x] 真实数据冒烟（21 只 × 2022~2026）+ 诚实结论；工件 observation-only 幂等
 - [x] registry candidate 永不 eligible；全量 pytest + 变更文件 mypy/ruff
+
+## 五、观察模式（2026-12-31 起）——定位定稿
+
+判别力门 `top_quantile_lift` 未过（三折 OOS 头部 lift 均值 −0.00085），同信息集信号层
+已证伪；ML 在本项目的角色**定稿为「研究探针 + 风控过滤器观察模式」**，不追收益引擎：
+
+- 不进入决策链（合同测试钉死：决策链模块不 import `panfeng.ml`、不引用账本表）；
+- 不新增定时任务：close 轮 heartbeat 在 v2 决策之后顺带执行 `ml_observation` 辅助层；
+- 冻结模型快照 `panfeng/ml/shadow_model.json` 每日给当日 v2 候选打分，写入
+  `ml_shadow_ledger`（迁移 026），并逐日回填 T+1/3/5/10 前向收益，攒「候选 → 结果」样本；
+- 晋升门槛（≥200 候选 / ≥60 交易日 / 被拦组与可执行组按日聚合收益分化 / 跨 ≥2 个
+  regime）写入定位文档，不达标不训练、不拦截。
+
+完整定位、机制、晋升门槛与账本读法见 [ML 观察模式](../../ml-observation-mode.md)。

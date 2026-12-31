@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Any
@@ -207,6 +208,7 @@ ALL_TABLES = DATA_TABLES | {
     "daily_reviews",
     "source_status",
     "fact_provenance",
+    "ml_shadow_ledger",
 }
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 SYMBOL_PATTERN = re.compile(r"^[0-9]{6}\.(?:SH|SZ)$")
@@ -287,6 +289,39 @@ def _bool(value: Any, *, field: str) -> bool:
     if not isinstance(value, bool):
         raise ValueError(f"{field} must be a boolean")
     return value
+
+
+def _non_empty_text(value: Any, *, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be a non-empty string")
+    return value.strip()
+
+
+def _optional_text(value: Any, *, field: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string or null")
+    stripped = value.strip()
+    return stripped or None
+
+
+def _optional_finite_float(value: Any, *, field: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field} must be a finite number or null")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{field} must be a finite number or null")
+    return number
+
+
+def _finite_float(value: Any, *, field: str) -> float:
+    number = _optional_finite_float(value, field=field)
+    if number is None:
+        raise ValueError(f"{field} must be a finite number")
+    return number
 
 
 def _iso_date(value: Any, *, field: str) -> date:
@@ -935,6 +970,9 @@ class DuckDBStore:
             Path(__file__).resolve().parent
             / "migrations"
             / "025_stop_policy_adjustments.sql"
+        )
+        self._apply_sql_migration(
+            Path(__file__).resolve().parent / "migrations" / "026_ml_shadow_ledger.sql"
         )
 
     def _apply_sql_migration(self, migration_path: Path) -> None:
@@ -2599,3 +2637,215 @@ class DuckDBStore:
         if result is None:
             raise AssertionError("duckdb count returned no row")
         return int(result[0])
+
+    # ------------------------------------------------------------------
+    # ML shadow ledger (research probe / risk-filter observation mode).
+    # Forward-only sample book: candidate metadata + frozen-model score +
+    # realised T+N forward returns.  The decision chain never reads it.
+    # ------------------------------------------------------------------
+
+    def record_ml_shadow_rows(self, rows: Sequence[Mapping[str, Any]]) -> int:
+        """Upsert today's candidate observations by (trade_date, candidate_id).
+
+        A rerun of the same close day converges on the same rows; already
+        filled forward-return columns are never cleared (COALESCE keeps them).
+        """
+        if not rows:
+            return 0
+        records = [self._ml_shadow_row(row) for row in rows]
+        self.connection.executemany(
+            """
+            INSERT INTO ml_shadow_ledger (
+                trade_date, candidate_id, symbol, strategy_id, setup_type,
+                classification, action_type, executable, blocked_reason_codes,
+                market_regime, model_version, model_probability, model_rank,
+                model_percentile, model_risk, forward_return_1d,
+                forward_return_3d, forward_return_5d, forward_return_10d,
+                outcome_updated_at, created_at
+            ) VALUES (
+                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?
+            )
+            ON CONFLICT (trade_date, candidate_id) DO UPDATE SET
+                symbol = excluded.symbol,
+                strategy_id = excluded.strategy_id,
+                setup_type = excluded.setup_type,
+                classification = excluded.classification,
+                action_type = excluded.action_type,
+                executable = excluded.executable,
+                blocked_reason_codes = excluded.blocked_reason_codes,
+                market_regime = excluded.market_regime,
+                model_version = excluded.model_version,
+                model_probability = excluded.model_probability,
+                model_rank = excluded.model_rank,
+                model_percentile = excluded.model_percentile,
+                model_risk = excluded.model_risk,
+                forward_return_1d = COALESCE(
+                    ml_shadow_ledger.forward_return_1d, excluded.forward_return_1d
+                ),
+                forward_return_3d = COALESCE(
+                    ml_shadow_ledger.forward_return_3d, excluded.forward_return_3d
+                ),
+                forward_return_5d = COALESCE(
+                    ml_shadow_ledger.forward_return_5d, excluded.forward_return_5d
+                ),
+                forward_return_10d = COALESCE(
+                    ml_shadow_ledger.forward_return_10d, excluded.forward_return_10d
+                ),
+                outcome_updated_at = COALESCE(
+                    excluded.outcome_updated_at,
+                    ml_shadow_ledger.outcome_updated_at
+                )
+            """,
+            records,
+        )
+        return len(records)
+
+    def read_pending_ml_shadow_rows(self) -> list[dict[str, Any]]:
+        """Ledger rows whose forward-return outcomes are not fully realised yet."""
+        cursor = self.connection.execute(
+            """
+            SELECT trade_date, candidate_id, symbol, forward_return_1d,
+                   forward_return_3d, forward_return_5d, forward_return_10d
+            FROM ml_shadow_ledger
+            WHERE forward_return_10d IS NULL
+            ORDER BY trade_date, candidate_id
+            """
+        )
+        return [
+            {
+                "trade_date": row[0],
+                "candidate_id": row[1],
+                "symbol": row[2],
+                "forward_return_1d": row[3],
+                "forward_return_3d": row[4],
+                "forward_return_5d": row[5],
+                "forward_return_10d": row[6],
+            }
+            for row in cursor.fetchall()
+        ]
+
+    def update_ml_shadow_outcomes(self, updates: Sequence[Mapping[str, Any]]) -> int:
+        """Fill forward returns without ever overwriting an already-realised one."""
+        if not updates:
+            return 0
+        records: list[tuple[Any, ...]] = []
+        for update in updates:
+            outcomes = [
+                None
+                if update.get(name) is None
+                else _finite_float(update.get(name), field=name)
+                for name in (
+                    "forward_return_1d",
+                    "forward_return_3d",
+                    "forward_return_5d",
+                    "forward_return_10d",
+                )
+            ]
+            records.append(
+                (
+                    *outcomes,
+                    _naive_utc(
+                        _aware_timestamp(
+                            update.get("outcome_updated_at"),
+                            field="outcome_updated_at",
+                        )
+                    ),
+                    _iso_date(update.get("trade_date"), field="trade_date"),
+                    _non_empty_text(update.get("candidate_id"), field="candidate_id"),
+                )
+            )
+        self.connection.executemany(
+            """
+            UPDATE ml_shadow_ledger
+            SET forward_return_1d = COALESCE(forward_return_1d, ?),
+                forward_return_3d = COALESCE(forward_return_3d, ?),
+                forward_return_5d = COALESCE(forward_return_5d, ?),
+                forward_return_10d = COALESCE(forward_return_10d, ?),
+                outcome_updated_at = ?
+            WHERE trade_date = ? AND candidate_id = ?
+            """,
+            records,
+        )
+        return len(records)
+
+    def read_ml_shadow_rows(
+        self, *, trade_date: date | str | None = None
+    ) -> list[dict[str, Any]]:
+        """Read ledger rows (optionally for one trade date) in stable order."""
+        cursor = self.connection.execute(
+            """
+            SELECT * FROM ml_shadow_ledger
+            WHERE (? IS NULL OR trade_date = ?)
+            ORDER BY trade_date, symbol, candidate_id
+            """,
+            [
+                None
+                if trade_date is None
+                else _iso_date(trade_date, field="trade_date"),
+                None
+                if trade_date is None
+                else _iso_date(trade_date, field="trade_date"),
+            ],
+        )
+        names = [item[0] for item in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+    @staticmethod
+    def _ml_shadow_row(row: Mapping[str, Any]) -> tuple[Any, ...]:
+        if not isinstance(row, Mapping):
+            raise ValueError("ml shadow ledger row must be an object")
+        blocked = row.get("blocked_reason_codes") or []
+        if not isinstance(blocked, Sequence) or isinstance(blocked, (str, bytes)):
+            raise ValueError("blocked_reason_codes must be an array")
+        executable = row.get("executable")
+        if executable is not None and not isinstance(executable, bool):
+            raise ValueError("executable must be a boolean or null")
+        probability = _optional_finite_float(
+            row.get("model_probability"), field="model_probability"
+        )
+        risk = _optional_finite_float(row.get("model_risk"), field="model_risk")
+        percentile = _optional_finite_float(
+            row.get("model_percentile"), field="model_percentile"
+        )
+        rank = row.get("model_rank")
+        if rank is not None and (
+            isinstance(rank, bool) or not isinstance(rank, int) or rank < 1
+        ):
+            raise ValueError("model_rank must be a positive integer or null")
+        outcome_updated_at = row.get("outcome_updated_at")
+        if outcome_updated_at is not None:
+            outcome_updated_at = _naive_utc(
+                _aware_timestamp(outcome_updated_at, field="outcome_updated_at")
+            )
+        return (
+            _iso_date(row.get("trade_date"), field="trade_date"),
+            _non_empty_text(row.get("candidate_id"), field="candidate_id"),
+            _symbol(row.get("symbol"), field="symbol"),
+            _optional_text(row.get("strategy_id"), field="strategy_id"),
+            _optional_text(row.get("setup_type"), field="setup_type"),
+            _optional_text(row.get("classification"), field="classification"),
+            _optional_text(row.get("action_type"), field="action_type"),
+            executable,
+            json.dumps([str(item) for item in blocked], ensure_ascii=False),
+            _optional_text(row.get("market_regime"), field="market_regime"),
+            _non_empty_text(row.get("model_version"), field="model_version"),
+            probability,
+            rank,
+            percentile,
+            risk,
+            _optional_finite_float(
+                row.get("forward_return_1d"), field="forward_return_1d"
+            ),
+            _optional_finite_float(
+                row.get("forward_return_3d"), field="forward_return_3d"
+            ),
+            _optional_finite_float(
+                row.get("forward_return_5d"), field="forward_return_5d"
+            ),
+            _optional_finite_float(
+                row.get("forward_return_10d"), field="forward_return_10d"
+            ),
+            outcome_updated_at,
+            _naive_utc(_aware_timestamp(row.get("created_at"), field="created_at")),
+        )
