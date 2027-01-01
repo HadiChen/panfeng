@@ -18,7 +18,11 @@ import { PriceLevels } from "../components/decision/PriceLevels";
 import { SetupConditionList } from "../components/decision/SetupConditionList";
 import { StageTimeline } from "../components/decision/StageTimeline";
 import { SourceGateBadge } from "../components/SourceGateBadge";
-import { SymbolCode, useSymbolNames } from "../components/SymbolCode";
+import {
+  SymbolCode,
+  SymbolName,
+  useSymbolNames,
+} from "../components/SymbolCode";
 import {
   formatAmount,
   formatCleanNumber,
@@ -1150,8 +1154,15 @@ export function DecisionPage() {
                       columns={[
                         {
                           title: "标的",
-                          dataIndex: "symbol",
-                          render: (value: unknown) => displayCell(value),
+                          render: (
+                            _v: unknown,
+                            row: Record<string, unknown>,
+                          ) => {
+                            const code = textValue(row.symbol, "");
+                            return (
+                              <SymbolName code={code} name={nameOf(code)} />
+                            );
+                          },
                         },
                         {
                           title: "角色",
@@ -1212,8 +1223,18 @@ export function DecisionPage() {
                       columns={[
                         {
                           title: "标的",
-                          dataIndex: "symbol",
-                          render: (value: unknown) => displayCell(value),
+                          render: (
+                            _v: unknown,
+                            row: Record<string, unknown>,
+                          ) => {
+                            const code = textValue(
+                              row.symbol ?? row.decision_id,
+                              "",
+                            );
+                            return (
+                              <SymbolName code={code} name={nameOf(code)} />
+                            );
+                          },
                         },
                         {
                           title: "状态",
