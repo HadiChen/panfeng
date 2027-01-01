@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rstest/core";
+import { describe, expect, it, rstest } from "@rstest/core";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { server } from "../test/server";
@@ -416,6 +416,17 @@ describe("PaperPage", () => {
   });
 
   it("shows daily pnl calendar with gap days and detail drawer", async () => {
+    // 日历默认渲染「当前月」，mock 数据钉在 2026-12：固定系统时钟，防止
+    // 跨月/跨年后默认月漂移导致断言失效（2027-01-01 跨年当天踩中）。
+    rstest.setSystemTime(new Date("2026-12-15T10:00:00+08:00"));
+    try {
+      await runCalendarTest();
+    } finally {
+      rstest.setSystemTime();
+    }
+  });
+
+  async function runCalendarTest() {
     mockAccountEndpoints();
     server.use(
       http.get("*/api/v2/account/pnl-calendar", () =>
@@ -497,7 +508,7 @@ describe("PaperPage", () => {
     expect(
       screen.getByText("data/reports/v2/2026-12-24-paper/paper_round.md"),
     ).toBeInTheDocument();
-  });
+  }
 
   it("renders stop-line trajectory rows with Chinese labels and empty state", async () => {
     mockAccountEndpoints();
