@@ -1,8 +1,9 @@
-# 模拟盘限价委托与触达撮合方案(交易价格改造)
+# 模拟盘限价委托与触达撮合方案(交易价格改造)v2
 
-> 日期:2027-01-02
+> 日期:2027-01-02(初版);同日 v2 修订
+> 修订原因:按独立评审(Gemini)逐条对照代码核实后修订——**4 项阻塞级(P0)、3 项重要缺口(P1)、若干勘误全部成立**,照单重写关键设计;每条核实的证据清单见附录 A。
 > 性质:**方案 + 实施路线**(本文只定义口径与改造设计,不修改业务代码、不动账本)。
-> 纪律:遵循 `research-only` / `fail-closed`(未触达即未成交,不猜价、不补价)。文中机制描述与数字均为 2027-01-02 本地实测(引用源码位置)。
+> 纪律:`research-only` / `fail-closed`(未触达即未成交,不猜价、不补价)。引用的源码位置与数字均为 2027-01-02 本地实测。
 
 ---
 
@@ -18,178 +19,215 @@
 |---|---|---|
 | 成交价来源 | 基准价(`open`/`close`)× (1±滑点 0.001) | **限价委托价触达**:开盘优于限价按开盘,否则 high/low 触达按委托价 |
 | 有没有委托价 | 只有 band 检查(基准价超出 `limit_high/limit_low` 即**拒单**),不是挂单 | 计划带 `order_price`(限价),订单带同一委托价,撮合按触达判定 |
-| 未触达怎么办 | 不存在(基准价永远「成交」) | **流单**:记 `limit_not_touched`,不成交、不扣钱、不改仓 |
-| 滑点 | 固定 0.1%,两条腿都叠 | 限价腿**不叠滑点**(成交价=委托价或更优);固定滑点只留给市价腿 |
-| 撤单/改单 | 无 | 当日有效单天然过期 + 会话级撤改(盘中下一轮 session);分钟级后置 |
-| 已落账 4 笔 | 旧口径(基准价) | 一次性重放迁移(第 4 节),差异如实留档 |
+| 未触达怎么办 | 不存在(基准价永远「成交」) | **流单**:记 `limit_not_touched`,不成交、不扣钱、不改仓;**且终态化防重扫** |
+| 滑点 | 固定 0.1%,两条腿都叠 | 限价腿**不叠滑点**(成交价=委托价或更优);`legacy_close`/`probe` 腿维持原口径 |
+| 撤单/改单 | 无 | 当日有效单天然过期;**仅开盘前撤改**(无分钟线时严格无歧义);盘中撤改并入分钟线期 |
+| 已落账 4 笔 | 旧口径(12-24 carryover 补结算) | **不动历史账本**;只读重放出对照报告 + `min_cutover_date` 硬切新口径(第 4 节) |
+
+**v2 最重要的范围收窄**:限价触达 P1 **只对 `previous_close` 批次**(T-1 17:30 决策 → T 日全天有效)启用;当日 `preopen`/`intraday` 单维持现有「收盘价基准」(`fill_model=legacy_close`),等分钟线期(P4)才升级——理由见 3.2 的 session 分层(防未来函数)。
 
 ---
 
 ## 2. 现状盘点(2027-01-02 实测)
 
-### 2.1 撮合链路(四层)
+### 2.1 撮合链路(修正主链路归属)
 
-1. **计划层** `panfeng/portfolio/t1.py::build_t_action_plan` → `execution_plans[].plan`:
-   带 `entry_band{low,high}`、`pressure`、`invalidation`、`no_chase`、`order_side`、`executable`。
-2. **订单层** `panfeng/execution/orders.py`(`PaperOrder` 461 行起):
-   `limit_low/limit_high` 取自 entry_band 两沿;`reference_price`、`invalidation`。
-3. **撮合层** `panfeng/execution/broker.py::match_orders`(390 行起):
-   - `market_price = bar.price_for(fill_basis)` —— `next_open` 取开盘、`close` 取收盘、`probe` 取分钟快照价;
-   - **买**:`price = market_price × (1 + 0.001)`;**卖**:`price = market_price × (1 − 0.001)`;
-   - band 检查是**拒单**不是挂单:买入 `market_price > limit_high` → `price_above_band`;卖出 `market_price < limit_low` → `price_below_band`;
-   - 另有 `tradability` 门(停牌/封板 `refuse_untradable`)、T+1 `sellable` 检查、现金检查。
-4. **轮次层** `panfeng/execution/round.py`(盘后一轮):三批匹配——昨日 close 单→今日 `next_open`;carryover 单→各自日期 `close`;当日 preopen/intraday 单→当日 `close`(要求 close bar 新鲜)。写 lot 账本,费用按 `BudgetPolicy`:买入佣金 0.00026(最低 5 元)、卖出费率 0.0005(卖出侧印花税+佣金合计口径)。
+1. **计划层**(主链路,非 `t1.py`):
+   `panfeng/risk/action_plan.py`(build_action_plan)→ `panfeng/reports/execution_plan.py`(project_execution_plan) → `panfeng/automation/v2_pipeline.py`;
+   另有 `panfeng/automation/stop_exit.py`(stop_exit / position_stop_reduce)与 `panfeng/automation/profit_reduce.py`;
+   `panfeng/portfolio/t1.py::build_t_action_plan` **只负责 G3 正 T / 反 T 两腿**。
+   字段:`entry_band{low,high}`、`pressure`、`invalidation`、`no_chase`、`trigger_price`、`order_side`、`executable`。
+   **注意**:`ExecutionPlan.trigger_price = action_plan.current_price if entry_band is None else entry_band[0]`(execution_plan.py:230-232)——有 band 时**恒等于 band_low**;`ExecutionPlan` **没有** `current_price` 字段。
+2. **订单层** `panfeng/execution/orders.py`(`PaperOrder`):`limit_low/limit_high` 取自 `entry_band` 两沿;`reference_price = plan.trigger_price`(orders.py:903);订单号 `_order_id` 为内容哈希(含 report_id / session / trade_date / symbol / side / intent / quantity / limit_low / limit_high)。
+3. **撮合层** `panfeng/execution/broker.py::match_orders`:
+   - `market_price = bar.price_for(fill_basis)`;买 `price = market_price × (1+0.001)`,卖 `× (1−0.001)`;
+   - band 检查是**拒单**不是挂单:买 `market_price > limit_high` → `price_above_entry_band`(broker.py:95;不是 `price_above_band`),卖 `market_price < limit_low` → `price_below_exit_band`;
+   - 既有门:`tradability`(停牌/封板 refuse_untradable)、T+1 `sellable`、现金。
+4. **轮次层** `panfeng/execution/round.py`(盘后一轮):匹配批序 **carryover → previous_close → same_day**;每批 `build_paper_orders` 后 `_state_after_reservations` 按 orders **预占**现金/风险/槽位(匹配在预留之后,见 3.2-6);`next_open` 批次当前传 `bars=close_bars`(非 `fresh_bars`)。
+5. **结算对账** `panfeng/execution/settlement.py::CashReconciliation`:broker 的 `Fill.cash_impact` 必须与账本重放现金一致,容差按每笔分钱级;`settled` 的现金算式 = `−(fill.price×qty + fee)`——**限价腿改价后这条链必须跟着动**(见 3.3)。
 
-### 2.2 价格语义的四个缺陷
+### 2.2 价格语义的四个缺陷(同 v1)
 
-1. **见证价成交**:基准价到就成交,不看当日 high/low —— 「盘中到底摸没摸到这个价」完全没判定。
-2. **滑点是拍脑袋常数**:0.001 与真实盘口深度无关;限价腿也照样叠。
-3. **band 只做拒单**:`entry_band` 是「可接受区间」,不是「挂单位」——价格超带就拒,带内就按基准价成全吃。
-4. **没有未成交与撤改**:不存在「挂了没成」和「不想等了撤掉」两个真实交易里天天发生的状态。
+1. **见证价成交**:基准价到就成交,不看当日 high/low;
+2. **滑点是拍脑袋常数**:0.001 与真实盘口无关,限价腿也照样叠;
+3. **band 只做拒单**:`entry_band` 是「可接受区间」,不是「挂单位」;
+4. **没有未成交与撤改**:无「挂了没成」和「不想等了撤掉」两个状态。
 
-### 2.3 已落账 4 笔(迁移对象)
+### 2.3 已落账 4 笔(修正:全部 intraday 决策,12-24 才补结算)
 
-| 买入日 | 代码 | 数量 | 成本价(当前账本) |
-|---|---|---|---|
-| 2026-12-17 | 601000.SH 唐山港 | 500 | 5.125120 |
-| 2026-12-17 | 600018.SH 上港集团 | 2800 | 5.895890 |
-| 2026-12-17 | 601225.SH 陕西黑猫 | 100 | 29.229200 |
-| 2026-12-21 | 601919.SH 中远海控 | 1100 | 17.627610 |
+| 买入日 | 代码 | 数量 | 成本(cost_basis,不含费) | 来源会话 |
+|---|---|---|---|---|
+| 2026-12-17 | 601000.SH 唐山港 | 500 | 5.125120 (=5.12×1.001) | 12-17 intraday(09:48 决策) |
+| 2026-12-17 | 600018.SH 上港集团 | 2800 | 5.895890 | 同上一会话 |
+| 2026-12-17 | 601225.SH 陕西黑猫 | 100 | 29.229200 | 同上一会话 |
+| 2026-12-21 | 601919.SH 中远海控 | 1100 | 17.627610 | 12-21 intraday(14:42 决策) |
 
-全部为 `range_pullback` 买入、0 卖出。账本有成交日、成交价、当时冻结工件 → **可重放反推**(第 4 节)。
-在途单:12-31 close 的 601225 `profit_reduce_dynamic_lots` 卖 100 股(压力 29.98),按现口径 1-04 开盘 `next_open` 撮合 —— 若新口径先落地,这笔将成为第一笔走新撮合的单。
+- 4 笔 `fill_basis = close`(当日收盘价成交,`executed_at` 14:57 收盘集合竞价),**全部在 2026-12-24 的 paper round 里由 carryover 补结算**(12-17/12-21 当时的 round 因故未结算)。这条实证两件事:(a) carryover 承担「补漏结算日」的真实职责,不能一刀切掉;(b) 全部来自盘中决策 → 印证 3.2 的 session 分层是硬约束。
+- 在途单:12-31 close 的 601225 `profit_reduce_dynamic_lots` 卖 100 股(pressure=29.98,current_price=30.06)。**该报告已带 .sha256 冻结、不含新字段**——按 3.1 的回退规则处理。
 
 ---
 
 ## 3. 设计:委托价 + 触达判定
 
-### 3.1 委托价模型
+### 3.1 委托价模型(v2:每个腿的确定性公式)
 
-计划新增三个字段(与既有字段并列,不改原语义):
+计划新增三个字段:
 
-| 字段 | 含义 | 取值规则 |
+| 字段 | 含义 | 取值 |
 |---|---|---|
-| `order_style` | 委托类型 | `limit`(默认)/ `market`(保留给特殊腿)/ `stop`(止损近似) |
-| `order_price` | 限价委托价(Decimal,两位小数) | 见下表,取整到 0.01:tick=0.01,买向下、卖向上取整 |
-| `order_validity` | 有效期 | `day`:当日有效,未触达即过期作废(下一轮 session 重出新单) |
+| `order_price` | 限价委托价(Decimal,两位小数) | 见下表;最终必须满足 `ceil_tick(band_low) ≤ order_price ≤ floor_tick(band_high)`(buy 时),取不到合法 tick 则**不出单**(fail-closed) |
+| `order_style` | 委托类型 | `limit`(默认)/ `market`(止损已触发清仓等)/ `probe` |
+| `order_validity` | 有效期 | `day`:当日有效,未触达即过期作废 |
 
-`order_price` 定价表(全部来自既有价位字段,不新造语义):
+**前置数据修补**(v2 新增,不做则定价公式取不到值):
 
-| 腿 | 委托价 | 说明 |
+- `ExecutionPlan` **显式补 `current_price`**(来源 `action_plan.current_price`;`trigger_price` 保持原义不动)——否则「参考价」拿到的恒是 `band_low`,按此挂单 600018/601919 等会未触达(评审 P0-4 实证)。
+
+**每个腿的确定性定价表**(v2 补全,不留空白):
+
+| 腿 | 委托价/委托语义 | 说明 |
 |---|---|---|
-| 买入开仓 open/add(`entry_band` 存在) | `min(reference_price, band_high)` 且 ≥ `band_low`;带内无解则不出单 | 挂当前参考价、不高于带顶;高于带顶的追高单直接不生成 |
-| 兑现减仓 profit_reduce | `pressure`(压力位价) | 触压兑现;触压已发生(收盘触压)→ 挂 `current_price` 或 `pressure` 中不可低于当日可成交价者(由 round 时点决定) |
-| 止损 / 失效 exit | `invalidation` | `stop` 语义:日线 low ≤ invalidation → 按 `min(invalidation, open)` 成交(跳空更差按开盘) |
-| G3 正 T 买腿 / 反 T 卖腿 | 同 open/sell 规则;反 T 带 `buyback_commitment` | 未启用(观察期),接口预留 |
+| 买入 open / add(有 `entry_band`) | `limit` = `clamp(round_tick(current_price), ceil_tick(band_low), floor_tick(band_high))` | 挂当前参考价、不高于带顶;`current_price` 在带外则贴带边;`current_price` 缺 → fail-closed 不出单 |
+| 兑现减仓 `profit_reduce` | `limit` = `pressure`;**`pressure is None` 时 → `current_price`** | `profit_reduce` 在 pressure 缺失(top_structure+high_position)也可触发(profit_reduce.py:157 `if pressure is not None and pressure > 0`),必须有 fallback。12-31 的 601225 公式写死:**挂 `pressure=29.98`** |
+| 止损 `stop_exit` / `position_stop_reduce` | **已触发破位裁决的单 = `market` 语义**(T 日开盘/收盘基准,现口径),**不进限价触达** | 它们出的时机就是「已经跌破了」(`exit_available`);若还要求 T 日 `low ≤ invalidation` 才成,高开反抽就流单不清仓——语义颠倒。`stop_exit.py` 的 `invalidation: None`(173/393 行)也印证这腿没有可挂的失效价 |
+| G3 正 T / 反 T 两腿 | 同 open/sell 规则;反 T 带 `buyback_commitment` | 观察期未启用,接口预留 |
+| **`position_stop_reduce`** | 同 stop_exit -> `market` | v1 定价表漏了这个腿(v2 补上) |
 
-**硬校验**:`order_price` 必须落在当日涨跌停区间内(以昨收 ±10%/20%/30%/ST 5% 判定,复用 `execution_constraints.py` 的板块涨停幅度表);跌停卖单、涨停买单不生成(由 tradability 门兜底)。
+**止损新挂(`stop` 条件单)不做进 P1**:本系统止损都是「已触发后出清仓计划」模式,不存在事先挂好的止损单;`order_style=stop` 只留枚举位,不实现条件单语义(避免又是近似)。
 
-### 3.2 触达判定规则(核心)
+**冻结工件回退**:`build_paper_orders` 遇到**缺 `order_price/order_style` 的旧报告**(如 12-31 已冻结的 601225) → **按现口径 `legacy_close/next_open` 成交并标 `fill_model=legacy_benchmark`**。不回填、不重写冻结工件(sha256 已锁)。
 
-撮合时点不变(盘后 round,一日一批),**判定从「取基准价」换成「判 bar 是否触达委托价」**。设 `bar` 为对应交易日的日线(open/high/low/close):
+### 3.2 触达判定(v2 核心修订:session 分层 + 终态化)
 
-**买入(限价 = P)**
+**session 分层(防未来函数,评审 P0-1)**
 
-| 条件(按序判定) | 结果 |
+| 批次 | 决策时点 | 新口径 | 理由 |
+|---|---|---|---|
+| `previous_close`(T-1 17:30 单) | T 日前夜 | **限价触达**:T 日全天 (open, high, low) | 因果成立(决策在 T 日开盘前),全天有效 |
+| 当日 `preopen`(09:20 跑,09:26 后下单) | 当日开盘前但已在 09:25 集合竞价之后 | **维持现口径 `legacy_close`** | 竞价已结束,「开盘价」不可用(不能用 bar.open);日线 high/low 含开盘前时段会前视 |
+| 当日 `intraday`(09:35/10:30/13:30/14:30) | 盘中 | **维持现口径 `legacy_close`** | 用全天日线的 open/high/low 判触达 = 用尾盘决策吃早盘价,**未来函数**;要升级必须用 `minute_bars` 截 `timestamp ≥ decision_at` 的子窗口(并入 P4) |
+
+`next_open` 批次(**= previous_close 批次**)现在 `bars=close_bars`(require_fresh_close=False),改触达判定后**必须改用 15:05 后新鲜日线 `fresh_bars`**(评审 P0-1 配套)——否则拿的是盘中旧快照的 high/low。缺新鲜日均线 → 该标的按既有 `bar_missing` 拒单(fail-closed),不降级 guesses。
+
+**触达规则(只适用于 `limit` 腿 + `previous_close` 批)**
+
+买入(限价 = P):
+
+| 条件(按序) | 结果 |
 |---|---|
-| `bar.open ≤ P` | **成交,成交价 = bar.open**(开盘跳空让利,优于限价) |
-| `bar.open > P` 且 `bar.low ≤ P` | **成交,成交价 = P**(盘中触达) |
-| `bar.low > P` | **流单**,`limit_not_touched`,不成交 |
+| `bar.open ≤ P` | 成交,价 = `bar.open`(跳空让利) |
+| `bar.open > P` 且 `bar.low ≤ P` | 成交,价 = `P`(盘中触达) |
+| `bar.low > P` | **流单** `limit_not_touched` |
 
-**卖出(限价 = P)**
+卖出(限价 = P):
 
 | 条件 | 结果 |
 |---|---|
-| `bar.open ≥ P` | **成交,成交价 = bar.open**(跳空高开更优) |
-| `bar.open < P` 且 `bar.high ≥ P` | **成交,成交价 = P** |
-| `bar.high < P` | **流单**,`limit_not_touched` |
+| `bar.open ≥ P` | 成交,价 = `bar.open`(跳空更优) |
+| `bar.open < P` 且 `bar.high ≥ P` | 成交,价 = `P` |
+| `bar.high < P` | **流单** `limit_not_touched` |
 
-补充:
-- **止损单(stop)**:反向语义——买入止损?本系统止损全是持仓卖出:`low ≤ P` 触发,成交价 `min(P, open)`(跳空低开按开盘,承认更差);未触发不成交。
-- **probe 批次不变**:probe 只有单点快照价(`probe@HH:MM`),无 high/low 可判,沿用现样(快照价 ± 滑点),文档中标注 `fill_model=probe`。
-- **T+1 与非当日单**:触达判定与现有 `trade_date` 校验一致(`next_open` 批:order.trade_date < trade_date);carryover 批次同现有。
-- **同一根 bar 多单**:先买后卖仍按 order 顺序现金/可卖量逐笔判(沿用 match_orders 顺序消费逻辑)。
+**流单终态化(评审 P0-2,必须先做)**
 
-### 3.3 成交价与成本口径
+- 现状漏洞:`_collect_carryover`(paper_round.py:139)回扫过去 `CARRYOVER_LOOKBACK_DAYS`(5)天带 fillable plan 的报告;`_has_fillable_plan` 只看报告冻结的 plan 是否可执行;去重靠 `known_order_ids`(只认 `portfolio_transactions.source_action_id`,**流单不入账本**)→ 一笔流单会被 T+1…T+5 **反复抓出**,每轮 `build_paper_orders` + `_state_after_reservations` 又占现金/风险预算/槽位,把当日真该下的新单拒掉(`insufficient_cash` 等)。
+- 修法(二选一,推荐 A):
+  - **A. 日级终态门**:carryover 只在「该 entry_date 还没有成功结算的 round」时抓(检查 `data/reports/v2/<entry_date>-paper/paper_round.json` 是否已完成 + 该报告批次已出现在对应 round)。有完整 round 的日期,其报告**永不重扫**。
+  - **B. 订单级终态**:新增「终态记录」(流单/成交/拒单均落终态,不依赖 transactions);carryover 排除已有终态的 order_id。
+- 同日内同理:`previous_close` 批的流单**必须在当日 round 结算后释放预占**——现结构是「先全量 build+reserve 再 match」,流单资金当天仍被占,会挤掉 preopen/intraday 批;需匹配后按实际成交重算预留(或把预留挪到 match 之后按成交记账)。
+- 「流单」的 `FillRejection` 落在 round 工件里,`reason_code=limit_not_touched`;**不产生 fill、不改账本、不改现金**;当日 round 结束即终态。
 
-- 限价腿:`fill.price = 委托价或开盘更优价`,**不再叠 0.001 滑点**。
-- `market` 腿(保留):沿用 `基准价 × (1±0.001)`。
-- 费用不变:买佣金 0.00026(最低 5 元)+过户;卖佣金 + 印花税 0.0005。
-- lot 成本 `cost_per_share` = `(成交额 + 买入费用) / 数量`(与现账本一致的口径,不新造)。
-- fill 记录新增:`order_price`(挂单价)、`fill_model`(limit / market / probe);保留 `market_price`(基准价)作对照字段。
+**顺序修正(评审 P2)**:预算优先级是**卖先买后**(`budget.py::_budget_priority`:EXIT/REDUCE=0),不是「先买后卖」——round 批序 carryover → previous_close → same_day,卖单回款释放现金给后续买单。
 
-### 3.4 拒绝/未成交记账
+**tick 边界**(评审 P2):`band_low` 向上取整到 tick、`band_high` 向下取整到 tick,再求交;无解不出单。`current_price` 引用 `action_plan.current_price`(未复权前复权同口径,见 6-2)。
 
-新增 `FillRejection.reason_code` 取值(与既有 `price_above_band` 等并列,不改旧码):
-- `limit_not_touched` —— 当日 bar 未触达委托价(流单,正常结果,不是错误);
-- `order_price_out_of_limits` —— 委托价越涨跌停;
-- `order_expired` —— 过期单被重放(防御)。
+### 3.3 成交价、成本与对账(v2 修正)
 
-流单 = `FillRejection`(沿用既有通道,round 报告自动带出),**不产生 fill、不改账本、不改现金**。
+- 限价腿:`fill.price` = 委托价或开盘更优价,**不叠 0.001 滑点**;`legacy_close`/`probe` 腿维持现口径。
+- **fee 基数 = 实际成交价**,不是 `market_price`;`cash_impact` 用零滑点口径(不能把带滑点的 `policy` 直接传给 `buy_cost/sell_proceeds`)——否则 `CashReconciliation`(settlement.py:144,drift > 容差即抛 `SettlementError`)直接炸。**P1 必须同步改 broker 的 `notional/price/fee/cash_impact` 一组算式并过对账测试**。
+- `orders.py` 买入校验补 `invalidation < order_price`(现只查 `invalidation < band[1]`)。
+- 下单预留资金/风险按 **`order_price`(零滑点)** 口径做 `cash_impact`(与成交一致,保证预留=实际花费)。
+- **成本字段名与口径更正**:`position_lots.cost_basis`(不是 `cost_per_share`)——值是 **lot.price,即不含费的成交价**(`601000 5.125120 = 5.12×1.001`,不含 5 元佣金)。v1 写「(成交额+费用)/数量」是错的,以本条为准。
 
-### 3.5 撤单 / 改单
+### 3.4 记账、拒绝码、订单号
 
-分两级,先做 1 再做 2:
+- `Fill` 新增 `order_price`、`fill_model`(统一枚举:`limit` / `legacy_benchmark` / `probe`;`stop_exit` 的 market 语义 = `legacy_benchmark` 内的 market 批,不新造枚举);`market_price` 保留作对照列。
+- 拒绝码(全新,复用现有通道):`limit_not_touched`、`order_price_out_of_limits`、`order_expired`;**不改**现有 `price_above_entry_band` / `price_below_exit_band` / `session_bar_missing` 等。
+- **`_order_id` 纳入 `order_price`**（该单内容已变,哈希必须跟着变;旧单 id 不复用)→ `PaperOrder.from_dict`/`Fill.from_dict` 对旧行缺省 `order_price=None` 向后兼容。
 
-**L1 会话级撤改(与现有多轮 session 架构契合,落地成本低)**
-系统每交易日有多个 session(9:20 preopen、9:26 竞价、9:35/10:30/13:30/14:30 intraday、17:30 close)。当日有效单在**下一轮 session 重评时**可被:
-- **撤单**:新会话判定该标的已不满足条件(如 invalidation 跌破、风险否决、预算撤回)→ 产出 `cancel` 意图,round 撮合时该 order 跳过(记 `cancelled_by_session`);
-- **改价**:新会话重出同 order_id 的 `amended` 单,以最新委托价为准(仅当日、同 session 之前未成交)。
-实现:round 在建 orders 批次时按 session 序生效「后一轮覆盖前一轮」的撤改事件(需要 round 读取当日全部 session 的 report,现结构已按日期聚合,改动集中)。
+### 3.5 撤单 / 改单(v2 重设计:不是「同 order_id 重出」)
 
-**L2 分钟级撤单回放(后置,research 口径)**
-盘后用分钟线判「先触达成交、还是先触发撤单条件」——仅回测研究用,不进实盘链路。前提是先有 L1 的撤单条件定义。
+v1 的「新会话重出同 order_id 的 amended 单」**不可行**:`_order_id` 是内容哈希含 report_id/session(orders.py:1132),reconcile 还禁止同一 order_id 跨 batch。改为:
 
-**天然过期**:`order_validity=day` 下,未触达单当轮结束即作废,次日必须由新 session 重新出单——这正是 A 股「限价单当日有效、每天重挂」的真实语义,**不需要额外撤单动作也能保证不出现「陈年挂单」**。
+- **契约**:撤单/改价是**显式事件**,不是重发单——新会话产出 `order_amend{parent_order_id, action: cancel|amend, new_order_price}`;amend 生成新 order_id 并挂 `parent_order_id`;reconcile 白名单识别「父单被 amends 替换」,不报 violation。
+- **时序边界(重要)**:没有分钟线时,**严格无歧义的撤改只有「开盘前」**:T-1 close 出的 `previous_close` 单 → T 日 `preopen`(09:20)会话可以撤/改(开盘前,单未进市)。**盘中撤改(09:35 后)无法用日线判「先成交还是先撤」→ 并入 P4 分钟线期**。
+- **天然过期保留**:`order_validity=day`,流单当轮作废、次日新 session 重出新单——这就是 A 股「限价单当日有效每日重挂」的真实语义。
 
 ---
 
-## 4. 存量迁移:旧 4 笔重放
+## 4. 存量迁移(v2 修正:不动历史账本)
 
-不黑改历史,流程分三步、产物留档:
+**v1 的「改 cost_basis」作废**——三条硬约束(评审 P0-3,全部核实):
 
-1. **取原件**:4 笔各自的信号日冻结工件(plan 的 `entry_band`/`pressure`/`invalidation`/`reference_price`)+ 买入日 `daily_bars` 的 open/high/low。
-2. **重放**:按 3.2 判触达——若买入日 `low ≤ order_price` 则能成交,算新成交价与成本;若 `open ≤ order_price` 按开盘价。
-3. **对账与落档**:
-   - 能成交且价差小 → 写 `cost_per_share` 新值,同步更新 lot 注释(迁移批次号);
-   - 能成交但价差大、或**不能成交**(当日没触达)→ 不强行改成「不成交」(4 笔已是实账、且真实市场当时如何挂单不可考),而是**记差异表**并由人确认口径:推荐「重放价覆盖成本价,不能成交的笔保留原账本价并标记 `migrated_source=legacy_benchmark`」;
-   - 差异表输出到 `data/reports/analysis/paper-price-migration-YYYYMMDD.md`(每笔:旧价/新价/是否触达/处理方式)。
+1. `position_lots` 是**派生表**:`PortfolioRepository.save()` 每次 `DELETE FROM position_lots` 再按 `portfolio_transactions` 重放 INSERT(account.py:249)→ 改了会被下一次 save 冲掉;
+2. `portfolio_transactions` **不可变**:事实字段(price/fee 等)有哈希冲突拦截,`revise_annotations` 明确拒绝改价(account.py);
+3. 改 `price` 会连锁改 `fee`、现金重放一致性(account.py:86 校验)、`total_equity`/`peak_equity`/`used_risk_budget` 以及按 price 哈希的 `transaction_id`。
 
-原则:**迁移只动 `cost_per_share` 与备注,不重写成交日期/数量;过程全量留痕,可复核。**
+**新 P2 方案**:
+
+1. **只读重放对照报告**(工具脚本 → `data/reports/analysis/paper-price-migration-20270102.md`):用 4 笔各自的冻结工件(entry_band/trigger_price/invalidation)+ 买入日日线,按 3.2 判「若当时是限价单会不会成交、什么价」;输出 旧价 vs 重放价、是否触达、差额;
+2. **历史 4 笔保留原账,不重写**(`cost_basis` 5.125120 等原值不动),报告中逐笔注明「旧口径成交,migrated_source=legacy」;
+3. **口径硬切**:账本按 `min_cutover_date`(首笔走新口径的成交日,建议 P1 上线后首个新成交)划断——此前的成交全是旧口径、此后的全是新口径,不做新旧混算的「假精确」。
 
 ---
 
-## 5. 分期与验收
+## 5. 分期与验收(v2 调整)
 
 | 期 | 内容 | 验收 |
 |---|---|---|
-| **P1 触达撮合** | `order_price/order_style` 进计划与订单;match_orders 换触达判定;`fill_model` 落 fill;`limit_not_touched` 拒绝码;新口径单测矩阵 | ①买入三态(开盘优/盘中触/未触达)与卖出三态 + 止损跳空 + tick/涨跌停边界全过;②round 回归全绿;③对 12-31 601225 在途单演练 |
-| **P2 存量迁移** | 重放 4 笔 + 差异表 + 人确认后落成本价 | 差异表逐笔可复核;`cost_per_share` 迁移后 = 重放算得值(或确认保留项) |
-| **P3 会话级撤改** | 撤单/改价事件进 round;`cancelled_by_session` 记账 | 撤改场景单测;不改历史单 |
-| **P4 分钟级撤单回放** | 分钟线回放触达 vs 撤单时序 | research-only 工件,不进账本 |
-
-**并行对照**:P1 起每笔 fill 带 `fill_model`,老口径基准价撮合保留为 `baseline` 对照(只记不落账操作?不,P1 直接切新口径;对照由历史 4 笔+月度抽检脚本做)。切口径会在 round 报告里留 `min_cutover_date`。
-
----
-
-## 6. 开放问题与风险
-
-1. **成交率下降**:触达判定会让部分单子流掉(样本更真但更少),策略的样本期会被拉长——接受。
-2. **复权口径**:`daily_bars` 为前复权(`adjust=forward`),委托价与 high/low 同口径比较(自洽);但**真实行情是未复权价**,除权日附近委托价的「档位」语义有偏差——一阶近似可接受,文档标注;除权日委托价建议按除权因子折算提示(暂不做)。
-3. **probe 单点价**:分钟级 probe 只有单价快照,不参与触达判定(维持现状),是否升级为分钟 high/low 判定留 P4。
-4. **G3/G4**:观察期未启用;接口按 3.1 预留,不单独做。
-5. **止损近似**:A 股无限价止损单(实盘多为条件单/盯盘),`stop` 语义是模型近似;文档如实标注 `fill_model=stop_approx`。
-6. **DB 与账本改动**:P2 迁移只改 `cost_per_share` 字段,需一次全量备份(`data/backups/`)后再写。
+| **P0 前置(并入 P1 开工) | ① `ExecutionPlan` 补 `current_price`;② 流单终态化 + carryover 只补未结算日;③ `next_open` 批切 `fresh_bars`;④ `ExecutionPlan` 定价表落地(3.1 每腿公式) | 每条都有回归用例:缺 current_price fail-closed、流单不重扫、fresh bar 缺失拒单 |
+| **P1 限价触达(只 previous_close)** | `order_price/order_style` 进计划订单;match_orders 触达判定(仅 limit 腿);`fill_model`/拒绝码;fee/cash_impact 零滑点联动;tick/涨跌停边界 | 买入三态 + 卖出三态 + 流单终态 + tick 取整边界 + 对账 `CashReconciliation` 过;round 回归全绿;`test_paper_broker.py` / `test_paper_orders.py` / `test_paper_round.py` / `test_paper_settlement.py` 新增用例 |
+| **P2 存量对照** | 只读重放对照报告(不动账本) + 差异表 | 4 笔逐笔可复核,报告落档 |
+| **P3 开盘前撤改** | `order_amend{cancel/amend}` 事件 + reconcile 白名单;仅 preopen 撤销/改 previous_close 单 | 撤单/改价场景用例;reconcile 不报 violation |
+| **P4 分钟线与盘中** | intraday/preopen 触达改用 `minute_bars`(decision_at 后子窗口);盘中撤改;分钟级回放 | research-only 工件,不进账本 |
 
 ---
 
-## 7. 代码落点(实施时按此改)
+## 6. 开放问题与风险(v2 更新)
 
-| 改造点 | 文件 | 备注 |
-|---|---|---|
-| 计划加 `order_price/order_style/order_validity` | `panfeng/portfolio/t1.py`(build_t_action_plan) | DTO 同步 `contracts`/schema |
-| 订单带委托价 | `panfeng/execution/orders.py`(PaperOrder) | 新增字段,`limit_high/low` 保留兼容 |
-| 触达判定 + 流单 + fill_model | `panfeng/execution/broker.py::match_orders` | 核心改动;+ 拒绝码常量 |
-| 会话撤改事件 | `panfeng/execution/round.py` | P3 才做 |
-| 迁移工具 | 新增 `tools/migrate_paper_costs.py`(P2) | 只读工件→差异表→确认后写账本 |
-| 回归测试 | `tests/test_execution_broker.py`(新增触达矩阵)、round 测试 | P1 全绿为门 |
+1. **成交率下降**、样本变稀——接受。
+2. **复权口径**:`daily_bars` 前复权;委托价/触达同口径自洽,但交易所涨跌停按**未复权昨收**算,除权日有偏差——一阶近似,文档标注,不承诺精确。
+3. **涨跌停校验缺数据前提(评审 P1-6)**:`load_session_bars` 不查 `prev_close`(SessionBar.prev_close 恒 None)、`board_of` 依赖外部 `is_st`(PaperOrder/SessionBar 无 ST 标记)、ETF/新股涨跌停规则未建模——**P1 不做「计划层涨跌停硬校验」**,依赖现成 `tradability` 门(收盘涨停池拦截);`order_price_out_of_limits` 只对「明确有 prev_close 的快照」生效,缺数据 → 不校验也不造假(记录 unknown)。
+4. **probe 单点价**:维持现样(快照价,不参与触达判定)。
+5. **G3/G4**:不单独做,接口预留。
+6. **止损**:本系统止损只有「已触发后清仓计划」(market 语义),不实现条件单——避免又一个近似。
+
+---
+
+## 7. 代码落点(v2 修正)
+
+| 改造点 | 文件(实测确认) |
+|---|---|
+| 计划补 `current_price`/`order_price`/`order_style`/`order_validity` | `panfeng/reports/execution_plan.py`(project_execution_plan)、`panfeng/risk/action_plan.py`、`panfeng/automation/v2_pipeline.py`、`stop_exit.py`、`profit_reduce.py` |
+| 订单层委托价字段 + `_order_id` 纳入 order_price | `panfeng/execution/orders.py`(PaperOrder、build_paper_orders、_order_id) |
+| 触达判定 + 流单码 + fee/cash_impact 零滑点 | `panfeng/execution/broker.py::match_orders` |
+| 终态化 + carryover 门 + fresh_bars | `tools/paper_round.py`(_collect_carryover)、`panfeng/execution/round.py` |
+| 撤改事件 | `round.py` + `reconcile.py`(P3) |
+| 迁移对照工具 | 新增 `tools/paper_price_replay_report.py`(只读,P2) |
+| 回归测试 | `tests/test_paper_broker.py`、`test_paper_orders.py`、`test_paper_round.py`、`test_paper_round_carryover.py`、`test_paper_settlement.py`、`test_paper_reconcile.py` |
+
+---
+
+## 附录 A:独立评审逐条核实记录(2027-01-02)
+
+| 编号 | 评审意见 | 核实 | 证据 |
+|---|---|---|---|
+| P0-1 | 盘中单用全天日线判触达=未来函数;next_open 应换 fresh_bars | **成立** | 4 笔实账全来自 intraday 会話(12-17 09:48 / 12-21 14:42);preopen 09:26:53 在集合竞价后;round.py:1014 next_open 传 `bars=close_bars` |
+| P0-2 | 流单 + carryover 5 日重扫 → 重复占额挤掉新单 | **成立** | paper_round.py:139 `_collect_carryover` 扫 `CARRYOVER_LOOKBACK_DAYS` 天 fillable plan;known_order_ids 只认已成交 source_action_id;`_state_after_reservations` 在 match 前预占 |
+| P0-3 | 改 cost_basis 冲突账本不变量 | **成立** | 列名 `cost_basis`(002_portfolio.sql:44);save DELETE+重建(account.py:249);`revise_annotations` 拒改价;改价连锁 fee/cash/transaction_id |
+| P0-4 | 定价来源脱节:trigger_price=band_low;stop_exit invalidation=None;漏 position_stop_reduce;pressure=None 可触发;12-31 冻结无新字段 | **成立** | execution_plan.py:230-232;orders.py:903;stop_exit.py:173/393(grep `"invalidation": None`);profit_reduce.py:157;12-31 report 有 .sha256 |
+| P1-5 | 限价去滑点需与 CashReconciliation 联动;fee 基数改实际价;补 invalidation<order_price | **成立** | settlement.py:144 CashReconciliation(drift>tolerance 抛);broker.py:546-567 cash_impact 用带滑点 policy |
+| P1-6 | 涨跌停校验缺 prev_close/is_st/复权口径 | **成立** | round.py 全文无 prev_close;board_of 需外部 is_st;daily_bars 前复权 |
+| P1-7 | P3 撤改低估:每 session 只取候选[-1];_order_id 含 session;reconcile 禁同 order_id 跨批 | **成立** | paper_round.py:94 `candidates[-1]`;orders.py:1132 _order_id 哈希;3.5 已重设计 |
+| P2 | 主链路是 action_plan→execution_plan→v2_pipeline;测试名 test_paper_*;拒单码名;fill_model 枚举统一;先卖后买;tick 边界 | **成立,已改** | 见 2.1/3.1/3.2/3.4/5/7 |
+
+**评审未提、本次核实新发现**:4 笔实账是 12-24 的 round 用 carryover 补结算的(12-17/12-21 当时的 round 没落账)——carryover 的「补漏结算日」职责必须在终态化方案里保留(只堵「已结算日的流单重扫」,不堵「未结算日的补扫」),已写入 3.2。
