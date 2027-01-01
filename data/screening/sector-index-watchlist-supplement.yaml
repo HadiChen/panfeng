@@ -1,0 +1,20 @@
+# 行业指数日更补充清单（derived watchlist，不在 hithink industry catalog 内）
+#
+# 背景：tools/fetch_sector_indices.py 抓 `index catalog --tag industry`（320 只），
+# 但轮动研究宇宙（index_daily_bars）里有 13 只非 catalog 指数（885/886 概念指数
+# 等），2026-11-05 起因无日更来源断供，污染行业轮动回放（曲线 fail-closed 停走）。
+# 2026-12-31 已对全部断供指数做历史回补（fetch_hithink sector_catalog_supplement）。
+# 本清单把 9 只 885/886 指数接入 15:10 日更，防止再次断供。
+#
+# 不含 000300.SH：宽基基准由 16:50 tools/fetch_factor_benchmark.py 日更负责。
+# 增减本清单需同步核对 data/reports/rotation/ 宇宙（见工作日志 2026-12-31）。
+sector_indices:
+  - 885530.TI
+  - 885552.TI
+  - 885556.TI
+  - 885756.TI
+  - 885921.TI
+  - 885957.TI
+  - 886032.TI
+  - 886044.TI
+  - 886073.TI

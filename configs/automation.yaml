@@ -53,14 +53,20 @@ industry_by_symbol:
   600600.SH: consumer
   600809.SH: consumer
   000568.SZ: consumer
+  # 2027-01-01 补标注（12-14 扩池新票，库存 sector_memberships 佐证）
+  600519.SH: consumer
+  603198.SH: consumer
+  605499.SH: consumer
   # pharma（医药）
   600285.SH: pharma
   600566.SH: pharma
   600436.SH: pharma
+  000423.SZ: pharma
   # technology（科技/军工装备，跟随 600760 既有标注风格）
   002148.SZ: technology
   600760.SH: technology
   600862.SH: technology
+  688543.SH: technology
   # cyclical（周期：港口航运/煤炭/银行/运营商/船舶）
   601000.SH: cyclical
   601919.SH: cyclical
@@ -73,6 +79,12 @@ industry_by_symbol:
   601328.SH: cyclical
   601825.SH: cyclical
   600150.SH: cyclical
+  000983.SZ: cyclical
+  600000.SH: cyclical
+  600050.SH: cyclical
+  600428.SH: cyclical
+  601169.SH: cyclical
+  601898.SH: cyclical
 # 2026-11-05：sector_proxy_by_index / core_symbols_by_sector 随旧板块一并清退。
 # 行业 ETF 代理在 industry_etf_map 中无记录（表为空），新 8 板块暂无 ETF 代理，
 # sector_sync 的板块佐证退化为仅 core probe；两个段均为 optional，缺失即空。
