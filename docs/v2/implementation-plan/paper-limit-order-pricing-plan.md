@@ -231,3 +231,26 @@ v1 的「新会话重出同 order_id 的 amended 单」**不可行**:`_order_id`
 | P2 | 主链路是 action_plan→execution_plan→v2_pipeline;测试名 test_paper_*;拒单码名;fill_model 枚举统一;先卖后买;tick 边界 | **成立,已改** | 见 2.1/3.1/3.2/3.4/5/7 |
 
 **评审未提、本次核实新发现**:4 笔实账是 12-24 的 round 用 carryover 补结算的(12-17/12-21 当时的 round 没落账)——carryover 的「补漏结算日」职责必须在终态化方案里保留(只堵「已结算日的流单重扫」,不堵「未结算日的补扫」),已写入 3.2。
+
+---
+
+## 附录 B:P0/P1/P2 实施纪要(2027-01-02,分支 limit-order-pricing)
+
+**落地范围**:P0 前置 + P1 限价触达(仅 previous_close/next_open 批)+ P2 只读重放对照。P3/P4 未动。
+
+**改动的文件**:
+- `panfeng/reports/execution_plan.py`:ExecutionPlan 加 `current_price/order_price/order_style/order_validity`(`to_dict` 仅非 None 输出);新增 `_limit_order_terms`(§3.1 定价表,tick 取整 ceil/floor)。
+- `panfeng/execution/orders.py`:PaperOrder 加 `order_price/order_style`;build 对 limit 腿按 order_price 预留(零滑点 cost/risk,校验 `invalidation < order_price`)、缺价拒 `order_price_missing`;`_order_id` 仅在 limit 腿纳入 `order_price`(legacy 单 id 逐字节不变)。
+- `panfeng/execution/broker.py`:match_orders 增 limit 触达判定(仅 `fill_basis=next_open` 且 `order_style=limit`),买/卖三态 + `limit_not_touched` 终态拒绝;limit 腿成交不叠滑点;Fill 加 `order_price/fill_model`。
+- `panfeng/execution/round.py`:build/match 交错(建一批→批一批),新增 `_state_after_fills`(只按成交扣现金/风险/槽位,流单释放预留);`next_open` 批 `bars` 由 `close_bars` 换 `fresh_bars`。
+- `tools/paper_round.py`:`_collect_carryover` 加终态化 — `_terminal_report_ids` 读出含 `limit_not_touched` 的报告并跳过重扫;其它拒绝(如 session_bar_missing)保持可重试。
+- `tools/paper_price_replay_report.py`(新增,P2 只读):对已落账 4 笔做反事实重放,输出 `data/reports/analysis/paper-price-migration-<date>.md`。
+- 测试:`tests/test_paper_limit_touch.py`(20 例)、`tests/test_paper_price_replay.py`(2 例)。
+
+**实施中的口径落地 / 与正文的细微差别**:
+1. `order_style` 落地枚举 = `limit` / `market` / None(legacy);`probe` 只是 `fill_model` 取值。`fill_model` = `limit` / `legacy_benchmark` / `probe`。
+2. G3 正/反 T 两腿保持 legacy(§3.1 写了「同规则」;观察期未启用,单 plan 只有一个 order_price 表达不了两腿,先留 None 不猜)。
+3. `order_price_out_of_limits` 未实现——`load_session_bars` 仍无 `prev_close`(§6-3 已列);涨跌停仍由 tradability 门兜底。
+4. 流单终态化的判定 = `limit_not_touched` 拒绝(reading round artifacts),不是「日级 round 完成」——因为 12-17/12-21 的 round 当时跑过但全拒(session_bar_missing),12-24 的 carryover 才把 4 笔补成;只有 limit_not_touched 才是永久终态。
+5. `_state_after_reservations` 保留(测试仍引用),round 内不再调用。
+6. 反事实对照结果(4 笔,均 intraday→close basis,按 v2 公式):601000 委托 5.21/开盘成 5.18(账面 5.13);600018 5.95/5.90(账面 5.90);601225 29.30/29.30(账面 29.23);601919 17.66/17.66(账面 17.63)——全部触达,账面价均低于反事实价(旧口径的 0.1% 滑点 + 收盘价偶然性)。

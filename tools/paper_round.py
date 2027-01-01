@@ -136,6 +136,51 @@ def _has_fillable_plan(report: dict) -> bool:
     )
 
 
+#: Order outcomes that end a report's day-valid limit chances for good.  A
+#: missed touch is terminal (that day's opportunity is gone); other refusals
+#: (e.g. session_bar_missing while the bar was not ingested yet) stay
+#: retryable, which is how the 12-24 round rescued 12-17's fills.
+_TERMINAL_ORDER_REASONS = frozenset({"limit_not_touched"})
+
+
+def _terminal_report_ids(run_root: Path) -> set[str]:
+    """Reports whose day-valid limit orders reached a terminal outcome.
+
+    Reads the most recent paper round artifacts: a ``limit_not_touched``
+    rejection means the order expired unfilled and must not be re-scanned by
+    carryover (plan v2 P0-2 -- otherwise the still-fillable plan would be
+    re-ordered for up to five days, re-occupying cash and slots each time).
+    """
+
+    terminal: set[str] = set()
+    round_paths = sorted(run_root.glob("*-paper/paper_round.json"))
+    if not round_paths:
+        return terminal
+    # A report is only re-scanned for CARRYOVER_LOOKBACK_DAYS days, so the
+    # rounds that could have finalised it are within a short tail of files.
+    for path in round_paths[-30:]:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        order_report: dict[str, str] = {}
+        for batch in payload.get("order_batches") or []:
+            rid = batch.get("report_id")
+            if not isinstance(rid, str):
+                continue
+            for order in batch.get("orders") or []:
+                oid = order.get("order_id")
+                if isinstance(oid, str):
+                    order_report[oid] = rid
+        for batch in payload.get("fill_batches") or []:
+            for rejection in batch.get("rejections") or []:
+                if rejection.get("reason_code") in _TERMINAL_ORDER_REASONS:
+                    rid = order_report.get(str(rejection.get("order_id")))
+                    if rid is not None:
+                        terminal.add(rid)
+    return terminal
+
+
 def _collect_carryover(
     run_root: Path,
     calendar: TradingCalendar,
@@ -149,9 +194,11 @@ def _collect_carryover(
     keeps, per day and session, the newest report that still carries a
     fillable plan.  Matching happens at each report's own close, so nothing
     here adds hindsight; duplicates are refused by ``already_filled`` in the
-    broker, never doubled.
+    broker, never doubled.  Reports whose limit orders already expired
+    unfilled (``limit_not_touched``) are skipped: that outcome is terminal.
     """
 
+    terminal = _terminal_report_ids(run_root)
     carryover: list[tuple[str, str, dict]] = []
     cursor = day
     for _ in range(CARRYOVER_LOOKBACK_DAYS):
@@ -167,8 +214,12 @@ def _collect_carryover(
                 # The sidecar warning travels with the round like any other
                 # unverified report; a bad hash raises instead of slipping in.
                 continue
-            if report is not None and _has_fillable_plan(report):
-                carryover.append((previous.isoformat(), session, report))
+            if report is None or not _has_fillable_plan(report):
+                continue
+            report_id = report.get("report_id")
+            if isinstance(report_id, str) and report_id in terminal:
+                continue
+            carryover.append((previous.isoformat(), session, report))
     return carryover
 
 

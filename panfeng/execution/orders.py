@@ -41,7 +41,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from panfeng.portfolio.budget import BudgetPolicy, buy_cost, sell_proceeds
+from panfeng.portfolio.budget import BudgetPolicy, buy_cost, buy_fee, sell_proceeds
 from panfeng.contracts import (
     BUY_DIRECTION_ACTIONS,
     SELL_DIRECTION_ACTIONS,
@@ -86,6 +86,7 @@ REASON_BAND_INVALID = "invalid_entry_band"
 REASON_INVALIDATION_MISSING = "invalidation_missing"
 REASON_INVALIDATION_INVALID = "invalid_invalidation"
 REASON_PRICE_MISSING = "reference_price_missing"
+REASON_ORDER_PRICE_MISSING = "order_price_missing"
 REASON_RISK_EXCEEDED = "risk_budget_exceeded"
 REASON_CASH_SHORT = "insufficient_cash"
 REASON_MAX_POSITIONS = "max_positions_exceeded"
@@ -479,6 +480,8 @@ class PaperOrder:
     limit_low: Decimal | None = None
     limit_high: Decimal | None = None
     reference_price: Decimal | None = None
+    order_price: Decimal | None = None
+    order_style: str | None = None
     invalidation: Decimal | None = None
     risk_amount: Decimal | None = None
     cash_impact: Decimal | None = None
@@ -521,6 +524,7 @@ class PaperOrder:
             "limit_low",
             "limit_high",
             "reference_price",
+            "order_price",
             "invalidation",
             "risk_amount",
             "cash_impact",
@@ -531,6 +535,11 @@ class PaperOrder:
         if self.limit_low is not None and self.limit_high is not None:
             if self.limit_low > self.limit_high:
                 raise ValueError("limit_low must not exceed limit_high")
+        if self.order_style is not None and self.order_style not in _ORDER_STYLES:
+            raise ValueError("order_style must be limit, market, or None")
+        if self.order_style == "limit":
+            if self.order_price is None or self.order_price <= 0:
+                raise ValueError("a limit order needs a positive order_price")
         if self.research_only is not True:
             raise ValueError("a paper order must stay research_only")
 
@@ -547,6 +556,16 @@ class PaperOrder:
                 "limit_low": self.limit_low,
                 "limit_high": self.limit_high,
                 "reference_price": self.reference_price,
+                **(
+                    {"order_price": self.order_price}
+                    if self.order_price is not None
+                    else {}
+                ),
+                **(
+                    {"order_style": self.order_style}
+                    if self.order_style is not None
+                    else {}
+                ),
                 "invalidation": self.invalidation,
                 "risk_amount": self.risk_amount,
                 "cash_impact": self.cash_impact,
@@ -592,6 +611,8 @@ class PaperOrder:
             limit_low=money("limit_low"),
             limit_high=money("limit_high"),
             reference_price=money("reference_price"),
+            order_price=money("order_price"),
+            order_style=_opt_text(payload.get("order_style")),
             invalidation=money("invalidation"),
             risk_amount=money("risk_amount"),
             cash_impact=money("cash_impact"),
@@ -615,6 +636,25 @@ def _order_id(**parts: Any) -> str:
         json.dumps(parts, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     return f"po-{digest[:24]}"
+
+
+# --- limit-leg money (plan v2 §3.3) ----------------------------------------
+# A limit fill executes AT the order price or better (the broker decides
+# which), so no slippage is layered on its cash figures.  The legacy
+# ``buy_cost`` / ``sell_proceeds`` keep their slippage for benchmark fills.
+def _limit_buy_cost(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
+    notional = price * quantity
+    return notional + buy_fee(notional, policy)
+
+
+def _limit_sell_proceeds(
+    quantity: int, price: Decimal, policy: BudgetPolicy
+) -> Decimal:
+    notional = price * quantity
+    return notional - notional * policy.sell_fee_rate
+
+
+_ORDER_STYLES = frozenset({"limit", "market"})
 
 
 @dataclass(frozen=True)
@@ -1061,6 +1101,18 @@ def build_paper_orders(
 
         invalidation = _opt_decimal(plan.get("invalidation"))
         reference_price = _opt_decimal(plan.get("trigger_price"))
+        order_style_raw = _opt_text(plan.get("order_style"))
+        order_style = order_style_raw if order_style_raw in _ORDER_STYLES else None
+        order_price = _opt_decimal(plan.get("order_price"))
+        is_limit = order_style == "limit"
+        if is_limit and (order_price is None or order_price <= 0):
+            # The plan declared a limit leg without a usable price: refuse
+            # rather than silently falling back to the benchmark fill.
+            reject(REASON_ORDER_PRICE_MISSING, requested=rounded)
+            continue
+        if order_price is not None and order_price <= 0:
+            order_price = None
+            order_style = None
 
         risk_amount: Decimal | None = None
         cash_impact: Decimal = Decimal("0")
@@ -1073,16 +1125,25 @@ def build_paper_orders(
             if invalidation is None:
                 reject(REASON_INVALIDATION_MISSING, requested=rounded)
                 continue
-            if invalidation >= band[1]:
+            # A limit leg risks the distance from the order price, not from the
+            # band top: the fill cannot happen above the order price.
+            if is_limit:
+                if order_price is None:  # unreachable: refused above
+                    reject(REASON_ORDER_PRICE_MISSING, requested=rounded)
+                    continue
+                risk_ceiling = order_price
+            else:
+                risk_ceiling = band[1]
+            if invalidation >= risk_ceiling:
                 reject(
                     REASON_INVALIDATION_INVALID,
-                    detail={"invalidation": invalidation, "limit_high": band[1]},
+                    detail={"invalidation": invalidation, "limit_high": risk_ceiling},
                     requested=rounded,
                 )
                 continue
-            # Worst case inside the band: if it is affordable and inside budget
-            # at the top of the band, every fill below it is too.
-            buy_price = band[1]
+            # Worst case: legacy fills at the top of the band; a limit buy can
+            # never fill above its order price.
+            buy_price = risk_ceiling
             risk_amount = Decimal(rounded) * (buy_price - invalidation)
             single_remaining = account.single_trade_risk_cap
             total_remaining = risk_left
@@ -1102,7 +1163,11 @@ def build_paper_orders(
                     requested=rounded,
                 )
                 continue
-            cost = buy_cost(rounded, buy_price, policy)
+            cost = (
+                _limit_buy_cost(rounded, buy_price, policy)
+                if is_limit
+                else buy_cost(rounded, buy_price, policy)
+            )
             if cost > cash_left:
                 reject(
                     REASON_CASH_SHORT,
@@ -1120,11 +1185,19 @@ def build_paper_orders(
             cash_left -= cost
             cash_impact = -cost
         else:
-            sell_price = band[0] if band is not None else reference_price
+            sell_price = (
+                order_price
+                if is_limit
+                else (band[0] if band is not None else reference_price)
+            )
             if sell_price is None:
                 reject(REASON_PRICE_MISSING, requested=rounded)
                 continue
-            proceeds = sell_proceeds(rounded, sell_price, policy)
+            proceeds = (
+                _limit_sell_proceeds(rounded, sell_price, policy)
+                if is_limit
+                else sell_proceeds(rounded, sell_price, policy)
+            )
             cash_left += proceeds
             cash_impact = proceeds
 
@@ -1144,6 +1217,14 @@ def build_paper_orders(
             quantity=rounded,
             limit_low=None if band is None else _money(band[0]),
             limit_high=None if band is None else _money(band[1]),
+            # Legacy orders keep the exact pre-v2 id (adding a key would change
+            # the hash and orphan every booked source_action_id).  A limit leg
+            # is a different instrument, so its price joins the identity.
+            **(
+                {"order_price": _money(order_price)}
+                if is_limit and order_price is not None
+                else {}
+            ),
         )
         orders.append(
             PaperOrder(
@@ -1160,6 +1241,8 @@ def build_paper_orders(
                 limit_low=None if band is None else band[0],
                 limit_high=None if band is None else band[1],
                 reference_price=reference_price,
+                order_price=order_price if is_limit else None,
+                order_style=order_style,
                 invalidation=invalidation,
                 risk_amount=risk_amount,
                 cash_impact=cash_impact,

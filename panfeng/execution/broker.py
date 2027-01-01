@@ -94,8 +94,15 @@ REASON_BAR_MISSING = "session_bar_missing"
 REASON_PROBE_MISSING = "probe_bar_missing"
 REASON_PRICE_ABOVE_BAND = "price_above_entry_band"
 REASON_PRICE_BELOW_BAND = "price_below_exit_band"
+REASON_LIMIT_NOT_TOUCHED = "limit_not_touched"
 REASON_T1_NOT_SELLABLE = "t1_not_sellable"
 REASON_CASH_SHORT = "insufficient_cash"
+
+#: ``Fill.fill_model`` vocabulary (plan v2 §3.4).
+FILL_MODEL_LIMIT = "limit"
+FILL_MODEL_LEGACY = "legacy_benchmark"
+FILL_MODEL_PROBE = "probe"
+_FILL_MODELS = frozenset({FILL_MODEL_LIMIT, FILL_MODEL_LEGACY, FILL_MODEL_PROBE})
 
 _INTENT_TO_ACTION = {
     "open": ActionType.OPEN,
@@ -206,6 +213,10 @@ class Fill:
     role: str = "trading_position"
     strategy_id: str = "unassigned"
     holding_horizon: str = "swing_position"
+    #: the limit price that triggered a touch fill (None for benchmark fills)
+    order_price: Decimal | None = None
+    #: which pricing regime produced this fill: limit / legacy_benchmark / probe
+    fill_model: str | None = None
     schema_version: int = SCHEMA_VERSION
     research_only: bool = True
 
@@ -245,6 +256,12 @@ class Fill:
             raise ValueError("a sell fill cannot have a negative cash_impact")
         if self.research_only is not True:
             raise ValueError("a paper fill must stay research_only")
+        if self.order_price is not None and (
+            not isinstance(self.order_price, Decimal) or self.order_price <= 0
+        ):
+            raise ValueError("order_price must be a positive Decimal or None")
+        if self.fill_model is not None and self.fill_model not in _FILL_MODELS:
+            raise ValueError("fill_model must be limit, legacy_benchmark, or probe")
 
     def to_dict(self) -> dict[str, Any]:
         return _jsonable(
@@ -271,6 +288,16 @@ class Fill:
                 "role": self.role,
                 "strategy_id": self.strategy_id,
                 "holding_horizon": self.holding_horizon,
+                **(
+                    {"order_price": self.order_price}
+                    if self.order_price is not None
+                    else {}
+                ),
+                **(
+                    {"fill_model": self.fill_model}
+                    if self.fill_model is not None
+                    else {}
+                ),
                 "research_only": True,
             }
         )
@@ -312,6 +339,12 @@ class Fill:
             role=payload.get("role") or "trading_position",
             strategy_id=payload.get("strategy_id") or "unassigned",
             holding_horizon=payload.get("holding_horizon") or "swing_position",
+            order_price=(
+                Decimal(str(payload["order_price"]))
+                if payload.get("order_price") is not None
+                else None
+            ),
+            fill_model=payload.get("fill_model"),
         )
 
 
@@ -513,9 +546,57 @@ def match_orders(
             else fill_basis
         )
 
+        # Limit-touch matching (plan v2 §3.2): only the previous-close batch
+        # (filled at next_open) resolves a limit leg, and only by whether the
+        # bar actually traded through the order price.  A missed touch is a
+        # terminal refusal (``limit_not_touched``), not a benchmark fill.
+        is_limit_touch = False
+        exec_price = market_price
+        if (
+            fill_basis == FILL_BASIS_NEXT_OPEN
+            and order.order_style == "limit"
+            and order.order_price is not None
+        ):
+            is_limit_touch = True
+            limit = order.order_price
+            if order.side == "buy":
+                if bar.open is not None and bar.open <= limit:
+                    exec_price = bar.open
+                elif bar.low is not None and bar.low <= limit:
+                    exec_price = limit
+                elif bar.open is None or bar.low is None:
+                    reject(REASON_BAR_MISSING, detail={"missing_field": "open/low"})
+                    continue
+                else:
+                    reject(
+                        REASON_LIMIT_NOT_TOUCHED,
+                        detail={"order_price": limit, "bar_low": bar.low},
+                    )
+                    continue
+            else:
+                if bar.open is not None and bar.open >= limit:
+                    exec_price = bar.open
+                elif bar.high is not None and bar.high >= limit:
+                    exec_price = limit
+                elif bar.open is None or bar.high is None:
+                    reject(REASON_BAR_MISSING, detail={"missing_field": "open/high"})
+                    continue
+                else:
+                    reject(
+                        REASON_LIMIT_NOT_TOUCHED,
+                        detail={"order_price": limit, "bar_high": bar.high},
+                    )
+                    continue
+
         # Skip limit band refusal on matched T sell legs when the probe price
-        # itself is the execution observation point; keep band checks for open/add/reduce/exit.
-        if order.side == "buy" and order.intent != "t_buy":
+        # itself is the execution observation point; keep band checks for
+        # open/add/reduce/exit.  A limit leg is priced by its own order price
+        # (already clamped to the band upstream): an open outside the band can
+        # still trade back through the limit intraday, so the benchmark band
+        # check does not apply to it.
+        if is_limit_touch:
+            pass
+        elif order.side == "buy" and order.intent != "t_buy":
             if order.limit_high is not None and market_price > order.limit_high:
                 reject(
                     REASON_PRICE_ABOVE_BAND,
@@ -543,15 +624,24 @@ def match_orders(
                 )
                 continue
 
-        notional = Decimal(order.quantity) * market_price
+        booked_price = exec_price if is_limit_touch else market_price
+        notional = Decimal(order.quantity) * booked_price
         if order.side == "buy":
-            price = market_price * (Decimal("1") + policy.slippage_rate)
-            gross = _cents(Decimal(order.quantity) * price)
-            fee = _cents(buy_fee(notional, policy))
-            # Same function the order reserved cash with.  Recomputing it here
-            # rather than from gross + fee is what keeps the estimate and the
-            # booked amount identical to the cent.
-            cash_impact = -_cents(buy_cost(order.quantity, market_price, policy))
+            if is_limit_touch:
+                # Limit leg: fills AT the order price or better; no slippage is
+                # layered on top (plan v2 §3.3).
+                price = exec_price
+                gross = _cents(Decimal(order.quantity) * exec_price)
+                fee = _cents(buy_fee(notional, policy))
+                cash_impact = -_cents(notional + buy_fee(notional, policy))
+            else:
+                price = market_price * (Decimal("1") + policy.slippage_rate)
+                gross = _cents(Decimal(order.quantity) * price)
+                fee = _cents(buy_fee(notional, policy))
+                # Same function the order reserved cash with.  Recomputing it
+                # here rather than from gross + fee is what keeps the estimate
+                # and the booked amount identical to the cent.
+                cash_impact = -_cents(buy_cost(order.quantity, market_price, policy))
             if -cash_impact > cash_left:
                 reject(
                     REASON_CASH_SHORT,
@@ -560,12 +650,25 @@ def match_orders(
                 continue
             cash_left += cash_impact
         else:
-            price = market_price * (Decimal("1") - policy.slippage_rate)
-            gross = _cents(Decimal(order.quantity) * price)
-            fee = _cents(notional * policy.sell_fee_rate)
-            cash_impact = _cents(sell_proceeds(order.quantity, market_price, policy))
+            if is_limit_touch:
+                price = exec_price
+                gross = _cents(Decimal(order.quantity) * exec_price)
+                fee = _cents(notional * policy.sell_fee_rate)
+                cash_impact = _cents(notional - notional * policy.sell_fee_rate)
+            else:
+                price = market_price * (Decimal("1") - policy.slippage_rate)
+                gross = _cents(Decimal(order.quantity) * price)
+                fee = _cents(notional * policy.sell_fee_rate)
+                cash_impact = _cents(
+                    sell_proceeds(order.quantity, market_price, policy)
+                )
             cash_left += cash_impact
 
+        fill_model = (
+            FILL_MODEL_LIMIT
+            if is_limit_touch
+            else (FILL_MODEL_PROBE if is_probe else FILL_MODEL_LEGACY)
+        )
         fills.append(
             Fill(
                 fill_id=_fill_id(
@@ -596,6 +699,8 @@ def match_orders(
                 role=order.role,
                 strategy_id=order.strategy_id,
                 holding_horizon=order.holding_horizon,
+                order_price=order.order_price if is_limit_touch else None,
+                fill_model=fill_model,
             )
         )
 
