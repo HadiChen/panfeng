@@ -196,6 +196,55 @@ def test_as_of_visibility_adversarial_future_query(store):
     )
 
 
+def test_build_factor_inputs_fundamentals_source_override(store):
+    """选项 B：估值走 hithink 首见源，财报显式选 PIT 重述源，绝不混源。"""
+    from panfeng.factors.pit_calendar import PIT_SOURCE, disclosure_date
+
+    store.write_dataframe(
+        "valuation_snapshots",
+        valuation_frame(
+            parse_valuation_items(_valuation_payload()), as_of=date(2026, 10, 22)
+        ),
+        ["thscode", "as_of_date", "source"],
+    )
+    # PIT 行：2025 年报，法定最晚披露日为次年 04-30。
+    store.write_dataframe(
+        "fundamentals_snapshots",
+        fundamentals_frame(
+            [
+                {
+                    "thscode": "600000.SH",
+                    "report_period": "2025-4",
+                    "roe_weighted": 9.1,
+                }
+            ],
+            as_of=disclosure_date("2025-4"),
+            source=PIT_SOURCE,
+        ),
+        ["thscode", "report_period", "as_of_date", "source"],
+    )
+
+    # 默认（hithink 首见源）：财报查不到 PIT 行，估值不受影响。
+    default_inputs = build_factor_inputs(store, as_of=date(2026, 10, 22))
+    assert default_inputs.fundamentals == {}
+    assert "600000.SH" in default_inputs.valuations
+
+    # 法定披露日之前：显式选 PIT 源也不可见（无未来函数）。
+    before = build_factor_inputs(
+        store,
+        as_of=date(2026, 4, 29),
+        fundamentals_source=PIT_SOURCE,
+    )
+    assert before.fundamentals == {}
+
+    # 法定披露日当天起：显式选 PIT 源可见，且估值仍走首见源。
+    after = build_factor_inputs(
+        store, as_of=date(2026, 10, 22), fundamentals_source=PIT_SOURCE
+    )
+    assert after.fundamentals["600000.SH"]["roe_weighted"] == pytest.approx(9.1)
+    assert "600000.SH" in after.valuations
+
+
 def test_build_factor_inputs_rejects_future_rows_from_broken_store():
     """Defense in depth: if a buggy store leaks a future row, refuse to use it."""
 

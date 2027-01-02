@@ -30,8 +30,13 @@ from panfeng.dashboard.db_unavailable import (
 from panfeng.dashboard.research_schemas import (
     AttributionResponse,
     BaselineSummary,
+    EventAuctionProgress,
     EventCapability,
+    EventGateStatusArtifact,
     EventGatesResponse,
+    EventLimitUpObservation,
+    EventTask0Decision,
+    EventTaskGate,
     EventTaskGateStatus,
     FactorRankingResponse,
     FactorRankingRow,
@@ -76,9 +81,14 @@ EVENT_CAPABILITIES_RELATIVE = (
     "data-feasibility",
     "hithink-capabilities.json",
 )
+EVENT_GATE_ARTIFACT_NAME = "gate-status.json"
 EVENT_TASK_GATE_NOTE = (
     "事件日内族没有日更工件落盘（Task 0 硬门与 Task 1-6 时间门的状态未持久化），"
     "门状态不可知，端点恒报 unknown，不推断已开/未开。"
+)
+EVENT_GATE_INVALID_NOTE = (
+    "事件日内日更工件缺失必要字段、摘要校验失败或 research_only/offline 标志不符，"
+    "按 fail-closed 降级为 unknown，不回退旧工件、不推断门状态。"
 )
 
 ATTRIBUTION_SOURCES: dict[str, tuple[str, str]] = {
@@ -110,10 +120,11 @@ class ResearchArtifactStore:
 
     factor_root: Path
     rotation_root: Path
+    event_root: Path
     evidence_root: Path
 
     def __post_init__(self) -> None:
-        for name in ("factor_root", "rotation_root", "evidence_root"):
+        for name in ("factor_root", "rotation_root", "event_root", "evidence_root"):
             object.__setattr__(self, name, Path(getattr(self, name)).resolve())
 
     # ------------------------------------------------------------------ #
@@ -469,6 +480,8 @@ class ResearchProjectionService:
             status=_text(payload.get("status")) or None,
             blocked_reason=_text(payload.get("blocked_reason")) or None,
             rejected_counts=_mapping(payload.get("rejected_counts")),
+            fundamentals_source=_text(payload.get("fundamentals_source")) or None,
+            fundamentals_asof_note=_text(payload.get("fundamentals_asof_note")) or None,
             factor_names=factor_names_sorted,
             total_rows=len(rows),
             returned_rows=len(projected),
@@ -903,6 +916,112 @@ class ResearchProjectionService:
             ),
         )
 
+    @staticmethod
+    def _project_event_gate_status(payload: dict[str, Any]) -> EventGateStatusArtifact:
+        """Project a verified ``gate-status.json`` without inferring gate outcomes."""
+
+        _require_research_flags(payload)
+        as_of_date = payload.get("as_of_date")
+        if not isinstance(as_of_date, str) or not DATE_DIR_PATTERN.match(as_of_date):
+            raise ResearchArtifactInvalidError("gate-status as_of_date is invalid")
+
+        task0_raw = payload.get("task0")
+        task0: EventTask0Decision | None = None
+        if task0_raw is not None:
+            if not isinstance(task0_raw, dict):
+                raise ResearchArtifactInvalidError("gate-status task0 is invalid")
+            task0 = EventTask0Decision(
+                decision=_text(task0_raw.get("decision")) or None,
+                decided_on=_text(task0_raw.get("decided_on")) or None,
+                note=_text(task0_raw.get("note")) or None,
+            )
+
+        auction_raw = payload.get("auction_progress")
+        auction: EventAuctionProgress | None = None
+        if auction_raw is not None:
+            if not isinstance(auction_raw, dict):
+                raise ResearchArtifactInvalidError(
+                    "gate-status auction_progress is invalid"
+                )
+            accumulated = auction_raw.get("accumulated_days")
+            if (
+                isinstance(accumulated, bool)
+                or not isinstance(accumulated, int)
+                or accumulated < 0
+            ):
+                raise ResearchArtifactInvalidError(
+                    "gate-status accumulated_days is invalid"
+                )
+            passed = auction_raw.get("time_gate_passed")
+            auction = EventAuctionProgress(
+                accumulated_days=accumulated,
+                required_days=_integer(auction_raw.get("required_days")),
+                remaining_days=_integer(auction_raw.get("remaining_days")),
+                time_gate_passed=passed if isinstance(passed, bool) else None,
+                first_date=_text(auction_raw.get("first_date")) or None,
+                last_date=_text(auction_raw.get("last_date")) or None,
+                total_rows=_integer(auction_raw.get("total_rows")),
+                latest_day_rows=_integer(auction_raw.get("latest_day_rows")),
+                universe_size=_integer(auction_raw.get("universe_size")),
+                coverage_ratio=_numeric(auction_raw.get("coverage_ratio")),
+                null_rates={
+                    str(key): _numeric(value)
+                    for key, value in _mapping(auction_raw.get("null_rates")).items()
+                },
+                history_backfill_days=_integer(
+                    auction_raw.get("history_backfill_days")
+                ),
+            )
+
+        limit_up_raw = payload.get("limit_up_observation")
+        limit_up: EventLimitUpObservation | None = None
+        if limit_up_raw is not None:
+            if not isinstance(limit_up_raw, dict):
+                raise ResearchArtifactInvalidError(
+                    "gate-status limit_up_observation is invalid"
+                )
+            trade_date = limit_up_raw.get("trade_date")
+            count = limit_up_raw.get("limit_up_count")
+            if (
+                not isinstance(trade_date, str)
+                or isinstance(count, bool)
+                or not isinstance(count, int)
+                or count < 0
+            ):
+                raise ResearchArtifactInvalidError(
+                    "gate-status limit_up_observation is invalid"
+                )
+            distribution = {
+                str(key): value
+                for key, value in _mapping(
+                    limit_up_raw.get("consecutive_board_distribution")
+                ).items()
+                if isinstance(value, int) and not isinstance(value, bool)
+            }
+            limit_up = EventLimitUpObservation(
+                trade_date=trade_date,
+                limit_up_count=count,
+                consecutive_board_distribution=distribution,
+                seal_money_null_rate=_numeric(limit_up_raw.get("seal_money_null_rate")),
+                limit_up_time_null_rate=_numeric(
+                    limit_up_raw.get("limit_up_time_null_rate")
+                ),
+            )
+
+        if auction is None and limit_up is None:
+            raise ResearchArtifactInvalidError("gate-status has no observation payload")
+        return EventGateStatusArtifact(
+            as_of_date=as_of_date,
+            generated_at=_text(payload.get("generated_at")) or None,
+            schema_version=_version(payload.get("schema_version")),
+            research_only=payload.get("research_only"),
+            offline=payload.get("offline"),
+            task0=task0,
+            auction_progress=auction,
+            limit_up_observation=limit_up,
+            execution_binding=_text(payload.get("execution_binding")) or None,
+        )
+
     def event_gates(self) -> EventGatesResponse:
         path = self.store.evidence_root.joinpath(*EVENT_CAPABILITIES_RELATIVE)
         payload = self.store.load_json(path, self.store.evidence_root)
@@ -922,15 +1041,77 @@ class ResearchProjectionService:
                         paging=_text(item.get("paging")) or None,
                     )
                 )
+
+        gate_status: EventGateStatusArtifact | None = None
+        gate_note = EVENT_TASK_GATE_NOTE
+        try:
+            _, gate_payload = self.store.dated_artifact(
+                self.store.event_root, EVENT_GATE_ARTIFACT_NAME, None
+            )
+        except ResearchArtifactMissingError:
+            gate_payload = None
+        except ResearchArtifactInvalidError:
+            gate_payload = None
+            gate_note = EVENT_GATE_INVALID_NOTE
+        if gate_payload is not None:
+            try:
+                if (
+                    gate_payload.get("research_only") is not True
+                    or gate_payload.get("offline") is not True
+                ):
+                    raise ResearchArtifactInvalidError(
+                        "gate-status research flags must be true"
+                    )
+                gate_status = self._project_event_gate_status(gate_payload)
+            except ResearchArtifactInvalidError:
+                gate_note = EVENT_GATE_INVALID_NOTE
+
+        if gate_status is None:
+            task_gate_status = EventTaskGateStatus(
+                status="unknown",
+                tasks=[],
+                missing_artifact_note=gate_note,
+            )
+        else:
+            auction = gate_status.auction_progress
+            task_gate_status = EventTaskGateStatus(
+                status="unknown",
+                tasks=[
+                    EventTaskGate(
+                        task="task_0",
+                        label="Task 0 数据源可行性硬门",
+                        status=(
+                            gate_status.task0.decision
+                            if gate_status.task0 and gate_status.task0.decision
+                            else "unknown"
+                        ),
+                        required_data=[
+                            "auction_snapshot",
+                            "limit_up_pool",
+                            "minute_bars",
+                        ],
+                    ),
+                    EventTaskGate(
+                        task="task_2_auction",
+                        label="竞价 ≥20 交易日时间门",
+                        status=(
+                            "sample_ready"
+                            if auction is not None and auction.time_gate_passed is True
+                            else "accumulating"
+                            if auction is not None
+                            else "unknown"
+                        ),
+                        required_data=["auction_snapshot"],
+                    ),
+                ],
+                missing_artifact_note="",
+            )
         return EventGatesResponse(
             source="/".join(EVENT_CAPABILITIES_RELATIVE),
             capability_count=len(capabilities),
             capabilities=capabilities,
-            task_gate_status=EventTaskGateStatus(
-                status="unknown",
-                tasks=[],
-                missing_artifact_note=EVENT_TASK_GATE_NOTE,
-            ),
+            task_gate_status=task_gate_status,
+            gate_status=gate_status,
         )
 
     def attribution(

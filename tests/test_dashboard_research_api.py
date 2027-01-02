@@ -70,6 +70,8 @@ def _factor_payload(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "blocked_reason": None,
         "content_digest": "sha256:factor",
         "rejected_counts": {"insufficient_history": 218},
+        "fundamentals_source": "hithink_pit_restated",
+        "fundamentals_asof_note": "法定最晚披露日 as-of 的重述值口径。",
         "rows": rows,
     }
 
@@ -416,6 +418,7 @@ def _build(
 ) -> tuple[TestClient, dict[str, Path]]:
     factor_root = tmp_path / "factors"
     rotation_root = tmp_path / "rotation"
+    event_root = tmp_path / "event"
     evidence_root = tmp_path / "evidence"
 
     factor_path = _write_json(
@@ -478,6 +481,7 @@ def _build(
         ResearchArtifactStore(
             factor_root=factor_root,
             rotation_root=rotation_root,
+            event_root=event_root,
             evidence_root=evidence_root,
         ),
         database_path=database_path,
@@ -486,6 +490,7 @@ def _build(
     return TestClient(app), {
         "factor": factor_path,
         "rotation": rotation_path,
+        "event": event_root,
         "evidence": evidence_root,
     }
 
@@ -532,6 +537,9 @@ def test_factor_ranking_projects_top_rows_with_declared_truncation(tmp_path):
     assert body["status"] == "complete"
     assert body["blocked_reason"] is None
     assert body["rejected_counts"] == {"insufficient_history": 218}
+    # 财报快照源与法定披露口径说明必须如实透传（选项 B 披露约定）。
+    assert body["fundamentals_source"] == "hithink_pit_restated"
+    assert body["fundamentals_asof_note"] == "法定最晚披露日 as-of 的重述值口径。"
     assert body["total_rows"] == 5
     assert body["returned_rows"] == 3
     assert body["truncated"] is True
@@ -841,6 +849,137 @@ def test_event_gates_lists_capabilities_and_declares_unknown_task_gates(tmp_path
     assert body["task_gate_status"]["status"] == "unknown"
     assert body["task_gate_status"]["tasks"] == []
     assert body["task_gate_status"]["missing_artifact_note"]
+    assert body["gate_status"] is None
+
+
+def _gate_status_payload(date_value: str = "2026-12-31") -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "as_of_date": date_value,
+        "generated_at": "2026-12-31T10:00:00Z",
+        "research_only": True,
+        "offline": True,
+        "task0": {
+            "decision": "forward_sample_accumulation",
+            "decided_on": "2026-10-22",
+            "note": "降级为前向样本积累。",
+        },
+        "auction_progress": {
+            "accumulated_days": 3,
+            "required_days": 20,
+            "remaining_days": 17,
+            "time_gate_passed": False,
+            "first_date": "2026-12-25",
+            "last_date": date_value,
+            "total_rows": 16143,
+            "latest_day_rows": 5381,
+            "universe_size": 5381,
+            "coverage_ratio": 1.0,
+            "null_rates": {"auction_price": 0.0091},
+            "history_backfill_days": 0,
+        },
+        "limit_up_observation": {
+            "trade_date": date_value,
+            "limit_up_count": 37,
+            "consecutive_board_distribution": {"1": 30, "2": 5, "3": 2},
+            "seal_money_null_rate": 0.0,
+            "limit_up_time_null_rate": 0.0,
+        },
+        "execution_binding": "observation_only",
+    }
+
+
+def _write_gate_status(
+    root: Path, payload: dict[str, Any], *, valid_digest: bool = True
+) -> Path:
+    path = _write_json(root / payload["as_of_date"] / "gate-status.json", payload)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if not valid_digest:
+        digest = "0" * 64
+    path.with_name("gate-status.json.sha256").write_text(
+        f"{digest}\n", encoding="utf-8"
+    )
+    return path
+
+
+def test_event_gates_projects_verified_gate_status_artifact(tmp_path):
+    client, paths = _build(tmp_path)
+    _write_gate_status(paths["event"], _gate_status_payload())
+
+    response = client.get("/api/v2/research/event-gates")
+    assert response.status_code == 200
+    body = response.json()
+    # 门依然不推断"已开/未开"，只投影可复核的攒样与观测事实。
+    assert body["task_gate_status"]["status"] == "unknown"
+    assert body["task_gate_status"]["missing_artifact_note"] == ""
+    assert [task["task"] for task in body["task_gate_status"]["tasks"]] == [
+        "task_0",
+        "task_2_auction",
+    ]
+    gate = body["gate_status"]
+    assert gate["as_of_date"] == "2026-12-31"
+    assert gate["research_only"] is True
+    assert gate["offline"] is True
+    assert gate["task0"]["decision"] == "forward_sample_accumulation"
+    assert gate["auction_progress"]["accumulated_days"] == 3
+    assert gate["auction_progress"]["remaining_days"] == 17
+    assert gate["auction_progress"]["null_rates"] == {"auction_price": 0.0091}
+    assert gate["limit_up_observation"]["limit_up_count"] == 37
+    assert gate["limit_up_observation"]["consecutive_board_distribution"] == {
+        "1": 30,
+        "2": 5,
+        "3": 2,
+    }
+
+
+def test_event_gates_fails_closed_on_tampered_gate_status_without_falling_back(
+    tmp_path,
+):
+    client, paths = _build(tmp_path)
+    _write_gate_status(paths["event"], _gate_status_payload("2026-12-30"))
+    _write_gate_status(
+        paths["event"], _gate_status_payload("2026-12-31"), valid_digest=False
+    )
+
+    response = client.get("/api/v2/research/event-gates")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["gate_status"] is None
+    assert body["task_gate_status"]["status"] == "unknown"
+    assert body["task_gate_status"]["tasks"] == []
+    assert "摘要校验失败" in body["task_gate_status"]["missing_artifact_note"]
+
+
+def test_event_gates_fails_closed_when_research_flags_are_not_true(tmp_path):
+    client, paths = _build(tmp_path)
+    payload = _gate_status_payload()
+    payload["research_only"] = False
+    _write_gate_status(paths["event"], payload)
+
+    response = client.get("/api/v2/research/event-gates")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["gate_status"] is None
+    assert body["task_gate_status"]["status"] == "unknown"
+    assert "标志不符" in body["task_gate_status"]["missing_artifact_note"]
+
+
+def test_event_gates_marks_auction_gate_unknown_without_auction_progress(
+    tmp_path,
+):
+    """工件合法但缺 auction_progress：时间门不推断成「攒样中」，报 unknown。"""
+    client, paths = _build(tmp_path)
+    payload = _gate_status_payload()
+    del payload["auction_progress"]
+    _write_gate_status(paths["event"], payload)
+
+    response = client.get("/api/v2/research/event-gates")
+    assert response.status_code == 200
+    body = response.json()
+    # limit_up_observation 仍在 → 工件本身合法可投影。
+    assert body["gate_status"] is not None
+    tasks = {task["task"]: task for task in body["task_gate_status"]["tasks"]}
+    assert tasks["task_2_auction"]["status"] == "unknown"
 
 
 def test_attribution_serves_each_kind_from_its_own_artifact(tmp_path):

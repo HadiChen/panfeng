@@ -229,13 +229,20 @@ def create_app(
         # 兜一次底 —— 配置缺失就是错误，不退回任何猜测路径。
         factor_root = active_config.factor_reports_root
         rotation_root = active_config.rotation_reports_root
+        event_root = active_config.event_reports_root
         evidence_root = active_config.evidence_root
-        if factor_root is None or rotation_root is None or evidence_root is None:
+        if (
+            factor_root is None
+            or rotation_root is None
+            or event_root is None
+            or evidence_root is None
+        ):
             raise RuntimeError("research artifact roots are not configured")
         yield ResearchProjectionService(
             ResearchArtifactStore(
                 factor_root=factor_root,
                 rotation_root=rotation_root,
+                event_root=event_root,
                 evidence_root=evidence_root,
             ),
             database_path=active_config.database_path,

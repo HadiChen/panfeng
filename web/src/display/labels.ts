@@ -408,6 +408,11 @@ export const VALUE_LABELS: Record<string, string> = {
   sector_prelaunch_starter: "板块启动前试仓",
   v2_trend_structure: "趋势结构",
   v2_setup_evaluator: "形态评估",
+
+  // 事件日内族门进度（gate-status.json）
+  forward_sample_accumulation: "前向样本积累",
+  accumulating: "攒样中",
+  sample_ready: "样本达标",
 };
 
 /** 对象键 / 表格列名 → 中文标签。未命中原样返回。 */

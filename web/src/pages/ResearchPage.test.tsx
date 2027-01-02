@@ -335,6 +335,74 @@ describe("ResearchPage", () => {
     expect(screen.getByText("daily.bars")).toBeInTheDocument();
   });
 
+  it("projects verified event gate-status progress without declaring the gate open", async () => {
+    mockAllResearchEndpoints();
+    server.use(
+      http.get("*/api/v2/research/event-gates", () =>
+        HttpResponse.json({
+          ...eventGatesPayload,
+          task_gate_status: {
+            status: "unknown",
+            tasks: [
+              {
+                task: "task_0",
+                label: "Task 0 数据源可行性硬门",
+                status: "forward_sample_accumulation",
+                required_data: [
+                  "auction_snapshot",
+                  "limit_up_pool",
+                  "minute_bars",
+                ],
+              },
+            ],
+            missing_artifact_note: "",
+          },
+          gate_status: {
+            as_of_date: "2026-12-31",
+            research_only: true,
+            offline: true,
+            task0: {
+              decision: "forward_sample_accumulation",
+              decided_on: "2026-10-22",
+            },
+            auction_progress: {
+              accumulated_days: 3,
+              required_days: 20,
+              remaining_days: 17,
+              first_date: "2026-12-25",
+              last_date: "2026-12-31",
+              coverage_ratio: 1,
+              null_rates: { auction_price: 0.0091 },
+            },
+            limit_up_observation: {
+              trade_date: "2026-12-31",
+              limit_up_count: 37,
+              consecutive_board_distribution: { "1": 30, "2": 5, "3": 2 },
+            },
+            execution_binding: "observation_only",
+          },
+        }),
+      ),
+    );
+    renderPage({
+      route: "/research",
+      path: "/research",
+      element: <ResearchPage />,
+    });
+    await activateTab("事件日内");
+
+    expect(await screen.findByText("3 / 20 交易日")).toBeInTheDocument();
+    expect(screen.queryByText("事件日内族没有日更工件落盘")).toBeNull();
+    expect(screen.getByText("前向样本积累")).toBeInTheDocument();
+    expect(screen.getByText("未判定")).toBeInTheDocument();
+    expect(screen.getByText("37 家")).toBeInTheDocument();
+    expect(
+      screen.getByText("1板 × 30 · 2板 × 5 · 3板 × 2"),
+    ).toBeInTheDocument();
+    // 能力清单折叠为二级参考信息，内容仍可查。
+    expect(screen.getByText("daily.bars")).toBeInTheDocument();
+  });
+
   it("states the ML observation period with frozen discrimination facts", async () => {
     mockAllResearchEndpoints();
     renderPage({

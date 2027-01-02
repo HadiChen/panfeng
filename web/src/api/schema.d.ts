@@ -235,6 +235,21 @@ export interface components {
       trade_date?: string | null;
       [key: string]: unknown;
     };
+    EventAuctionProgress: {
+      accumulated_days: number;
+      coverage_ratio?: number | null;
+      first_date?: string | null;
+      history_backfill_days?: number | null;
+      last_date?: string | null;
+      latest_day_rows?: number | null;
+      null_rates?: { [key: string]: number | null };
+      remaining_days?: number | null;
+      required_days?: number | null;
+      time_gate_passed?: boolean | null;
+      total_rows?: number | null;
+      universe_size?: number | null;
+      [key: string]: unknown;
+    };
     EventCapability: {
       command?: string | null;
       id: string;
@@ -242,12 +257,41 @@ export interface components {
       window?: string | null;
       [key: string]: unknown;
     };
+    EventGateStatusArtifact: {
+      as_of_date: string;
+      auction_progress?: components["schemas"]["EventAuctionProgress"] | null;
+      execution_binding?: string | null;
+      generated_at?: string | null;
+      limit_up_observation?:
+        | components["schemas"]["EventLimitUpObservation"]
+        | null;
+      offline?: boolean | null;
+      research_only?: boolean | null;
+      schema_version?: number | string | null;
+      task0?: components["schemas"]["EventTask0Decision"] | null;
+      [key: string]: unknown;
+    };
     EventGatesResponse: {
       capabilities?: Array<components["schemas"]["EventCapability"]>;
       capability_count?: number;
+      gate_status?: components["schemas"]["EventGateStatusArtifact"] | null;
       note?: string | null;
       source: string;
       task_gate_status: components["schemas"]["EventTaskGateStatus"];
+      [key: string]: unknown;
+    };
+    EventLimitUpObservation: {
+      consecutive_board_distribution?: { [key: string]: number };
+      limit_up_count: number;
+      limit_up_time_null_rate?: number | null;
+      seal_money_null_rate?: number | null;
+      trade_date: string;
+      [key: string]: unknown;
+    };
+    EventTask0Decision: {
+      decided_on?: string | null;
+      decision?: string | null;
+      note?: string | null;
       [key: string]: unknown;
     };
     EventTaskGate: {
@@ -268,6 +312,8 @@ export interface components {
       blocked_reason?: string | null;
       factor_names?: Array<string>;
       family?: string | null;
+      fundamentals_asof_note?: string | null;
+      fundamentals_source?: string | null;
       rejected_counts?: { [key: string]: unknown };
       returned_rows?: number;
       rows?: Array<components["schemas"]["FactorRankingRow"]>;
