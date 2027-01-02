@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 import math
 from typing import Any
 
@@ -52,6 +52,65 @@ def _order_side(action: str) -> str:
     return "none"
 
 
+# --- Limit order pricing (plan v2 §3.1) -----------------------------------
+# Every leg gets a deterministic order price from data the plan already
+# carries.  Style values:
+#   * ``limit``  - a day-valid limit order; the paper round matches it only on
+#     the previous-close batch by bar touch (broker.match_orders).
+#   * ``market`` - an already-triggered stop clearance; keeps the legacy
+#     benchmark fill (open/close ± slippage).  There is no resting stop order
+#     in this system, so giving it a limit price would invent one.
+#   * ``None``   - legacy/unsupported leg (G3 T legs, observation lands);
+#     the order layer falls back to the legacy benchmark fill.
+_ORDER_TICK = Decimal("0.01")
+
+
+def _tick(value: float, rounding: str) -> Decimal:
+    return Decimal(str(value)).quantize(_ORDER_TICK, rounding=rounding)
+
+
+def _limit_order_terms(
+    action: str,
+    action_source: str | None,
+    current_price: float | None,
+    entry_band: tuple[float, float] | None,
+    pressure: float | None,
+) -> tuple[float | None, str | None]:
+    """Deterministic ``(order_price, order_style)`` for one plan leg.
+
+    - ``position_stop_exit`` / ``position_stop_reduce``: the stop ruling has
+      already fired; the plan clears at the next benchmark (``market``).
+    - ``open`` / ``add``: buy limit clamped to the tick-safe band —
+      ``ceil_tick(band_low) <= round_tick(current_price) <= floor_tick(band_high)``.
+      A missing current price or an empty tick range returns ``limit`` with
+      ``order_price=None`` so the order layer refuses it (fail-closed).
+    - ``profit_reduce``: sell limit at ``pressure``; falls back to the current
+      price when the trigger had no pressure level (top_structure path).
+    - everything else (T legs, observation-only lands): ``(None, None)``.
+    """
+    if action_source in {"position_stop_exit", "position_stop_reduce"}:
+        return None, "market"
+    if action in {"open", "add"}:
+        if current_price is None or entry_band is None:
+            return None, "limit"
+        low = _tick(entry_band[0], ROUND_CEILING)
+        high = _tick(entry_band[1], ROUND_FLOOR)
+        if low > high:
+            return None, "limit"
+        price = _tick(current_price, ROUND_HALF_UP)
+        if price < low:
+            price = low
+        elif price > high:
+            price = high
+        return float(price), "limit"
+    if action_source == "profit_reduce":
+        anchor = pressure if pressure is not None else current_price
+        if anchor is None:
+            return None, "limit"
+        return float(_tick(anchor, ROUND_HALF_UP)), "limit"
+    return None, None
+
+
 @dataclass(frozen=True)
 class ExecutionPlan:
     action_type: str
@@ -75,6 +134,10 @@ class ExecutionPlan:
     execution_constraints: Mapping[str, Any] | None = None
     action_source: str | None = None
     action_source_detail: Mapping[str, Any] | None = None
+    current_price: float | None = None
+    order_price: float | None = None
+    order_style: str | None = None
+    order_validity: str | None = None
 
     @property
     def order_side(self) -> str:
@@ -122,6 +185,14 @@ class ExecutionPlan:
             payload["action_source"] = self.action_source
         if self.action_source_detail is not None:
             payload["action_source_detail"] = dict(self.action_source_detail)
+        if self.current_price is not None:
+            payload["current_price"] = self.current_price
+        if self.order_price is not None:
+            payload["order_price"] = self.order_price
+        if self.order_style is not None:
+            payload["order_style"] = self.order_style
+        if self.order_validity is not None:
+            payload["order_validity"] = self.order_validity
         return payload
 
 
@@ -225,6 +296,14 @@ def project_execution_plan(
         and not (action in {"open", "add"} and conditions is None)
     )
 
+    order_price, order_style = _limit_order_terms(
+        action,
+        action_source,
+        action_plan.current_price,
+        entry_band,
+        pressure,
+    )
+
     return ExecutionPlan(
         action_type=action,
         trigger_price=(
@@ -248,6 +327,10 @@ def project_execution_plan(
         execution_constraints=constraints,
         action_source=action_source,
         action_source_detail=action_source_detail,
+        current_price=action_plan.current_price,
+        order_price=order_price,
+        order_style=order_style,
+        order_validity="day" if order_style is not None else None,
     )
 
 

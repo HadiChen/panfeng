@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Mapping, Sequence
 
-from panfeng.data.time_context import TradingCalendar
+from panfeng.data.time_context import MARKET_TZ, TradingCalendar
 from panfeng.execution.broker import (
     FILL_BASIS_CLOSE,
     FILL_BASIS_NEXT_OPEN,
@@ -44,6 +44,7 @@ from panfeng.execution.broker import (
 from panfeng.execution.orders import (
     PaperAccountState,
     PositionState,
+    apply_order_amendments,
     build_paper_orders,
 )
 from panfeng.execution.pnl import replay_pnl
@@ -78,6 +79,87 @@ _CLOSE_BAR_FRESH_AT = (15, 5)
 
 _SAME_DAY_SESSIONS = ("preopen", "intraday")
 
+#: A cancel/amend instruction is only unambiguous BEFORE the market opens
+#: (plan v2 §3.5): after 09:30 a resting order may already have traded in the
+#: real market, and this round deliberately does not model intraday
+#: cancel-or-fill races (that is P4, minute bars).  Instructions stamped at
+#: or after 09:30 market time are refused, never applied.
+_AMEND_CUTOFF = (9, 30)
+
+
+def _screen_amendments(
+    amendments: Sequence[Mapping[str, Any]],
+    trade_date: str,
+) -> tuple[list[Mapping[str, Any]], list[dict[str, Any]]]:
+    """Split round amendments into applicable vs refused, fail-closed.
+
+    A rule is applicable only when it targets this round's trade date and was
+    created before the market opened that day (market time, Asia/Shanghai).
+    Every refusal is recorded, never silently dropped.
+    """
+
+    valid: list[Mapping[str, Any]] = []
+    refused: list[dict[str, Any]] = []
+    for amendment in amendments:
+        symbol = str(amendment.get("symbol") or "")
+        intent = str(amendment.get("intent") or "")
+        record = {
+            "symbol": symbol,
+            "intent": intent,
+            "action": amendment.get("action"),
+        }
+        stamped = str(amendment.get("trade_date") or "")
+        if stamped != trade_date:
+            refused.append(
+                {
+                    **record,
+                    "reason": "wrong_trade_date",
+                    "detail": stamped or "(missing)",
+                }
+            )
+            continue
+        created_raw = str(amendment.get("created_at") or "")
+        try:
+            created = datetime.fromisoformat(created_raw)
+        except ValueError:
+            refused.append(
+                {**record, "reason": "unreadable_created_at", "detail": created_raw}
+            )
+            continue
+        if created.tzinfo is None:
+            refused.append(
+                {
+                    **record,
+                    "reason": "created_at_without_timezone",
+                    "detail": created_raw,
+                }
+            )
+            continue
+        market_created = created.astimezone(MARKET_TZ)
+        cutoff = market_created.replace(
+            hour=_AMEND_CUTOFF[0], minute=_AMEND_CUTOFF[1], second=0, microsecond=0
+        )
+        if market_created >= cutoff:
+            refused.append(
+                {
+                    **record,
+                    "reason": "after_market_open",
+                    "detail": market_created.isoformat(timespec="seconds"),
+                }
+            )
+            continue
+        if market_created.date().isoformat() != trade_date:
+            refused.append(
+                {
+                    **record,
+                    "reason": "created_at_not_on_trade_date",
+                    "detail": market_created.date().isoformat(),
+                }
+            )
+            continue
+        valid.append(amendment)
+    return valid, refused
+
 
 class PaperRoundError(RuntimeError):
     """The round cannot be run as asked."""
@@ -99,6 +181,9 @@ class PaperRoundResult:
             "probe_slippage_disclosures": [],
         }
     )
+    amendments: dict[str, Any] = field(
+        default_factory=lambda: {"applied": [], "ignored": []}
+    )
 
     @property
     def fills(self) -> list[Any]:
@@ -115,6 +200,7 @@ class PaperRoundResult:
             "state_mismatches": list(self.state_mismatches),
             "warnings": list(self.warnings),
             "swing_t_review": self.swing_t_review,
+            "amendments": self.amendments,
         }
 
 
@@ -371,6 +457,53 @@ def _state_after(state: PaperAccountState, fills: Sequence[Any]) -> PaperAccount
         used_risk_budget=state.used_risk_budget,
         max_positions=state.max_positions,
         positions=state.positions,
+        total_risk_budget=state.total_risk_budget,
+        buy_halted=state.buy_halted,
+    )
+
+
+def _state_after_fills(
+    state: PaperAccountState,
+    orders: Sequence[Any],
+    fills: Sequence[Any],
+) -> PaperAccountState:
+    """The account view after one batch was matched (plan v2 P0-2).
+
+    Only orders that actually filled consume cash / risk budget / open slots:
+    an order that expired untouched (``limit_not_touched``) or was refused
+    reserved nothing, so the next batch is sized against the real post-match
+    state.  Same accounting as ``_state_after_reservations`` but keyed on the
+    fills: cash from ``fill.cash_impact`` (booked cents), risk and slots from
+    the filled orders' own reservation figures.
+    """
+
+    if not fills:
+        return state
+    filled_ids = {fill.order_id for fill in fills}
+    filled_orders = [order for order in orders if order.order_id in filled_ids]
+    spent = sum((fill.cash_impact for fill in fills), Decimal("0"))
+    risk_used = sum(
+        (
+            order.risk_amount
+            for order in filled_orders
+            if order.side == "buy" and order.risk_amount is not None
+        ),
+        Decimal("0"),
+    )
+    opened = {
+        order.symbol
+        for order in filled_orders
+        if order.side == "buy" and order.intent == "open"
+    }
+    return PaperAccountState(
+        account_id=state.account_id,
+        cash_available=state.cash_available + spent,
+        cash_reserved=state.cash_reserved,
+        risk_budget=state.risk_budget,
+        used_risk_budget=state.used_risk_budget + risk_used,
+        max_positions=state.max_positions,
+        positions=state.positions,
+        reserved_open_symbols=state.reserved_open_symbols | opened,
         total_risk_budget=state.total_risk_budget,
         buy_halted=state.buy_halted,
     )
@@ -776,8 +909,17 @@ def run_paper_round(
     carryover: Sequence[tuple[str, str, Mapping[str, Any]]] | None = None,
     drawdown_circuit_breaker: bool = False,
     expand_t_legs: bool = False,
+    amendments: Sequence[Mapping[str, Any]] = (),
 ) -> PaperRoundResult:
     """Run one paper execution round for ``trade_date``.
+
+    ``amendments`` are open-before-market cancel/amend instructions (plan v2
+    §3.5): only the previous-close batch's limit orders can be addressed --
+    the day's own reports have not produced orders yet, and a carryover day's
+    orders were already resolved at their own close.  Each instruction is
+    screened (this trade date, stamped before 09:30 market time) and applied
+    before matching; refusals travel in the result, nothing is dropped
+    silently.
 
     ``expand_t_legs`` defaults to ``False`` as a second safety fuse because
     ``run_paper_round`` currently matches only at ``close`` / ``next_open``
@@ -831,118 +973,29 @@ def run_paper_round(
         if report is not None:
             same_day_reports[session] = report
 
-    # --- orders ---------------------------------------------------------
-    # Built in matching order -- yesterday's close decisions first -- and each
-    # batch's reservations are rolled into the account view the next batch is
-    # sized against.  The account-state cross-check stays on the untouched
-    # snapshot: every same-day report describes the same pre-round ledger, and
-    # comparing it against a rolled view would invent mismatches.
+    # --- orders + matching (interleaved) --------------------------------
+    # Build one batch at a time and match it before sizing the next: an order
+    # that expires (e.g. limit_not_touched) must release the cash / risk /
+    # slot it reserved before the batches that still get to trade today are
+    # sized.  A build-all-then-match-all layout lets a dead order block later
+    # sessions' budget (plan v2 P0-2).
+    # Execution order: carryover (each report's own close) -> previous close
+    # (today's open) -> today's preopen/intraday (today's close).  The
+    # account-state cross-check stays on the untouched snapshot: every
+    # same-day report describes the same pre-round ledger, and comparing it
+    # against a rolled view would invent mismatches.
     state_mismatches: list[dict[str, Any]] = []
     order_batches: list[Any] = []
     created_at = now.astimezone(timezone.utc).isoformat()
     warnings: list[str] = []
-    rolling = state
-
-    previous_orders: list[Any] = []
-    previous_trade_date: str | None = None
-
-    # Carryover first: an older day's pending plans fill at that day's close,
-    # which precedes yesterday-close-at-today-open and today's own close.  The
-    # account view rolls forward in execution order, so cash each later batch
-    # is sized against already carries the earlier reservations.  Like
-    # ``previous_close``, no account-state cross-check: the report described
-    # the ledger as it stood then, and it has legitimately moved since --
-    # ``already_filled`` keeps a replay from doubling.
-    carryover_batches: list[Any] = []
-    carryover_reports: list[Mapping[str, Any]] = []
-    carryover_orders_by_date: dict[str, list[Any]] = {}
-    for entry_date, entry_session, entry_report in sorted(
-        carryover or [], key=lambda item: (item[0], item[1])
-    ):
-        if entry_date >= trade_date:
-            raise PaperRoundError(
-                "carryover reports must be from an earlier trade date, got "
-                f"{entry_date} for round {trade_date}"
-            )
-        carryover_reports.append(entry_report)
-        batch = build_paper_orders(
-            entry_report,
-            account=rolling,
-            policy=effective_policy,
-            trade_date=entry_date,
-            session=entry_session,
-            created_at=created_at,
-            expand_t_legs=expand_t_legs,
-        )
-        carryover_batches.append(batch)
-        if batch.orders:
-            carryover_orders_by_date.setdefault(entry_date, []).extend(batch.orders)
-        rolling = _state_after_reservations(rolling, batch.orders)
-
-    if previous_close is not None:
-        previous_trade_date, previous_report = previous_close
-        # No account-state cross-check here, deliberately: the previous close
-        # report described the account as it stood yesterday evening, and the
-        # ledger has legitimately moved since (yesterday's own fills are in
-        # it).  Flagging that as a mismatch would block every replay and
-        # mislabel its plans "signal_without_order".  The report's plans are
-        # still reconciled by order and fill outcome below -- a replay finds
-        # its orders refused as already_filled instead of silently doubled.
-        batch = build_paper_orders(
-            previous_report,
-            account=rolling,
-            policy=effective_policy,
-            trade_date=previous_trade_date,
-            session="close",
-            created_at=created_at,
-            expand_t_legs=expand_t_legs,
-        )
-        previous_orders.append(batch)
-        rolling = _state_after_reservations(rolling, batch.orders)
-
-    for session in _SAME_DAY_SESSIONS:
-        report = same_day_reports.get(session)
-        if report is None:
-            continue
-        mismatch = reconcile_account_state(
-            report,
-            cash_available=state.cash_available,
-            cash_reserved=state.cash_reserved,
-        )
-        if mismatch is not None:
-            state_mismatches.append(mismatch)
-            continue
-        batch = build_paper_orders(
-            report,
-            account=rolling,
-            policy=effective_policy,
-            trade_date=trade_date,
-            session=session,
-            created_at=created_at,
-            expand_t_legs=expand_t_legs,
-        )
-        order_batches.append(batch)
-        rolling = _state_after_reservations(rolling, batch.orders)
-
     known_order_ids = frozenset(
         transaction.source_action_id
         for transaction in snapshot.portfolio.transactions
         if transaction.source_action_id
     )
-
-    # --- matching -------------------------------------------------------
-    tradability = None
-    try:
-        tradability = load_tradability(store.connection, trade_date=trade_date)
-    except Exception as error:  # noqa: BLE001 - the gate must stay visibly on.
-        # load_tradability already turns missing tables and unreadable
-        # calendars into unknowns; an exception here is an unexpected bug.
-        # Swallowing it silently would switch the limit/suspension gate off
-        # with no trace, so the round continues but says so.
-        warnings.append(f"tradability load failed ({error}); gate disabled")
-
-    fill_batches: list[FillBatch] = []
     running_state = state
+    fill_batches: list[FillBatch] = []
+
     close_bars, bar_warnings = load_session_bars(
         store.connection,
         trade_date=trade_date,
@@ -964,10 +1017,34 @@ def run_paper_round(
     round_marks.update({symbol: bar.close for symbol, bar in fresh_bars.items()})
     marks_by_date: dict[str, dict[str, Decimal]] = {trade_date: round_marks}
 
-    # Carryover matching: each pending day fills against its own frozen close
-    # bars.  A missing bar for that day is a refusal, never a guessed price.
-    for entry_date in sorted(carryover_orders_by_date):
-        entry_orders = carryover_orders_by_date[entry_date]
+    tradability = None
+    try:
+        tradability = load_tradability(store.connection, trade_date=trade_date)
+    except Exception as error:  # noqa: BLE001 - the gate must stay visibly on.
+        # load_tradability already turns missing tables and unreadable
+        # calendars into unknowns; an exception here is an unexpected bug.
+        # Swallowing it silently would switch the limit/suspension gate off
+        # with no trace, so the round continues but says so.
+        warnings.append(f"tradability load failed ({error}); gate disabled")
+
+    previous_orders: list[Any] = []
+    previous_trade_date: str | None = None
+    carryover_batches: list[Any] = []
+    carryover_reports: list[Mapping[str, Any]] = []
+
+    # Carryover first: an older day's pending plans fill at that day's close,
+    # which precedes yesterday-close-at-today-open and today's own close.
+    # Like ``previous_close``, no account-state cross-check: the report
+    # described the ledger as it stood then, and it has legitimately moved
+    # since -- ``already_filled`` keeps a replay from doubling.
+    for entry_date, entry_session, entry_report in sorted(
+        carryover or [], key=lambda item: (item[0], item[1])
+    ):
+        if entry_date >= trade_date:
+            raise PaperRoundError(
+                "carryover reports must be from an earlier trade date, got "
+                f"{entry_date} for round {trade_date}"
+            )
         entry_bars, entry_bar_warnings = load_session_bars(
             store.connection,
             trade_date=entry_date,
@@ -987,75 +1064,145 @@ def run_paper_round(
             warnings.append(
                 f"tradability load failed for {entry_date} ({error}); gate disabled"
             )
-        matched = match_orders(
-            entry_orders,
+        carryover_reports.append(entry_report)
+        batch = build_paper_orders(
+            entry_report,
             account=running_state,
             policy=effective_policy,
-            bars=entry_bars,
             trade_date=entry_date,
-            fill_basis=FILL_BASIS_CLOSE,
-            tradability=entry_tradability,
-            already_filled=known_order_ids,
+            session=entry_session,
+            created_at=created_at,
+            expand_t_legs=expand_t_legs,
         )
-        fill_batches.append(matched)
-        running_state = _state_after(
-            running_state,
-            [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
-        )
+        carryover_batches.append(batch)
+        if batch.orders:
+            matched = match_orders(
+                batch.orders,
+                account=running_state,
+                policy=effective_policy,
+                bars=entry_bars,
+                trade_date=entry_date,
+                fill_basis=FILL_BASIS_CLOSE,
+                tradability=entry_tradability,
+                already_filled=known_order_ids,
+            )
+            fill_batches.append(matched)
+            running_state = _state_after_fills(
+                running_state,
+                batch.orders,
+                [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
+            )
 
-    if previous_orders:
+    # Open-before-market amendments (plan v2 §3.5 / P3): screened first, then
+    # applied to the previous-close batch only, after its orders are built.
+    amendment_applied: list[dict[str, Any]] = []
+    amendment_ignored: list[dict[str, Any]] = []
+    applicable_amendments, screened_out = _screen_amendments(amendments, trade_date)
+    amendment_ignored.extend(screened_out)
+
+    if previous_close is not None:
+        previous_trade_date, previous_report = previous_close
+        # No account-state cross-check here, deliberately: the previous close
+        # report described the account as it stood yesterday evening, and the
+        # ledger has legitimately moved since (yesterday's own fills are in
+        # it).  Flagging that as a mismatch would block every replay and
+        # mislabel its plans "signal_without_order".  The report's plans are
+        # still reconciled by order and fill outcome below -- a replay finds
+        # its orders refused as already_filled instead of silently doubled.
+        batch = build_paper_orders(
+            previous_report,
+            account=running_state,
+            policy=effective_policy,
+            trade_date=previous_trade_date,
+            session="close",
+            created_at=created_at,
+            expand_t_legs=expand_t_legs,
+        )
+        # Open-before-market amendments (plan v2 §3.5 / P3): only this batch
+        # can be cancelled or amended -- a previous-close limit order has not
+        # entered the market yet.  Screening happened above; whatever is left
+        # addresses plans of this report by (symbol, intent).
+        batch, applied_amendments, ignored_amendments = apply_order_amendments(
+            batch, applicable_amendments, effective_policy
+        )
+        amendment_applied.extend(applied_amendments)
+        amendment_ignored.extend(ignored_amendments)
+        previous_orders.append(batch)
         next_open_orders = [
-            order
-            for batch in previous_orders
-            for order in batch.orders
-            if order.trade_date < trade_date
+            order for order in batch.orders if order.trade_date < trade_date
         ]
         if next_open_orders:
+            # The next_open batch now reads the fresh daily bar: the limit
+            # touch judgment needs the full (open, high, low) of the day, not
+            # an intraday snapshot (plan v2 P0-1).
             matched = match_orders(
                 next_open_orders,
                 account=running_state,
                 policy=effective_policy,
-                bars=close_bars,
+                bars=fresh_bars,
                 trade_date=trade_date,
                 fill_basis=FILL_BASIS_NEXT_OPEN,
                 tradability=tradability,
                 already_filled=known_order_ids,
             )
             fill_batches.append(matched)
-            running_state = _state_after(
+            running_state = _state_after_fills(
                 running_state,
+                batch.orders,
                 [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
             )
 
-    same_day_close_orders = [
-        order
-        for batch in order_batches
-        if batch.session in SESSIONS_DECIDED_BEFORE_CLOSE
-        for order in batch.orders
-    ]
-    if same_day_close_orders:
-        if not fresh_bars and close_bars:
-            warnings.append(
-                f"no daily bar for {trade_date} was ingested after "
-                f"{_CLOSE_BAR_FRESH_AT[0]:02d}:{_CLOSE_BAR_FRESH_AT[1]:02d}; "
-                f"close-basis fills are refused rather than filled with a "
-                f"stale snapshot"
-            )
-        matched = match_orders(
-            same_day_close_orders,
+    for session in _SAME_DAY_SESSIONS:
+        report = same_day_reports.get(session)
+        if report is None:
+            continue
+        mismatch = reconcile_account_state(
+            report,
+            cash_available=state.cash_available,
+            cash_reserved=state.cash_reserved,
+        )
+        if mismatch is not None:
+            state_mismatches.append(mismatch)
+            continue
+        batch = build_paper_orders(
+            report,
             account=running_state,
             policy=effective_policy,
-            bars=fresh_bars,
             trade_date=trade_date,
-            fill_basis=FILL_BASIS_CLOSE,
-            tradability=tradability,
-            already_filled=known_order_ids,
+            session=session,
+            created_at=created_at,
+            expand_t_legs=expand_t_legs,
         )
-        fill_batches.append(matched)
-        running_state = _state_after(
-            running_state,
-            [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
-        )
+        order_batches.append(batch)
+        same_day_orders = [
+            order
+            for order in batch.orders
+            if batch.session in SESSIONS_DECIDED_BEFORE_CLOSE
+        ]
+        if same_day_orders:
+            if not fresh_bars and close_bars:
+                warnings.append(
+                    f"no daily bar for {trade_date} was ingested after "
+                    f"{_CLOSE_BAR_FRESH_AT[0]:02d}:{_CLOSE_BAR_FRESH_AT[1]:02d}; "
+                    f"close-basis fills are refused rather than filled with a "
+                    f"stale snapshot"
+                )
+            matched = match_orders(
+                same_day_orders,
+                account=running_state,
+                policy=effective_policy,
+                bars=fresh_bars,
+                trade_date=trade_date,
+                fill_basis=FILL_BASIS_CLOSE,
+                tradability=tradability,
+                already_filled=known_order_ids,
+            )
+            fill_batches.append(matched)
+            running_state = _state_after_fills(
+                running_state,
+                batch.orders,
+                [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
+            )
 
     # --- writing --------------------------------------------------------
     # A fill whose id is already a ledger transaction was absorbed by an
@@ -1204,4 +1351,5 @@ def run_paper_round(
         state_mismatches=tuple(state_mismatches),
         warnings=tuple(warnings),
         swing_t_review=swing_t_review,
+        amendments={"applied": amendment_applied, "ignored": amendment_ignored},
     )

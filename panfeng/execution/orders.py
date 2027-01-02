@@ -36,12 +36,12 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from panfeng.portfolio.budget import BudgetPolicy, buy_cost, sell_proceeds
+from panfeng.portfolio.budget import BudgetPolicy, buy_cost, buy_fee, sell_proceeds
 from panfeng.contracts import (
     BUY_DIRECTION_ACTIONS,
     SELL_DIRECTION_ACTIONS,
@@ -86,6 +86,8 @@ REASON_BAND_INVALID = "invalid_entry_band"
 REASON_INVALIDATION_MISSING = "invalidation_missing"
 REASON_INVALIDATION_INVALID = "invalid_invalidation"
 REASON_PRICE_MISSING = "reference_price_missing"
+REASON_ORDER_PRICE_MISSING = "order_price_missing"
+REASON_ORDER_CANCELLED = "order_cancelled"
 REASON_RISK_EXCEEDED = "risk_budget_exceeded"
 REASON_CASH_SHORT = "insufficient_cash"
 REASON_MAX_POSITIONS = "max_positions_exceeded"
@@ -479,6 +481,12 @@ class PaperOrder:
     limit_low: Decimal | None = None
     limit_high: Decimal | None = None
     reference_price: Decimal | None = None
+    order_price: Decimal | None = None
+    order_style: str | None = None
+    #: Set on an amended order (plan v2 §3.5): the order it replaces.  A
+    #: cancel leaves no successor; an amend mints a new order id and points
+    #: back at the cancelled parent.
+    parent_order_id: str | None = None
     invalidation: Decimal | None = None
     risk_amount: Decimal | None = None
     cash_impact: Decimal | None = None
@@ -521,6 +529,7 @@ class PaperOrder:
             "limit_low",
             "limit_high",
             "reference_price",
+            "order_price",
             "invalidation",
             "risk_amount",
             "cash_impact",
@@ -531,6 +540,11 @@ class PaperOrder:
         if self.limit_low is not None and self.limit_high is not None:
             if self.limit_low > self.limit_high:
                 raise ValueError("limit_low must not exceed limit_high")
+        if self.order_style is not None and self.order_style not in _ORDER_STYLES:
+            raise ValueError("order_style must be limit, market, or None")
+        if self.order_style == "limit":
+            if self.order_price is None or self.order_price <= 0:
+                raise ValueError("a limit order needs a positive order_price")
         if self.research_only is not True:
             raise ValueError("a paper order must stay research_only")
 
@@ -547,6 +561,21 @@ class PaperOrder:
                 "limit_low": self.limit_low,
                 "limit_high": self.limit_high,
                 "reference_price": self.reference_price,
+                **(
+                    {"order_price": self.order_price}
+                    if self.order_price is not None
+                    else {}
+                ),
+                **(
+                    {"order_style": self.order_style}
+                    if self.order_style is not None
+                    else {}
+                ),
+                **(
+                    {"parent_order_id": self.parent_order_id}
+                    if self.parent_order_id is not None
+                    else {}
+                ),
                 "invalidation": self.invalidation,
                 "risk_amount": self.risk_amount,
                 "cash_impact": self.cash_impact,
@@ -592,6 +621,9 @@ class PaperOrder:
             limit_low=money("limit_low"),
             limit_high=money("limit_high"),
             reference_price=money("reference_price"),
+            order_price=money("order_price"),
+            order_style=_opt_text(payload.get("order_style")),
+            parent_order_id=_opt_text(payload.get("parent_order_id")),
             invalidation=money("invalidation"),
             risk_amount=money("risk_amount"),
             cash_impact=money("cash_impact"),
@@ -600,6 +632,11 @@ class PaperOrder:
             strategy_id=_opt_text(payload.get("strategy_id")) or "unassigned",
             holding_horizon=_opt_text(payload.get("holding_horizon"))
             or "swing_position",
+            buyback_commitment=(
+                dict(payload["buyback_commitment"])
+                if isinstance(payload.get("buyback_commitment"), Mapping)
+                else None
+            ),
         )
 
 
@@ -615,6 +652,228 @@ def _order_id(**parts: Any) -> str:
         json.dumps(parts, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     return f"po-{digest[:24]}"
+
+
+# --- limit-leg money (plan v2 §3.3) ----------------------------------------
+# A limit fill executes AT the order price or better (the broker decides
+# which), so no slippage is layered on its cash figures.  The legacy
+# ``buy_cost`` / ``sell_proceeds`` keep their slippage for benchmark fills.
+def _limit_buy_cost(quantity: int, price: Decimal, policy: BudgetPolicy) -> Decimal:
+    notional = price * quantity
+    return notional + buy_fee(notional, policy)
+
+
+def _limit_sell_proceeds(
+    quantity: int, price: Decimal, policy: BudgetPolicy
+) -> Decimal:
+    notional = price * quantity
+    return notional - notional * policy.sell_fee_rate
+
+
+_ORDER_STYLES = frozenset({"limit", "market"})
+
+
+# --- open-before-market amendments (plan v2 §3.5 / P3) ----------------------
+# A cancel/amend is an explicit event written before the market opens -- the
+# only unambiguous window when the day's limit orders have not entered the
+# market -- not a resend of the same order id.  A cancel removes the order
+# behind an ``order_cancelled`` order rejection (so reconcile still sees one
+# outcome per plan); an amend mints a successor order with a fresh content id
+# that points back at its parent.
+
+#: Tick grid of an amended limit price (same grid the plan prices on).
+AMEND_TICK = Decimal("0.01")
+
+
+def _tick_aligned(price: Decimal) -> bool:
+    return price == price.quantize(AMEND_TICK)
+
+
+def build_amended_order(
+    parent: PaperOrder,
+    new_order_price: Decimal,
+    policy: BudgetPolicy,
+) -> PaperOrder:
+    """The successor order of an amended limit order (plan v2 §3.5).
+
+    Same instrument (report/session/symbol/quantity), new limit price: a new
+    content-addressed id (the parent id joins the hash) and a fresh
+    reservation recomputed at the new price, so reserve == booked cost still
+    holds to the cent.  Two fail-closed rails:
+
+    - the price must be tick-aligned and inside the parent's band (a manual
+      price outside the band is not a tighter version of the plan, it is a
+      different trade);
+    - the amendment may only move the price in the conservative direction --
+      a buy limit lower, a sell limit higher.  Chasing a price (buy higher /
+      sell lower) is a fresh attack decision that belongs to a same-day
+      session's own report, not to the amend channel; the conservative-only
+      rule also keeps ``risk_amount`` monotone non-increasing, so the round's
+      budget state needs no re-validation.
+    """
+    if parent.order_style != "limit":
+        raise ValueError("only a limit order can be amended")
+    if not isinstance(new_order_price, Decimal) or new_order_price <= 0:
+        raise ValueError("new_order_price must be a positive Decimal")
+    if not _tick_aligned(new_order_price):
+        raise ValueError("new_order_price must be tick-aligned (0.01)")
+    if parent.limit_low is not None and new_order_price < parent.limit_low:
+        raise ValueError("new_order_price must stay inside the band")
+    if parent.limit_high is not None and new_order_price > parent.limit_high:
+        raise ValueError("new_order_price must stay inside the band")
+    if parent.side == "buy":
+        if parent.order_price is None:  # a limit order always carries one
+            raise ValueError("a limit order needs a positive order_price")
+        if new_order_price > parent.order_price:
+            raise ValueError("a buy limit can only be amended downwards")
+    elif parent.side == "sell":
+        if parent.order_price is None:
+            raise ValueError("a limit order needs a positive order_price")
+        if new_order_price < parent.order_price:
+            raise ValueError("a sell limit can only be amended upwards")
+
+    if parent.side == "buy":
+        cash_impact = -_limit_buy_cost(parent.quantity, new_order_price, policy)
+        risk_amount = (
+            parent.quantity * (new_order_price - parent.invalidation)
+            if parent.invalidation is not None
+            else None
+        )
+    else:
+        cash_impact = _limit_sell_proceeds(parent.quantity, new_order_price, policy)
+        risk_amount = None
+
+    order_id = _order_id(
+        schema_version=parent.schema_version,
+        account_id=parent.account_id,
+        report_id=parent.report_id,
+        trade_date=parent.trade_date,
+        session=parent.session,
+        symbol=parent.symbol,
+        side=parent.side,
+        intent=parent.intent,
+        quantity=parent.quantity,
+        limit_low=None if parent.limit_low is None else _money(parent.limit_low),
+        limit_high=None if parent.limit_high is None else _money(parent.limit_high),
+        order_price=_money(new_order_price),
+        parent_order_id=parent.order_id,
+    )
+    return replace(
+        parent,
+        order_id=order_id,
+        order_price=new_order_price,
+        parent_order_id=parent.order_id,
+        cash_impact=cash_impact,
+        risk_amount=risk_amount,
+    )
+
+
+def apply_order_amendments(
+    batch: PaperOrderBatch,
+    amendments: Sequence[Mapping[str, Any]],
+    policy: BudgetPolicy,
+) -> tuple[PaperOrderBatch, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Apply pre-open amendments to one order batch (plan v2 §3.5).
+
+    Each amendment addresses a plan by ``(symbol, intent)`` -- the identity a
+    human can see in the frozen report before the order id exists.  Returns
+    ``(batch, applied, ignored)``: ``applied`` rows are the audit trail of
+    what was cancelled or amended; ``ignored`` rows are explicit refusals
+    (unknown address, duplicate instruction, bad price) -- nothing is dropped
+    silently.
+    """
+    applied: list[dict[str, Any]] = []
+    ignored: list[dict[str, Any]] = []
+    if not amendments:
+        return batch, applied, ignored
+
+    def _amend_note(amendment: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "created_at": amendment.get("created_at"),
+            "reason_code": amendment.get("reason_code"),
+            "note": amendment.get("note"),
+        }
+
+    by_address: dict[tuple[str, str], PaperOrder] = {}
+    for order in batch.orders:
+        by_address.setdefault((order.symbol, order.intent), order)
+
+    seen: set[tuple[str, str]] = set()
+    for amendment in amendments:
+        symbol = str(amendment.get("symbol") or "")
+        intent = str(amendment.get("intent") or "")
+        address = (symbol, intent)
+        action = amendment.get("action")
+        record = {"symbol": symbol, "intent": intent, "action": action}
+        if address in seen:
+            ignored.append({**record, "reason": "duplicate_amendment"})
+            continue
+        seen.add(address)
+        parent = by_address.get(address)
+        if parent is None:
+            ignored.append({**record, "reason": "order_not_found"})
+            continue
+        if action == "cancel":
+            rejection = OrderRejection(
+                symbol=parent.symbol,
+                intent=parent.intent,
+                side=parent.side,
+                reason_code=REASON_ORDER_CANCELLED,
+                trade_date=parent.trade_date,
+                session=parent.session,
+                report_id=parent.report_id,
+                detail={"amendment": "cancel", **_amend_note(amendment)},
+                requested_quantity=parent.quantity,
+            )
+            batch = replace(
+                batch,
+                orders=tuple(
+                    order for order in batch.orders if order.order_id != parent.order_id
+                ),
+                rejections=(*batch.rejections, rejection),
+            )
+            by_address.pop(address)
+            applied.append(
+                {
+                    **record,
+                    "order_id": parent.order_id,
+                    "report_id": parent.report_id,
+                    **_amend_note(amendment),
+                }
+            )
+        elif action == "amend":
+            try:
+                price = Decimal(str(amendment.get("new_order_price")))
+                successor = build_amended_order(parent, price, policy)
+            except (ValueError, ArithmeticError) as error:
+                ignored.append(
+                    {**record, "reason": "invalid_amend_price", "detail": str(error)}
+                )
+                continue
+            batch = replace(
+                batch,
+                orders=tuple(
+                    successor if order.order_id == parent.order_id else order
+                    for order in batch.orders
+                ),
+            )
+            by_address[address] = successor
+            amended_price = successor.order_price
+            applied.append(
+                {
+                    **record,
+                    "parent_order_id": parent.order_id,
+                    "order_id": successor.order_id,
+                    "new_order_price": (
+                        float(amended_price) if amended_price is not None else None
+                    ),
+                    "report_id": parent.report_id,
+                    **_amend_note(amendment),
+                }
+            )
+        else:
+            ignored.append({**record, "reason": "unknown_action"})
+    return batch, applied, ignored
 
 
 @dataclass(frozen=True)
@@ -1061,6 +1320,18 @@ def build_paper_orders(
 
         invalidation = _opt_decimal(plan.get("invalidation"))
         reference_price = _opt_decimal(plan.get("trigger_price"))
+        order_style_raw = _opt_text(plan.get("order_style"))
+        order_style = order_style_raw if order_style_raw in _ORDER_STYLES else None
+        order_price = _opt_decimal(plan.get("order_price"))
+        is_limit = order_style == "limit"
+        if is_limit and (order_price is None or order_price <= 0):
+            # The plan declared a limit leg without a usable price: refuse
+            # rather than silently falling back to the benchmark fill.
+            reject(REASON_ORDER_PRICE_MISSING, requested=rounded)
+            continue
+        if order_price is not None and order_price <= 0:
+            order_price = None
+            order_style = None
 
         risk_amount: Decimal | None = None
         cash_impact: Decimal = Decimal("0")
@@ -1073,16 +1344,25 @@ def build_paper_orders(
             if invalidation is None:
                 reject(REASON_INVALIDATION_MISSING, requested=rounded)
                 continue
-            if invalidation >= band[1]:
+            # A limit leg risks the distance from the order price, not from the
+            # band top: the fill cannot happen above the order price.
+            if is_limit:
+                if order_price is None:  # unreachable: refused above
+                    reject(REASON_ORDER_PRICE_MISSING, requested=rounded)
+                    continue
+                risk_ceiling = order_price
+            else:
+                risk_ceiling = band[1]
+            if invalidation >= risk_ceiling:
                 reject(
                     REASON_INVALIDATION_INVALID,
-                    detail={"invalidation": invalidation, "limit_high": band[1]},
+                    detail={"invalidation": invalidation, "limit_high": risk_ceiling},
                     requested=rounded,
                 )
                 continue
-            # Worst case inside the band: if it is affordable and inside budget
-            # at the top of the band, every fill below it is too.
-            buy_price = band[1]
+            # Worst case: legacy fills at the top of the band; a limit buy can
+            # never fill above its order price.
+            buy_price = risk_ceiling
             risk_amount = Decimal(rounded) * (buy_price - invalidation)
             single_remaining = account.single_trade_risk_cap
             total_remaining = risk_left
@@ -1102,7 +1382,11 @@ def build_paper_orders(
                     requested=rounded,
                 )
                 continue
-            cost = buy_cost(rounded, buy_price, policy)
+            cost = (
+                _limit_buy_cost(rounded, buy_price, policy)
+                if is_limit
+                else buy_cost(rounded, buy_price, policy)
+            )
             if cost > cash_left:
                 reject(
                     REASON_CASH_SHORT,
@@ -1120,11 +1404,19 @@ def build_paper_orders(
             cash_left -= cost
             cash_impact = -cost
         else:
-            sell_price = band[0] if band is not None else reference_price
+            sell_price = (
+                order_price
+                if is_limit
+                else (band[0] if band is not None else reference_price)
+            )
             if sell_price is None:
                 reject(REASON_PRICE_MISSING, requested=rounded)
                 continue
-            proceeds = sell_proceeds(rounded, sell_price, policy)
+            proceeds = (
+                _limit_sell_proceeds(rounded, sell_price, policy)
+                if is_limit
+                else sell_proceeds(rounded, sell_price, policy)
+            )
             cash_left += proceeds
             cash_impact = proceeds
 
@@ -1144,6 +1436,14 @@ def build_paper_orders(
             quantity=rounded,
             limit_low=None if band is None else _money(band[0]),
             limit_high=None if band is None else _money(band[1]),
+            # Legacy orders keep the exact pre-v2 id (adding a key would change
+            # the hash and orphan every booked source_action_id).  A limit leg
+            # is a different instrument, so its price joins the identity.
+            **(
+                {"order_price": _money(order_price)}
+                if is_limit and order_price is not None
+                else {}
+            ),
         )
         orders.append(
             PaperOrder(
@@ -1160,6 +1460,8 @@ def build_paper_orders(
                 limit_low=None if band is None else band[0],
                 limit_high=None if band is None else band[1],
                 reference_price=reference_price,
+                order_price=order_price if is_limit else None,
+                order_style=order_style,
                 invalidation=invalidation,
                 risk_amount=risk_amount,
                 cash_impact=cash_impact,
