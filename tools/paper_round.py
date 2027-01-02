@@ -136,20 +136,25 @@ def _has_fillable_plan(report: dict) -> bool:
     )
 
 
-#: Order outcomes that end a report's day-valid limit chances for good.  A
-#: missed touch is terminal (that day's opportunity is gone); other refusals
+#: Order outcomes that end a plan's day-valid limit chances for good.  A
+#: missed touch is terminal (that day's opportunity is gone) and an
+#: ``order_cancelled`` amendment is the user's explicit end; other refusals
 #: (e.g. session_bar_missing while the bar was not ingested yet) stay
 #: retryable, which is how the 12-24 round rescued 12-17's fills.
-_TERMINAL_ORDER_REASONS = frozenset({"limit_not_touched"})
+_TERMINAL_ORDER_REASONS = frozenset({"limit_not_touched", "order_cancelled"})
 
 
 def _terminal_report_ids(run_root: Path) -> set[str]:
-    """Reports whose day-valid limit orders reached a terminal outcome.
+    """Reports whose every fillable plan has reached a terminal outcome.
 
-    Reads the most recent paper round artifacts: a ``limit_not_touched``
-    rejection means the order expired unfilled and must not be re-scanned by
-    carryover (plan v2 P0-2 -- otherwise the still-fillable plan would be
-    re-ordered for up to five days, re-occupying cash and slots each time).
+    Reads the most recent paper round artifacts.  A plan is terminal when it
+    got an order-level rejection (a build refusal or an ``order_cancelled``
+    amendment), a fill, or a match rejection in ``_TERMINAL_ORDER_REASONS``.
+    Only a report whose plans are ALL terminal is skipped by carryover
+    (plan v2 P0-2): a report with one plan still waiting on missing bars
+    keeps that plan's retry chance, while a plan whose limit order expired
+    unfilled must not be re-ordered for up to five days, re-occupying cash
+    and slots each time.
     """
 
     terminal: set[str] = set()
@@ -163,21 +168,44 @@ def _terminal_report_ids(run_root: Path) -> set[str]:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        order_report: dict[str, str] = {}
+        order_info: dict[str, tuple[str, tuple[str, str]]] = {}
+        # Later rounds in the loop (newer dates) overwrite earlier states of
+        # the same report: the newest known outcome wins.
+        plan_terminal: dict[str, dict[tuple[str, str], bool]] = {}
         for batch in payload.get("order_batches") or []:
             rid = batch.get("report_id")
             if not isinstance(rid, str):
                 continue
+            states = plan_terminal.setdefault(rid, {})
             for order in batch.get("orders") or []:
                 oid = order.get("order_id")
                 if isinstance(oid, str):
-                    order_report[oid] = rid
-        for batch in payload.get("fill_batches") or []:
+                    key = (str(order.get("symbol")), str(order.get("intent")))
+                    order_info[oid] = (rid, key)
+                    states[key] = False
             for rejection in batch.get("rejections") or []:
+                key = (str(rejection.get("symbol")), str(rejection.get("intent")))
+                # Any order-level rejection ends that plan: a build refusal
+                # would re-evaluate to the same refusal, a cancel is the
+                # user's explicit end.
+                states[key] = True
+        for batch in payload.get("fill_batches") or []:
+            for fill in batch.get("fills") or []:
+                entry = order_info.get(str(fill.get("order_id") or ""))
+                if entry is not None:
+                    plan_terminal[entry[0]][entry[1]] = True
+            for rejection in batch.get("rejections") or []:
+                entry = order_info.get(str(rejection.get("order_id") or ""))
+                if entry is None:
+                    continue
                 if rejection.get("reason_code") in _TERMINAL_ORDER_REASONS:
-                    rid = order_report.get(str(rejection.get("order_id")))
-                    if rid is not None:
-                        terminal.add(rid)
+                    plan_terminal[entry[0]][entry[1]] = True
+                # A non-terminal match rejection (e.g. session_bar_missing)
+                # leaves the plan's current state untouched: the retry chance
+                # survives.
+        for rid, states in plan_terminal.items():
+            if states and all(states.values()):
+                terminal.add(rid)
     return terminal
 
 
@@ -289,6 +317,31 @@ def _bootstrap_account(
         "transactions": [],
     }
     PortfolioRepository(store).save(import_account_snapshot(payload, calendar=calendar))
+
+
+def _load_amendments(root: Path, day: date) -> list[dict]:
+    """Pre-open cancel/amend instructions for ``day``, if any (plan v2 §3.5).
+
+    Reads ``data/paper/amendments/<date>.json``.  A missing file is the
+    normal no-op; a malformed file is an error -- the round must not half-read
+    a book-keeping input, and failing loudly is how a broken instruction file
+    gets fixed instead of silently ignored.
+    """
+
+    path = root / "data" / "paper" / "amendments" / f"{day.isoformat()}.json"
+    if not path.is_file():
+        return []
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise PaperRoundError(f"{path} is not readable JSON: {error}") from error
+    amendments = payload.get("amendments")
+    if not isinstance(amendments, list):
+        raise PaperRoundError(f"{path} must carry an 'amendments' list")
+    for item in amendments:
+        if not isinstance(item, dict):
+            raise PaperRoundError(f"{path} has a non-object amendment: {item!r}")
+    return amendments
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -403,6 +456,7 @@ def main(argv: list[str] | None = None) -> int:
                     position_profiles=position_profiles,
                     carryover=carryover,
                     drawdown_circuit_breaker=drawdown_circuit_breaker,
+                    amendments=_load_amendments(root, day),
                 )
                 if reports or carryover
                 else None
@@ -519,6 +573,28 @@ def _markdown(result) -> str:  # noqa: ANN001 - PaperRoundResult, kept import-li
             f"- {json.dumps(item, ensure_ascii=False)}"
             for item in payload["state_mismatches"]
         )
+        lines.append("")
+    amendments = payload.get("amendments") or {}
+    if amendments.get("applied") or amendments.get("ignored"):
+        lines.append("## Open-before-market amendments")
+        lines.append("")
+        for item in amendments.get("applied") or []:
+            detail = (
+                f"-> {item.get('order_id')}"
+                if item.get("action") == "cancel"
+                else f"-> new price {item.get('new_order_price')}"
+                f" ({item.get('order_id')})"
+            )
+            lines.append(
+                f"- APPLIED {item.get('action')} {item.get('symbol')} "
+                f"{item.get('intent')} {detail}"
+                f" (reason {item.get('reason_code') or 'n/a'})"
+            )
+        for item in amendments.get("ignored") or []:
+            lines.append(
+                f"- IGNORED {item.get('action')} {item.get('symbol')} "
+                f"{item.get('intent')}: {item.get('reason')}"
+            )
         lines.append("")
     if payload["warnings"]:
         lines.append("## Warnings")

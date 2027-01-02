@@ -36,7 +36,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -87,6 +87,7 @@ REASON_INVALIDATION_MISSING = "invalidation_missing"
 REASON_INVALIDATION_INVALID = "invalid_invalidation"
 REASON_PRICE_MISSING = "reference_price_missing"
 REASON_ORDER_PRICE_MISSING = "order_price_missing"
+REASON_ORDER_CANCELLED = "order_cancelled"
 REASON_RISK_EXCEEDED = "risk_budget_exceeded"
 REASON_CASH_SHORT = "insufficient_cash"
 REASON_MAX_POSITIONS = "max_positions_exceeded"
@@ -482,6 +483,10 @@ class PaperOrder:
     reference_price: Decimal | None = None
     order_price: Decimal | None = None
     order_style: str | None = None
+    #: Set on an amended order (plan v2 §3.5): the order it replaces.  A
+    #: cancel leaves no successor; an amend mints a new order id and points
+    #: back at the cancelled parent.
+    parent_order_id: str | None = None
     invalidation: Decimal | None = None
     risk_amount: Decimal | None = None
     cash_impact: Decimal | None = None
@@ -566,6 +571,11 @@ class PaperOrder:
                     if self.order_style is not None
                     else {}
                 ),
+                **(
+                    {"parent_order_id": self.parent_order_id}
+                    if self.parent_order_id is not None
+                    else {}
+                ),
                 "invalidation": self.invalidation,
                 "risk_amount": self.risk_amount,
                 "cash_impact": self.cash_impact,
@@ -613,6 +623,7 @@ class PaperOrder:
             reference_price=money("reference_price"),
             order_price=money("order_price"),
             order_style=_opt_text(payload.get("order_style")),
+            parent_order_id=_opt_text(payload.get("parent_order_id")),
             invalidation=money("invalidation"),
             risk_amount=money("risk_amount"),
             cash_impact=money("cash_impact"),
@@ -621,6 +632,11 @@ class PaperOrder:
             strategy_id=_opt_text(payload.get("strategy_id")) or "unassigned",
             holding_horizon=_opt_text(payload.get("holding_horizon"))
             or "swing_position",
+            buyback_commitment=(
+                dict(payload["buyback_commitment"])
+                if isinstance(payload.get("buyback_commitment"), Mapping)
+                else None
+            ),
         )
 
 
@@ -655,6 +671,209 @@ def _limit_sell_proceeds(
 
 
 _ORDER_STYLES = frozenset({"limit", "market"})
+
+
+# --- open-before-market amendments (plan v2 §3.5 / P3) ----------------------
+# A cancel/amend is an explicit event written before the market opens -- the
+# only unambiguous window when the day's limit orders have not entered the
+# market -- not a resend of the same order id.  A cancel removes the order
+# behind an ``order_cancelled`` order rejection (so reconcile still sees one
+# outcome per plan); an amend mints a successor order with a fresh content id
+# that points back at its parent.
+
+#: Tick grid of an amended limit price (same grid the plan prices on).
+AMEND_TICK = Decimal("0.01")
+
+
+def _tick_aligned(price: Decimal) -> bool:
+    return price == price.quantize(AMEND_TICK)
+
+
+def build_amended_order(
+    parent: PaperOrder,
+    new_order_price: Decimal,
+    policy: BudgetPolicy,
+) -> PaperOrder:
+    """The successor order of an amended limit order (plan v2 §3.5).
+
+    Same instrument (report/session/symbol/quantity), new limit price: a new
+    content-addressed id (the parent id joins the hash) and a fresh
+    reservation recomputed at the new price, so reserve == booked cost still
+    holds to the cent.  Two fail-closed rails:
+
+    - the price must be tick-aligned and inside the parent's band (a manual
+      price outside the band is not a tighter version of the plan, it is a
+      different trade);
+    - the amendment may only move the price in the conservative direction --
+      a buy limit lower, a sell limit higher.  Chasing a price (buy higher /
+      sell lower) is a fresh attack decision that belongs to a same-day
+      session's own report, not to the amend channel; the conservative-only
+      rule also keeps ``risk_amount`` monotone non-increasing, so the round's
+      budget state needs no re-validation.
+    """
+    if parent.order_style != "limit":
+        raise ValueError("only a limit order can be amended")
+    if not isinstance(new_order_price, Decimal) or new_order_price <= 0:
+        raise ValueError("new_order_price must be a positive Decimal")
+    if not _tick_aligned(new_order_price):
+        raise ValueError("new_order_price must be tick-aligned (0.01)")
+    if parent.limit_low is not None and new_order_price < parent.limit_low:
+        raise ValueError("new_order_price must stay inside the band")
+    if parent.limit_high is not None and new_order_price > parent.limit_high:
+        raise ValueError("new_order_price must stay inside the band")
+    if parent.side == "buy":
+        if parent.order_price is None:  # a limit order always carries one
+            raise ValueError("a limit order needs a positive order_price")
+        if new_order_price > parent.order_price:
+            raise ValueError("a buy limit can only be amended downwards")
+    elif parent.side == "sell":
+        if parent.order_price is None:
+            raise ValueError("a limit order needs a positive order_price")
+        if new_order_price < parent.order_price:
+            raise ValueError("a sell limit can only be amended upwards")
+
+    if parent.side == "buy":
+        cash_impact = -_limit_buy_cost(parent.quantity, new_order_price, policy)
+        risk_amount = (
+            parent.quantity * (new_order_price - parent.invalidation)
+            if parent.invalidation is not None
+            else None
+        )
+    else:
+        cash_impact = _limit_sell_proceeds(parent.quantity, new_order_price, policy)
+        risk_amount = None
+
+    order_id = _order_id(
+        schema_version=parent.schema_version,
+        account_id=parent.account_id,
+        report_id=parent.report_id,
+        trade_date=parent.trade_date,
+        session=parent.session,
+        symbol=parent.symbol,
+        side=parent.side,
+        intent=parent.intent,
+        quantity=parent.quantity,
+        limit_low=None if parent.limit_low is None else _money(parent.limit_low),
+        limit_high=None if parent.limit_high is None else _money(parent.limit_high),
+        order_price=_money(new_order_price),
+        parent_order_id=parent.order_id,
+    )
+    return replace(
+        parent,
+        order_id=order_id,
+        order_price=new_order_price,
+        parent_order_id=parent.order_id,
+        cash_impact=cash_impact,
+        risk_amount=risk_amount,
+    )
+
+
+def apply_order_amendments(
+    batch: PaperOrderBatch,
+    amendments: Sequence[Mapping[str, Any]],
+    policy: BudgetPolicy,
+) -> tuple[PaperOrderBatch, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Apply pre-open amendments to one order batch (plan v2 §3.5).
+
+    Each amendment addresses a plan by ``(symbol, intent)`` -- the identity a
+    human can see in the frozen report before the order id exists.  Returns
+    ``(batch, applied, ignored)``: ``applied`` rows are the audit trail of
+    what was cancelled or amended; ``ignored`` rows are explicit refusals
+    (unknown address, duplicate instruction, bad price) -- nothing is dropped
+    silently.
+    """
+    applied: list[dict[str, Any]] = []
+    ignored: list[dict[str, Any]] = []
+    if not amendments:
+        return batch, applied, ignored
+
+    def _amend_note(amendment: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "created_at": amendment.get("created_at"),
+            "reason_code": amendment.get("reason_code"),
+            "note": amendment.get("note"),
+        }
+
+    by_address: dict[tuple[str, str], PaperOrder] = {}
+    for order in batch.orders:
+        by_address.setdefault((order.symbol, order.intent), order)
+
+    seen: set[tuple[str, str]] = set()
+    for amendment in amendments:
+        symbol = str(amendment.get("symbol") or "")
+        intent = str(amendment.get("intent") or "")
+        address = (symbol, intent)
+        action = amendment.get("action")
+        record = {"symbol": symbol, "intent": intent, "action": action}
+        if address in seen:
+            ignored.append({**record, "reason": "duplicate_amendment"})
+            continue
+        seen.add(address)
+        parent = by_address.get(address)
+        if parent is None:
+            ignored.append({**record, "reason": "order_not_found"})
+            continue
+        if action == "cancel":
+            rejection = OrderRejection(
+                symbol=parent.symbol,
+                intent=parent.intent,
+                side=parent.side,
+                reason_code=REASON_ORDER_CANCELLED,
+                trade_date=parent.trade_date,
+                session=parent.session,
+                report_id=parent.report_id,
+                detail={"amendment": "cancel", **_amend_note(amendment)},
+                requested_quantity=parent.quantity,
+            )
+            batch = replace(
+                batch,
+                orders=tuple(
+                    order for order in batch.orders if order.order_id != parent.order_id
+                ),
+                rejections=(*batch.rejections, rejection),
+            )
+            by_address.pop(address)
+            applied.append(
+                {
+                    **record,
+                    "order_id": parent.order_id,
+                    "report_id": parent.report_id,
+                    **_amend_note(amendment),
+                }
+            )
+        elif action == "amend":
+            try:
+                price = Decimal(str(amendment.get("new_order_price")))
+                successor = build_amended_order(parent, price, policy)
+            except (ValueError, ArithmeticError) as error:
+                ignored.append(
+                    {**record, "reason": "invalid_amend_price", "detail": str(error)}
+                )
+                continue
+            batch = replace(
+                batch,
+                orders=tuple(
+                    successor if order.order_id == parent.order_id else order
+                    for order in batch.orders
+                ),
+            )
+            by_address[address] = successor
+            amended_price = successor.order_price
+            applied.append(
+                {
+                    **record,
+                    "parent_order_id": parent.order_id,
+                    "order_id": successor.order_id,
+                    "new_order_price": (
+                        float(amended_price) if amended_price is not None else None
+                    ),
+                    "report_id": parent.report_id,
+                    **_amend_note(amendment),
+                }
+            )
+        else:
+            ignored.append({**record, "reason": "unknown_action"})
+    return batch, applied, ignored
 
 
 @dataclass(frozen=True)

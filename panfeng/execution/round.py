@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any, Mapping, Sequence
 
-from panfeng.data.time_context import TradingCalendar
+from panfeng.data.time_context import MARKET_TZ, TradingCalendar
 from panfeng.execution.broker import (
     FILL_BASIS_CLOSE,
     FILL_BASIS_NEXT_OPEN,
@@ -44,6 +44,7 @@ from panfeng.execution.broker import (
 from panfeng.execution.orders import (
     PaperAccountState,
     PositionState,
+    apply_order_amendments,
     build_paper_orders,
 )
 from panfeng.execution.pnl import replay_pnl
@@ -78,6 +79,87 @@ _CLOSE_BAR_FRESH_AT = (15, 5)
 
 _SAME_DAY_SESSIONS = ("preopen", "intraday")
 
+#: A cancel/amend instruction is only unambiguous BEFORE the market opens
+#: (plan v2 §3.5): after 09:30 a resting order may already have traded in the
+#: real market, and this round deliberately does not model intraday
+#: cancel-or-fill races (that is P4, minute bars).  Instructions stamped at
+#: or after 09:30 market time are refused, never applied.
+_AMEND_CUTOFF = (9, 30)
+
+
+def _screen_amendments(
+    amendments: Sequence[Mapping[str, Any]],
+    trade_date: str,
+) -> tuple[list[Mapping[str, Any]], list[dict[str, Any]]]:
+    """Split round amendments into applicable vs refused, fail-closed.
+
+    A rule is applicable only when it targets this round's trade date and was
+    created before the market opened that day (market time, Asia/Shanghai).
+    Every refusal is recorded, never silently dropped.
+    """
+
+    valid: list[Mapping[str, Any]] = []
+    refused: list[dict[str, Any]] = []
+    for amendment in amendments:
+        symbol = str(amendment.get("symbol") or "")
+        intent = str(amendment.get("intent") or "")
+        record = {
+            "symbol": symbol,
+            "intent": intent,
+            "action": amendment.get("action"),
+        }
+        stamped = str(amendment.get("trade_date") or "")
+        if stamped != trade_date:
+            refused.append(
+                {
+                    **record,
+                    "reason": "wrong_trade_date",
+                    "detail": stamped or "(missing)",
+                }
+            )
+            continue
+        created_raw = str(amendment.get("created_at") or "")
+        try:
+            created = datetime.fromisoformat(created_raw)
+        except ValueError:
+            refused.append(
+                {**record, "reason": "unreadable_created_at", "detail": created_raw}
+            )
+            continue
+        if created.tzinfo is None:
+            refused.append(
+                {
+                    **record,
+                    "reason": "created_at_without_timezone",
+                    "detail": created_raw,
+                }
+            )
+            continue
+        market_created = created.astimezone(MARKET_TZ)
+        cutoff = market_created.replace(
+            hour=_AMEND_CUTOFF[0], minute=_AMEND_CUTOFF[1], second=0, microsecond=0
+        )
+        if market_created >= cutoff:
+            refused.append(
+                {
+                    **record,
+                    "reason": "after_market_open",
+                    "detail": market_created.isoformat(timespec="seconds"),
+                }
+            )
+            continue
+        if market_created.date().isoformat() != trade_date:
+            refused.append(
+                {
+                    **record,
+                    "reason": "created_at_not_on_trade_date",
+                    "detail": market_created.date().isoformat(),
+                }
+            )
+            continue
+        valid.append(amendment)
+    return valid, refused
+
 
 class PaperRoundError(RuntimeError):
     """The round cannot be run as asked."""
@@ -99,6 +181,9 @@ class PaperRoundResult:
             "probe_slippage_disclosures": [],
         }
     )
+    amendments: dict[str, Any] = field(
+        default_factory=lambda: {"applied": [], "ignored": []}
+    )
 
     @property
     def fills(self) -> list[Any]:
@@ -115,6 +200,7 @@ class PaperRoundResult:
             "state_mismatches": list(self.state_mismatches),
             "warnings": list(self.warnings),
             "swing_t_review": self.swing_t_review,
+            "amendments": self.amendments,
         }
 
 
@@ -823,8 +909,17 @@ def run_paper_round(
     carryover: Sequence[tuple[str, str, Mapping[str, Any]]] | None = None,
     drawdown_circuit_breaker: bool = False,
     expand_t_legs: bool = False,
+    amendments: Sequence[Mapping[str, Any]] = (),
 ) -> PaperRoundResult:
     """Run one paper execution round for ``trade_date``.
+
+    ``amendments`` are open-before-market cancel/amend instructions (plan v2
+    §3.5): only the previous-close batch's limit orders can be addressed --
+    the day's own reports have not produced orders yet, and a carryover day's
+    orders were already resolved at their own close.  Each instruction is
+    screened (this trade date, stamped before 09:30 market time) and applied
+    before matching; refusals travel in the result, nothing is dropped
+    silently.
 
     ``expand_t_legs`` defaults to ``False`` as a second safety fuse because
     ``run_paper_round`` currently matches only at ``close`` / ``next_open``
@@ -998,6 +1093,13 @@ def run_paper_round(
                 [fill for fill in matched.fills if fill.fill_id not in ledger_fill_ids],
             )
 
+    # Open-before-market amendments (plan v2 §3.5 / P3): screened first, then
+    # applied to the previous-close batch only, after its orders are built.
+    amendment_applied: list[dict[str, Any]] = []
+    amendment_ignored: list[dict[str, Any]] = []
+    applicable_amendments, screened_out = _screen_amendments(amendments, trade_date)
+    amendment_ignored.extend(screened_out)
+
     if previous_close is not None:
         previous_trade_date, previous_report = previous_close
         # No account-state cross-check here, deliberately: the previous close
@@ -1016,6 +1118,15 @@ def run_paper_round(
             created_at=created_at,
             expand_t_legs=expand_t_legs,
         )
+        # Open-before-market amendments (plan v2 §3.5 / P3): only this batch
+        # can be cancelled or amended -- a previous-close limit order has not
+        # entered the market yet.  Screening happened above; whatever is left
+        # addresses plans of this report by (symbol, intent).
+        batch, applied_amendments, ignored_amendments = apply_order_amendments(
+            batch, applicable_amendments, effective_policy
+        )
+        amendment_applied.extend(applied_amendments)
+        amendment_ignored.extend(ignored_amendments)
         previous_orders.append(batch)
         next_open_orders = [
             order for order in batch.orders if order.trade_date < trade_date
@@ -1240,4 +1351,5 @@ def run_paper_round(
         state_mismatches=tuple(state_mismatches),
         warnings=tuple(warnings),
         swing_t_review=swing_t_review,
+        amendments={"applied": amendment_applied, "ignored": amendment_ignored},
     )

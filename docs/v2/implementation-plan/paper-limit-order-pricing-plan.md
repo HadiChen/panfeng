@@ -254,3 +254,24 @@ v1 的「新会话重出同 order_id 的 amended 单」**不可行**:`_order_id`
 4. 流单终态化的判定 = `limit_not_touched` 拒绝(reading round artifacts),不是「日级 round 完成」——因为 12-17/12-21 的 round 当时跑过但全拒(session_bar_missing),12-24 的 carryover 才把 4 笔补成;只有 limit_not_touched 才是永久终态。
 5. `_state_after_reservations` 保留(测试仍引用),round 内不再调用。
 6. 反事实对照结果(4 笔,均 intraday→close basis,按 v2 公式):601000 委托 5.21/开盘成 5.18(账面 5.13);600018 5.95/5.90(账面 5.90);601225 29.30/29.30(账面 29.23);601919 17.66/17.66(账面 17.63)——全部触达,账面价均低于反事实价(旧口径的 0.1% 滑点 + 收盘价偶然性)。
+
+---
+
+## 附录 C:P3 实施纪要(2027-01-02,开盘前撤改)
+
+**落地范围**:P3 全部 —— 事件模型 + round 集成 + reconcile 闭合 + carryover 终态化扩展 + 指令出口(CLI)。P4(分钟线、盘中撤改)未动。
+
+**改动的文件**:
+- `panfeng/execution/orders.py`:PaperOrder 加 `parent_order_id`(to_dict/from_dict 往返);新增 `build_amended_order`(新 order_id 把 parent id 纳入哈希;预留现金/风险按新价重算,reserve==booked 仍成立)与 `apply_order_amendments`(按 `(symbol, intent)` 寻址,cancel → 订单移除 + `order_cancelled` 订单层拒绝,amend → 订单原位替换为 successor);新增拒绝码 `order_cancelled`。
+- `panfeng/execution/round.py`:run_paper_round 加 `amendments` 参数;`_screen_amendments` 先筛(trade_date 匹配、created_at 带时区且在当日 09:30 Asia/Shanghai 之前),过筛指令只应用在 previous_close 批;PaperRoundResult/工件加 `amendments{applied,ignored}`。
+- `tools/paper_round.py`:读指令文件 `data/paper/amendments/<date>.json`(缺失=无操作,坏 JSON=报错);`_terminal_report_ids` 升级为 **plan 级全终态**判定(订单层拒绝含 `order_cancelled`、成交、`limit_not_touched` 均终态;`session_bar_missing` 保留重试机会)——比 P0/P2 版的「报告含一张终态单即跳过」更精确,混合报告不再被误杀。
+- `tools/paper_amend.py`(新增,CLI):`list` 列 T-1 close 报告中可撤改的 plan;`cancel`/`amend` 写指令文件(窗口守卫:交易日 + 09:30 市场时间前;amend 校验 tick 对齐、band 内、方向;文件已存在即拒绝,绝不静默覆盖)。
+- `reconcile.py` **零改动**:cancel 的 `order_cancelled` 走订单层 OrderRejection 通道,「一个 plan 一个结局」天然闭合。
+- 测试:`tests/test_paper_amend.py`(19 例:successor 构造/方向与 band 轨/roundtrip、cancel/amend 应用与五类 ignored、时窗四拒绝、round 级 cancel 不成交且 reconcile 干净/amend 按新价零滑点成交/筛除指令留痕、终态化三场景)。
+
+**实施中的口径落地 / 与正文的差别**:
+1. **寻址用 `(symbol, intent)`,不是 `parent_order_id`**:订单在当日 17:30 round 才 build,盘前指令发出时订单 id 尚不存在,用户无法预知内容哈希;plan 级地址(T-1 close 报告里可见)是唯一稳定标识。同一 plan 第二条指令一律拒绝(歧义不执行)。
+2. **amend 方向限定**(正文未限定,实施时加的保守轨):buy 只许改低、sell 只许改高——追价(buy 改高/sell 改低)是新的进攻决策,应走当日会话的新报告,不进改单通道;方向保守化同时保证 `risk_amount` 单调不增,round 预算状态无需重验。
+3. **screening 双保险**:CLI 写入时守卫 09:30;round 消费时 `_screen_amendments` 再验一次(文件可能被手工改过)。after_market_open / 无时区 / 日期不符 / 不可读时间戳全部拒,留痕在工件 `amendments.ignored`。
+4. **only previous_close**:carryover 批(各日自己的 close 已决)与当日批(盘中决策)的指令寻址不到订单,自然落 `order_not_found`;文档 3.5 的「仅开盘前撤 previous_close 单」语义成立。
+5. 顺带修复既有缺口:`PaperOrder.from_dict` 丢失 `buyback_commitment`(to_dict 写、from_dict 不读)已补。
